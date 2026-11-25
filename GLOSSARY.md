@@ -1,0 +1,123 @@
+# Glossary - Clash Football Engine
+
+| Doc Version | Status | Last Updated |
+| ----------- | ------ | ------------ |
+| 0.1         | Draft  | 2026/11/24   |
+
+Clash is an American football simulation engine that generates game events through weighted random rolls.
+
+## Language
+
+### Naming
+
+The prefix **NFL** identifies a real-life concept. Where a concept has an NFL-prefixed name, its simulated counterpart uses the prefix **Simulated**, except for **Player**. Concepts without an NFL-prefixed name use unqualified names.
+
+### Teams and players
+
+**NFL Franchise**:
+An enduring NFL organization whose identity continues as its players and coaches change.
+
+**NFL Team**:
+The football participants of an NFL Franchise at a given time, considered collectively.
+
+**NFL Team Roster**:
+All NFL Players belonging to an NFL Team.
+
+**Simulated Team**:
+A team in the simulation that belongs to one NFL Franchise and is named and modeled after an NFL Team.
+
+**Simulated Team Roster**:
+All Players belonging to a Simulated Team; its size is not fixed.
+
+**NFL Player**:
+A person who plays football for an NFL Team.
+
+**Player**:
+A player in the simulation, named and modeled after an NFL Player. Every Player belongs to exactly one Simulated Team at a time.
+
+**Player Unit**:
+A group of Players assigned to offense, defense, or kicking/punting. Each Player belongs to exactly one Player Unit according to their Detailed Position.
+
+**Player Position**:
+A simplified designation of a Player's position. Each Player has exactly one Player Position; a long snapper has the Position OL.
+
+**Detailed Position**:
+A Player's specific football position. Each Player has exactly one Detailed Position, which determines their Player Position and Player Unit; a long snapper belongs to the kicking/punting unit.
+
+**Player Role**:
+An ongoing assignment a Player can have in addition to their Player Position, such as kick returner (KR) or punt returner (PR). A Player can have both return roles, which do not change their Player Unit.
+
+**Player Attributes**:
+The properties of a Player, including identity, age, Position, injury status, and Base Ratings.
+
+**Base Ratings**:
+The Player Attributes describing a Player's characteristics and abilities, such as height, speed, and tackling.
+
+**Formation**:
+The number of on-field Players assigned to positions or position groups for a unit, including in kick Plays. An offense Formation includes exactly one QB and the other skill positions; the five offensive linemen are implicit. Kick Formations are specified separately from offense Formations.
+
+**Players on Field**:
+The specific Players participating in a Play as determined by their teams' Formations.
+
+### Game and play
+
+**Clock**:
+The Game Clock in a SimGame. Clock never refers to the Play Clock or a real-life clock.
+
+**NFL Game**:
+A scheduled contest between two NFL Teams, with an identity that continues before, during, and after play.
+
+**NFL Game Result**:
+The final score and outcome of an NFL Game.
+
+**NFL Team Score**:
+The points an NFL Team has accumulated in an NFL Game.
+
+**SimGame**:
+A contest between two Simulated Teams. It does not require a corresponding NFL Game.
+
+**Game State**:
+The situation in a SimGame at a point in time, including the teams, score, possession, down, field position, period, clock, timeouts, and whether the Game is complete. It contains the information needed to determine valid Play Types.
+
+Plays always start before the Clock runs out.
+
+**Rulebook**:
+The entity that interprets and can judge or qualify a completed Play's Events, in order and in the context of the pre-Play Game State and information such as Play Duration. It determines the resulting field position, Down, and score, uses the `possessionChange` Event to identify a change of possession, determines the Clock value at the end of the Play and whether it is running or stopped, and determines whether the Period has ended. It deterministically produces the next Game State and the set of valid Play Types for the next Play, without adding Events to the Play; the Game State contains the end-of-Play Clock value, and when the Clock is running, the Rulebook does not determine its value at the start of the next Play. It also determines valid Play Types for the initial Game State; a completed Game has no valid next Play Types.
+
+Future versions may handle more complex scenarios, while the Rulebook's main responsibility remains interpreting Plays to determine the resulting Game State and valid next Play Types.
+
+**Play Sheet**:
+The entity both Teams use to select the setup for the next Play, using the same selection logic for each Team. For each Play, it selects a valid Play Type from the perspective of the Team with possession, then chooses each Team's Formation for that Play Type and its Players on Field. Play Type selection uses weighted randomness influenced by the Down, Yards To Down, Yards To Goal, both Teams' scores, Period, Clock and its status, and both Teams' remaining timeouts. Formation selection depends only on the Play Type; Player selection depends only on the Formation and Players' attributes and roles. Both selections can use weighted randomness, and injury status can make a Player unavailable.
+
+**Yards To Down**:
+The distance the offense must gain for a first down.
+
+**Yards To Goal**:
+The distance from the ball's current position to the defense's goal line.
+
+**Simulated Game Result**:
+The final score and outcome of a completed SimGame.
+
+**Simulated Team Score**:
+The points a Simulated Team has accumulated in a SimGame.
+
+**Drive**:
+A sequence of Plays assigned to one team. A kickoff starts the receiving team's Drive, with possession already assigned to that team. For any other Play that changes possession, the Play belongs to the Drive of the team that had possession when the Play began; the next team's Drive begins with its next Play. A conversion attempt after a touchdown belongs to the touchdown Drive.
+
+**Play Type**:
+A recipe for building Plays that describes which Events can occur and their possible sequences. Different Plays generated from the same Play Type can follow different branches and have different outcomes, influenced by weighted random rolls and relevant Player Attributes.
+
+The initial Play Types are Kickoff, Pass, Run, Punt, Field Goal, Extra Point, Two Point Conversion, and Kneel.
+
+**Play**:
+A unit of action generated from one Play Type, with a defined start and end and one or more ordered Events.
+
+**Down**:
+The value from 1 to 4 that identifies the offense's current attempt to gain a first down.
+
+**Event**:
+An action, outcome, or milestone within a Play, including the details needed to interpret what occurred. Every Event belongs to a Play, including bookkeeping Events.
+
+**Snap**:
+The Event that starts a Play. Every Play except a Kickoff starts with a Snap as its first Event.
+

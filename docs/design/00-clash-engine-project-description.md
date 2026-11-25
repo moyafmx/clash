@@ -29,10 +29,10 @@ A person who plays football for an NFL Team. Within this project's scope, every 
 
 **Player Unit**:
 
-Group of players assigned to a specific phase of the game: offense, defense, or kicking/punting.
+Group of players assigned to a specific phase of the game: offense, defense, or kicking/punting. Each player belongs to one unit according to their position.
 
 **Player Position**:
-A position is a player's designated role within a unit, defining their primary responsibilities and functions during a game.
+A position is a player's designated position within a unit, defining their primary responsibilities and functions during a game. Each player has one position.
 
 Offense Player Positions: 
 
@@ -41,7 +41,9 @@ Offense Player Positions:
 
 Defense Player Positions: [DE, DT, NT, LB, CB, FS, SS]
 
-Kick/Punt Positions: [PK, P, LS, KR, PR]
+Kick/Punt Positions: [K, P, LS]
+
+Kick returner (KR) and punt returner (PR) are ongoing roles rather than positions. A player can have one or both return roles in addition to their position, without changing units.
 
 **Player Attributes:**
 
@@ -108,27 +110,27 @@ Timeouts for Home / Away Team.
 
 **Play:** 
 
-A Play is a set of ordered game events. The play has a defined starting and ending point. It is formally called a Down.
+A Play is a set of ordered game events generated from one Play Type. The play has a defined starting and ending point.
 
 **Play Type**: 
 
-Play classification based on its Defining Event.
+A recipe for generating a Play, describing the possible sequences of Events. A Play Type can branch into different sequences and outcomes.
 
 [Kickoff, Pass, Run, Punt, Field Goal, Extra Point, Two Point Conversion, Kneel]
 
 **Snap**: 
 
-the action for starting a play. However, Kickoffs do not have a snap.
+The first Event of a Play. Every Play starts with a Snap except Kickoffs, which have no Snap.
 
 **Formation for Offense / Defense Teams:** 
 
 number of on-field players in a unit assigned to each position.
 
-Offense formations are specified using only skill positions, since there are always five linemen on the field;
+Offense formations explicitly specify all skill positions, including exactly one QB, since there are always five linemen on the field;
 
 Defense formations are specified by the number of Linemen, Linebackers, and Defensive backs:
 
-Examples of Offense formation: [3 WR, 1 RB, 1 TE]; [2 WR, 2 RB, 2 TE]
+Examples of Offense formation: [1 QB, 3 WR, 1 RB, 1 TE]; [1 QB, 2 WR, 1 RB, 2 TE]
 
 Examples of Defense formation: [4-2-5], [3-4-4], [4,3,4]
 
@@ -146,6 +148,7 @@ Non-exhaustive list of events:
 
 | Group                        | Events                                                       |
 | ---------------------------- | ------------------------------------------------------------ |
+| Play start                   | `snap`                                                       |
 | Kickoffs                     | `kickoff`, `onsideKick`, `touchbackKick`, `kickReturn`, `onsideKickRecovery`, `kickReturnTD` |
 | Punts                        | `punt`, `touchbackPunt`, `puntReturn`, `puntReturnTD`        |
 | Runs                         | `rush`, `rushTD`, `kneel`                                    |
@@ -153,6 +156,6 @@ Non-exhaustive list of events:
 | Kicks for points             | `ExtraPointGood`,`ExtraPointMissed `, ``FieldGoalGood`,`FieldGoalMissed `, ` |
 | Fumbles                      | `Fumble`, `FumbleRecovery`, `FumbleTD`, `touchbackFumble`    |
 | Two-point tries and safeties | `TwoPtConversion`, `TwoPtConversionMade`, `defSafety`        |
-| Bookkeeping                  | `possessionChange` (kickoff, punt, missed field goal or turnover), `tackle`, `StartOfDrive` |
+| Bookkeeping                  | `possessionChange` (kickoff, punt, missed field goal or turnover), `tackle` |
 
 ## 
