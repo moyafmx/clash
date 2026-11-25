@@ -1,0 +1,84 @@
+export type TeamId = string & { readonly __brand: 'TeamId' };
+export type SimGameId = string & { readonly __brand: 'SimGameId' };
+export type PlayerId = string & { readonly __brand: 'PlayerId' };
+export type TeamShortName = string & { readonly __brand: 'TeamShortName' };
+export type BaseRating = number & { readonly __brand: 'BaseRating' };
+export type PlayerAge = number & { readonly __brand: 'PlayerAge' };
+
+export interface SimTeam { teamId: TeamId; shortName: TeamShortName }
+export interface SimGame { simGameId: SimGameId; homeTeamId: TeamId; awayTeamId: TeamId }
+export type PlayerPosition =
+  | { position: 'QB'; detailedPosition: 'QB'; playerUnit: 'offense' }
+  | { position: 'RB'; detailedPosition: 'RB'; playerUnit: 'offense' }
+  | { position: 'WR'; detailedPosition: 'WR'; playerUnit: 'offense' }
+  | { position: 'TE'; detailedPosition: 'TE'; playerUnit: 'offense' }
+  | { position: 'OL'; detailedPosition: 'LT' | 'LG' | 'C' | 'RG' | 'RT'; playerUnit: 'offense' }
+  | { position: 'OL'; detailedPosition: 'LS'; playerUnit: 'kicking' }
+  | { position: 'DL'; detailedPosition: 'DE' | 'DT' | 'NT'; playerUnit: 'defense' }
+  | { position: 'DP'; detailedPosition: 'LB' | 'CB' | 'FS' | 'SS'; playerUnit: 'defense' }
+  | { position: 'K'; detailedPosition: 'K' | 'P'; playerUnit: 'kicking' };
+
+export interface BaseRatings {
+  hgt: BaseRating; stre: BaseRating; spd: BaseRating; endu: BaseRating;
+  thv: BaseRating; thp: BaseRating; tha: BaseRating; bsc: BaseRating;
+  elu: BaseRating; rtr: BaseRating; hnd: BaseRating; rbk: BaseRating;
+  pbk: BaseRating; pcv: BaseRating; tck: BaseRating; prs: BaseRating;
+  rns: BaseRating; kpw: BaseRating; kac: BaseRating; ppw: BaseRating; pac: BaseRating;
+}
+export interface PlayerFields {
+  playerId: PlayerId; name: string; teamId: TeamId; age: PlayerAge;
+  injuryStatus: 'healthy' | 'injured'; baseRatings: BaseRatings;
+}
+export type Player = PlayerFields & PlayerPosition;
+
+export const ratingKeys: readonly (keyof BaseRatings)[] = Object.freeze([
+  'hgt', 'stre', 'spd', 'endu', 'thv', 'thp', 'tha', 'bsc', 'elu', 'rtr', 'hnd',
+  'rbk', 'pbk', 'pcv', 'tck', 'prs', 'rns', 'kpw', 'kac', 'ppw', 'pac',
+]);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+function isTeamId(value: unknown): value is TeamId {
+  return typeof value === 'string' && value.length === 4 && /^tm(0[1-9]|[12][0-9]|3[0-2])$/.test(value);
+}
+function isGameId(value: unknown): value is SimGameId {
+  return typeof value === 'string' && value.length === 6 && /^sg[0-9]{4}$/.test(value) && value !== 'sg0000';
+}
+function isPlayerId(value: unknown): value is PlayerId {
+  return typeof value === 'string' && value.length === 6 && /^pl[1-9][0-9]{3}$/.test(value);
+}
+function isShortName(value: unknown): value is TeamShortName {
+  return typeof value === 'string' && value.length >= 2 && value.length <= 3 && /^[A-Z]{2,3}$/.test(value);
+}
+function isAge(value: unknown): value is PlayerAge {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 2147483647;
+}
+function isRating(value: unknown): value is BaseRating {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 100;
+}
+function isRatings(value: unknown): value is BaseRatings {
+  return isRecord(value) && ratingKeys.every(key => isRating(value[key]));
+}
+function isPosition(value: Record<string, unknown>): value is Record<string, unknown> & PlayerPosition {
+  const { position, detailedPosition: detail, playerUnit: unit } = value;
+  return (unit === 'offense' && position === detail && ['QB', 'RB', 'WR', 'TE'].some(item => item === position))
+    || (unit === 'offense' && position === 'OL' && ['LT', 'LG', 'C', 'RG', 'RT'].some(item => item === detail))
+    || (unit === 'kicking' && position === 'OL' && detail === 'LS')
+    || (unit === 'defense' && position === 'DL' && ['DE', 'DT', 'NT'].some(item => item === detail))
+    || (unit === 'defense' && position === 'DP' && ['LB', 'CB', 'FS', 'SS'].some(item => item === detail))
+    || (unit === 'kicking' && position === 'K' && (detail === 'K' || detail === 'P'));
+}
+
+export function parseSimTeam(value: unknown): SimTeam {
+  if (!isRecord(value) || !isTeamId(value.teamId) || !isShortName(value.shortName)) throw new TypeError('Invalid Simulated Team');
+  return { teamId: value.teamId, shortName: value.shortName };
+}
+export function parseSimGame(value: unknown): SimGame {
+  if (!isRecord(value) || !isGameId(value.simGameId) || !isTeamId(value.homeTeamId) || !isTeamId(value.awayTeamId) || value.homeTeamId === value.awayTeamId) throw new TypeError('Invalid SimGame');
+  return { simGameId: value.simGameId, homeTeamId: value.homeTeamId, awayTeamId: value.awayTeamId };
+}
+export function parsePlayer(value: unknown): Player {
+  if (!isRecord(value) || !isPlayerId(value.playerId) || typeof value.name !== 'string' || !/\S/u.test(value.name) || [...value.name].length > 60 || !isTeamId(value.teamId) || !isAge(value.age) || (value.injuryStatus !== 'healthy' && value.injuryStatus !== 'injured') || !isRatings(value.baseRatings) || !isPosition(value)) throw new TypeError('Invalid Player');
+  return { ...value, playerId: value.playerId, name: value.name, teamId: value.teamId, age: value.age, injuryStatus: value.injuryStatus, baseRatings: value.baseRatings };
+}
