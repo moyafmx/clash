@@ -2,21 +2,26 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.1         | Draft  | 2026/11/24   |
+| 0.4         | Draft  | 2026/11/25   |
 
-This initial model describes the record of a football game. It uses the language in the [Clash glossary](/home/fmoya/arco/castelo/build/swe/clash/GLOSSARY.md). Teams are referenced here but not expanded as entities. Play Type scripts and Rulebook behavior are outside this model.
+This initial model describes the record of a football game. It uses the language in the [Clash glossary](/home/fmoya/arco/castelo/build/swe/clash/GLOSSARY.md). Play Type scripts and Rulebook behavior are outside this model.
 
 ## Entities and identity
 
-Each SimGame, Drive, Play, Event, and Game State has its own identity. Correcting its details does not make it a different entity. This model does not prescribe an ID format or storage scheme.
+Each Simulated Team, SimGame, Drive, Play, Event, and Game State has its own identity. Correcting its details does not make it a different entity. This model does not prescribe an ID format or storage scheme.
 
 | Entity | Attributes and references |
 |---|---|
-| **SimGame** | Identity; two participating Simulated Teams. |
-| **Drive** | Identity; assigned Simulated Team; position in its SimGame. |
-| **Play** | Identity; type; position in its Drive; Duration in game-clock time; Clock Status immediately after the Play (running or stopped). |
-| **Event** | Identity; kind; details relevant to interpreting it; position in its Play. |
-| **Game State** | Identity; teams, scores, possession, down, field position, period, Clock and its running or stopped status, timeouts, and whether the SimGame is complete. |
+| **Simulated Team** | `teamId`; `shortName`; `teamName`; `region`. |
+| **SimGame** | `simGameId`; `homeTeamId` and `awayTeamId` for the two participating Simulated Teams. |
+| **Drive** | `driveId`; `teamId` of the assigned Simulated Team; `driveOrder` in its SimGame. |
+| **Play** | `playId`; type; `playOrder` in its Drive; Duration in game-clock time; Clock Status immediately after the Play (running or stopped). |
+| **Event** | `eventId`; kind; details relevant to interpreting it; `eventOrder` in its Play. |
+| **Game State** | `gameStateId`; teams, scores, possession, down, field position, period, Clock and its running or stopped status, timeouts, and whether the SimGame is complete. |
+
+Each property defined by an entity has a distinct name across entities. References may reuse the name of the identity they reference, such as `teamId`.
+
+A Simulated Team's `teamName` excludes its geographic `region`. Every Simulated Team has a nonblank `teamName` and `region`, with surrounding whitespace removed. Team names are unique without regard to capitalization; multiple Teams may share a region. Neither field has a specified maximum length.
 
 A Play's type identifies it as a Kickoff, Pass, or another kind of Play. The scripts for Play Types are maintained and versioned in code; Play Type is not an entity in this model.
 
@@ -43,6 +48,9 @@ Clock means the Game Clock, never the Play Clock or a real-life clock. Play Dura
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.4     | 2026/11/25 | Clarify Team name uniqueness by lowercase comparison. |
+| 0.3     | 2026/11/25 | Give entity properties distinct names. |
+| 0.2     | 2026/11/25 | Add Simulated Team name and geographic region. |
 | 0.1     | 2026/11/24 | Definition of initial entities: SimGame, Drive, Play, Event, Game State. |
 |         |            |                                                              |
 |         |            |                                                              |

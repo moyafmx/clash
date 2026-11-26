@@ -3,17 +3,19 @@ import assert from 'node:assert/strict';
 import { parseTeamRow, parseGameRow, parsePlayerRow, teamToRow, gameToRow, playerToRow } from '../src/rows.ts';
 
 test('maps team and game rows both ways and rejects bad values', () => {
-  const team = { team_id: 'tm01', short_name: 'CLE' };
+  const team = { team_id: 'tm01', short_name: 'CLE', team_name: 'Browns', region: 'Cleveland' };
   const game = { sim_game_id: 'sg0001', home_team_id: 'tm01', away_team_id: 'tm02' };
   assert.deepEqual(teamToRow(parseTeamRow(team)), team);
+  assert.deepEqual(teamToRow(parseTeamRow({ ...team, team_name: ' Browns ', region: ' Cleveland ' })), team);
   assert.deepEqual(gameToRow(parseGameRow(game)), game);
   assert.throws(() => parseTeamRow({ ...team, team_id: 1 }));
+  assert.throws(() => parseTeamRow({ ...team, team_name: '\t' }));
   assert.throws(() => parseGameRow({ ...game, away_team_id: 'tm01' }));
 });
 
 test('maps every player rating and rejects missing or invalid row values', () => {
   const ratings = Object.fromEntries('hgt stre spd endu thv thp tha bsc elu rtr hnd rbk pbk pcv tck prs rns kpw kac ppw pac'.split(' ').map((key, i) => [key, i]));
-  const row = { player_id: 'pl1000', name: 'Example', team_id: 'tm01', age: 25, position: 'OL', detailed_position: 'LS', player_unit: 'kicking', injury_status: 'healthy', ...ratings };
+  const row = { player_id: 'pl1000', player_name: 'Example', team_id: 'tm01', age: 25, position: 'OL', detailed_position: 'LS', player_unit: 'kicking', injury_status: 'healthy', ...ratings };
   assert.deepEqual(playerToRow(parsePlayerRow(row)), row);
   assert.throws(() => parsePlayerRow({ ...row, age: '25' }));
   const { hgt, ...withoutHeight } = row;

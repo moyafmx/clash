@@ -1,25 +1,32 @@
 CREATE TABLE sim_teams (
     team_id varchar(4) PRIMARY KEY,
     short_name varchar(3) NOT NULL UNIQUE,
+    team_name varchar NOT NULL,
+    region varchar NOT NULL,
+    CONSTRAINT sim_teams_team_name_normalized CHECK (CHAR_LENGTH(team_name) > 0 AND SUBSTRING(team_name FROM 1 FOR 1) NOT SIMILAR TO '[[:space:]                 　﻿]' AND SUBSTRING(team_name FROM CHAR_LENGTH(team_name) FOR 1) NOT SIMILAR TO '[[:space:]                 　﻿]'),
+    CONSTRAINT sim_teams_region_normalized CHECK (CHAR_LENGTH(region) > 0 AND SUBSTRING(region FROM 1 FOR 1) NOT SIMILAR TO '[[:space:]                 　﻿]' AND SUBSTRING(region FROM CHAR_LENGTH(region) FOR 1) NOT SIMILAR TO '[[:space:]                 　﻿]'),
     CONSTRAINT sim_teams_team_id_format
-        CHECK (team_id ~ '^tm(0[1-9]|[12][0-9]|3[0-2])$'),
+        CHECK (team_id SIMILAR TO 'tm(0[1-9]|[12][0-9]|3[0-2])'),
     CONSTRAINT sim_teams_short_name_format
-        CHECK (short_name ~ '^[A-Z]{2,3}$')
+        CHECK (short_name SIMILAR TO '[A-Z]{2,3}')
 );
+
+-- DuckDB requires an expression index for case-insensitive uniqueness.
+CREATE UNIQUE INDEX sim_teams_team_name_ci ON sim_teams (LOWER(team_name));
 
 CREATE TABLE sim_games (
     sim_game_id varchar(6) PRIMARY KEY,
     home_team_id varchar(4) NOT NULL REFERENCES sim_teams (team_id),
     away_team_id varchar(4) NOT NULL REFERENCES sim_teams (team_id),
     CONSTRAINT sim_games_sim_game_id_format
-        CHECK (sim_game_id ~ '^sg[0-9]{4}$' AND sim_game_id <> 'sg0000'),
+        CHECK (sim_game_id SIMILAR TO 'sg[0-9]{4}' AND sim_game_id <> 'sg0000'),
     CONSTRAINT sim_games_distinct_teams
         CHECK (home_team_id <> away_team_id)
 );
 
 CREATE TABLE players (
     player_id varchar(6) PRIMARY KEY,
-    name varchar(60) NOT NULL,
+    player_name varchar(60) NOT NULL,
     team_id varchar(4) NOT NULL REFERENCES sim_teams (team_id),
     age integer NOT NULL CHECK (age >= 0),
     position varchar(2) NOT NULL,
@@ -47,8 +54,10 @@ CREATE TABLE players (
     kac integer NOT NULL CHECK (kac BETWEEN 0 AND 100),
     ppw integer NOT NULL CHECK (ppw BETWEEN 0 AND 100),
     pac integer NOT NULL CHECK (pac BETWEEN 0 AND 100),
-    CONSTRAINT players_player_id_format CHECK (player_id ~ '^pl[1-9][0-9]{3}$'),
-    CONSTRAINT players_name_not_blank CHECK (name ~ '[^[:space:]]'),
+    CONSTRAINT players_player_id_format CHECK (player_id SIMILAR TO 'pl[1-9][0-9]{3}'),
+    -- Non-ASCII whitespace: U+00A0, U+1680, U+2000-U+200A, U+2028, U+2029, U+202F, U+205F, U+3000, U+FEFF.
+    CONSTRAINT players_name_not_blank CHECK (player_name NOT SIMILAR TO '[[:space:]                 　﻿]*'),
+    CONSTRAINT players_name_max_length CHECK (CHAR_LENGTH(player_name) <= 60),
     CONSTRAINT players_position_combination CHECK (
         (player_unit = 'offense' AND position = detailed_position AND position IN ('QB', 'RB', 'WR', 'TE')) OR
         (player_unit = 'offense' AND position = 'OL' AND detailed_position IN ('LT', 'LG', 'C', 'RG', 'RT')) OR

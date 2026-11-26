@@ -24,7 +24,7 @@ The football participants of an NFL Franchise at a given time, considered collec
 All NFL Players belonging to an NFL Team.
 
 **Simulated Team**:
-A team in the simulation that belongs to one NFL Franchise and is named and modeled after an NFL Team.
+A team in the simulation that belongs to one NFL Franchise and is named and modeled after an NFL Team. It has a name that excludes its geographic region, and an associated geographic region.
 
 **Simulated Team Roster**:
 All Players belonging to a Simulated Team; its size is not fixed.

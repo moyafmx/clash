@@ -2,9 +2,17 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.1         | Draft  | 2026/11/24   |
+| 0.6         | Draft  | 2026/11/25   |
 
 This model defines Simulated Teams, SimGames, and Players, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](/home/fmoya/arco/castelo/build/swe/clash/GLOSSARY.md). Drives, Plays, Events, Game States, and the remaining details of Simulated Teams and Players are deferred.
+
+## Database portability
+
+The database engine can be switched between database management systems. The initial implementation uses DuckDB. Use ANSI SQL as the default. If an implementation requires a specific SQL dialect, prefer PostgreSQL over other dialects.
+
+Each property defined by an entity has a distinct name across entities. References may reuse the name of the identity they reference, such as `teamId`. SQL and JSON use snake-case equivalents of the TypeScript property names.
+
+The SQL examples below use PostgreSQL-specific syntax where noted. They describe the data constraints and are not a guarantee that every engine enforces them identically. Verify the constraints on the selected database engine.
 
 ## TypeScript
 
@@ -16,6 +24,8 @@ type TeamShortName = string & { readonly __brand: "TeamShortName" };
 interface SimTeam {
   teamId: TeamId;
   shortName: TeamShortName;
+  teamName: string;
+  region: string;
 }
 
 interface SimGame {
@@ -27,9 +37,11 @@ interface SimGame {
 
 The branded types are strings at runtime but cannot be interchanged in TypeScript. Application code assigns IDs and validates values before treating them as branded types. External JSON and database rows must be validated at the boundary. The interfaces alone do not enforce that a game's team IDs differ or refer to existing teams.
 
-- `TeamId`: `tm01` through `tm32`. An ID stays with the team if its short name changes.
+- `TeamId`: `tm01` through `tm32`. The Team ID is separate from the short name. Team short names do not change.
 - `SimGameId`: `sg0001` through `sg9999`. The format must change if more IDs are needed.
 - `TeamShortName`: two or three uppercase letters, such as `CLE` or `NE`. It identifies the NFL team the Simulated Team is modeled after; this slice has no separate NFL Team ID.
+
+`teamName` is the Team name without the geographic region, such as `Chiefs`. `region` is its geographic name, such as `Kansas City`. Both are required strings with at least one non-whitespace character. Remove leading and trailing whitespace before storing either value. Team names are unique when their lowercase forms are compared; regions need not be unique. Neither field has a specified maximum length.
 
 The dataset is expected to contain 32 teams, but the model does not require every team row to exist at all times. The valid Team ID range limits the available distinct IDs to 32.
 
@@ -77,7 +89,7 @@ interface BaseRatings {
 
 interface PlayerFields {
   playerId: PlayerId;
-  name: string;
+  playerName: string;
   teamId: TeamId;
   age: PlayerAge;
   injuryStatus: "healthy" | "injured";
@@ -89,16 +101,20 @@ type Player = PlayerFields & PlayerPosition;
 
 `Player` combines common fields with a union of valid position combinations, so TypeScript can reject conflicting combinations. `position` is the default simplified position; `detailedPosition` determines both it and `playerUnit`. A long snapper is `OL` / `LS` / `kicking`. Returner roles are not modeled.
 
-`PlayerId` is `pl1000` through `pl9999` and stays with the Player when their team changes. `teamId` refers to the current team; transfer history is outside this slice. A name is required and must contain a non-whitespace character. Names need not be unique; a name is not a guaranteed unique identifier for an NFL Player. The initial model has no separate NFL Player ID.
+`PlayerId` is `pl1000` through `pl9999` and stays with the Player when their team changes. `teamId` refers to the current team; transfer history is outside this slice. `playerName` is required and must contain a non-whitespace character. Player names need not be unique; a Player name is not a guaranteed unique identifier for an NFL Player. The initial model has no separate NFL Player ID.
 
-Each of the 21 Base Ratings, including `hgt`, is a required integer from 0 to 100. `hgt` is a rating, not a height measurement. Age is a nonnegative whole number. Validate IDs, ages, ratings, names, and position combinations at data boundaries. PostgreSQL's integer type has a finite range, so values written there must fit its range; no domain-specific upper age limit is defined.
+Each of the 21 Base Ratings, including `hgt`, is a required integer from 0 to 100. `hgt` is a rating, not a height measurement. Age is a nonnegative whole number. Validate IDs, ages, ratings, names, and position combinations at data boundaries. The selected database engine may limit the range of its integer type. Values written to it must fit that range; no domain-specific upper age limit is defined.
 
-## PostgreSQL
+## SQL schema examples
+
+These examples use PostgreSQL syntax for regular-expression checks. Their constraints express the logical model; use ANSI SQL where possible and verify the implementation on DuckDB. DuckDB does not enforce the length specified in `VARCHAR(n)`, so the implementation must enforce length limits separately. DuckDB 1.5 treats `~` as a full-string match, so the Player name check below rejects valid multi-character names and requires adaptation.
 
 ```sql
 CREATE TABLE sim_teams (
     team_id varchar(4) PRIMARY KEY,
     short_name varchar(3) NOT NULL UNIQUE,
+    team_name varchar NOT NULL,
+    region varchar NOT NULL,
     CONSTRAINT sim_teams_team_id_format
         CHECK (team_id ~ '^tm(0[1-9]|[12][0-9]|3[0-2])$'),
     CONSTRAINT sim_teams_short_name_format
@@ -116,6 +132,8 @@ CREATE TABLE sim_games (
 );
 ```
 
+The Team SQL example defines the new columns but does not enforce their nonblank, whitespace normalization, or lowercase name uniqueness rules. The implementation enforces these rules in DuckDB, using a PostgreSQL-compatible unique index on `LOWER(team_name)` as an exception to the ANSI SQL preference.
+
 Primary keys reject duplicate IDs. Foreign keys reject references to missing teams and prevent deleting or changing a team ID while it is referenced. If an ID allocation collides, the insert fails; the application is responsible for choosing another available ID. The database does not generate IDs or require exactly 32 team rows.
 
 ### Players
@@ -123,7 +141,7 @@ Primary keys reject duplicate IDs. Foreign keys reject references to missing tea
 ```sql
 CREATE TABLE players (
     player_id varchar(6) PRIMARY KEY,
-    name varchar(60) NOT NULL,
+    player_name varchar(60) NOT NULL,
     team_id varchar(4) NOT NULL REFERENCES sim_teams (team_id),
     age integer NOT NULL CHECK (age >= 0),
     position varchar(2) NOT NULL,
@@ -152,7 +170,7 @@ CREATE TABLE players (
     ppw integer NOT NULL CHECK (ppw BETWEEN 0 AND 100),
     pac integer NOT NULL CHECK (pac BETWEEN 0 AND 100),
     CONSTRAINT players_player_id_format CHECK (player_id ~ '^pl[1-9][0-9]{3}$'),
-    CONSTRAINT players_name_not_blank CHECK (name ~ '[^[:space:]]'),
+    CONSTRAINT players_name_not_blank CHECK (player_name ~ '[^[:space:]]'),
     CONSTRAINT players_position_combination CHECK (
         (player_unit = 'offense' AND position = detailed_position AND position IN ('QB', 'RB', 'WR', 'TE')) OR
         (player_unit = 'offense' AND position = 'OL' AND detailed_position IN ('LT', 'LG', 'C', 'RG', 'RT')) OR
@@ -164,7 +182,7 @@ CREATE TABLE players (
 );
 ```
 
-The foreign key points to the Player's current team and prevents deleting or changing a referenced team ID. The application assigns Player IDs; the primary key rejects collisions. `name` allows at most 60 characters, and is not unique. Each rating is required and constrained independently.
+The foreign key points to the Player's current team and prevents deleting or changing a referenced team ID. The application assigns Player IDs; the primary key rejects collisions. `player_name` allows at most 60 characters, and is not unique. Each rating is required and constrained independently.
 
 ## JSON
 
@@ -173,11 +191,11 @@ Each object represents one SQL row. JSON field names match SQL column names; map
 Example Simulated Team rows:
 
 ```json
-{"team_id": "tm01", "short_name": "CLE"}
+{"team_id": "tm01", "short_name": "CLE", "team_name": "Browns", "region": "Cleveland"}
 ```
 
 ```json
-{"team_id": "tm02", "short_name": "NE"}
+{"team_id": "tm02", "short_name": "NE", "team_name": "Patriots", "region": "New England"}
 ```
 
 Example SimGame row referring to those teams:
@@ -195,7 +213,7 @@ The 21 ratings are top-level SQL columns and JSON fields. The application groups
 ```json
 {
   "player_id": "pl1000",
-  "name": "Example Player",
+  "player_name": "Example Player",
   "team_id": "tm01",
   "age": 25,
   "position": "OL",
@@ -230,6 +248,11 @@ The 21 ratings are top-level SQL columns and JSON fields. The application groups
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.6     | 2026/11/25 | Clarify Team name uniqueness by lowercase comparison. |
+| 0.5     | 2026/11/25 | Give entity properties distinct names. |
+| 0.4     | 2026/11/25 | Add Simulated Team name and geographic region. |
+| 0.3     | 2026/11/25 | Clarify that Team short names do not change. |
+| 0.2     | 2026/11/25 | Clarify database portability, SQL dialect preference, and initial DuckDB engine. |
 | 0.1     | 2026/11/24 | Definition of initial entities: Teams, SimGames, and Players. |
 |         |            |                                                              |
 |         |            |                                                              |
