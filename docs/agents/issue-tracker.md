@@ -18,6 +18,16 @@ Create a new file under `.scratch/<feature-slug>/` (creating the directory if ne
 
 Read the file at the referenced path. The user will normally pass the path or the issue number directly.
 
+## When a skill finishes a ticket
+
+Before committing the work that completes a ticket:
+
+1. Set its `Status:` line to `resolved`.
+2. Append an entry under `## Comments` saying what was done and how it was verified (e.g. `npm test` passing).
+3. Include the ticket file in the same commit as the code, so the status and the work land together.
+
+A spec is resolved when every ticket under its `issues/` is resolved. Set the spec's `Status:` line to `resolved` in the commit that resolves its last ticket. A spec with no tickets is resolved like a ticket.
+
 ## Wayfinding operations
 
 Used by `/wayfinder`. The **map** is a file with one **child** file per ticket.

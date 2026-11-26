@@ -1,6 +1,6 @@
 # Create Players from the supplied seed file
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Problem Statement
 
@@ -59,3 +59,7 @@ The accompanying `espn-positions.csv` supplies all 691 missing Detailed Position
 When no detailed ESPN position is available, use these simplifying assumptions: ESPN `OT` or `OL` → `LT`, `G` → `LG`, and `S` → `FS`; when no usable ESPN match exists, source `OL` → `LT`, `DL` → `DT`, and `S` → `FS`. These defaults are simulation assumptions, not verified player positions. Unique ESPN candidates and name-suffix variations may be treated as matches even when the ESPN birth year differs; retain the birth year and Team assignment from the original seed file.
 
 The mapping contains 315 explicit roster positions, 356 first-listed depth-chart positions, and 20 defaulted positions. The CSV flags 79 records with matching or position assumptions. This is a snapshot of ESPN research, not a claim that every match or position was individually verified.
+
+## Comments
+
+- 2026-11-25: Resolved retroactively. Implemented in 19a056b; `npm test` passes (8/8).

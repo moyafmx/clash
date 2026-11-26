@@ -1,6 +1,6 @@
 # Create the initial 32 Simulated Teams
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Problem Statement
 
@@ -86,3 +86,7 @@ Create the 32 Simulated Teams listed below using the existing Team model and Duc
 ## Further Notes
 
 The source text is a sequence of record fragments rather than a complete JSON document. The table above transcribes its values; it is the data contract for this spec. This spec does not itself populate the database.
+
+## Comments
+
+- 2026-11-25: Resolved retroactively. Implemented in 49faf6c, 9a93a5f; `npm test` passes (8/8).

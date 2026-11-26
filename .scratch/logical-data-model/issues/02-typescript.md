@@ -1,6 +1,6 @@
 # Implement TypeScript domain model and validation
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** None
 **Source:** former GitHub issue #2
 
@@ -25,3 +25,6 @@ Provide TypeScript domain representations and validation for Simulated Teams, Si
 
 None (can start immediately).
 
+## Comments
+
+- 2026-11-25: Resolved retroactively. Implemented in 98b525f; `npm test` passes (8/8).

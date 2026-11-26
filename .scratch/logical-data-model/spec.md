@@ -1,5 +1,7 @@
 # Implement initial logical data model for teams, games, and players
 
+**Status:** resolved
+
 > Historical GitHub spec #1. The current logical data model and local SQL ticket supersede its PostgreSQL-engine and Team short-name change assumptions.
 
 ## Problem Statement
@@ -62,3 +64,6 @@ Provide TypeScript representations and validated data boundaries for Simulated T
 
 The conceptual model describes the wider game record; this spec implements only the explicitly defined logical-data-model slice. The logical model is a draft, and its PostgreSQL and JSON sections provide the precise field-level contracts; the numeric Player fields in its JSON example clarify that its general sentence saying JSON values are strings does not apply to age and ratings.
 
+## Comments
+
+- 2026-11-25: Resolved: all three tickets resolved.

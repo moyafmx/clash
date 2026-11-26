@@ -1,6 +1,6 @@
 # Implement JSON row validation and mapping
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 02-typescript.md
 **Source:** former GitHub issue #4
 
@@ -19,4 +19,6 @@ Provide validated JSON row representations and bidirectional mapping to TypeScri
 - [ ] Reject malformed rows, missing fields, wrong JSON types, and invalid field values at the boundary, using the TypeScript model's validation.
 - [ ] Cover round trips and invalid rows with behavior-focused tests; do not claim a single JSON object proves uniqueness or referenced-Team existence.
 
+## Comments
 
+- 2026-11-25: Resolved retroactively. Implemented in 98b525f; `npm test` passes (8/8).

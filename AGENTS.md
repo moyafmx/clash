@@ -6,6 +6,8 @@
 
 Issues are tracked as local Markdown files under `.scratch/<feature-slug>/`. See `docs/agents/issue-tracker.md`.
 
+No automation closes local tickets. When your work completes a ticket or spec, resolve it as described in `docs/agents/issue-tracker.md` ("When a skill finishes a ticket") in the same commit.
+
 ### Triage labels
 
 Default five-role vocabulary (needs-triage, needs-info, ready-for-agent, ready-for-human, wontfix). See `docs/agents/triage-labels.md`.
