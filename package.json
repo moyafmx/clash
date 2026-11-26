@@ -6,8 +6,11 @@
     "node": ">=24"
   },
   "scripts": {
+    "check": "npm run -s typecheck && npm run -s check:docs && npm test",
     "test": "node --test test/*.test.mjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check:docs": "node scripts/check-docs.mjs",
+    "db:rebuild": "python3 scripts/rebuild-db.py"
   },
   "devDependencies": {
     "typescript": "^5.9.3"

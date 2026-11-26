@@ -20,11 +20,16 @@ The domain is described in layers. Each layer owns one kind of fact and links to
 | `GLOSSARY.md` | What each domain term means |
 | `docs/design/CONCEPTUAL-MODEL.md` | Entities, identity, and relationships |
 | `docs/design/LOGICAL-DATA-MODEL.md` | Attributes, keys, constraints, and storage shape |
-| `src/`, `sql/`, `test/` | The implementation of the logical model |
+| `docs/adr/` | Hard-to-reverse decisions behind the models |
+| `src/`, `database/`, `test/` | The implementation of the logical model |
 
 `docs/design/00-clash-engine-project-description.md` is a frozen historical brief. Read it for background only; never edit it or cite it as current.
 
 When you change one layer, apply the change to every layer above it that it affects, top-down and in the same commit, and bump each edited document's version line. Only changes of **meaning** (a new or renamed concept, a changed relationship or rule) propagate upward. Attribute, type, and constraint details stay in the logical model; the glossary stays free of implementation details.
+
+`npm run check:docs` enforces the mechanical parts: no glossary `_Avoid_` term in code or current docs, and each design doc's version header matching its latest Revision History row.
+
+After changing `database/schema.sql` or the seed files in `data/`, rebuild the local database with `npm run db:rebuild`. One-off scripts that rewrite seed data for a model change are throwaway: run them from outside the repo and do not commit them.
 
 ## File structure
 

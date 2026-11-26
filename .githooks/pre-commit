@@ -1,0 +1,4 @@
+#!/bin/sh
+# Runs every repo check before a commit. Enable once per clone:
+#   git config core.hooksPath .githooks
+exec npm run -s check

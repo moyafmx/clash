@@ -1,0 +1,61 @@
+// Mechanical checks for the domain document stack (see docs/agents/domain.md).
+// 1. No term listed under `_Avoid_` in GLOSSARY.md appears in code or current docs.
+// 2. Each design doc's `Doc Version` header matches the top row of its Revision History.
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+
+const HISTORY_HEADING = '## Appendix: Revision History';
+const FROZEN = new Set(['docs/design/00-clash-engine-project-description.md']);
+const SCANNED = ['src', 'test', 'database/schema.sql', 'docs/design', 'docs/adr', 'GLOSSARY.md'];
+
+function files(path) {
+  if (statSync(path).isFile()) return [path];
+  return readdirSync(path).flatMap(name => files(join(path, name)));
+}
+
+const glossary = readFileSync('GLOSSARY.md', 'utf8');
+const avoided = glossary.split('\n')
+  .filter(line => line.startsWith('_Avoid_:'))
+  .flatMap(line => line.slice('_Avoid_:'.length).split(','))
+  .map(term => term.trim())
+  .filter(Boolean);
+const escape = term => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const avoidedPattern = new RegExp(`\\b(${avoided.map(escape).join('|')})`);
+
+const failures = [];
+
+for (const file of SCANNED.flatMap(files)) {
+  if (FROZEN.has(file)) continue;
+  const text = readFileSync(file, 'utf8');
+  // Revision history records what was true at the time, so old terms are allowed there.
+  const current = text.split(HISTORY_HEADING)[0];
+  current.split('\n').forEach((line, index) => {
+    if (line.startsWith('_Avoid_:')) return;
+    const match = line.match(avoidedPattern);
+    if (match) failures.push(`${file}:${index + 1}: uses avoided glossary term "${match[1]}"`);
+  });
+}
+
+function firstDataRow(lines, headerIndex) {
+  // A Markdown table: header row, separator row, then data rows.
+  const row = lines[headerIndex + 2] ?? '';
+  return row.split('|').map(cell => cell.trim())[1] ?? '';
+}
+
+for (const file of files('docs/design')) {
+  if (FROZEN.has(file) || !file.endsWith('.md')) continue;
+  const lines = readFileSync(file, 'utf8').split('\n');
+  const header = lines.findIndex(line => /^\|\s*Doc Version\s*\|/.test(line));
+  const historyHeading = lines.indexOf(HISTORY_HEADING);
+  if (header === -1 || historyHeading === -1) continue;
+  const historyTable = lines.findIndex((line, index) => index > historyHeading && /^\|\s*Version\s*\|/.test(line));
+  const docVersion = firstDataRow(lines, header);
+  const latest = historyTable === -1 ? '' : firstDataRow(lines, historyTable);
+  if (docVersion !== latest) failures.push(`${file}: Doc Version ${docVersion || '(none)'} does not match latest Revision History row ${latest || '(none)'}`);
+}
+
+if (failures.length) {
+  console.error(failures.join('\n'));
+  process.exit(1);
+}
+console.log(`docs ok: ${avoided.length} avoided terms checked, design doc versions match their history`);
