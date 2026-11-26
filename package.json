@@ -6,13 +6,15 @@
     "node": ">=24"
   },
   "scripts": {
-    "check": "npm run -s typecheck && npm run -s check:docs && npm test",
-    "test": "node --test test/*.test.mjs",
+    "check": "npm run -s check:sources && npm run -s typecheck && npm run -s check:docs && npm test",
+    "test": "node --test test/*.test.ts",
     "typecheck": "tsc --noEmit",
     "check:docs": "node scripts/check-docs.mjs",
-    "db:rebuild": "python3 scripts/rebuild-db.py"
+    "db:rebuild": "python3 scripts/rebuild-db.py",
+    "check:sources": "node scripts/check-sources.mjs"
   },
   "devDependencies": {
+    "@types/node": "^24.19.4",
     "typescript": "^5.9.3"
   }
 }

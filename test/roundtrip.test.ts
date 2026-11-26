@@ -6,7 +6,9 @@ import { parseTeam, parseGame, parsePlayer, ratingKeys } from '../src/model.ts';
 import { teamToRow, gameToRow, playerToRow, parseTeamRow, parseGameRow, parsePlayerRow } from '../src/rows.ts';
 
 // Loads rows, in order, into DuckDB built from the real schema and returns each table's rows as read back.
-function throughDuckDb(tables) {
+type Row = Record<string, unknown>;
+
+function throughDuckDb(tables: [table: string, rows: object[]][]): Record<string, Row[]> {
   const program = `import json, sys, duckdb
 from pathlib import Path
 tables=json.load(sys.stdin)
@@ -40,10 +42,10 @@ test('Team, Game, and Player survive a JSON and DuckDB round trip', () => {
 });
 
 test('every seeded Team and Player loads with resolved references', () => {
-  const teamRows = JSON.parse(readFileSync('data/teams.json', 'utf8'));
-  const playerRows = JSON.parse(readFileSync('data/players.json', 'utf8'));
+  const teamRows: Row[] = JSON.parse(readFileSync('data/teams.json', 'utf8'));
+  const playerRows: Row[] = JSON.parse(readFileSync('data/players.json', 'utf8'));
   // References hold the legible team ID, never a former tm-format code.
-  assert.deepEqual(playerRows.filter(row => /^tm/.test(row.team_id)), []);
+  assert.deepEqual(playerRows.filter(row => /^tm/.test(String(row.team_id))), []);
   const teams = teamRows.map(parseTeamRow);
   const players = playerRows.map(parsePlayerRow);
   assert.equal(teams.length, 32);

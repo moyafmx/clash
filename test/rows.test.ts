@@ -22,6 +22,7 @@ test('maps every player rating and rejects missing or invalid row values', () =>
   const row = { player_id: 'pl1000', player_name: 'Example', team_id: 'CLE', age: 25, position: 'OL', detailed_position: 'LS', player_unit: 'kicking', injury_status: 'healthy', ...ratings };
   assert.deepEqual(playerToRow(parsePlayerRow(row)), row);
   assert.throws(() => parsePlayerRow({ ...row, age: '25' }));
-  const { hgt, ...withoutHeight } = row;
+  const withoutHeight: Record<string, unknown> = { ...row };
+  delete withoutHeight.hgt;
   assert.throws(() => parsePlayerRow(withoutHeight));
 });

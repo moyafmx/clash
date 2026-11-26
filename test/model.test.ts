@@ -57,6 +57,7 @@ test('checks documented primitive boundaries and all position combinations', () 
 });
 
 test('rating validation cannot be weakened by modifying the exported key list', () => {
+  // @ts-expect-error ratingKeys is read-only in its type; this proves it is also frozen at runtime.
   assert.throws(() => ratingKeys.pop(), TypeError);
   assert.equal(ratingKeys.length, 21);
 });
