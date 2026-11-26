@@ -2,9 +2,9 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.7         | Draft  | 2026/11/25   |
+| 0.8         | Draft  | 2026/11/25   |
 
-This model defines Simulated Teams, SimGames, and Players, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). Drives, Plays, Events, Game States, and the remaining details of Simulated Teams and Players are deferred.
+This model defines Teams, Games, and Players, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). Drives, Plays, Events, Game States, and the remaining details of Teams and Players are deferred.
 
 ## Database portability
 
@@ -12,24 +12,34 @@ The database engine can be switched between database management systems. The ini
 
 Each property defined by an entity has a distinct name across entities. References may reuse the name of the identity they reference, such as `teamId`. SQL and JSON use snake-case equivalents of the TypeScript property names.
 
+## Naming and mapping
+
+Tables use star-schema naming: each table name is `dim_` or `fact_` plus the snake_case plural of its TypeScript type. Where star-schema convention would make stored data harder to read, legibility wins ([ADR-0001](../adr/0001-legibility-over-star-schema-purity.md)).
+
+| Entity | TypeScript type | Table | JSON rows |
+| --- | --- | --- | --- |
+| Team | `Team` | `dim_teams` | `data/teams.json` |
+| Player | `Player` | `dim_players` | `data/players.json` |
+| Game | `Game` | `dim_games` | None yet |
+
 The SQL examples below use PostgreSQL-specific syntax where noted. They describe the data constraints and are not a guarantee that every engine enforces them identically. Verify the constraints on the selected database engine.
 
 ## TypeScript
 
 ```ts
 type TeamId = string & { readonly __brand: "TeamId" };
-type SimGameId = string & { readonly __brand: "SimGameId" };
-type TeamShortName = string & { readonly __brand: "TeamShortName" };
+type TeamCode = string & { readonly __brand: "TeamCode" };
+type GameId = string & { readonly __brand: "GameId" };
 
-interface SimTeam {
+interface Team {
   teamId: TeamId;
-  shortName: TeamShortName;
+  teamCode: TeamCode;
   teamName: string;
   region: string;
 }
 
-interface SimGame {
-  simGameId: SimGameId;
+interface Game {
+  gameId: GameId;
   homeTeamId: TeamId;
   awayTeamId: TeamId;
 }
@@ -37,13 +47,13 @@ interface SimGame {
 
 The branded types are strings at runtime but cannot be interchanged in TypeScript. Application code assigns IDs and validates values before treating them as branded types. External JSON and database rows must be validated at the boundary. The interfaces alone do not enforce that a game's team IDs differ or refer to existing teams.
 
-- `TeamId`: `tm01` through `tm32`. The Team ID is separate from the short name. Team short names do not change.
-- `SimGameId`: `sg0001` through `sg9999`. The format must change if more IDs are needed.
-- `TeamShortName`: two or three uppercase letters, such as `CLE` or `NE`. It identifies the NFL team the Simulated Team is modeled after; this slice has no separate NFL Team ID.
+- `TeamId`: two or three uppercase letters, such as `CLE` or `NE`, abbreviating the NFL Team the Team is modeled after. It is the primary key, and every reference to a Team uses it ([ADR-0002](../adr/0002-natural-key-for-teams.md)). Team IDs do not change, including when a franchise relocates. This slice has no separate NFL Team ID.
+- `TeamCode`: `tm01` through `tm32`. It is required and unique, but nothing references it. Team codes do not change.
+- `GameId`: `gm0001` through `gm9999`. The format must change if more IDs are needed.
 
 `teamName` is the Team name without the geographic region, such as `Chiefs`. `region` is its geographic name, such as `Kansas City`. Both are required strings with at least one non-whitespace character. Remove leading and trailing whitespace before storing either value. Team names are unique when their lowercase forms are compared; regions need not be unique. Neither field has a specified maximum length.
 
-The dataset is expected to contain 32 teams, but the model does not require every team row to exist at all times. The valid Team ID range limits the available distinct IDs to 32.
+The dataset is expected to contain 32 teams, but the model does not require every team row to exist at all times. The valid Team Code range limits the dataset to at most 32 Teams.
 
 ### Player
 
@@ -110,24 +120,24 @@ Each of the 21 Base Ratings, including `hgt`, is a required integer from 0 to 10
 These examples use PostgreSQL syntax for regular-expression checks. Their constraints express the logical model; use ANSI SQL where possible and verify the implementation on DuckDB. DuckDB does not enforce the length specified in `VARCHAR(n)`, so the implementation must enforce length limits separately. DuckDB 1.5 treats `~` as a full-string match, so the Player name check below rejects valid multi-character names and requires adaptation.
 
 ```sql
-CREATE TABLE sim_teams (
-    team_id varchar(4) PRIMARY KEY,
-    short_name varchar(3) NOT NULL UNIQUE,
+CREATE TABLE dim_teams (
+    team_id varchar(3) PRIMARY KEY,
+    team_code varchar(4) NOT NULL UNIQUE,
     team_name varchar NOT NULL,
     region varchar NOT NULL,
-    CONSTRAINT sim_teams_team_id_format
-        CHECK (team_id ~ '^tm(0[1-9]|[12][0-9]|3[0-2])$'),
-    CONSTRAINT sim_teams_short_name_format
-        CHECK (short_name ~ '^[A-Z]{2,3}$')
+    CONSTRAINT dim_teams_team_id_format
+        CHECK (team_id ~ '^[A-Z]{2,3}$'),
+    CONSTRAINT dim_teams_team_code_format
+        CHECK (team_code ~ '^tm(0[1-9]|[12][0-9]|3[0-2])$')
 );
 
-CREATE TABLE sim_games (
-    sim_game_id varchar(6) PRIMARY KEY,
-    home_team_id varchar(4) NOT NULL REFERENCES sim_teams (team_id),
-    away_team_id varchar(4) NOT NULL REFERENCES sim_teams (team_id),
-    CONSTRAINT sim_games_sim_game_id_format
-        CHECK (sim_game_id ~ '^sg[0-9]{4}$' AND sim_game_id <> 'sg0000'),
-    CONSTRAINT sim_games_distinct_teams
+CREATE TABLE dim_games (
+    game_id varchar(6) PRIMARY KEY,
+    home_team_id varchar(3) NOT NULL REFERENCES dim_teams (team_id),
+    away_team_id varchar(3) NOT NULL REFERENCES dim_teams (team_id),
+    CONSTRAINT dim_games_game_id_format
+        CHECK (game_id ~ '^gm[0-9]{4}$' AND game_id <> 'gm0000'),
+    CONSTRAINT dim_games_distinct_teams
         CHECK (home_team_id <> away_team_id)
 );
 ```
@@ -139,10 +149,10 @@ Primary keys reject duplicate IDs. Foreign keys reject references to missing tea
 ### Players
 
 ```sql
-CREATE TABLE players (
+CREATE TABLE dim_players (
     player_id varchar(6) PRIMARY KEY,
     player_name varchar(60) NOT NULL,
-    team_id varchar(4) NOT NULL REFERENCES sim_teams (team_id),
+    team_id varchar(3) NOT NULL REFERENCES dim_teams (team_id),
     age integer NOT NULL CHECK (age >= 0),
     position varchar(2) NOT NULL,
     detailed_position varchar(2) NOT NULL,
@@ -169,9 +179,9 @@ CREATE TABLE players (
     kac integer NOT NULL CHECK (kac BETWEEN 0 AND 100),
     ppw integer NOT NULL CHECK (ppw BETWEEN 0 AND 100),
     pac integer NOT NULL CHECK (pac BETWEEN 0 AND 100),
-    CONSTRAINT players_player_id_format CHECK (player_id ~ '^pl[1-9][0-9]{3}$'),
-    CONSTRAINT players_name_not_blank CHECK (player_name ~ '[^[:space:]]'),
-    CONSTRAINT players_position_combination CHECK (
+    CONSTRAINT dim_players_player_id_format CHECK (player_id ~ '^pl[1-9][0-9]{3}$'),
+    CONSTRAINT dim_players_name_not_blank CHECK (player_name ~ '[^[:space:]]'),
+    CONSTRAINT dim_players_position_combination CHECK (
         (player_unit = 'offense' AND position = detailed_position AND position IN ('QB', 'RB', 'WR', 'TE')) OR
         (player_unit = 'offense' AND position = 'OL' AND detailed_position IN ('LT', 'LG', 'C', 'RG', 'RT')) OR
         (player_unit = 'kicking' AND position = 'OL' AND detailed_position = 'LS') OR
@@ -186,22 +196,22 @@ The foreign key points to the Player's current team and prevents deleting or cha
 
 ## JSON
 
-Each object represents one SQL row. JSON field names match SQL column names; mapping to and from TypeScript uses the corresponding camel-case names. Team records are referenced by ID, not embedded in a SimGame.
+Each object represents one SQL row. JSON field names match SQL column names; mapping to and from TypeScript uses the corresponding camel-case names. Team records are referenced by `team_id`, not embedded in a Game.
 
-Example Simulated Team rows:
+Example Team rows:
 
 ```json
-{"team_id": "tm01", "short_name": "CLE", "team_name": "Browns", "region": "Cleveland"}
+{"team_id": "CLE", "team_code": "tm01", "team_name": "Browns", "region": "Cleveland"}
 ```
 
 ```json
-{"team_id": "tm02", "short_name": "NE", "team_name": "Patriots", "region": "New England"}
+{"team_id": "NE", "team_code": "tm02", "team_name": "Patriots", "region": "New England"}
 ```
 
-Example SimGame row referring to those teams:
+Example Game row referring to those Teams:
 
 ```json
-{"sim_game_id": "sg0001", "home_team_id": "tm01", "away_team_id": "tm02"}
+{"game_id": "gm0001", "home_team_id": "CLE", "away_team_id": "NE"}
 ```
 
 JSON values are strings. Validating an individual JSON object can check its fields and formats; uniqueness and the existence of referenced team rows depend on the database context.
@@ -214,7 +224,7 @@ The 21 ratings are top-level SQL columns and JSON fields. The application groups
 {
   "player_id": "pl1000",
   "player_name": "Example Player",
-  "team_id": "tm01",
+  "team_id": "CLE",
   "age": 25,
   "position": "OL",
   "detailed_position": "LS",
@@ -248,6 +258,7 @@ The 21 ratings are top-level SQL columns and JSON fields. The application groups
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.8     | 2026/11/25 | Rename Simulated Team to Team and SimGame to Game; `teamId` becomes the legible primary key and the former ID becomes `teamCode`; Game IDs use `gm`; tables use star-schema names. |
 | 0.7     | 2026/11/25 | Use a repo-relative link to the glossary. |
 | 0.6     | 2026/11/25 | Clarify Team name uniqueness by lowercase comparison. |
 | 0.5     | 2026/11/25 | Give entity properties distinct names. |

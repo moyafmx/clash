@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.1         | Draft  | 2026/11/24   |
+| 0.2         | Draft  | 2026/11/25   |
 
 Clash is an American football simulation engine that generates game events through weighted random rolls.
 
@@ -10,7 +10,7 @@ Clash is an American football simulation engine that generates game events throu
 
 ### Naming
 
-The prefix **NFL** identifies a real-life concept. Where a concept has an NFL-prefixed name, its simulated counterpart uses the prefix **Simulated**, except for **Player**. Concepts without an NFL-prefixed name use unqualified names.
+The prefix **NFL** identifies a real-life concept. Where a concept has an NFL-prefixed name, its simulated counterpart is unqualified, such as **Team**, **Player**, and **Game**. A qualifier is added only when a future concept needs one to be told apart. Concepts without an NFL-prefixed name also use unqualified names.
 
 ### Teams and players
 
@@ -23,17 +23,19 @@ The football participants of an NFL Franchise at a given time, considered collec
 **NFL Team Roster**:
 All NFL Players belonging to an NFL Team.
 
-**Simulated Team**:
+**Team**:
 A team in the simulation that belongs to one NFL Franchise and is named and modeled after an NFL Team. It has a name that excludes its geographic region, and an associated geographic region.
+_Avoid_: Simulated Team, SimTeam
 
-**Simulated Team Roster**:
-All Players belonging to a Simulated Team; its size is not fixed.
+**Team Roster**:
+All Players belonging to a Team; its size is not fixed.
+_Avoid_: Simulated Team Roster
 
 **NFL Player**:
 A person who plays football for an NFL Team.
 
 **Player**:
-A player in the simulation, named and modeled after an NFL Player. Every Player belongs to exactly one Simulated Team at a time.
+A player in the simulation, named and modeled after an NFL Player. Every Player belongs to exactly one Team at a time.
 
 **Player Unit**:
 A group of Players assigned to offense, defense, or kicking/punting. Each Player belongs to exactly one Player Unit according to their Detailed Position.
@@ -62,7 +64,7 @@ The specific Players participating in a Play as determined by their teams' Forma
 ### Game and play
 
 **Clock**:
-The Game Clock in a SimGame. Clock never refers to the Play Clock or a real-life clock.
+The Game Clock in a Game. Clock never refers to the Play Clock or a real-life clock.
 
 **NFL Game**:
 A scheduled contest between two NFL Teams, with an identity that continues before, during, and after play.
@@ -73,11 +75,12 @@ The final score and outcome of an NFL Game.
 **NFL Team Score**:
 The points an NFL Team has accumulated in an NFL Game.
 
-**SimGame**:
-A contest between two Simulated Teams. It does not require a corresponding NFL Game.
+**Game**:
+A contest between two Teams. It does not require a corresponding NFL Game.
+_Avoid_: SimGame, Simulated Game
 
 **Game State**:
-The situation in a SimGame at a point in time, including the teams, score, possession, down, field position, period, clock, timeouts, and whether the Game is complete. It contains the information needed to determine valid Play Types.
+The situation in a Game at a point in time, including the teams, score, possession, down, field position, period, clock, timeouts, and whether the Game is complete. It contains the information needed to determine valid Play Types.
 
 Plays always start before the Clock runs out.
 
@@ -95,11 +98,13 @@ The distance the offense must gain for a first down.
 **Yards To Goal**:
 The distance from the ball's current position to the defense's goal line.
 
-**Simulated Game Result**:
-The final score and outcome of a completed SimGame.
+**Game Result**:
+The final score and outcome of a completed Game.
+_Avoid_: Simulated Game Result
 
-**Simulated Team Score**:
-The points a Simulated Team has accumulated in a SimGame.
+**Team Score**:
+The points a Team has accumulated in a Game.
+_Avoid_: Simulated Team Score
 
 **Drive**:
 A sequence of Plays assigned to one team. A kickoff starts the receiving team's Drive, with possession already assigned to that team. For any other Play that changes possession, the Play belongs to the Drive of the team that had possession when the Play began; the next team's Drive begins with its next Play. A conversion attempt after a touchdown belongs to the touchdown Drive.
