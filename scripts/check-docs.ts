@@ -8,7 +8,7 @@ const HISTORY_HEADING = '## Appendix: Revision History';
 const FROZEN = new Set(['docs/design/00-clash-engine-project-description.md']);
 const SCANNED = ['src', 'test', 'database/schema.sql', 'docs/design', 'docs/adr', 'GLOSSARY.md'];
 
-function files(path) {
+function files(path: string): string[] {
   if (statSync(path).isFile()) return [path];
   return readdirSync(path).flatMap(name => files(join(path, name)));
 }
@@ -19,10 +19,10 @@ const avoided = glossary.split('\n')
   .flatMap(line => line.slice('_Avoid_:'.length).split(','))
   .map(term => term.trim())
   .filter(Boolean);
-const escape = term => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const escape = (term: string) => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const avoidedPattern = new RegExp(`\\b(${avoided.map(escape).join('|')})`);
 
-const failures = [];
+const failures: string[] = [];
 
 for (const file of SCANNED.flatMap(files)) {
   if (FROZEN.has(file)) continue;
@@ -36,7 +36,7 @@ for (const file of SCANNED.flatMap(files)) {
   });
 }
 
-function firstDataRow(lines, headerIndex) {
+function firstDataRow(lines: string[], headerIndex: number): string {
   // A Markdown table: header row, separator row, then data rows.
   const row = lines[headerIndex + 2] ?? '';
   return row.split('|').map(cell => cell.trim())[1] ?? '';

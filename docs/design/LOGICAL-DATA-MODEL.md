@@ -2,13 +2,13 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.8         | Draft  | 2026/11/25   |
+| 0.9         | Draft  | 2026/11/26   |
 
 This model defines Teams, Games, and Players, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). Drives, Plays, Events, Game States, and the remaining details of Teams and Players are deferred.
 
 ## Database portability
 
-The database engine can be switched between database management systems. The initial implementation uses DuckDB. Use ANSI SQL as the default. If an implementation requires a specific SQL dialect, prefer PostgreSQL over other dialects.
+The database engine can be switched between database management systems. The initial implementation uses DuckDB 2.0. Use ANSI SQL as the default. If an implementation requires a specific SQL dialect, prefer PostgreSQL over other dialects.
 
 Each property defined by an entity has a distinct name across entities. References may reuse the name of the identity they reference, such as `teamId`. SQL and JSON use snake-case equivalents of the TypeScript property names.
 
@@ -117,7 +117,7 @@ Each of the 21 Base Ratings, including `hgt`, is a required integer from 0 to 10
 
 ## SQL schema examples
 
-These examples use PostgreSQL syntax for regular-expression checks. Their constraints express the logical model; use ANSI SQL where possible and verify the implementation on DuckDB. DuckDB does not enforce the length specified in `VARCHAR(n)`, so the implementation must enforce length limits separately. DuckDB 1.5 treats `~` as a full-string match, so the Player name check below rejects valid multi-character names and requires adaptation.
+These examples use PostgreSQL syntax for regular-expression checks. Their constraints express the logical model; use ANSI SQL where possible and verify the implementation on DuckDB. DuckDB does not enforce the length specified in `VARCHAR(n)`, so the implementation must enforce length limits separately. DuckDB 2.0 treats `~` as a partial match, as PostgreSQL does, so these checks behave as written; DuckDB 1.5 treated it as a full-string match. The implementation uses the ANSI `SIMILAR TO` operator with full-string patterns instead of `~`.
 
 ```sql
 CREATE TABLE dim_teams (
@@ -258,6 +258,7 @@ The 21 ratings are top-level SQL columns and JSON fields. The application groups
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.9     | 2026/11/26 | Implementation moves to DuckDB 2.0; update DuckDB behavior notes (`~` is now a partial match; `VARCHAR(n)` length is still not enforced). |
 | 0.8     | 2026/11/25 | Rename Simulated Team to Team and SimGame to Game; `teamId` becomes the legible primary key and the former ID becomes `teamCode`; Game IDs use `gm`; tables use star-schema names. |
 | 0.7     | 2026/11/25 | Use a repo-relative link to the glossary. |
 | 0.6     | 2026/11/25 | Clarify Team name uniqueness by lowercase comparison. |

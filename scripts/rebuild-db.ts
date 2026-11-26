@@ -1,0 +1,37 @@
+// Rebuild database/nonstop.duckdb from database/schema.sql and the seed files in data/.
+//
+// Usage: npm run db:rebuild
+//
+// The database is built in a temporary file and only replaces the existing one if every
+// row loads, so a failed rebuild leaves the old database untouched. Close any open DuckDB
+// session on the file first.
+import { readFileSync, renameSync, rmSync } from 'node:fs';
+import { DuckDBInstance } from '@duckdb/node-api';
+
+const DATABASE = 'database/nonstop.duckdb';
+const TEMP = 'database/nonstop.rebuild.duckdb';
+const SCHEMA = 'database/schema.sql';
+// Load order respects foreign keys: Teams before anything that references them.
+const SEEDS: [table: string, seed: string][] = [['dim_teams', 'data/teams.json'], ['dim_players', 'data/players.json']];
+
+rmSync(TEMP, { force: true });
+rmSync(`${TEMP}.wal`, { force: true });
+const instance = await DuckDBInstance.create(TEMP);
+const connection = await instance.connect();
+try {
+  await connection.run(readFileSync(SCHEMA, 'utf8'));
+  for (const [table, seed] of SEEDS) {
+    const columns = (await connection.runAndReadAll(
+      'SELECT column_name FROM information_schema.columns WHERE table_name = ? ORDER BY ordinal_position', [table],
+    )).getRows().map(([name]) => String(name));
+    await connection.run(`INSERT INTO ${table} SELECT ${columns.join(', ')} FROM read_json_auto(?)`, [seed]);
+    const [[count]] = (await connection.runAndReadAll(`SELECT count(*) FROM ${table}`)).getRows();
+    console.log(`${table}: ${count} rows from ${seed}`);
+  }
+} finally {
+  connection.closeSync();
+  instance.closeSync();
+}
+rmSync(`${DATABASE}.wal`, { force: true });
+renameSync(TEMP, DATABASE);
+console.log(`rebuilt ${DATABASE}`);
