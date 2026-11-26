@@ -26,3 +26,11 @@ test('maps every player rating and rejects missing or invalid row values', () =>
   delete withoutHeight.hgt;
   assert.throws(() => parsePlayerRow(withoutHeight));
 });
+
+test('rejects input that is not a row at all', () => {
+  for (const notARow of [null, undefined, [], 'CLE', 42]) {
+    assert.throws(() => parseTeamRow(notARow), /Invalid row/);
+    assert.throws(() => parseGameRow(notARow), /Invalid row/);
+    assert.throws(() => parsePlayerRow(notARow), /Invalid row/);
+  }
+});
