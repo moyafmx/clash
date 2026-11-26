@@ -1,193 +1,193 @@
 [
   {
-    "team_id": "tm01",
-    "short_name": "NE",
+    "team_id": "NE",
+    "team_code": "tm01",
     "team_name": "Patriots",
     "region": "New England"
   },
   {
-    "team_id": "tm02",
-    "short_name": "NYJ",
+    "team_id": "NYJ",
+    "team_code": "tm02",
     "team_name": "Jets",
     "region": "New York"
   },
   {
-    "team_id": "tm03",
-    "short_name": "BUF",
+    "team_id": "BUF",
+    "team_code": "tm03",
     "team_name": "Bills",
     "region": "Buffalo"
   },
   {
-    "team_id": "tm04",
-    "short_name": "MIA",
+    "team_id": "MIA",
+    "team_code": "tm04",
     "team_name": "Dolphins",
     "region": "Miami"
   },
   {
-    "team_id": "tm05",
-    "short_name": "BAL",
+    "team_id": "BAL",
+    "team_code": "tm05",
     "team_name": "Ravens",
     "region": "Baltimore"
   },
   {
-    "team_id": "tm06",
-    "short_name": "CIN",
+    "team_id": "CIN",
+    "team_code": "tm06",
     "team_name": "Bengals",
     "region": "Cincinnati"
   },
   {
-    "team_id": "tm07",
-    "short_name": "CLE",
+    "team_id": "CLE",
+    "team_code": "tm07",
     "team_name": "Browns",
     "region": "Cleveland"
   },
   {
-    "team_id": "tm08",
-    "short_name": "PIT",
+    "team_id": "PIT",
+    "team_code": "tm08",
     "team_name": "Steelers",
     "region": "Pittsburgh"
   },
   {
-    "team_id": "tm09",
-    "short_name": "HOU",
+    "team_id": "HOU",
+    "team_code": "tm09",
     "team_name": "Texans",
     "region": "Houston"
   },
   {
-    "team_id": "tm10",
-    "short_name": "IND",
+    "team_id": "IND",
+    "team_code": "tm10",
     "team_name": "Colts",
     "region": "Indianapolis"
   },
   {
-    "team_id": "tm11",
-    "short_name": "JAX",
+    "team_id": "JAX",
+    "team_code": "tm11",
     "team_name": "Jaguars",
     "region": "Jacksonville"
   },
   {
-    "team_id": "tm12",
-    "short_name": "TEN",
+    "team_id": "TEN",
+    "team_code": "tm12",
     "team_name": "Titans",
     "region": "Tennessee"
   },
   {
-    "team_id": "tm13",
-    "short_name": "DEN",
+    "team_id": "DEN",
+    "team_code": "tm13",
     "team_name": "Broncos",
     "region": "Denver"
   },
   {
-    "team_id": "tm14",
-    "short_name": "KC",
+    "team_id": "KC",
+    "team_code": "tm14",
     "team_name": "Chiefs",
     "region": "Kansas City"
   },
   {
-    "team_id": "tm15",
-    "short_name": "LAC",
+    "team_id": "LAC",
+    "team_code": "tm15",
     "team_name": "Chargers",
     "region": "Los Angeles"
   },
   {
-    "team_id": "tm16",
-    "short_name": "LV",
+    "team_id": "LV",
+    "team_code": "tm16",
     "team_name": "Raiders",
     "region": "Las Vegas"
   },
   {
-    "team_id": "tm17",
-    "short_name": "DAL",
+    "team_id": "DAL",
+    "team_code": "tm17",
     "team_name": "Cowboys",
     "region": "Dallas"
   },
   {
-    "team_id": "tm18",
-    "short_name": "NYG",
+    "team_id": "NYG",
+    "team_code": "tm18",
     "team_name": "Giants",
     "region": "New York"
   },
   {
-    "team_id": "tm19",
-    "short_name": "PHI",
+    "team_id": "PHI",
+    "team_code": "tm19",
     "team_name": "Eagles",
     "region": "Philadelphia"
   },
   {
-    "team_id": "tm20",
-    "short_name": "WSH",
+    "team_id": "WSH",
+    "team_code": "tm20",
     "team_name": "Commanders",
     "region": "Washington"
   },
   {
-    "team_id": "tm21",
-    "short_name": "CHI",
+    "team_id": "CHI",
+    "team_code": "tm21",
     "team_name": "Bears",
     "region": "Chicago"
   },
   {
-    "team_id": "tm22",
-    "short_name": "DET",
+    "team_id": "DET",
+    "team_code": "tm22",
     "team_name": "Lions",
     "region": "Detroit"
   },
   {
-    "team_id": "tm23",
-    "short_name": "GB",
+    "team_id": "GB",
+    "team_code": "tm23",
     "team_name": "Packers",
     "region": "Green Bay"
   },
   {
-    "team_id": "tm24",
-    "short_name": "MIN",
+    "team_id": "MIN",
+    "team_code": "tm24",
     "team_name": "Vikings",
     "region": "Minnesota"
   },
   {
-    "team_id": "tm25",
-    "short_name": "ATL",
+    "team_id": "ATL",
+    "team_code": "tm25",
     "team_name": "Falcons",
     "region": "Atlanta"
   },
   {
-    "team_id": "tm26",
-    "short_name": "CAR",
+    "team_id": "CAR",
+    "team_code": "tm26",
     "team_name": "Panthers",
     "region": "Carolina"
   },
   {
-    "team_id": "tm27",
-    "short_name": "NO",
+    "team_id": "NO",
+    "team_code": "tm27",
     "team_name": "Saints",
     "region": "New Orleans"
   },
   {
-    "team_id": "tm28",
-    "short_name": "TB",
+    "team_id": "TB",
+    "team_code": "tm28",
     "team_name": "Buccaneers",
     "region": "Tampa Bay"
   },
   {
-    "team_id": "tm29",
-    "short_name": "LAR",
+    "team_id": "LAR",
+    "team_code": "tm29",
     "team_name": "Rams",
     "region": "Los Angeles"
   },
   {
-    "team_id": "tm30",
-    "short_name": "ARZ",
+    "team_id": "ARZ",
+    "team_code": "tm30",
     "team_name": "Cardinals",
     "region": "Arizona"
   },
   {
-    "team_id": "tm31",
-    "short_name": "SEA",
+    "team_id": "SEA",
+    "team_code": "tm31",
     "team_name": "Seahawks",
     "region": "Seattle"
   },
   {
-    "team_id": "tm32",
-    "short_name": "SF",
+    "team_id": "SF",
+    "team_code": "tm32",
     "team_name": "49ers",
     "region": "San Francisco"
   }

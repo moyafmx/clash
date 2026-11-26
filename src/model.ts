@@ -1,12 +1,12 @@
 export type TeamId = string & { readonly __brand: 'TeamId' };
-export type SimGameId = string & { readonly __brand: 'SimGameId' };
+export type TeamCode = string & { readonly __brand: 'TeamCode' };
+export type GameId = string & { readonly __brand: 'GameId' };
 export type PlayerId = string & { readonly __brand: 'PlayerId' };
-export type TeamShortName = string & { readonly __brand: 'TeamShortName' };
 export type BaseRating = number & { readonly __brand: 'BaseRating' };
 export type PlayerAge = number & { readonly __brand: 'PlayerAge' };
 
-export interface SimTeam { teamId: TeamId; shortName: TeamShortName; teamName: string; region: string }
-export interface SimGame { simGameId: SimGameId; homeTeamId: TeamId; awayTeamId: TeamId }
+export interface Team { teamId: TeamId; teamCode: TeamCode; teamName: string; region: string }
+export interface Game { gameId: GameId; homeTeamId: TeamId; awayTeamId: TeamId }
 export type PlayerPosition =
   | { position: 'QB'; detailedPosition: 'QB'; playerUnit: 'offense' }
   | { position: 'RB'; detailedPosition: 'RB'; playerUnit: 'offense' }
@@ -40,16 +40,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 function isTeamId(value: unknown): value is TeamId {
+  return typeof value === 'string' && value.length >= 2 && value.length <= 3 && /^[A-Z]{2,3}$/.test(value);
+}
+function isTeamCode(value: unknown): value is TeamCode {
   return typeof value === 'string' && value.length === 4 && /^tm(0[1-9]|[12][0-9]|3[0-2])$/.test(value);
 }
-function isGameId(value: unknown): value is SimGameId {
-  return typeof value === 'string' && value.length === 6 && /^sg[0-9]{4}$/.test(value) && value !== 'sg0000';
+function isGameId(value: unknown): value is GameId {
+  return typeof value === 'string' && value.length === 6 && /^gm[0-9]{4}$/.test(value) && value !== 'gm0000';
 }
 function isPlayerId(value: unknown): value is PlayerId {
   return typeof value === 'string' && value.length === 6 && /^pl[1-9][0-9]{3}$/.test(value);
-}
-function isShortName(value: unknown): value is TeamShortName {
-  return typeof value === 'string' && value.length >= 2 && value.length <= 3 && /^[A-Z]{2,3}$/.test(value);
 }
 function isAge(value: unknown): value is PlayerAge {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 2147483647;
@@ -70,16 +70,16 @@ function isPosition(value: Record<string, unknown>): value is Record<string, unk
     || (unit === 'kicking' && position === 'K' && (detail === 'K' || detail === 'P'));
 }
 
-export function parseSimTeam(value: unknown): SimTeam {
-  if (!isRecord(value) || !isTeamId(value.teamId) || !isShortName(value.shortName) || typeof value.teamName !== 'string' || typeof value.region !== 'string') throw new TypeError('Invalid Simulated Team');
+export function parseTeam(value: unknown): Team {
+  if (!isRecord(value) || !isTeamId(value.teamId) || !isTeamCode(value.teamCode) || typeof value.teamName !== 'string' || typeof value.region !== 'string') throw new TypeError('Invalid Team');
   const teamName = value.teamName.trim();
   const region = value.region.trim();
-  if (!teamName || !region) throw new TypeError('Invalid Simulated Team');
-  return { teamId: value.teamId, shortName: value.shortName, teamName, region };
+  if (!teamName || !region) throw new TypeError('Invalid Team');
+  return { teamId: value.teamId, teamCode: value.teamCode, teamName, region };
 }
-export function parseSimGame(value: unknown): SimGame {
-  if (!isRecord(value) || !isGameId(value.simGameId) || !isTeamId(value.homeTeamId) || !isTeamId(value.awayTeamId) || value.homeTeamId === value.awayTeamId) throw new TypeError('Invalid SimGame');
-  return { simGameId: value.simGameId, homeTeamId: value.homeTeamId, awayTeamId: value.awayTeamId };
+export function parseGame(value: unknown): Game {
+  if (!isRecord(value) || !isGameId(value.gameId) || !isTeamId(value.homeTeamId) || !isTeamId(value.awayTeamId) || value.homeTeamId === value.awayTeamId) throw new TypeError('Invalid Game');
+  return { gameId: value.gameId, homeTeamId: value.homeTeamId, awayTeamId: value.awayTeamId };
 }
 export function parsePlayer(value: unknown): Player {
   if (!isRecord(value) || !isPlayerId(value.playerId) || typeof value.playerName !== 'string' || !/\S/u.test(value.playerName) || [...value.playerName].length > 60 || !isTeamId(value.teamId) || !isAge(value.age) || (value.injuryStatus !== 'healthy' && value.injuryStatus !== 'injured') || !isRatings(value.baseRatings) || !isPosition(value)) throw new TypeError('Invalid Player');

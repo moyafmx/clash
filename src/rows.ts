@@ -1,8 +1,8 @@
-import { parsePlayer, parseSimGame, parseSimTeam, ratingKeys } from './model.ts';
-import type { BaseRatings, Player, PlayerAge, PlayerId, PlayerPosition, SimGame, SimGameId, SimTeam, TeamId, TeamShortName } from './model.ts';
+import { parseGame, parsePlayer, parseTeam, ratingKeys } from './model.ts';
+import type { BaseRatings, Game, GameId, Player, PlayerAge, PlayerId, PlayerPosition, Team, TeamCode, TeamId } from './model.ts';
 
-export interface TeamRow { team_id: TeamId; short_name: TeamShortName; team_name: string; region: string }
-export interface GameRow { sim_game_id: SimGameId; home_team_id: TeamId; away_team_id: TeamId }
+export interface TeamRow { team_id: TeamId; team_code: TeamCode; team_name: string; region: string }
+export interface GameRow { game_id: GameId; home_team_id: TeamId; away_team_id: TeamId }
 export type PlayerRow = BaseRatings & {
   player_id: PlayerId; player_name: string; team_id: TeamId; age: PlayerAge;
   position: PlayerPosition['position']; detailed_position: PlayerPosition['detailedPosition'];
@@ -17,13 +17,13 @@ function row(value: unknown): Record<string, unknown> {
   return value;
 }
 
-export function parseTeamRow(value: unknown): SimTeam {
+export function parseTeamRow(value: unknown): Team {
   const data = row(value);
-  return parseSimTeam({ teamId: data.team_id, shortName: data.short_name, teamName: data.team_name, region: data.region });
+  return parseTeam({ teamId: data.team_id, teamCode: data.team_code, teamName: data.team_name, region: data.region });
 }
-export function parseGameRow(value: unknown): SimGame {
+export function parseGameRow(value: unknown): Game {
   const data = row(value);
-  return parseSimGame({ simGameId: data.sim_game_id, homeTeamId: data.home_team_id, awayTeamId: data.away_team_id });
+  return parseGame({ gameId: data.game_id, homeTeamId: data.home_team_id, awayTeamId: data.away_team_id });
 }
 export function parsePlayerRow(value: unknown): Player {
   const data = row(value);
@@ -33,11 +33,11 @@ export function parsePlayerRow(value: unknown): Player {
     injuryStatus: data.injury_status, baseRatings: Object.fromEntries(ratingKeys.map(key => [key, data[key]])),
   });
 }
-export function teamToRow(team: SimTeam): TeamRow {
-  return { team_id: team.teamId, short_name: team.shortName, team_name: team.teamName, region: team.region };
+export function teamToRow(team: Team): TeamRow {
+  return { team_id: team.teamId, team_code: team.teamCode, team_name: team.teamName, region: team.region };
 }
-export function gameToRow(game: SimGame): GameRow {
-  return { sim_game_id: game.simGameId, home_team_id: game.homeTeamId, away_team_id: game.awayTeamId };
+export function gameToRow(game: Game): GameRow {
+  return { game_id: game.gameId, home_team_id: game.homeTeamId, away_team_id: game.awayTeamId };
 }
 export function playerToRow(player: Player): PlayerRow {
   return {
