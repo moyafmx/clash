@@ -1,1 +1,4 @@
 tmp/
+*.duckdb
+*.duckdb.wal
+database/*.json
