@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { ratingKeys } from '../src/model.ts';
 import { parseTeamRow, parseGameRow, parsePlayerRow, teamToRow, gameToRow, playerToRow } from '../src/rows.ts';
 
 test('maps team and game rows both ways and rejects bad values', () => {
@@ -17,7 +18,7 @@ test('maps team and game rows both ways and rejects bad values', () => {
 });
 
 test('maps every player rating and rejects missing or invalid row values', () => {
-  const ratings = Object.fromEntries('hgt stre spd endu thv thp tha bsc elu rtr hnd rbk pbk pcv tck prs rns kpw kac ppw pac'.split(' ').map((key, i) => [key, i]));
+  const ratings = Object.fromEntries(ratingKeys.map((key, i) => [key, i]));
   const row = { player_id: 'pl1000', player_name: 'Example', team_id: 'CLE', age: 25, position: 'OL', detailed_position: 'LS', player_unit: 'kicking', injury_status: 'healthy', ...ratings };
   assert.deepEqual(playerToRow(parsePlayerRow(row)), row);
   assert.throws(() => parsePlayerRow({ ...row, age: '25' }));

@@ -1,6 +1,6 @@
 # Rename Simulated Team and SimGame to Team and Game, with legible Team keys and star-schema tables
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Problem Statement
 
@@ -75,3 +75,7 @@ Bring the TypeScript model, row mapping, database schema, and seed data in line 
 
 - Source of truth: `GLOSSARY.md` v0.2, conceptual model v0.6, logical model v0.8, ADR-0001, and ADR-0002.
 - When this spec is implemented, resolve it as described in the tracker doc ("When a skill finishes a ticket"), in the same commit as the code.
+
+## Comments
+
+- 2026-11-25: Resolved. Implemented in 20bdecd, with review fixes in this commit. Verified by `npm test` (11/11 pass, including a DuckDB round trip of a Team, Game, and Player and a load of every seeded row) and `npm run typecheck`. `database/nonstop.duckdb` was rebuilt (32 Teams, 1664 Players), and every Player kept the same Team as in the previous database. `/code-review` against this spec found no missing or incorrect requirements. Its fixes: an explicit check that no tm-format reference remains, and tests now use `ratingKeys` instead of repeating the rating list.

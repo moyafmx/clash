@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { parseTeam, parseGame, parsePlayer } from '../src/model.ts';
+import { parseTeam, parseGame, parsePlayer, ratingKeys } from '../src/model.ts';
 import { teamToRow, gameToRow, playerToRow, parseTeamRow, parseGameRow, parsePlayerRow } from '../src/rows.ts';
 
 // Loads rows, in order, into DuckDB built from the real schema and returns each table's rows as read back.
@@ -25,11 +25,10 @@ print(json.dumps(out))`;
 }
 
 test('Team, Game, and Player survive a JSON and DuckDB round trip', () => {
-  const keys = 'hgt stre spd endu thv thp tha bsc elu rtr hnd rbk pbk pcv tck prs rns kpw kac ppw pac'.split(' ');
   const home = parseTeam({ teamId: 'CLE', teamCode: 'tm01', teamName: ' Browns ', region: ' Cleveland ' });
   const away = parseTeam({ teamId: 'NE', teamCode: 'tm02', teamName: 'Patriots', region: 'New England' });
   const game = parseGame({ gameId: 'gm0001', homeTeamId: home.teamId, awayTeamId: away.teamId });
-  const player = parsePlayer({ playerId: 'pl1000', playerName: 'Example Player', teamId: home.teamId, age: 25, injuryStatus: 'healthy', position: 'OL', detailedPosition: 'LS', playerUnit: 'kicking', baseRatings: Object.fromEntries(keys.map((key, index) => [key, index])) });
+  const player = parsePlayer({ playerId: 'pl1000', playerName: 'Example Player', teamId: home.teamId, age: 25, injuryStatus: 'healthy', position: 'OL', detailedPosition: 'LS', playerUnit: 'kicking', baseRatings: Object.fromEntries(ratingKeys.map((key, index) => [key, index])) });
   const output = throughDuckDb([
     ['dim_teams', [teamToRow(home), teamToRow(away)]],
     ['dim_games', [gameToRow(game)]],
@@ -41,8 +40,12 @@ test('Team, Game, and Player survive a JSON and DuckDB round trip', () => {
 });
 
 test('every seeded Team and Player loads with resolved references', () => {
-  const teams = JSON.parse(readFileSync('data/teams.json', 'utf8')).map(parseTeamRow);
-  const players = JSON.parse(readFileSync('data/players.json', 'utf8')).map(parsePlayerRow);
+  const teamRows = JSON.parse(readFileSync('data/teams.json', 'utf8'));
+  const playerRows = JSON.parse(readFileSync('data/players.json', 'utf8'));
+  // References hold the legible team ID, never a former tm-format code.
+  assert.deepEqual(playerRows.filter(row => /^tm/.test(row.team_id)), []);
+  const teams = teamRows.map(parseTeamRow);
+  const players = playerRows.map(parsePlayerRow);
   assert.equal(teams.length, 32);
   assert.ok(players.length > 0);
   const output = throughDuckDb([
@@ -51,6 +54,4 @@ test('every seeded Team and Player loads with resolved references', () => {
   ]);
   assert.equal(output.dim_teams.length, 32);
   assert.equal(output.dim_players.length, players.length);
-  const teamIds = new Set(teams.map(team => team.teamId));
-  assert.ok(players.every(player => teamIds.has(player.teamId)));
 });

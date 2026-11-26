@@ -32,8 +32,7 @@ test('game IDs use the gm prefix and reference team IDs', () => {
 });
 
 test('accepts long snapper and rejects invalid position and ratings', () => {
-  const keys = 'hgt stre spd endu thv thp tha bsc elu rtr hnd rbk pbk pcv tck prs rns kpw kac ppw pac'.split(' ');
-  const player = { playerId: 'pl1000', playerName: 'Example Player', teamId: 'CLE', age: 25, injuryStatus: 'healthy', position: 'OL', detailedPosition: 'LS', playerUnit: 'kicking', baseRatings: Object.fromEntries(keys.map(key => [key, 50])) };
+  const player = { playerId: 'pl1000', playerName: 'Example Player', teamId: 'CLE', age: 25, injuryStatus: 'healthy', position: 'OL', detailedPosition: 'LS', playerUnit: 'kicking', baseRatings: Object.fromEntries(ratingKeys.map(key => [key, 50])) };
   assert.equal(parsePlayer(player).detailedPosition, 'LS');
   assert.equal('name' in parsePlayer({ ...player, name: 'Legacy' }), false);
   assert.equal('arbitrary' in parsePlayer({ ...player, baseRatings: { ...player.baseRatings, arbitrary: 'unexpected' } }).baseRatings, false);
@@ -43,14 +42,13 @@ test('accepts long snapper and rejects invalid position and ratings', () => {
 });
 
 test('checks documented primitive boundaries and all position combinations', () => {
-  const keys = 'hgt stre spd endu thv thp tha bsc elu rtr hnd rbk pbk pcv tck prs rns kpw kac ppw pac'.split(' ');
-  const baseRatings = Object.fromEntries(keys.map(key => [key, 0]));
+  const baseRatings = Object.fromEntries(ratingKeys.map(key => [key, 0]));
   const player = { playerId: 'pl1000', playerName: 'Player', teamId: 'NE', age: 0, injuryStatus: 'healthy', position: 'QB', detailedPosition: 'QB', playerUnit: 'offense', baseRatings };
   const positions = [['QB','QB','offense'], ['RB','RB','offense'], ['WR','WR','offense'], ['TE','TE','offense'], ...['LT','LG','C','RG','RT'].map(p => ['OL',p,'offense']), ['OL','LS','kicking'], ...['DE','DT','NT'].map(p => ['DL',p,'defense']), ...['LB','CB','FS','SS'].map(p => ['DP',p,'defense']), ['K','K','kicking'], ['K','P','kicking']];
   for (const [position, detailedPosition, playerUnit] of positions) assert.equal(parsePlayer({ ...player, position, detailedPosition, playerUnit }).detailedPosition, detailedPosition);
   for (const invalid of [{ playerId: 'pl0999' }, { playerId: 'pl1000\n' }, { playerName: '  ' }, { playerName: 'a'.repeat(61) }, { age: -1 }, { age: 1.5 }, { age: 2147483648 }, { injuryStatus: 'unknown' }]) assert.throws(() => parsePlayer({ ...player, ...invalid }));
   assert.equal(parsePlayer({ ...player, playerId: 'pl9999', age: 2147483647, injuryStatus: 'injured' }).playerId, 'pl9999');
-  for (const key of keys) {
+  for (const key of ratingKeys) {
     assert.throws(() => parsePlayer({ ...player, baseRatings: { ...baseRatings, [key]: -1 } }));
     assert.throws(() => parsePlayer({ ...player, baseRatings: { ...baseRatings, [key]: 101 } }));
     assert.throws(() => parsePlayer({ ...player, baseRatings: { ...baseRatings, [key]: 0.5 } }));
