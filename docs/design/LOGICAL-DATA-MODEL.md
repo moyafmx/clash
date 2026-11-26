@@ -2,9 +2,9 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.6         | Draft  | 2026/11/25   |
+| 0.7         | Draft  | 2026/11/25   |
 
-This model defines Simulated Teams, SimGames, and Players, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](/home/fmoya/arco/castelo/build/swe/clash/GLOSSARY.md). Drives, Plays, Events, Game States, and the remaining details of Simulated Teams and Players are deferred.
+This model defines Simulated Teams, SimGames, and Players, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). Drives, Plays, Events, Game States, and the remaining details of Simulated Teams and Players are deferred.
 
 ## Database portability
 
@@ -248,6 +248,7 @@ The 21 ratings are top-level SQL columns and JSON fields. The application groups
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.7     | 2026/11/25 | Use a repo-relative link to the glossary. |
 | 0.6     | 2026/11/25 | Clarify Team name uniqueness by lowercase comparison. |
 | 0.5     | 2026/11/25 | Give entity properties distinct names. |
 | 0.4     | 2026/11/25 | Add Simulated Team name and geographic region. |

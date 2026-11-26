@@ -1,5 +1,8 @@
 # Clash Engine Project Description
 
+> [!IMPORTANT]
+> **Historical, frozen.** This is the original project brief, kept as a primary source. Do not edit it or treat it as current. Its definitions are superseded by [GLOSSARY.md](../../GLOSSARY.md), and its model by [CONCEPTUAL-MODEL.md](./CONCEPTUAL-MODEL.md) and [LOGICAL-DATA-MODEL.md](./LOGICAL-DATA-MODEL.md). Where they disagree, those documents win.
+
 Clash is an American football simulation engine that generates game events through weighted random rolls.
 
 ## Football Concepts

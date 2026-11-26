@@ -2,9 +2,9 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.4         | Draft  | 2026/11/25   |
+| 0.5         | Draft  | 2026/11/25   |
 
-This initial model describes the record of a football game. It uses the language in the [Clash glossary](/home/fmoya/arco/castelo/build/swe/clash/GLOSSARY.md). Play Type scripts and Rulebook behavior are outside this model.
+This initial model describes the record of a football game. It uses the language in the [Clash glossary](../../GLOSSARY.md). Play Type scripts and Rulebook behavior are outside this model.
 
 ## Entities and identity
 
@@ -48,6 +48,7 @@ Clock means the Game Clock, never the Play Clock or a real-life clock. Play Dura
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.5     | 2026/11/25 | Use a repo-relative link to the glossary. |
 | 0.4     | 2026/11/25 | Clarify Team name uniqueness by lowercase comparison. |
 | 0.3     | 2026/11/25 | Give entity properties distinct names. |
 | 0.2     | 2026/11/25 | Add Simulated Team name and geographic region. |

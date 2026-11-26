@@ -6,9 +6,25 @@ How the engineering skills should consume this repo's domain documentation when 
 
 - **`GLOSSARY.md`** at the repo root, or
 - **`GLOSSARY-MAP.md`** at the repo root if it exists: it points at one `GLOSSARY.md` per context. Read each one relevant to the topic.
+- **`docs/design/CONCEPTUAL-MODEL.md`** and **`docs/design/LOGICAL-DATA-MODEL.md`** when the work touches entities, attributes, or storage (see Domain document stack below).
 - **`docs/adr/`**: read ADRs that touch the area you're about to work in. In multi-context repos, also check `src/<context>/docs/adr/` for context-scoped decisions.
 
 If any of these files don't exist, **proceed silently**. Don't flag their absence; don't suggest creating them upfront. The `/domain-modeling` skill (reached via `/grill-with-docs` and `/improve-codebase-architecture`) creates them lazily when terms or decisions actually get resolved.
+
+## Domain document stack
+
+The domain is described in layers. Each layer owns one kind of fact and links to the layer above it instead of restating it:
+
+| Layer | Owns |
+| --- | --- |
+| `GLOSSARY.md` | What each domain term means |
+| `docs/design/CONCEPTUAL-MODEL.md` | Entities, identity, and relationships |
+| `docs/design/LOGICAL-DATA-MODEL.md` | Attributes, keys, constraints, and storage shape |
+| `src/`, `sql/`, `test/` | The implementation of the logical model |
+
+`docs/design/00-clash-engine-project-description.md` is a frozen historical brief. Read it for background only; never edit it or cite it as current.
+
+When you change one layer, apply the change to every layer above it that it affects, top-down and in the same commit, and bump each edited document's version line. Only changes of **meaning** (a new or renamed concept, a changed relationship or rule) propagate upward. Attribute, type, and constraint details stay in the logical model; the glossary stays free of implementation details.
 
 ## File structure
 
