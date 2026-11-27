@@ -1,10 +1,10 @@
-import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { DuckDBInstance } from '@duckdb/node-api';
+import { test } from 'node:test';
 import type { DuckDBValue } from '@duckdb/node-api';
-import { parseTeam, parseGame, parsePlayer, ratingKeys } from '../src/model.ts';
-import { teamToRow, gameToRow, playerToRow, parseTeamRow, parseGameRow, parsePlayerRow } from '../src/rows.ts';
+import { DuckDBInstance } from '@duckdb/node-api';
+import { parseGame, parsePlayer, parseTeam, ratingKeys } from '../src/model.ts';
+import { gameToRow, parseGameRow, parsePlayerRow, parseTeamRow, playerToRow, teamToRow } from '../src/rows.ts';
 
 type Row = Record<string, unknown>;
 
@@ -17,7 +17,9 @@ async function throughDuckDb(tables: [table: string, rows: object[]][]): Promise
     const output: Record<string, Row[]> = {};
     for (const [table, rows] of tables) {
       const columns = Object.keys(rows[0]);
-      const insert = await connection.prepare(`INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`);
+      const insert = await connection.prepare(
+        `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`,
+      );
       await connection.run('BEGIN TRANSACTION');
       for (const row of rows) {
         insert.bind(columns.map(column => (row as Record<string, DuckDBValue>)[column]));
@@ -38,7 +40,17 @@ test('Team, Game, and Player survive a JSON and DuckDB round trip', async () => 
   const home = parseTeam({ teamId: 'CLE', teamCode: 'tm01', teamName: ' Browns ', region: ' Cleveland ' });
   const away = parseTeam({ teamId: 'NE', teamCode: 'tm02', teamName: 'Patriots', region: 'New England' });
   const game = parseGame({ gameId: 'gm0001', homeTeamId: home.teamId, awayTeamId: away.teamId });
-  const player = parsePlayer({ playerId: 'pl1000', playerName: 'Example Player', teamId: home.teamId, age: 25, injuryStatus: 'healthy', position: 'OL', detailedPosition: 'LS', playerUnit: 'kicking', baseRatings: Object.fromEntries(ratingKeys.map((key, index) => [key, index])) });
+  const player = parsePlayer({
+    playerId: 'pl1000',
+    playerName: 'Example Player',
+    teamId: home.teamId,
+    age: 25,
+    injuryStatus: 'healthy',
+    position: 'OL',
+    detailedPosition: 'LS',
+    playerUnit: 'kicking',
+    baseRatings: Object.fromEntries(ratingKeys.map((key, index) => [key, index])),
+  });
   const output = await throughDuckDb([
     ['dim_teams', [teamToRow(home), teamToRow(away)]],
     ['dim_games', [gameToRow(game)]],
@@ -53,7 +65,10 @@ test('every seeded Team and Player loads with resolved references', async () => 
   const teamRows: Row[] = JSON.parse(readFileSync('data/teams.json', 'utf8'));
   const playerRows: Row[] = JSON.parse(readFileSync('data/players.json', 'utf8'));
   // References hold the legible team ID, never a former tm-format code.
-  assert.deepEqual(playerRows.filter(row => /^tm/.test(String(row.team_id))), []);
+  assert.deepEqual(
+    playerRows.filter(row => /^tm/.test(String(row.team_id))),
+    [],
+  );
   const teams = teamRows.map(parseTeamRow);
   const players = playerRows.map(parsePlayerRow);
   assert.equal(teams.length, 32);

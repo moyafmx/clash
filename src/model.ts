@@ -5,8 +5,17 @@ export type PlayerId = string & { readonly __brand: 'PlayerId' };
 export type BaseRating = number & { readonly __brand: 'BaseRating' };
 export type PlayerAge = number & { readonly __brand: 'PlayerAge' };
 
-export interface Team { teamId: TeamId; teamCode: TeamCode; teamName: string; region: string }
-export interface Game { gameId: GameId; homeTeamId: TeamId; awayTeamId: TeamId }
+export interface Team {
+  teamId: TeamId;
+  teamCode: TeamCode;
+  teamName: string;
+  region: string;
+}
+export interface Game {
+  gameId: GameId;
+  homeTeamId: TeamId;
+  awayTeamId: TeamId;
+}
 export type PlayerPosition =
   | { position: 'QB'; detailedPosition: 'QB'; playerUnit: 'offense' }
   | { position: 'RB'; detailedPosition: 'RB'; playerUnit: 'offense' }
@@ -19,21 +28,60 @@ export type PlayerPosition =
   | { position: 'K'; detailedPosition: 'K' | 'P'; playerUnit: 'kicking' };
 
 export interface BaseRatings {
-  hgt: BaseRating; stre: BaseRating; spd: BaseRating; endu: BaseRating;
-  thv: BaseRating; thp: BaseRating; tha: BaseRating; bsc: BaseRating;
-  elu: BaseRating; rtr: BaseRating; hnd: BaseRating; rbk: BaseRating;
-  pbk: BaseRating; pcv: BaseRating; tck: BaseRating; prs: BaseRating;
-  rns: BaseRating; kpw: BaseRating; kac: BaseRating; ppw: BaseRating; pac: BaseRating;
+  hgt: BaseRating;
+  stre: BaseRating;
+  spd: BaseRating;
+  endu: BaseRating;
+  thv: BaseRating;
+  thp: BaseRating;
+  tha: BaseRating;
+  bsc: BaseRating;
+  elu: BaseRating;
+  rtr: BaseRating;
+  hnd: BaseRating;
+  rbk: BaseRating;
+  pbk: BaseRating;
+  pcv: BaseRating;
+  tck: BaseRating;
+  prs: BaseRating;
+  rns: BaseRating;
+  kpw: BaseRating;
+  kac: BaseRating;
+  ppw: BaseRating;
+  pac: BaseRating;
 }
 export interface PlayerFields {
-  playerId: PlayerId; playerName: string; teamId: TeamId; age: PlayerAge;
-  injuryStatus: 'healthy' | 'injured'; baseRatings: BaseRatings;
+  playerId: PlayerId;
+  playerName: string;
+  teamId: TeamId;
+  age: PlayerAge;
+  injuryStatus: 'healthy' | 'injured';
+  baseRatings: BaseRatings;
 }
 export type Player = PlayerFields & PlayerPosition;
 
 export const ratingKeys: readonly (keyof BaseRatings)[] = Object.freeze([
-  'hgt', 'stre', 'spd', 'endu', 'thv', 'thp', 'tha', 'bsc', 'elu', 'rtr', 'hnd',
-  'rbk', 'pbk', 'pcv', 'tck', 'prs', 'rns', 'kpw', 'kac', 'ppw', 'pac',
+  'hgt',
+  'stre',
+  'spd',
+  'endu',
+  'thv',
+  'thp',
+  'tha',
+  'bsc',
+  'elu',
+  'rtr',
+  'hnd',
+  'rbk',
+  'pbk',
+  'pcv',
+  'tck',
+  'prs',
+  'rns',
+  'kpw',
+  'kac',
+  'ppw',
+  'pac',
 ]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -62,34 +110,92 @@ function isRatings(value: unknown): value is BaseRatings {
 }
 function isPosition(value: Record<string, unknown>): value is Record<string, unknown> & PlayerPosition {
   const { position, detailedPosition: detail, playerUnit: unit } = value;
-  return (unit === 'offense' && position === detail && ['QB', 'RB', 'WR', 'TE'].some(item => item === position))
-    || (unit === 'offense' && position === 'OL' && ['LT', 'LG', 'C', 'RG', 'RT'].some(item => item === detail))
-    || (unit === 'kicking' && position === 'OL' && detail === 'LS')
-    || (unit === 'defense' && position === 'DL' && ['DE', 'DT', 'NT'].some(item => item === detail))
-    || (unit === 'defense' && position === 'DP' && ['LB', 'CB', 'FS', 'SS'].some(item => item === detail))
-    || (unit === 'kicking' && position === 'K' && (detail === 'K' || detail === 'P'));
+  return (
+    (unit === 'offense' && position === detail && ['QB', 'RB', 'WR', 'TE'].some(item => item === position)) ||
+    (unit === 'offense' && position === 'OL' && ['LT', 'LG', 'C', 'RG', 'RT'].some(item => item === detail)) ||
+    (unit === 'kicking' && position === 'OL' && detail === 'LS') ||
+    (unit === 'defense' && position === 'DL' && ['DE', 'DT', 'NT'].some(item => item === detail)) ||
+    (unit === 'defense' && position === 'DP' && ['LB', 'CB', 'FS', 'SS'].some(item => item === detail)) ||
+    (unit === 'kicking' && position === 'K' && (detail === 'K' || detail === 'P'))
+  );
 }
 
 export function parseTeam(value: unknown): Team {
-  if (!isRecord(value) || !isTeamId(value.teamId) || !isTeamCode(value.teamCode) || typeof value.teamName !== 'string' || typeof value.region !== 'string') throw new TypeError('Invalid Team');
+  if (
+    !isRecord(value) ||
+    !isTeamId(value.teamId) ||
+    !isTeamCode(value.teamCode) ||
+    typeof value.teamName !== 'string' ||
+    typeof value.region !== 'string'
+  )
+    throw new TypeError('Invalid Team');
   const teamName = value.teamName.trim();
   const region = value.region.trim();
   if (!teamName || !region) throw new TypeError('Invalid Team');
   return { teamId: value.teamId, teamCode: value.teamCode, teamName, region };
 }
 export function parseGame(value: unknown): Game {
-  if (!isRecord(value) || !isGameId(value.gameId) || !isTeamId(value.homeTeamId) || !isTeamId(value.awayTeamId) || value.homeTeamId === value.awayTeamId) throw new TypeError('Invalid Game');
+  if (
+    !isRecord(value) ||
+    !isGameId(value.gameId) ||
+    !isTeamId(value.homeTeamId) ||
+    !isTeamId(value.awayTeamId) ||
+    value.homeTeamId === value.awayTeamId
+  )
+    throw new TypeError('Invalid Game');
   return { gameId: value.gameId, homeTeamId: value.homeTeamId, awayTeamId: value.awayTeamId };
 }
 export function parsePlayer(value: unknown): Player {
-  if (!isRecord(value) || !isPlayerId(value.playerId) || typeof value.playerName !== 'string' || !/\S/u.test(value.playerName) || [...value.playerName].length > 60 || !isTeamId(value.teamId) || !isAge(value.age) || (value.injuryStatus !== 'healthy' && value.injuryStatus !== 'injured') || !isRatings(value.baseRatings) || !isPosition(value)) throw new TypeError('Invalid Player');
-  const position: Record<string, unknown> = { position: value.position, detailedPosition: value.detailedPosition, playerUnit: value.playerUnit };
+  if (
+    !isRecord(value) ||
+    !isPlayerId(value.playerId) ||
+    typeof value.playerName !== 'string' ||
+    !/\S/u.test(value.playerName) ||
+    [...value.playerName].length > 60 ||
+    !isTeamId(value.teamId) ||
+    !isAge(value.age) ||
+    (value.injuryStatus !== 'healthy' && value.injuryStatus !== 'injured') ||
+    !isRatings(value.baseRatings) ||
+    !isPosition(value)
+  )
+    throw new TypeError('Invalid Player');
+  const position: Record<string, unknown> = {
+    position: value.position,
+    detailedPosition: value.detailedPosition,
+    playerUnit: value.playerUnit,
+  };
   if (!isPosition(position)) throw new TypeError('Invalid Player position');
   const r = value.baseRatings;
   const baseRatings: BaseRatings = {
-    hgt: r.hgt, stre: r.stre, spd: r.spd, endu: r.endu, thv: r.thv, thp: r.thp, tha: r.tha,
-    bsc: r.bsc, elu: r.elu, rtr: r.rtr, hnd: r.hnd, rbk: r.rbk, pbk: r.pbk, pcv: r.pcv,
-    tck: r.tck, prs: r.prs, rns: r.rns, kpw: r.kpw, kac: r.kac, ppw: r.ppw, pac: r.pac,
+    hgt: r.hgt,
+    stre: r.stre,
+    spd: r.spd,
+    endu: r.endu,
+    thv: r.thv,
+    thp: r.thp,
+    tha: r.tha,
+    bsc: r.bsc,
+    elu: r.elu,
+    rtr: r.rtr,
+    hnd: r.hnd,
+    rbk: r.rbk,
+    pbk: r.pbk,
+    pcv: r.pcv,
+    tck: r.tck,
+    prs: r.prs,
+    rns: r.rns,
+    kpw: r.kpw,
+    kac: r.kac,
+    ppw: r.ppw,
+    pac: r.pac,
   };
-  return { ...position, playerId: value.playerId, playerName: value.playerName, teamId: value.teamId, age: value.age, injuryStatus: value.injuryStatus, baseRatings };
+  return {
+    ...position,
+    playerId: value.playerId,
+    playerName: value.playerName,
+    teamId: value.teamId,
+    age: value.age,
+    injuryStatus: value.injuryStatus,
+    baseRatings,
+  };
 }

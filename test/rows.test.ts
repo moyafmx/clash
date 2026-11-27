@@ -1,7 +1,7 @@
-import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { test } from 'node:test';
 import { ratingKeys } from '../src/model.ts';
-import { parseTeamRow, parseGameRow, parsePlayerRow, teamToRow, gameToRow, playerToRow } from '../src/rows.ts';
+import { gameToRow, parseGameRow, parsePlayerRow, parseTeamRow, playerToRow, teamToRow } from '../src/rows.ts';
 
 test('maps team and game rows both ways and rejects bad values', () => {
   const team = { team_id: 'CLE', team_code: 'tm01', team_name: 'Browns', region: 'Cleveland' };
@@ -19,7 +19,17 @@ test('maps team and game rows both ways and rejects bad values', () => {
 
 test('maps every player rating and rejects missing or invalid row values', () => {
   const ratings = Object.fromEntries(ratingKeys.map((key, i) => [key, i]));
-  const row = { player_id: 'pl1000', player_name: 'Example', team_id: 'CLE', age: 25, position: 'OL', detailed_position: 'LS', player_unit: 'kicking', injury_status: 'healthy', ...ratings };
+  const row = {
+    player_id: 'pl1000',
+    player_name: 'Example',
+    team_id: 'CLE',
+    age: 25,
+    position: 'OL',
+    detailed_position: 'LS',
+    player_unit: 'kicking',
+    injury_status: 'healthy',
+    ...ratings,
+  };
   assert.deepEqual(playerToRow(parsePlayerRow(row)), row);
   assert.throws(() => parsePlayerRow({ ...row, age: '25' }));
   const withoutHeight: Record<string, unknown> = { ...row };

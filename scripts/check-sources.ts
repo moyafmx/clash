@@ -8,7 +8,8 @@ const OTHER_LANGUAGE = /\.(js|mjs|cjs|py)$/;
 
 function files(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap(entry =>
-    entry.isDirectory() ? files(join(dir, entry.name)) : [join(dir, entry.name)]);
+    entry.isDirectory() ? files(join(dir, entry.name)) : [join(dir, entry.name)],
+  );
 }
 
 const offenders = ROOTS.flatMap(files).filter(file => OTHER_LANGUAGE.test(file));

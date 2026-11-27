@@ -1,7 +1,7 @@
 // Mechanical checks for the domain document stack (see docs/agents/domain.md).
 // 1. No term listed under `_Avoid_` in GLOSSARY.md appears in code or current docs.
 // 2. Each design doc's `Doc Version` header matches the top row of its Revision History.
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 const HISTORY_HEADING = '## Appendix: Revision History';
@@ -14,13 +14,14 @@ function files(path: string): string[] {
 }
 
 const glossary = readFileSync('GLOSSARY.md', 'utf8');
-const avoided = glossary.split('\n')
+const avoided = glossary
+  .split('\n')
   .filter(line => line.startsWith('_Avoid_:'))
   .flatMap(line => line.slice('_Avoid_:'.length).split(','))
   .map(term => term.trim())
   .filter(Boolean);
-const escape = (term: string) => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const avoidedPattern = new RegExp(`\\b(${avoided.map(escape).join('|')})`);
+const escapeRegex = (term: string) => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const avoidedPattern = new RegExp(`\\b(${avoided.map(escapeRegex).join('|')})`);
 
 const failures: string[] = [];
 
@@ -51,7 +52,10 @@ for (const file of files('docs/design')) {
   const historyTable = lines.findIndex((line, index) => index > historyHeading && /^\|\s*Version\s*\|/.test(line));
   const docVersion = firstDataRow(lines, header);
   const latest = historyTable === -1 ? '' : firstDataRow(lines, historyTable);
-  if (docVersion !== latest) failures.push(`${file}: Doc Version ${docVersion || '(none)'} does not match latest Revision History row ${latest || '(none)'}`);
+  if (docVersion !== latest)
+    failures.push(
+      `${file}: Doc Version ${docVersion || '(none)'} does not match latest Revision History row ${latest || '(none)'}`,
+    );
 }
 
 if (failures.length) {

@@ -6,14 +6,17 @@
     "node": ">=24"
   },
   "scripts": {
-    "check": "npm run -s check:sources && npm run -s typecheck && npm run -s check:docs && npm test",
+    "check": "npm run -s check:sources && npm run -s lint && npm run -s typecheck && npm run -s check:docs && npm test",
     "test": "node scripts/run-tests.ts",
     "typecheck": "tsc --noEmit",
     "check:docs": "node scripts/check-docs.ts",
     "db:rebuild": "node scripts/rebuild-db.ts",
-    "check:sources": "node scripts/check-sources.ts"
+    "check:sources": "node scripts/check-sources.ts",
+    "lint": "biome check",
+    "format": "biome check --write"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.9",
     "@types/node": "^24.19.4",
     "typescript": "^5.9.3"
   },
