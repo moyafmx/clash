@@ -161,3 +161,20 @@ test('validates kickoff receiver and null down/distance for kickoff and conversi
     /receiving Team/i,
   );
 });
+
+test('Play and Initial Game State form a one-to-one relationship except the final marker', () => {
+  const initial = parseGameState(input);
+  const final = parseGameState(finalInput);
+  verify([initial, final], { isComplete: true });
+  assert.throws(() => verify([initial, initial]), /Duplicate Game State/);
+  assert.throws(() => verify([initial], { plays: [play, play] }), /Duplicate Play/);
+  assert.throws(() => verify([]), /Play has no Initial Game State/);
+  assert.throws(() => verify([initial], { plays: [] }), /no matching Play/);
+  // Equal row counts cannot conceal different Play identities.
+  const wrongPlay = parseGameState({ ...input, playId: 2, gameStateSequence: 2 });
+  assert.throws(() => verify([wrongPlay]), /no matching Play/);
+  const otherGame = parseGameState({ ...input, gameId: 'gm0002' });
+  assert.throws(() => verify([otherGame]), /another Game/);
+  verify([final], { plays: [], isComplete: true });
+  assert.throws(() => verify([initial, final, final], { isComplete: true }), /Duplicate Game State/);
+});

@@ -12,3 +12,23 @@ git add src/model.ts src/rows.ts database/schema.sql test/game-state.test.ts tes
 git diff --cached --check
 git diff --cached --stat
 git commit -m 'feat: implement Game State model and persistence'
+
+Relationship-validation follow-up, read-only inspection:
+git status --short
+git rev-parse HEAD
+Baseline: fdd952e8ad0e505c28f8e90af30e67d33c7b68b7
+
+Approved validation and agent-guidance checkpoint:
+git status --short
+git diff --stat
+git branch --show-current
+git remote -v
+git diff --check
+git diff -- scripts/check-docs.ts package.json scripts/rebuild-db.ts src/db-validation.ts AGENTS.md
+git log -1 --oneline
+git rev-parse --abbrev-ref --symbolic-full-name '@{upstream}'
+git add .scratch/game-state/git-commands.log AGENTS.md docs/design/LOGICAL-DATA-MODEL.md package.json scripts/check-docs.ts scripts/rebuild-db.ts scripts/check-play-states.ts database/validate-play-states.sql src/db-validation.ts test/game-state-storage.test.ts test/game-state.test.ts test/game-fixtures.test.ts test/support/game-fixtures.ts
+git diff --cached --check
+git diff --cached --stat
+git commit -m 'test: strengthen gameplay validation and agent guidance'
+git push origin main

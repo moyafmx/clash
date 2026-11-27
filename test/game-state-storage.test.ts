@@ -20,8 +20,11 @@ async function withDb(run: (connection: DuckDBConnection) => Promise<void>): Pro
   }
 }
 
-import { checkGameStates, checkPlays, parseGame, parseGameState, parsePlay } from '../src/model.ts';
-import { gameStateToRow, parseGameStateRow, playToRow } from '../src/rows.ts';
+import { checkStoredPlayStates } from '../src/db-validation.ts';
+import { parseGameState } from '../src/model.ts';
+import { gameStateToRow, parseGameStateRow, parsePlayRow, playToRow } from '../src/rows.ts';
+
+import { buildClosingGameFixture, checkClosingGameFixture } from './support/game-fixtures.ts';
 
 const row = {
   game_id: 'gm0001',
@@ -156,121 +159,8 @@ test('maps all sixteen fields and rejects malformed rows while preserving explic
     assert.throws(() => parseGameStateRow(bad), TypeError);
 });
 test('initial, kickoff, conversion, and final states survive DuckDB and JSON with real Play context', async () => {
-  const game = parseGame({ gameId: 'gm0001', seasonId: 'TEST', week: 1, homeTeamId: 'CLE', awayTeamId: 'NE' });
-  for (const conversion of ['extraPoint', 'twoPointConversion']) {
-    const closing = { ...initialInput, period: 'Q4', clockSecondsRemaining: 30 };
-    const homeScore = conversion === 'extraPoint' ? 7 : 8;
-    const plays = [
-      parsePlay({
-        gameId: game.gameId,
-        playId: 1,
-        driveNumber: 1,
-        playOrder: 1,
-        playType: 'kickoff',
-        playDurationSeconds: 5,
-        clockRunStopAfterPlay: 'stopped',
-      }),
-      parsePlay({
-        gameId: game.gameId,
-        playId: 2,
-        driveNumber: 1,
-        playOrder: 2,
-        playType: 'run',
-        playDurationSeconds: 10,
-        clockRunStopAfterPlay: 'stopped',
-      }),
-      parsePlay({
-        gameId: game.gameId,
-        playId: 3,
-        driveNumber: 1,
-        playOrder: 3,
-        playType: conversion,
-        playDurationSeconds: 0,
-        clockRunStopAfterPlay: 'stopped',
-      }),
-      parsePlay({
-        gameId: game.gameId,
-        playId: 4,
-        driveNumber: 2,
-        playOrder: 1,
-        playType: 'kickoff',
-        playDurationSeconds: 5,
-        clockRunStopAfterPlay: 'running',
-      }),
-      parsePlay({
-        gameId: game.gameId,
-        playId: 5,
-        driveNumber: 2,
-        playOrder: 2,
-        playType: 'run',
-        playDurationSeconds: 10,
-        clockRunStopAfterPlay: 'expired',
-      }),
-    ];
-    const states = [
-      parseGameState({ ...closing, down: null, yardsToDown: null }),
-      parseGameState({ ...closing, playId: 2, gameStateSequence: 2, clockSecondsRemaining: 25 }),
-      parseGameState({
-        ...closing,
-        playId: 3,
-        gameStateSequence: 3,
-        down: null,
-        yardsToDown: null,
-        yardsToGoal: 2,
-        homeScore: 6,
-        clockSecondsRemaining: 15,
-      }),
-      parseGameState({
-        ...closing,
-        playId: 4,
-        gameStateSequence: 4,
-        down: null,
-        yardsToDown: null,
-        hasPossessionTeamId: game.awayTeamId,
-        homeScore,
-        clockSecondsRemaining: 15,
-      }),
-      parseGameState({
-        ...closing,
-        playId: 5,
-        gameStateSequence: 5,
-        hasPossessionTeamId: game.awayTeamId,
-        homeScore,
-        clockSecondsRemaining: 10,
-        clockRunStopStatus: 'running',
-      }),
-      parseGameState({
-        ...closing,
-        playId: 999,
-        gameStateSequence: 999,
-        down: null,
-        yardsToDown: null,
-        hasPossessionTeamId: game.awayTeamId,
-        homeScore,
-        clockSecondsRemaining: 0,
-        clockRunStopStatus: 'expired',
-      }),
-    ];
-    const context = {
-      game,
-      plays,
-      periodSeconds: { Q1: 900, Q2: 900, Q3: 900, Q4: 900, OT: 600 },
-      isComplete: true,
-      kickoffReceivingTeamIds: new Map([
-        [1, game.homeTeamId],
-        [4, game.awayTeamId],
-      ]),
-      finalSituation: { hasPossessionTeamId: game.awayTeamId, yardsToGoal: 75 },
-    };
-    checkGameStates({ ...context, states });
-    checkPlays({
-      plays,
-      contexts: plays.map((play, index) => ({
-        initialState: states[index],
-        hasPossessionTeamIdAfterPlay: states[index].hasPossessionTeamId,
-        scoredTouchdown: play.playId === 2,
-      })),
-    });
+  for (const fixture of [buildClosingGameFixture(), buildClosingGameFixture({ conversion: 'twoPointConversion' })]) {
+    const { plays, states } = fixture;
     await withDb(async connection => {
       for (const play of plays) {
         const data = playToRow(play);
@@ -292,7 +182,12 @@ test('initial, kickoff, conversion, and final states survive DuckDB and JSON wit
       const restored = jsonRows.map(parseGameStateRow);
       assert.deepEqual(restored, states);
       assert.ok(rows.every(value => Object.keys(value).length === 16));
-      checkGameStates({ ...context, states: restored });
+      const restoredPlays = (await connection.runAndReadAll('SELECT * FROM fact_plays ORDER BY play_id'))
+        .getRowObjectsJson()
+        .map(parsePlayRow);
+      assert.deepEqual(restoredPlays, plays);
+      checkClosingGameFixture({ ...fixture, plays: restoredPlays, states: restored });
+      await checkStoredPlayStates(connection);
     });
   }
 });
@@ -324,5 +219,36 @@ test('numeric boundary values survive SQL and JSON without changing type or null
     const restored: unknown[] = JSON.parse(JSON.stringify(stored));
     assert.deepEqual(restored.map(parseGameStateRow), boundaries.map(parseGameStateRow));
     assert.deepEqual(restored, boundaries);
+  });
+});
+
+test('SQL validates both directions of the one-to-one relationship using the full composite key', async () => {
+  await withDb(async connection => {
+    await checkStoredPlayStates(connection);
+    // Final states have no Play and must not be reported as orphans.
+    await insert(connection, final);
+    await checkStoredPlayStates(connection);
+    await connection.run("INSERT INTO fact_plays VALUES ('gm0001',1,1,1,'run',6,'running')");
+    await assert.rejects(checkStoredPlayStates(connection), /gm0001.*1.*missing_initial_game_state/);
+    await insert(connection, row);
+    await checkStoredPlayStates(connection);
+    await insert(connection, { ...row, play_id: 2, game_state_sequence: 2 });
+    await assert.rejects(checkStoredPlayStates(connection), /gm0001.*2.*missing_play/);
+    await connection.run("DELETE FROM fact_game_states WHERE game_id='gm0001' AND play_id=2");
+    await connection.run("INSERT INTO fact_plays VALUES ('gm0002',1,1,1,'run',6,'running')");
+    await assert.rejects(checkStoredPlayStates(connection), /gm0002.*1.*missing_initial_game_state/);
+    await insert(connection, { ...row, game_id: 'gm0002' });
+    await checkStoredPlayStates(connection);
+    // Primary keys enforce at most one row per side, including the final marker.
+    await assert.rejects(insert(connection, row), /Constraint Error/);
+    await assert.rejects(insert(connection, final), /Constraint Error/);
+    await assert.rejects(
+      connection.run("INSERT INTO fact_plays VALUES ('gm0001',1,1,1,'run',6,'running')"),
+      /Constraint Error/,
+    );
+    // Matching counts in different Games do not constitute a relationship.
+    await connection.run("DELETE FROM fact_game_states WHERE game_id='gm0001' AND play_id=1");
+    await connection.run("DELETE FROM fact_plays WHERE game_id='gm0002'");
+    await assert.rejects(checkStoredPlayStates(connection), /missing_initial_game_state/);
   });
 });

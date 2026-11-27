@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.14        | Draft  | 2026/11/27   |
+| 0.15        | Draft  | 2026/11/27   |
 
 This model defines Teams, Games, Players, Plays, and Game States, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). Events and the remaining details of Teams, Players, and Plays are deferred. Drive is a grouping property of Play, not an entity.
 
@@ -334,6 +334,8 @@ For an implementation that cannot add a unique constraint with `ALTER TABLE`, de
 
 Application validation checks that states numbered 1–998 reference existing Plays in the same Game; 999 is exempt. It also checks null down/distance for kickoff and conversion Play Types, the Rulebook's Period-length limit, and that final-state existence agrees with completion. The primary key allows at most one final state per Game. SQL enforces the remaining value and relationship rules above.
 
+The one-to-one Play/Initial Game State relationship uses the full `(game_id, play_id)` key. Primary keys enforce at most one record per side. The [SQL relationship validation query](../../database/validate-play-states.sql) detects missing partners in either direction, exempting final Game State 999. Run `npm run db:validate` after writing a complete batch; database rebuilds run it before replacing the database. This is a validation step, not an immediate cross-table insertion constraint: inserting the two separate records can temporarily leave one side unmatched. TypeScript's `checkGameStates` rejects duplicate identities and missing partners before accepting a complete Game's records.
+
 ### Plays
 
 ```sql
@@ -484,6 +486,7 @@ One flat object represents one SQL row; values retain the agreed Play Type spell
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.15    | 2026/11/27 | Add explicit SQL validation of the Play/Initial Game State one-to-one relationship, with final marker exemption. |
 | 0.14    | 2026/11/27 | Add core Play types, SQL, JSON, and drive grouping and Clock rules. |
 | 0.13    | 2026/11/27 | Add Game State types, composite identity, SQL constraints, and JSON rows. |
 | 0.12    | 2026/11/26 | `dim_games` is a fixed dimension table loaded from `data/games.json`, which holds the 2026 Season schedule. |

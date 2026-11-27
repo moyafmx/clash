@@ -15,3 +15,7 @@ Default five-role vocabulary (needs-triage, needs-info, ready-for-agent, ready-f
 ### Domain docs
 
 Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+### Gameplay test data
+
+For a completed Play/Game State example, use `test/support/game-fixtures.ts`. Its closing-sequence builder validates the records and Clock continuity before a test uses them.

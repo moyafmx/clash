@@ -6,10 +6,11 @@ import { join } from 'node:path';
 
 const HISTORY_HEADING = '## Appendix: Revision History';
 const FROZEN = new Set(['docs/design/00-clash-engine-project-description.md']);
-const SCANNED = ['src', 'test', 'database/schema.sql', 'docs/design', 'docs/adr', 'GLOSSARY.md'];
+const SCANNED = ['src', 'test', 'scripts', 'database', 'docs/design', 'docs/adr', 'GLOSSARY.md'];
+const SOURCE_OR_DOC = /\.(tsx?|sql|md)$/;
 
 function files(path: string): string[] {
-  if (statSync(path).isFile()) return [path];
+  if (statSync(path).isFile()) return SOURCE_OR_DOC.test(path) ? [path] : [];
   return readdirSync(path).flatMap(name => files(join(path, name)));
 }
 
