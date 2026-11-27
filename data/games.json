@@ -1,0 +1,1906 @@
+[
+  {
+    "game_id": "gm0001",
+    "season_id": "2026",
+    "week": 1,
+    "home_team_id": "CIN",
+    "away_team_id": "TB"
+  },
+  {
+    "game_id": "gm0002",
+    "season_id": "2026",
+    "week": 1,
+    "home_team_id": "PIT",
+    "away_team_id": "ATL"
+  },
+  {
+    "game_id": "gm0003",
+    "season_id": "2026",
+    "week": 1,
+    "home_team_id": "HOU",
+    "away_team_id": "BUF"
+  },
+  {
+    "game_id": "gm0004",
+    "season_id": "2026",
+    "week": 1,
+    "home_team_id": "IND",
+    "away_team_id": "BAL"
+  },
+  {
+    "game_id": "gm0005",
+    "season_id": "2026",
+    "week": 1,
+    "home_team_id": "JAX",
+    "away_team_id": "CLE"
+  },
+  {
+    "game_id": "gm0006",
+    "season_id": "2026",
+    "week": 1,
+    "home_team_id": "TEN",
+    "away_team_id": "NYJ"
+  },
+  {
+    "game_id": "gm0007",
+    "season_id": "2026",
+    "week": 1,
+    "home_team_id": "KC",
+    "away_team_id": "DEN"
+  },
+  {
+    "game_id": "gm0008",
+    "season_id": "2026",
+    "week": 1,
+    "home_team_id": "LAC",
+    "away_team_id": "ARZ"
+  },
+  {
+    "game_id": "gm0009",
+    "season_id": "2026",
+    "week": 1,
+    "home_team_id": "LV",
+    "away_team_id": "MIA"
+  },
+  {
+    "game_id": "gm0010",
+    "season_id": "2026",
+    "week": 1,
+    "home_team_id": "NYG",
+    "away_team_id": "DAL"
+  },
+  {
+    "game_id": "gm0011",
+    "season_id": "2026",
+    "week": 1,
+    "home_team_id": "PHI",
+    "away_team_id": "WSH"
+  },
+  {
+    "game_id": "gm0012",
+    "season_id": "2026",
+    "week": 1,
+    "home_team_id": "DET",
+    "away_team_id": "NO"
+  },
+  {
+    "game_id": "gm0013",
+    "season_id": "2026",
+    "week": 1,
+    "home_team_id": "MIN",
+    "away_team_id": "GB"
+  },
+  {
+    "game_id": "gm0014",
+    "season_id": "2026",
+    "week": 1,
+    "home_team_id": "CAR",
+    "away_team_id": "CHI"
+  },
+  {
+    "game_id": "gm0015",
+    "season_id": "2026",
+    "week": 1,
+    "home_team_id": "LAR",
+    "away_team_id": "SF"
+  },
+  {
+    "game_id": "gm0016",
+    "season_id": "2026",
+    "week": 1,
+    "home_team_id": "SEA",
+    "away_team_id": "NE"
+  },
+  {
+    "game_id": "gm0017",
+    "season_id": "2026",
+    "week": 2,
+    "home_team_id": "NE",
+    "away_team_id": "PIT"
+  },
+  {
+    "game_id": "gm0018",
+    "season_id": "2026",
+    "week": 2,
+    "home_team_id": "NYJ",
+    "away_team_id": "GB"
+  },
+  {
+    "game_id": "gm0019",
+    "season_id": "2026",
+    "week": 2,
+    "home_team_id": "BUF",
+    "away_team_id": "DET"
+  },
+  {
+    "game_id": "gm0020",
+    "season_id": "2026",
+    "week": 2,
+    "home_team_id": "BAL",
+    "away_team_id": "NO"
+  },
+  {
+    "game_id": "gm0021",
+    "season_id": "2026",
+    "week": 2,
+    "home_team_id": "HOU",
+    "away_team_id": "CIN"
+  },
+  {
+    "game_id": "gm0022",
+    "season_id": "2026",
+    "week": 2,
+    "home_team_id": "TEN",
+    "away_team_id": "PHI"
+  },
+  {
+    "game_id": "gm0023",
+    "season_id": "2026",
+    "week": 2,
+    "home_team_id": "DEN",
+    "away_team_id": "JAX"
+  },
+  {
+    "game_id": "gm0024",
+    "season_id": "2026",
+    "week": 2,
+    "home_team_id": "KC",
+    "away_team_id": "IND"
+  },
+  {
+    "game_id": "gm0025",
+    "season_id": "2026",
+    "week": 2,
+    "home_team_id": "LAC",
+    "away_team_id": "LV"
+  },
+  {
+    "game_id": "gm0026",
+    "season_id": "2026",
+    "week": 2,
+    "home_team_id": "DAL",
+    "away_team_id": "WSH"
+  },
+  {
+    "game_id": "gm0027",
+    "season_id": "2026",
+    "week": 2,
+    "home_team_id": "CHI",
+    "away_team_id": "MIN"
+  },
+  {
+    "game_id": "gm0028",
+    "season_id": "2026",
+    "week": 2,
+    "home_team_id": "ATL",
+    "away_team_id": "CAR"
+  },
+  {
+    "game_id": "gm0029",
+    "season_id": "2026",
+    "week": 2,
+    "home_team_id": "TB",
+    "away_team_id": "CLE"
+  },
+  {
+    "game_id": "gm0030",
+    "season_id": "2026",
+    "week": 2,
+    "home_team_id": "LAR",
+    "away_team_id": "NYG"
+  },
+  {
+    "game_id": "gm0031",
+    "season_id": "2026",
+    "week": 2,
+    "home_team_id": "ARZ",
+    "away_team_id": "SEA"
+  },
+  {
+    "game_id": "gm0032",
+    "season_id": "2026",
+    "week": 2,
+    "home_team_id": "SF",
+    "away_team_id": "MIA"
+  },
+  {
+    "game_id": "gm0033",
+    "season_id": "2026",
+    "week": 3,
+    "home_team_id": "BUF",
+    "away_team_id": "LAC"
+  },
+  {
+    "game_id": "gm0034",
+    "season_id": "2026",
+    "week": 3,
+    "home_team_id": "MIA",
+    "away_team_id": "KC"
+  },
+  {
+    "game_id": "gm0035",
+    "season_id": "2026",
+    "week": 3,
+    "home_team_id": "CLE",
+    "away_team_id": "CAR"
+  },
+  {
+    "game_id": "gm0036",
+    "season_id": "2026",
+    "week": 3,
+    "home_team_id": "PIT",
+    "away_team_id": "CIN"
+  },
+  {
+    "game_id": "gm0037",
+    "season_id": "2026",
+    "week": 3,
+    "home_team_id": "IND",
+    "away_team_id": "HOU"
+  },
+  {
+    "game_id": "gm0038",
+    "season_id": "2026",
+    "week": 3,
+    "home_team_id": "JAX",
+    "away_team_id": "NE"
+  },
+  {
+    "game_id": "gm0039",
+    "season_id": "2026",
+    "week": 3,
+    "home_team_id": "DEN",
+    "away_team_id": "LAR"
+  },
+  {
+    "game_id": "gm0040",
+    "season_id": "2026",
+    "week": 3,
+    "home_team_id": "DAL",
+    "away_team_id": "BAL"
+  },
+  {
+    "game_id": "gm0041",
+    "season_id": "2026",
+    "week": 3,
+    "home_team_id": "NYG",
+    "away_team_id": "TEN"
+  },
+  {
+    "game_id": "gm0042",
+    "season_id": "2026",
+    "week": 3,
+    "home_team_id": "WSH",
+    "away_team_id": "SEA"
+  },
+  {
+    "game_id": "gm0043",
+    "season_id": "2026",
+    "week": 3,
+    "home_team_id": "CHI",
+    "away_team_id": "PHI"
+  },
+  {
+    "game_id": "gm0044",
+    "season_id": "2026",
+    "week": 3,
+    "home_team_id": "DET",
+    "away_team_id": "NYJ"
+  },
+  {
+    "game_id": "gm0045",
+    "season_id": "2026",
+    "week": 3,
+    "home_team_id": "GB",
+    "away_team_id": "ATL"
+  },
+  {
+    "game_id": "gm0046",
+    "season_id": "2026",
+    "week": 3,
+    "home_team_id": "NO",
+    "away_team_id": "LV"
+  },
+  {
+    "game_id": "gm0047",
+    "season_id": "2026",
+    "week": 3,
+    "home_team_id": "TB",
+    "away_team_id": "MIN"
+  },
+  {
+    "game_id": "gm0048",
+    "season_id": "2026",
+    "week": 3,
+    "home_team_id": "SF",
+    "away_team_id": "ARZ"
+  },
+  {
+    "game_id": "gm0049",
+    "season_id": "2026",
+    "week": 4,
+    "home_team_id": "BUF",
+    "away_team_id": "NE"
+  },
+  {
+    "game_id": "gm0050",
+    "season_id": "2026",
+    "week": 4,
+    "home_team_id": "BAL",
+    "away_team_id": "TEN"
+  },
+  {
+    "game_id": "gm0051",
+    "season_id": "2026",
+    "week": 4,
+    "home_team_id": "CIN",
+    "away_team_id": "JAX"
+  },
+  {
+    "game_id": "gm0052",
+    "season_id": "2026",
+    "week": 4,
+    "home_team_id": "CLE",
+    "away_team_id": "PIT"
+  },
+  {
+    "game_id": "gm0053",
+    "season_id": "2026",
+    "week": 4,
+    "home_team_id": "HOU",
+    "away_team_id": "DAL"
+  },
+  {
+    "game_id": "gm0054",
+    "season_id": "2026",
+    "week": 4,
+    "home_team_id": "LV",
+    "away_team_id": "KC"
+  },
+  {
+    "game_id": "gm0055",
+    "season_id": "2026",
+    "week": 4,
+    "home_team_id": "NYG",
+    "away_team_id": "ARZ"
+  },
+  {
+    "game_id": "gm0056",
+    "season_id": "2026",
+    "week": 4,
+    "home_team_id": "PHI",
+    "away_team_id": "LAR"
+  },
+  {
+    "game_id": "gm0057",
+    "season_id": "2026",
+    "week": 4,
+    "home_team_id": "WSH",
+    "away_team_id": "IND"
+  },
+  {
+    "game_id": "gm0058",
+    "season_id": "2026",
+    "week": 4,
+    "home_team_id": "CHI",
+    "away_team_id": "NYJ"
+  },
+  {
+    "game_id": "gm0059",
+    "season_id": "2026",
+    "week": 4,
+    "home_team_id": "MIN",
+    "away_team_id": "MIA"
+  },
+  {
+    "game_id": "gm0060",
+    "season_id": "2026",
+    "week": 4,
+    "home_team_id": "CAR",
+    "away_team_id": "DET"
+  },
+  {
+    "game_id": "gm0061",
+    "season_id": "2026",
+    "week": 4,
+    "home_team_id": "NO",
+    "away_team_id": "ATL"
+  },
+  {
+    "game_id": "gm0062",
+    "season_id": "2026",
+    "week": 4,
+    "home_team_id": "TB",
+    "away_team_id": "GB"
+  },
+  {
+    "game_id": "gm0063",
+    "season_id": "2026",
+    "week": 4,
+    "home_team_id": "SEA",
+    "away_team_id": "LAC"
+  },
+  {
+    "game_id": "gm0064",
+    "season_id": "2026",
+    "week": 4,
+    "home_team_id": "SF",
+    "away_team_id": "DEN"
+  },
+  {
+    "game_id": "gm0065",
+    "season_id": "2026",
+    "week": 5,
+    "home_team_id": "NE",
+    "away_team_id": "LV"
+  },
+  {
+    "game_id": "gm0066",
+    "season_id": "2026",
+    "week": 5,
+    "home_team_id": "NYJ",
+    "away_team_id": "CLE"
+  },
+  {
+    "game_id": "gm0067",
+    "season_id": "2026",
+    "week": 5,
+    "home_team_id": "MIA",
+    "away_team_id": "CIN"
+  },
+  {
+    "game_id": "gm0068",
+    "season_id": "2026",
+    "week": 5,
+    "home_team_id": "PIT",
+    "away_team_id": "IND"
+  },
+  {
+    "game_id": "gm0069",
+    "season_id": "2026",
+    "week": 5,
+    "home_team_id": "JAX",
+    "away_team_id": "PHI"
+  },
+  {
+    "game_id": "gm0070",
+    "season_id": "2026",
+    "week": 5,
+    "home_team_id": "TEN",
+    "away_team_id": "HOU"
+  },
+  {
+    "game_id": "gm0071",
+    "season_id": "2026",
+    "week": 5,
+    "home_team_id": "LAC",
+    "away_team_id": "DEN"
+  },
+  {
+    "game_id": "gm0072",
+    "season_id": "2026",
+    "week": 5,
+    "home_team_id": "DAL",
+    "away_team_id": "TB"
+  },
+  {
+    "game_id": "gm0073",
+    "season_id": "2026",
+    "week": 5,
+    "home_team_id": "WSH",
+    "away_team_id": "NYG"
+  },
+  {
+    "game_id": "gm0074",
+    "season_id": "2026",
+    "week": 5,
+    "home_team_id": "GB",
+    "away_team_id": "CHI"
+  },
+  {
+    "game_id": "gm0075",
+    "season_id": "2026",
+    "week": 5,
+    "home_team_id": "ATL",
+    "away_team_id": "BAL"
+  },
+  {
+    "game_id": "gm0076",
+    "season_id": "2026",
+    "week": 5,
+    "home_team_id": "NO",
+    "away_team_id": "MIN"
+  },
+  {
+    "game_id": "gm0077",
+    "season_id": "2026",
+    "week": 5,
+    "home_team_id": "LAR",
+    "away_team_id": "BUF"
+  },
+  {
+    "game_id": "gm0078",
+    "season_id": "2026",
+    "week": 5,
+    "home_team_id": "ARZ",
+    "away_team_id": "DET"
+  },
+  {
+    "game_id": "gm0079",
+    "season_id": "2026",
+    "week": 5,
+    "home_team_id": "SEA",
+    "away_team_id": "SF"
+  },
+  {
+    "game_id": "gm0080",
+    "season_id": "2026",
+    "week": 6,
+    "home_team_id": "NE",
+    "away_team_id": "NYJ"
+  },
+  {
+    "game_id": "gm0081",
+    "season_id": "2026",
+    "week": 6,
+    "home_team_id": "CLE",
+    "away_team_id": "BAL"
+  },
+  {
+    "game_id": "gm0082",
+    "season_id": "2026",
+    "week": 6,
+    "home_team_id": "IND",
+    "away_team_id": "TEN"
+  },
+  {
+    "game_id": "gm0083",
+    "season_id": "2026",
+    "week": 6,
+    "home_team_id": "JAX",
+    "away_team_id": "HOU"
+  },
+  {
+    "game_id": "gm0084",
+    "season_id": "2026",
+    "week": 6,
+    "home_team_id": "DEN",
+    "away_team_id": "SEA"
+  },
+  {
+    "game_id": "gm0085",
+    "season_id": "2026",
+    "week": 6,
+    "home_team_id": "KC",
+    "away_team_id": "LAC"
+  },
+  {
+    "game_id": "gm0086",
+    "season_id": "2026",
+    "week": 6,
+    "home_team_id": "LV",
+    "away_team_id": "BUF"
+  },
+  {
+    "game_id": "gm0087",
+    "season_id": "2026",
+    "week": 6,
+    "home_team_id": "NYG",
+    "away_team_id": "NO"
+  },
+  {
+    "game_id": "gm0088",
+    "season_id": "2026",
+    "week": 6,
+    "home_team_id": "PHI",
+    "away_team_id": "CAR"
+  },
+  {
+    "game_id": "gm0089",
+    "season_id": "2026",
+    "week": 6,
+    "home_team_id": "GB",
+    "away_team_id": "DAL"
+  },
+  {
+    "game_id": "gm0090",
+    "season_id": "2026",
+    "week": 6,
+    "home_team_id": "ATL",
+    "away_team_id": "CHI"
+  },
+  {
+    "game_id": "gm0091",
+    "season_id": "2026",
+    "week": 6,
+    "home_team_id": "TB",
+    "away_team_id": "PIT"
+  },
+  {
+    "game_id": "gm0092",
+    "season_id": "2026",
+    "week": 6,
+    "home_team_id": "LAR",
+    "away_team_id": "ARZ"
+  },
+  {
+    "game_id": "gm0093",
+    "season_id": "2026",
+    "week": 6,
+    "home_team_id": "SF",
+    "away_team_id": "WSH"
+  },
+  {
+    "game_id": "gm0094",
+    "season_id": "2026",
+    "week": 7,
+    "home_team_id": "NYJ",
+    "away_team_id": "MIA"
+  },
+  {
+    "game_id": "gm0095",
+    "season_id": "2026",
+    "week": 7,
+    "home_team_id": "BAL",
+    "away_team_id": "CIN"
+  },
+  {
+    "game_id": "gm0096",
+    "season_id": "2026",
+    "week": 7,
+    "home_team_id": "HOU",
+    "away_team_id": "NYG"
+  },
+  {
+    "game_id": "gm0097",
+    "season_id": "2026",
+    "week": 7,
+    "home_team_id": "TEN",
+    "away_team_id": "CLE"
+  },
+  {
+    "game_id": "gm0098",
+    "season_id": "2026",
+    "week": 7,
+    "home_team_id": "LV",
+    "away_team_id": "LAR"
+  },
+  {
+    "game_id": "gm0099",
+    "season_id": "2026",
+    "week": 7,
+    "home_team_id": "PHI",
+    "away_team_id": "DAL"
+  },
+  {
+    "game_id": "gm0100",
+    "season_id": "2026",
+    "week": 7,
+    "home_team_id": "CHI",
+    "away_team_id": "NE"
+  },
+  {
+    "game_id": "gm0101",
+    "season_id": "2026",
+    "week": 7,
+    "home_team_id": "DET",
+    "away_team_id": "GB"
+  },
+  {
+    "game_id": "gm0102",
+    "season_id": "2026",
+    "week": 7,
+    "home_team_id": "MIN",
+    "away_team_id": "IND"
+  },
+  {
+    "game_id": "gm0103",
+    "season_id": "2026",
+    "week": 7,
+    "home_team_id": "ATL",
+    "away_team_id": "SF"
+  },
+  {
+    "game_id": "gm0104",
+    "season_id": "2026",
+    "week": 7,
+    "home_team_id": "CAR",
+    "away_team_id": "TB"
+  },
+  {
+    "game_id": "gm0105",
+    "season_id": "2026",
+    "week": 7,
+    "home_team_id": "NO",
+    "away_team_id": "PIT"
+  },
+  {
+    "game_id": "gm0106",
+    "season_id": "2026",
+    "week": 7,
+    "home_team_id": "ARZ",
+    "away_team_id": "DEN"
+  },
+  {
+    "game_id": "gm0107",
+    "season_id": "2026",
+    "week": 7,
+    "home_team_id": "SEA",
+    "away_team_id": "KC"
+  },
+  {
+    "game_id": "gm0108",
+    "season_id": "2026",
+    "week": 8,
+    "home_team_id": "NYJ",
+    "away_team_id": "LV"
+  },
+  {
+    "game_id": "gm0109",
+    "season_id": "2026",
+    "week": 8,
+    "home_team_id": "BUF",
+    "away_team_id": "BAL"
+  },
+  {
+    "game_id": "gm0110",
+    "season_id": "2026",
+    "week": 8,
+    "home_team_id": "MIA",
+    "away_team_id": "NE"
+  },
+  {
+    "game_id": "gm0111",
+    "season_id": "2026",
+    "week": 8,
+    "home_team_id": "CIN",
+    "away_team_id": "TEN"
+  },
+  {
+    "game_id": "gm0112",
+    "season_id": "2026",
+    "week": 8,
+    "home_team_id": "PIT",
+    "away_team_id": "CLE"
+  },
+  {
+    "game_id": "gm0113",
+    "season_id": "2026",
+    "week": 8,
+    "home_team_id": "JAX",
+    "away_team_id": "IND"
+  },
+  {
+    "game_id": "gm0114",
+    "season_id": "2026",
+    "week": 8,
+    "home_team_id": "DEN",
+    "away_team_id": "KC"
+  },
+  {
+    "game_id": "gm0115",
+    "season_id": "2026",
+    "week": 8,
+    "home_team_id": "DAL",
+    "away_team_id": "ARZ"
+  },
+  {
+    "game_id": "gm0116",
+    "season_id": "2026",
+    "week": 8,
+    "home_team_id": "WSH",
+    "away_team_id": "PHI"
+  },
+  {
+    "game_id": "gm0117",
+    "season_id": "2026",
+    "week": 8,
+    "home_team_id": "DET",
+    "away_team_id": "MIN"
+  },
+  {
+    "game_id": "gm0118",
+    "season_id": "2026",
+    "week": 8,
+    "home_team_id": "GB",
+    "away_team_id": "CAR"
+  },
+  {
+    "game_id": "gm0119",
+    "season_id": "2026",
+    "week": 8,
+    "home_team_id": "TB",
+    "away_team_id": "ATL"
+  },
+  {
+    "game_id": "gm0120",
+    "season_id": "2026",
+    "week": 8,
+    "home_team_id": "LAR",
+    "away_team_id": "LAC"
+  },
+  {
+    "game_id": "gm0121",
+    "season_id": "2026",
+    "week": 8,
+    "home_team_id": "SEA",
+    "away_team_id": "CHI"
+  },
+  {
+    "game_id": "gm0122",
+    "season_id": "2026",
+    "week": 9,
+    "home_team_id": "NE",
+    "away_team_id": "GB"
+  },
+  {
+    "game_id": "gm0123",
+    "season_id": "2026",
+    "week": 9,
+    "home_team_id": "MIA",
+    "away_team_id": "DET"
+  },
+  {
+    "game_id": "gm0124",
+    "season_id": "2026",
+    "week": 9,
+    "home_team_id": "BAL",
+    "away_team_id": "JAX"
+  },
+  {
+    "game_id": "gm0125",
+    "season_id": "2026",
+    "week": 9,
+    "home_team_id": "IND",
+    "away_team_id": "DAL"
+  },
+  {
+    "game_id": "gm0126",
+    "season_id": "2026",
+    "week": 9,
+    "home_team_id": "KC",
+    "away_team_id": "NYJ"
+  },
+  {
+    "game_id": "gm0127",
+    "season_id": "2026",
+    "week": 9,
+    "home_team_id": "LAC",
+    "away_team_id": "HOU"
+  },
+  {
+    "game_id": "gm0128",
+    "season_id": "2026",
+    "week": 9,
+    "home_team_id": "PHI",
+    "away_team_id": "NYG"
+  },
+  {
+    "game_id": "gm0129",
+    "season_id": "2026",
+    "week": 9,
+    "home_team_id": "WSH",
+    "away_team_id": "LAR"
+  },
+  {
+    "game_id": "gm0130",
+    "season_id": "2026",
+    "week": 9,
+    "home_team_id": "CHI",
+    "away_team_id": "TB"
+  },
+  {
+    "game_id": "gm0131",
+    "season_id": "2026",
+    "week": 9,
+    "home_team_id": "MIN",
+    "away_team_id": "BUF"
+  },
+  {
+    "game_id": "gm0132",
+    "season_id": "2026",
+    "week": 9,
+    "home_team_id": "ATL",
+    "away_team_id": "CIN"
+  },
+  {
+    "game_id": "gm0133",
+    "season_id": "2026",
+    "week": 9,
+    "home_team_id": "CAR",
+    "away_team_id": "DEN"
+  },
+  {
+    "game_id": "gm0134",
+    "season_id": "2026",
+    "week": 9,
+    "home_team_id": "NO",
+    "away_team_id": "CLE"
+  },
+  {
+    "game_id": "gm0135",
+    "season_id": "2026",
+    "week": 9,
+    "home_team_id": "SEA",
+    "away_team_id": "ARZ"
+  },
+  {
+    "game_id": "gm0136",
+    "season_id": "2026",
+    "week": 9,
+    "home_team_id": "SF",
+    "away_team_id": "LV"
+  },
+  {
+    "game_id": "gm0137",
+    "season_id": "2026",
+    "week": 10,
+    "home_team_id": "NYJ",
+    "away_team_id": "BUF"
+  },
+  {
+    "game_id": "gm0138",
+    "season_id": "2026",
+    "week": 10,
+    "home_team_id": "BAL",
+    "away_team_id": "LAC"
+  },
+  {
+    "game_id": "gm0139",
+    "season_id": "2026",
+    "week": 10,
+    "home_team_id": "CIN",
+    "away_team_id": "PIT"
+  },
+  {
+    "game_id": "gm0140",
+    "season_id": "2026",
+    "week": 10,
+    "home_team_id": "CLE",
+    "away_team_id": "HOU"
+  },
+  {
+    "game_id": "gm0141",
+    "season_id": "2026",
+    "week": 10,
+    "home_team_id": "IND",
+    "away_team_id": "MIA"
+  },
+  {
+    "game_id": "gm0142",
+    "season_id": "2026",
+    "week": 10,
+    "home_team_id": "TEN",
+    "away_team_id": "JAX"
+  },
+  {
+    "game_id": "gm0143",
+    "season_id": "2026",
+    "week": 10,
+    "home_team_id": "LV",
+    "away_team_id": "SEA"
+  },
+  {
+    "game_id": "gm0144",
+    "season_id": "2026",
+    "week": 10,
+    "home_team_id": "DAL",
+    "away_team_id": "SF"
+  },
+  {
+    "game_id": "gm0145",
+    "season_id": "2026",
+    "week": 10,
+    "home_team_id": "NYG",
+    "away_team_id": "WSH"
+  },
+  {
+    "game_id": "gm0146",
+    "season_id": "2026",
+    "week": 10,
+    "home_team_id": "DET",
+    "away_team_id": "NE"
+  },
+  {
+    "game_id": "gm0147",
+    "season_id": "2026",
+    "week": 10,
+    "home_team_id": "GB",
+    "away_team_id": "MIN"
+  },
+  {
+    "game_id": "gm0148",
+    "season_id": "2026",
+    "week": 10,
+    "home_team_id": "ATL",
+    "away_team_id": "KC"
+  },
+  {
+    "game_id": "gm0149",
+    "season_id": "2026",
+    "week": 10,
+    "home_team_id": "NO",
+    "away_team_id": "CAR"
+  },
+  {
+    "game_id": "gm0150",
+    "season_id": "2026",
+    "week": 10,
+    "home_team_id": "ARZ",
+    "away_team_id": "LAR"
+  },
+  {
+    "game_id": "gm0151",
+    "season_id": "2026",
+    "week": 11,
+    "home_team_id": "BUF",
+    "away_team_id": "MIA"
+  },
+  {
+    "game_id": "gm0152",
+    "season_id": "2026",
+    "week": 11,
+    "home_team_id": "HOU",
+    "away_team_id": "IND"
+  },
+  {
+    "game_id": "gm0153",
+    "season_id": "2026",
+    "week": 11,
+    "home_team_id": "DEN",
+    "away_team_id": "LV"
+  },
+  {
+    "game_id": "gm0154",
+    "season_id": "2026",
+    "week": 11,
+    "home_team_id": "KC",
+    "away_team_id": "ARZ"
+  },
+  {
+    "game_id": "gm0155",
+    "season_id": "2026",
+    "week": 11,
+    "home_team_id": "LAC",
+    "away_team_id": "NYJ"
+  },
+  {
+    "game_id": "gm0156",
+    "season_id": "2026",
+    "week": 11,
+    "home_team_id": "DAL",
+    "away_team_id": "TEN"
+  },
+  {
+    "game_id": "gm0157",
+    "season_id": "2026",
+    "week": 11,
+    "home_team_id": "NYG",
+    "away_team_id": "JAX"
+  },
+  {
+    "game_id": "gm0158",
+    "season_id": "2026",
+    "week": 11,
+    "home_team_id": "PHI",
+    "away_team_id": "PIT"
+  },
+  {
+    "game_id": "gm0159",
+    "season_id": "2026",
+    "week": 11,
+    "home_team_id": "WSH",
+    "away_team_id": "CIN"
+  },
+  {
+    "game_id": "gm0160",
+    "season_id": "2026",
+    "week": 11,
+    "home_team_id": "CHI",
+    "away_team_id": "NO"
+  },
+  {
+    "game_id": "gm0161",
+    "season_id": "2026",
+    "week": 11,
+    "home_team_id": "DET",
+    "away_team_id": "TB"
+  },
+  {
+    "game_id": "gm0162",
+    "season_id": "2026",
+    "week": 11,
+    "home_team_id": "CAR",
+    "away_team_id": "BAL"
+  },
+  {
+    "game_id": "gm0163",
+    "season_id": "2026",
+    "week": 11,
+    "home_team_id": "SF",
+    "away_team_id": "MIN"
+  },
+  {
+    "game_id": "gm0164",
+    "season_id": "2026",
+    "week": 12,
+    "home_team_id": "BUF",
+    "away_team_id": "KC"
+  },
+  {
+    "game_id": "gm0165",
+    "season_id": "2026",
+    "week": 12,
+    "home_team_id": "MIA",
+    "away_team_id": "NYJ"
+  },
+  {
+    "game_id": "gm0166",
+    "season_id": "2026",
+    "week": 12,
+    "home_team_id": "CIN",
+    "away_team_id": "NO"
+  },
+  {
+    "game_id": "gm0167",
+    "season_id": "2026",
+    "week": 12,
+    "home_team_id": "CLE",
+    "away_team_id": "LV"
+  },
+  {
+    "game_id": "gm0168",
+    "season_id": "2026",
+    "week": 12,
+    "home_team_id": "PIT",
+    "away_team_id": "DEN"
+  },
+  {
+    "game_id": "gm0169",
+    "season_id": "2026",
+    "week": 12,
+    "home_team_id": "HOU",
+    "away_team_id": "BAL"
+  },
+  {
+    "game_id": "gm0170",
+    "season_id": "2026",
+    "week": 12,
+    "home_team_id": "IND",
+    "away_team_id": "NYG"
+  },
+  {
+    "game_id": "gm0171",
+    "season_id": "2026",
+    "week": 12,
+    "home_team_id": "JAX",
+    "away_team_id": "TEN"
+  },
+  {
+    "game_id": "gm0172",
+    "season_id": "2026",
+    "week": 12,
+    "home_team_id": "LAC",
+    "away_team_id": "NE"
+  },
+  {
+    "game_id": "gm0173",
+    "season_id": "2026",
+    "week": 12,
+    "home_team_id": "DAL",
+    "away_team_id": "PHI"
+  },
+  {
+    "game_id": "gm0174",
+    "season_id": "2026",
+    "week": 12,
+    "home_team_id": "DET",
+    "away_team_id": "CHI"
+  },
+  {
+    "game_id": "gm0175",
+    "season_id": "2026",
+    "week": 12,
+    "home_team_id": "MIN",
+    "away_team_id": "ATL"
+  },
+  {
+    "game_id": "gm0176",
+    "season_id": "2026",
+    "week": 12,
+    "home_team_id": "TB",
+    "away_team_id": "CAR"
+  },
+  {
+    "game_id": "gm0177",
+    "season_id": "2026",
+    "week": 12,
+    "home_team_id": "LAR",
+    "away_team_id": "GB"
+  },
+  {
+    "game_id": "gm0178",
+    "season_id": "2026",
+    "week": 12,
+    "home_team_id": "ARZ",
+    "away_team_id": "WSH"
+  },
+  {
+    "game_id": "gm0179",
+    "season_id": "2026",
+    "week": 12,
+    "home_team_id": "SF",
+    "away_team_id": "SEA"
+  },
+  {
+    "game_id": "gm0180",
+    "season_id": "2026",
+    "week": 13,
+    "home_team_id": "NE",
+    "away_team_id": "BUF"
+  },
+  {
+    "game_id": "gm0181",
+    "season_id": "2026",
+    "week": 13,
+    "home_team_id": "CLE",
+    "away_team_id": "CIN"
+  },
+  {
+    "game_id": "gm0182",
+    "season_id": "2026",
+    "week": 13,
+    "home_team_id": "PIT",
+    "away_team_id": "HOU"
+  },
+  {
+    "game_id": "gm0183",
+    "season_id": "2026",
+    "week": 13,
+    "home_team_id": "TEN",
+    "away_team_id": "WSH"
+  },
+  {
+    "game_id": "gm0184",
+    "season_id": "2026",
+    "week": 13,
+    "home_team_id": "DEN",
+    "away_team_id": "MIA"
+  },
+  {
+    "game_id": "gm0185",
+    "season_id": "2026",
+    "week": 13,
+    "home_team_id": "NYG",
+    "away_team_id": "SF"
+  },
+  {
+    "game_id": "gm0186",
+    "season_id": "2026",
+    "week": 13,
+    "home_team_id": "CHI",
+    "away_team_id": "JAX"
+  },
+  {
+    "game_id": "gm0187",
+    "season_id": "2026",
+    "week": 13,
+    "home_team_id": "MIN",
+    "away_team_id": "CAR"
+  },
+  {
+    "game_id": "gm0188",
+    "season_id": "2026",
+    "week": 13,
+    "home_team_id": "ATL",
+    "away_team_id": "DET"
+  },
+  {
+    "game_id": "gm0189",
+    "season_id": "2026",
+    "week": 13,
+    "home_team_id": "NO",
+    "away_team_id": "GB"
+  },
+  {
+    "game_id": "gm0190",
+    "season_id": "2026",
+    "week": 13,
+    "home_team_id": "TB",
+    "away_team_id": "LAC"
+  },
+  {
+    "game_id": "gm0191",
+    "season_id": "2026",
+    "week": 13,
+    "home_team_id": "LAR",
+    "away_team_id": "KC"
+  },
+  {
+    "game_id": "gm0192",
+    "season_id": "2026",
+    "week": 13,
+    "home_team_id": "ARZ",
+    "away_team_id": "PHI"
+  },
+  {
+    "game_id": "gm0193",
+    "season_id": "2026",
+    "week": 13,
+    "home_team_id": "SEA",
+    "away_team_id": "DAL"
+  },
+  {
+    "game_id": "gm0194",
+    "season_id": "2026",
+    "week": 14,
+    "home_team_id": "NE",
+    "away_team_id": "MIN"
+  },
+  {
+    "game_id": "gm0195",
+    "season_id": "2026",
+    "week": 14,
+    "home_team_id": "NYJ",
+    "away_team_id": "DEN"
+  },
+  {
+    "game_id": "gm0196",
+    "season_id": "2026",
+    "week": 14,
+    "home_team_id": "MIA",
+    "away_team_id": "CHI"
+  },
+  {
+    "game_id": "gm0197",
+    "season_id": "2026",
+    "week": 14,
+    "home_team_id": "BAL",
+    "away_team_id": "TB"
+  },
+  {
+    "game_id": "gm0198",
+    "season_id": "2026",
+    "week": 14,
+    "home_team_id": "CIN",
+    "away_team_id": "KC"
+  },
+  {
+    "game_id": "gm0199",
+    "season_id": "2026",
+    "week": 14,
+    "home_team_id": "CLE",
+    "away_team_id": "ATL"
+  },
+  {
+    "game_id": "gm0200",
+    "season_id": "2026",
+    "week": 14,
+    "home_team_id": "JAX",
+    "away_team_id": "PIT"
+  },
+  {
+    "game_id": "gm0201",
+    "season_id": "2026",
+    "week": 14,
+    "home_team_id": "LV",
+    "away_team_id": "LAC"
+  },
+  {
+    "game_id": "gm0202",
+    "season_id": "2026",
+    "week": 14,
+    "home_team_id": "PHI",
+    "away_team_id": "IND"
+  },
+  {
+    "game_id": "gm0203",
+    "season_id": "2026",
+    "week": 14,
+    "home_team_id": "WSH",
+    "away_team_id": "HOU"
+  },
+  {
+    "game_id": "gm0204",
+    "season_id": "2026",
+    "week": 14,
+    "home_team_id": "DET",
+    "away_team_id": "TEN"
+  },
+  {
+    "game_id": "gm0205",
+    "season_id": "2026",
+    "week": 14,
+    "home_team_id": "GB",
+    "away_team_id": "BUF"
+  },
+  {
+    "game_id": "gm0206",
+    "season_id": "2026",
+    "week": 14,
+    "home_team_id": "CAR",
+    "away_team_id": "NO"
+  },
+  {
+    "game_id": "gm0207",
+    "season_id": "2026",
+    "week": 14,
+    "home_team_id": "SEA",
+    "away_team_id": "NYG"
+  },
+  {
+    "game_id": "gm0208",
+    "season_id": "2026",
+    "week": 14,
+    "home_team_id": "SF",
+    "away_team_id": "LAR"
+  },
+  {
+    "game_id": "gm0209",
+    "season_id": "2026",
+    "week": 15,
+    "home_team_id": "BUF",
+    "away_team_id": "CHI"
+  },
+  {
+    "game_id": "gm0210",
+    "season_id": "2026",
+    "week": 15,
+    "home_team_id": "PIT",
+    "away_team_id": "BAL"
+  },
+  {
+    "game_id": "gm0211",
+    "season_id": "2026",
+    "week": 15,
+    "home_team_id": "HOU",
+    "away_team_id": "JAX"
+  },
+  {
+    "game_id": "gm0212",
+    "season_id": "2026",
+    "week": 15,
+    "home_team_id": "TEN",
+    "away_team_id": "IND"
+  },
+  {
+    "game_id": "gm0213",
+    "season_id": "2026",
+    "week": 15,
+    "home_team_id": "KC",
+    "away_team_id": "NE"
+  },
+  {
+    "game_id": "gm0214",
+    "season_id": "2026",
+    "week": 15,
+    "home_team_id": "LAC",
+    "away_team_id": "SF"
+  },
+  {
+    "game_id": "gm0215",
+    "season_id": "2026",
+    "week": 15,
+    "home_team_id": "LV",
+    "away_team_id": "DEN"
+  },
+  {
+    "game_id": "gm0216",
+    "season_id": "2026",
+    "week": 15,
+    "home_team_id": "NYG",
+    "away_team_id": "CLE"
+  },
+  {
+    "game_id": "gm0217",
+    "season_id": "2026",
+    "week": 15,
+    "home_team_id": "PHI",
+    "away_team_id": "SEA"
+  },
+  {
+    "game_id": "gm0218",
+    "season_id": "2026",
+    "week": 15,
+    "home_team_id": "WSH",
+    "away_team_id": "ATL"
+  },
+  {
+    "game_id": "gm0219",
+    "season_id": "2026",
+    "week": 15,
+    "home_team_id": "GB",
+    "away_team_id": "MIA"
+  },
+  {
+    "game_id": "gm0220",
+    "season_id": "2026",
+    "week": 15,
+    "home_team_id": "MIN",
+    "away_team_id": "DET"
+  },
+  {
+    "game_id": "gm0221",
+    "season_id": "2026",
+    "week": 15,
+    "home_team_id": "CAR",
+    "away_team_id": "CIN"
+  },
+  {
+    "game_id": "gm0222",
+    "season_id": "2026",
+    "week": 15,
+    "home_team_id": "TB",
+    "away_team_id": "NO"
+  },
+  {
+    "game_id": "gm0223",
+    "season_id": "2026",
+    "week": 15,
+    "home_team_id": "LAR",
+    "away_team_id": "DAL"
+  },
+  {
+    "game_id": "gm0224",
+    "season_id": "2026",
+    "week": 15,
+    "home_team_id": "ARZ",
+    "away_team_id": "NYJ"
+  },
+  {
+    "game_id": "gm0225",
+    "season_id": "2026",
+    "week": 16,
+    "home_team_id": "NYJ",
+    "away_team_id": "NE"
+  },
+  {
+    "game_id": "gm0226",
+    "season_id": "2026",
+    "week": 16,
+    "home_team_id": "MIA",
+    "away_team_id": "LAC"
+  },
+  {
+    "game_id": "gm0227",
+    "season_id": "2026",
+    "week": 16,
+    "home_team_id": "BAL",
+    "away_team_id": "CLE"
+  },
+  {
+    "game_id": "gm0228",
+    "season_id": "2026",
+    "week": 16,
+    "home_team_id": "PIT",
+    "away_team_id": "CAR"
+  },
+  {
+    "game_id": "gm0229",
+    "season_id": "2026",
+    "week": 16,
+    "home_team_id": "IND",
+    "away_team_id": "CIN"
+  },
+  {
+    "game_id": "gm0230",
+    "season_id": "2026",
+    "week": 16,
+    "home_team_id": "DEN",
+    "away_team_id": "BUF"
+  },
+  {
+    "game_id": "gm0231",
+    "season_id": "2026",
+    "week": 16,
+    "home_team_id": "KC",
+    "away_team_id": "SF"
+  },
+  {
+    "game_id": "gm0232",
+    "season_id": "2026",
+    "week": 16,
+    "home_team_id": "LV",
+    "away_team_id": "TEN"
+  },
+  {
+    "game_id": "gm0233",
+    "season_id": "2026",
+    "week": 16,
+    "home_team_id": "DAL",
+    "away_team_id": "JAX"
+  },
+  {
+    "game_id": "gm0234",
+    "season_id": "2026",
+    "week": 16,
+    "home_team_id": "PHI",
+    "away_team_id": "HOU"
+  },
+  {
+    "game_id": "gm0235",
+    "season_id": "2026",
+    "week": 16,
+    "home_team_id": "CHI",
+    "away_team_id": "GB"
+  },
+  {
+    "game_id": "gm0236",
+    "season_id": "2026",
+    "week": 16,
+    "home_team_id": "DET",
+    "away_team_id": "NYG"
+  },
+  {
+    "game_id": "gm0237",
+    "season_id": "2026",
+    "week": 16,
+    "home_team_id": "MIN",
+    "away_team_id": "WSH"
+  },
+  {
+    "game_id": "gm0238",
+    "season_id": "2026",
+    "week": 16,
+    "home_team_id": "ATL",
+    "away_team_id": "TB"
+  },
+  {
+    "game_id": "gm0239",
+    "season_id": "2026",
+    "week": 16,
+    "home_team_id": "NO",
+    "away_team_id": "ARZ"
+  },
+  {
+    "game_id": "gm0240",
+    "season_id": "2026",
+    "week": 16,
+    "home_team_id": "SEA",
+    "away_team_id": "LAR"
+  },
+  {
+    "game_id": "gm0241",
+    "season_id": "2026",
+    "week": 17,
+    "home_team_id": "NE",
+    "away_team_id": "DEN"
+  },
+  {
+    "game_id": "gm0242",
+    "season_id": "2026",
+    "week": 17,
+    "home_team_id": "NYJ",
+    "away_team_id": "MIN"
+  },
+  {
+    "game_id": "gm0243",
+    "season_id": "2026",
+    "week": 17,
+    "home_team_id": "MIA",
+    "away_team_id": "BUF"
+  },
+  {
+    "game_id": "gm0244",
+    "season_id": "2026",
+    "week": 17,
+    "home_team_id": "CIN",
+    "away_team_id": "BAL"
+  },
+  {
+    "game_id": "gm0245",
+    "season_id": "2026",
+    "week": 17,
+    "home_team_id": "CLE",
+    "away_team_id": "IND"
+  },
+  {
+    "game_id": "gm0246",
+    "season_id": "2026",
+    "week": 17,
+    "home_team_id": "JAX",
+    "away_team_id": "WSH"
+  },
+  {
+    "game_id": "gm0247",
+    "season_id": "2026",
+    "week": 17,
+    "home_team_id": "TEN",
+    "away_team_id": "PIT"
+  },
+  {
+    "game_id": "gm0248",
+    "season_id": "2026",
+    "week": 17,
+    "home_team_id": "LAC",
+    "away_team_id": "KC"
+  },
+  {
+    "game_id": "gm0249",
+    "season_id": "2026",
+    "week": 17,
+    "home_team_id": "DAL",
+    "away_team_id": "NYG"
+  },
+  {
+    "game_id": "gm0250",
+    "season_id": "2026",
+    "week": 17,
+    "home_team_id": "CHI",
+    "away_team_id": "DET"
+  },
+  {
+    "game_id": "gm0251",
+    "season_id": "2026",
+    "week": 17,
+    "home_team_id": "GB",
+    "away_team_id": "HOU"
+  },
+  {
+    "game_id": "gm0252",
+    "season_id": "2026",
+    "week": 17,
+    "home_team_id": "ATL",
+    "away_team_id": "NO"
+  },
+  {
+    "game_id": "gm0253",
+    "season_id": "2026",
+    "week": 17,
+    "home_team_id": "CAR",
+    "away_team_id": "SEA"
+  },
+  {
+    "game_id": "gm0254",
+    "season_id": "2026",
+    "week": 17,
+    "home_team_id": "TB",
+    "away_team_id": "LAR"
+  },
+  {
+    "game_id": "gm0255",
+    "season_id": "2026",
+    "week": 17,
+    "home_team_id": "ARZ",
+    "away_team_id": "LV"
+  },
+  {
+    "game_id": "gm0256",
+    "season_id": "2026",
+    "week": 17,
+    "home_team_id": "SF",
+    "away_team_id": "PHI"
+  },
+  {
+    "game_id": "gm0257",
+    "season_id": "2026",
+    "week": 18,
+    "home_team_id": "NE",
+    "away_team_id": "MIA"
+  },
+  {
+    "game_id": "gm0258",
+    "season_id": "2026",
+    "week": 18,
+    "home_team_id": "BUF",
+    "away_team_id": "NYJ"
+  },
+  {
+    "game_id": "gm0259",
+    "season_id": "2026",
+    "week": 18,
+    "home_team_id": "BAL",
+    "away_team_id": "PIT"
+  },
+  {
+    "game_id": "gm0260",
+    "season_id": "2026",
+    "week": 18,
+    "home_team_id": "CIN",
+    "away_team_id": "CLE"
+  },
+  {
+    "game_id": "gm0261",
+    "season_id": "2026",
+    "week": 18,
+    "home_team_id": "HOU",
+    "away_team_id": "TEN"
+  },
+  {
+    "game_id": "gm0262",
+    "season_id": "2026",
+    "week": 18,
+    "home_team_id": "IND",
+    "away_team_id": "JAX"
+  },
+  {
+    "game_id": "gm0263",
+    "season_id": "2026",
+    "week": 18,
+    "home_team_id": "DEN",
+    "away_team_id": "LAC"
+  },
+  {
+    "game_id": "gm0264",
+    "season_id": "2026",
+    "week": 18,
+    "home_team_id": "KC",
+    "away_team_id": "LV"
+  },
+  {
+    "game_id": "gm0265",
+    "season_id": "2026",
+    "week": 18,
+    "home_team_id": "NYG",
+    "away_team_id": "PHI"
+  },
+  {
+    "game_id": "gm0266",
+    "season_id": "2026",
+    "week": 18,
+    "home_team_id": "WSH",
+    "away_team_id": "DAL"
+  },
+  {
+    "game_id": "gm0267",
+    "season_id": "2026",
+    "week": 18,
+    "home_team_id": "GB",
+    "away_team_id": "DET"
+  },
+  {
+    "game_id": "gm0268",
+    "season_id": "2026",
+    "week": 18,
+    "home_team_id": "MIN",
+    "away_team_id": "CHI"
+  },
+  {
+    "game_id": "gm0269",
+    "season_id": "2026",
+    "week": 18,
+    "home_team_id": "CAR",
+    "away_team_id": "ATL"
+  },
+  {
+    "game_id": "gm0270",
+    "season_id": "2026",
+    "week": 18,
+    "home_team_id": "NO",
+    "away_team_id": "TB"
+  },
+  {
+    "game_id": "gm0271",
+    "season_id": "2026",
+    "week": 18,
+    "home_team_id": "LAR",
+    "away_team_id": "SEA"
+  },
+  {
+    "game_id": "gm0272",
+    "season_id": "2026",
+    "week": 18,
+    "home_team_id": "ARZ",
+    "away_team_id": "SF"
+  }
+]

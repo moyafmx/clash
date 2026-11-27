@@ -5,7 +5,7 @@ import { gameToRow, parseGameRow, parsePlayerRow, parseTeamRow, playerToRow, tea
 
 test('maps team and game rows both ways and rejects bad values', () => {
   const team = { team_id: 'CLE', team_code: 'tm01', team_name: 'Browns', region: 'Cleveland' };
-  const game = { game_id: 'gm0001', home_team_id: 'CLE', away_team_id: 'NE' };
+  const game = { game_id: 'gm0001', season_id: '2026', week: 1, home_team_id: 'CLE', away_team_id: 'NE' };
   assert.deepEqual(teamToRow(parseTeamRow(team)), team);
   assert.deepEqual(teamToRow(parseTeamRow({ ...team, team_name: ' Browns ', region: ' Cleveland ' })), team);
   assert.deepEqual(gameToRow(parseGameRow(game)), game);
@@ -14,7 +14,9 @@ test('maps team and game rows both ways and rejects bad values', () => {
   assert.throws(() => parseTeamRow({ team_id: 'CLE', short_name: 'CLE', team_name: 'Browns', region: 'Cleveland' }));
   assert.throws(() => parseTeamRow({ ...team, team_name: '\t' }));
   assert.throws(() => parseGameRow({ ...game, away_team_id: 'CLE' }));
-  assert.throws(() => parseGameRow({ sim_game_id: 'gm0001', home_team_id: 'CLE', away_team_id: 'NE' }));
+  assert.throws(() => parseGameRow({ ...game, game_id: undefined, sim_game_id: 'gm0001' }));
+  assert.throws(() => parseGameRow({ ...game, season_id: undefined, season: '2026' }));
+  assert.throws(() => parseGameRow({ ...game, week: '1' }));
 });
 
 test('maps every player rating and rejects missing or invalid row values', () => {

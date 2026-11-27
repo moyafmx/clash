@@ -15,6 +15,7 @@ const SCHEMA = 'database/schema.sql';
 const SEEDS: [table: string, seed: string][] = [
   ['dim_teams', 'data/teams.json'],
   ['dim_players', 'data/players.json'],
+  ['dim_games', 'data/games.json'],
 ];
 
 rmSync(TEMP, { force: true });

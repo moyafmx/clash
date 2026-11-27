@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.10        | Draft  | 2026/11/26   |
+| 0.12        | Draft  | 2026/11/26   |
 
 This model defines Teams, Games, and Players, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). Drives, Plays, Events, Game States, and the remaining details of Teams and Players are deferred.
 
@@ -20,9 +20,9 @@ Tables use star-schema naming: each table name is `dim_` or `fact_` plus the sna
 | --- | --- | --- | --- |
 | Team | `Team` | `dim_teams` | `data/teams.json` |
 | Player | `Player` | `dim_players` | `data/players.json` |
-| Game | `Game` | `dim_games` | None yet |
+| Game | `Game` | `dim_games` | `data/games.json` |
 
-`dim_teams` and `dim_players` are fixed dimension tables: they are loaded only from their JSON rows by a database rebuild, and the engine reads them but never writes to them. Change their data by editing the JSON rows and rebuilding.
+`dim_teams`, `dim_players`, and `dim_games` are fixed dimension tables: they are loaded only from their JSON rows by a database rebuild, and the engine reads them but never writes to them. Change their data by editing the JSON rows and rebuilding.
 
 The SQL examples below use PostgreSQL-specific syntax where noted. They describe the data constraints and are not a guarantee that every engine enforces them identically. Verify the constraints on the selected database engine.
 
@@ -32,6 +32,8 @@ The SQL examples below use PostgreSQL-specific syntax where noted. They describe
 type TeamId = string & { readonly __brand: "TeamId" };
 type TeamCode = string & { readonly __brand: "TeamCode" };
 type GameId = string & { readonly __brand: "GameId" };
+type SeasonId = string & { readonly __brand: "SeasonId" };
+type Week = number & { readonly __brand: "Week" };
 
 interface Team {
   teamId: TeamId;
@@ -42,16 +44,22 @@ interface Team {
 
 interface Game {
   gameId: GameId;
+  seasonId: SeasonId;
+  week: Week;
   homeTeamId: TeamId;
   awayTeamId: TeamId;
 }
 ```
 
-The branded types are strings at runtime but cannot be interchanged in TypeScript. Application code assigns IDs and validates values before treating them as branded types. External JSON and database rows must be validated at the boundary. The interfaces alone do not enforce that a game's team IDs differ or refer to existing teams.
+The branded types are strings at runtime but cannot be interchanged in TypeScript. Application code assigns IDs and validates values before treating them as branded types. External JSON and database rows must be validated at the boundary. The interfaces alone do not enforce that a game's team IDs differ or refer to existing teams, or that a Team plays at most one Game per Week.
 
 - `TeamId`: two or three uppercase letters, such as `CLE` or `NE`, abbreviating the NFL Team the Team is modeled after. It is the primary key, and every reference to a Team uses it ([ADR-0002](../adr/0002-natural-key-for-teams.md)). Team IDs do not change, including when a franchise relocates. This slice has no separate NFL Team ID.
 - `TeamCode`: `tm01` through `tm32`. It is required and unique, but nothing references it. Team codes do not change.
 - `GameId`: `gm0001` through `gm9999`. The format must change if more IDs are needed.
+- `SeasonId`: 1 to 20 characters of uppercase letters, digits, and hyphens, starting with a letter or digit, such as `2026`, `TEST`, or `2026-TEST`. A Season modeled after an NFL Season uses its four-digit starting year; nothing checks that a numeric value is a real year. Season is not yet an entity: `seasonId` is a required Game attribute with no Season table behind it. It is named as an identity so that it can become a reference without a rename when a Season table is added.
+- `Week`: a required integer from 1 to 18, the same range for every Season. Only regular-season Weeks are modeled.
+
+Within a Season, a Team plays at most one Game per Week, whether home or away. The application checks this across a set of Games with `checkOneGamePerTeamPerWeek` before loading them.
 
 `teamName` is the Team name without the geographic region, such as `Chiefs`. `region` is its geographic name, such as `Kansas City`. Both are required strings with at least one non-whitespace character. Remove leading and trailing whitespace before storing either value. Team names are unique when their lowercase forms are compared; regions need not be unique. Neither field has a specified maximum length.
 
@@ -135,14 +143,26 @@ CREATE TABLE dim_teams (
 
 CREATE TABLE dim_games (
     game_id varchar(6) PRIMARY KEY,
+    season_id varchar(20) NOT NULL,
+    week integer NOT NULL,
     home_team_id varchar(3) NOT NULL REFERENCES dim_teams (team_id),
     away_team_id varchar(3) NOT NULL REFERENCES dim_teams (team_id),
     CONSTRAINT dim_games_game_id_format
         CHECK (game_id ~ '^gm[0-9]{4}$' AND game_id <> 'gm0000'),
+    CONSTRAINT dim_games_season_id_format
+        CHECK (season_id ~ '^[A-Z0-9][A-Z0-9-]{0,19}$'),
+    CONSTRAINT dim_games_week_range
+        CHECK (week BETWEEN 1 AND 18),
     CONSTRAINT dim_games_distinct_teams
-        CHECK (home_team_id <> away_team_id)
+        CHECK (home_team_id <> away_team_id),
+    CONSTRAINT dim_games_one_home_game_per_week
+        UNIQUE (season_id, week, home_team_id),
+    CONSTRAINT dim_games_one_away_game_per_week
+        UNIQUE (season_id, week, away_team_id)
 );
 ```
+
+The two unique constraints enforce the one-Game-per-Week rule only in part: they reject a Team playing two home Games, or two away Games, in the same Week of a Season, but not a Team that is home in one Game and away in another. Catching that in SQL alone needs a trigger or a table with one row per Team per Game, so the application check covers it instead. The `season_id` pattern limits its length, because DuckDB does not enforce `varchar(20)`.
 
 The Team SQL example defines the new columns but does not enforce their nonblank, whitespace normalization, or lowercase name uniqueness rules. The implementation enforces these rules in DuckDB, using a PostgreSQL-compatible unique index on `LOWER(team_name)` as an exception to the ANSI SQL preference.
 
@@ -213,10 +233,10 @@ Example Team rows:
 Example Game row referring to those Teams:
 
 ```json
-{"game_id": "gm0001", "home_team_id": "CLE", "away_team_id": "NE"}
+{"game_id": "gm0001", "season_id": "2026", "week": 1, "home_team_id": "CLE", "away_team_id": "NE"}
 ```
 
-JSON values are strings. Validating an individual JSON object can check its fields and formats; uniqueness and the existence of referenced team rows depend on the database context.
+Team and Game JSON values are strings, except `week`, which is an integer; `season_id` is a string even when it looks like a year. Validating an individual JSON object can check its fields and formats; uniqueness and the existence of referenced team rows depend on the database context.
 
 ### Player row
 
@@ -260,6 +280,8 @@ The 21 ratings are top-level SQL columns and JSON fields. The application groups
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.12    | 2026/11/26 | `dim_games` is a fixed dimension table loaded from `data/games.json`, which holds the 2026 Season schedule. |
+| 0.11    | 2026/11/26 | Game gets `seasonId` and `week`; a Team plays at most one Game per Week of a Season. |
 | 0.10    | 2026/11/26 | `dim_teams` and `dim_players` are fixed dimension tables, loaded only from their JSON rows. |
 | 0.9     | 2026/11/26 | Implementation moves to DuckDB 2.0; update DuckDB behavior notes (`~` is now a partial match; `VARCHAR(n)` length is still not enforced). |
 | 0.8     | 2026/11/25 | Rename Simulated Team to Team and SimGame to Game; `teamId` becomes the legible primary key and the former ID becomes `teamCode`; Game IDs use `gm`; tables use star-schema names. |

@@ -2,18 +2,19 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.6         | Draft  | 2026/11/25   |
+| 0.8         | Draft  | 2026/11/26   |
 
 This initial model describes the record of a football game. It uses the language in the [Clash glossary](../../GLOSSARY.md). Play Type scripts and Rulebook behavior are outside this model.
 
 ## Entities and identity
 
-Each Team, Game, Drive, Play, Event, and Game State has its own identity. Correcting its details does not make it a different entity. This model does not prescribe an ID format or storage scheme.
+Each Team, Player, Game, Drive, Play, Event, and Game State has its own identity. Correcting its details does not make it a different entity. This model does not prescribe an ID format or storage scheme.
 
 | Entity | Attributes and references |
 |---|---|
 | **Team** | `teamId`; `teamCode`; `teamName`; `region`. |
-| **Game** | `gameId`; `homeTeamId` and `awayTeamId` for the two participating Teams. |
+| **Player** | `playerId`; `playerName`; `teamId` of the current Team; Detailed Position, which determines Player Position and Player Unit; age; injury status; Base Ratings. |
+| **Game** | `gameId`; `seasonId` of its Season; `week` in that Season; `homeTeamId` and `awayTeamId` for the two participating Teams. |
 | **Drive** | `driveId`; `teamId` of the assigned Team; `driveOrder` in its Game. |
 | **Play** | `playId`; type; `playOrder` in its Drive; Duration in game-clock time; Clock Status immediately after the Play (running or stopped). |
 | **Event** | `eventId`; kind; details relevant to interpreting it; `eventOrder` in its Play. |
@@ -25,11 +26,17 @@ A Team has two identifiers, `teamId` and `teamCode`; each is unique and never ch
 
 A Team's `teamName` excludes its geographic `region`. Every Team has a nonblank `teamName` and `region`, with surrounding whitespace removed. Team names are unique without regard to capitalization; multiple Teams may share a region. Neither field has a specified maximum length.
 
+Season is not yet an entity: every Game records the name of its Season, and `seasonId` is named as an identity so that it can later be referenced by other entities. A Season modeled after an NFL Season is named by that season's starting year; any other Season, such as a test Season, is named by a label. A Week is a Game's numbered round within its Season. Only regular-season Weeks are modeled.
+
+Teams and Players do not yet depend on a Season. A Game in any Season uses the current Players of its Teams; Players are expected to gain a Season later.
+
 A Play's type identifies it as a Kickoff, Pass, or another kind of Play. The scripts for Play Types are maintained and versioned in code; Play Type is not an entity in this model.
 
 ## Relationships and cardinalities
 
+- A Team has zero or more Players, its Team Roster; each Player belongs to exactly one Team at a time. A change of Team does not change the Player's identity.
 - A Game has exactly two Teams; each Drive is assigned to one of those teams.
+- Every Game belongs to exactly one Season and one Week of that Season. Within a Season, a Team plays at most one Game per Week; a Week without a Game is that Team's bye.
 - A Game has zero or more ordered Drives; each Drive belongs to exactly one Game.
 - A Drive has one or more ordered Plays; each Play belongs to exactly one Drive.
 - A Play has one or more ordered Events; each Event belongs to exactly one Play.
@@ -50,6 +57,8 @@ Clock means the Game Clock, never the Play Clock or a real-life clock. Play Dura
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.8     | 2026/11/26 | Game gets a Season and a Week; a Team plays at most one Game per Week. |
+| 0.7     | 2026/11/26 | Add Player and its relationship to Team. |
 | 0.6     | 2026/11/25 | Rename Simulated Team to Team and SimGame to Game; Team gets `teamId` and `teamCode`, and references use `teamId`. |
 | 0.5     | 2026/11/25 | Use a repo-relative link to the glossary. |
 | 0.4     | 2026/11/25 | Clarify Team name uniqueness by lowercase comparison. |

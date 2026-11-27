@@ -6,9 +6,11 @@ import type {
   PlayerAge,
   PlayerId,
   PlayerPosition,
+  SeasonId,
   Team,
   TeamCode,
   TeamId,
+  Week,
 } from './model.ts';
 import { parseGame, parsePlayer, parseTeam, ratingKeys } from './model.ts';
 
@@ -20,6 +22,8 @@ export interface TeamRow {
 }
 export interface GameRow {
   game_id: GameId;
+  season_id: SeasonId;
+  week: Week;
   home_team_id: TeamId;
   away_team_id: TeamId;
 }
@@ -48,7 +52,13 @@ export function parseTeamRow(value: unknown): Team {
 }
 export function parseGameRow(value: unknown): Game {
   const data = row(value);
-  return parseGame({ gameId: data.game_id, homeTeamId: data.home_team_id, awayTeamId: data.away_team_id });
+  return parseGame({
+    gameId: data.game_id,
+    seasonId: data.season_id,
+    week: data.week,
+    homeTeamId: data.home_team_id,
+    awayTeamId: data.away_team_id,
+  });
 }
 export function parsePlayerRow(value: unknown): Player {
   const data = row(value);
@@ -68,7 +78,13 @@ export function teamToRow(team: Team): TeamRow {
   return { team_id: team.teamId, team_code: team.teamCode, team_name: team.teamName, region: team.region };
 }
 export function gameToRow(game: Game): GameRow {
-  return { game_id: game.gameId, home_team_id: game.homeTeamId, away_team_id: game.awayTeamId };
+  return {
+    game_id: game.gameId,
+    season_id: game.seasonId,
+    week: game.week,
+    home_team_id: game.homeTeamId,
+    away_team_id: game.awayTeamId,
+  };
 }
 export function playerToRow(player: Player): PlayerRow {
   return {

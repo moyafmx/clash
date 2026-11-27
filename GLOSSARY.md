@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.2         | Draft  | 2026/11/25   |
+| 0.3         | Draft  | 2026/11/26   |
 
 Clash is an American football simulation engine that generates game events through weighted random rolls.
 
@@ -78,6 +78,16 @@ The points an NFL Team has accumulated in an NFL Game.
 **Game**:
 A contest between two Teams. It does not require a corresponding NFL Game.
 _Avoid_: SimGame, Simulated Game
+
+**NFL Season**:
+One year of NFL competition, named by the calendar year in which it starts.
+
+**Season**:
+A season in the simulation. A Season modeled after an NFL Season is named by that season's starting year; a Season not modeled after one, such as a test Season, is named by a label.
+_Avoid_: Simulated Season
+
+**Week**:
+A numbered round of a Season's regular season. Each Team plays at most one Game in a Week; a Week without a Game is that Team's bye.
 
 **Game State**:
 The situation in a Game at a point in time, including the teams, score, possession, down, field position, period, clock, timeouts, and whether the Game is complete. It contains the information needed to determine valid Play Types.

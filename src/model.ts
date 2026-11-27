@@ -1,6 +1,8 @@
 export type TeamId = string & { readonly __brand: 'TeamId' };
 export type TeamCode = string & { readonly __brand: 'TeamCode' };
 export type GameId = string & { readonly __brand: 'GameId' };
+export type SeasonId = string & { readonly __brand: 'SeasonId' };
+export type Week = number & { readonly __brand: 'Week' };
 export type PlayerId = string & { readonly __brand: 'PlayerId' };
 export type BaseRating = number & { readonly __brand: 'BaseRating' };
 export type PlayerAge = number & { readonly __brand: 'PlayerAge' };
@@ -13,6 +15,8 @@ export interface Team {
 }
 export interface Game {
   gameId: GameId;
+  seasonId: SeasonId;
+  week: Week;
   homeTeamId: TeamId;
   awayTeamId: TeamId;
 }
@@ -96,6 +100,12 @@ function isTeamCode(value: unknown): value is TeamCode {
 function isGameId(value: unknown): value is GameId {
   return typeof value === 'string' && value.length === 6 && /^gm[0-9]{4}$/.test(value) && value !== 'gm0000';
 }
+function isSeasonId(value: unknown): value is SeasonId {
+  return typeof value === 'string' && value.length <= 20 && /^[A-Z0-9][A-Z0-9-]*$/.test(value);
+}
+function isWeek(value: unknown): value is Week {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 18;
+}
 function isPlayerId(value: unknown): value is PlayerId {
   return typeof value === 'string' && value.length === 6 && /^pl[1-9][0-9]{3}$/.test(value);
 }
@@ -138,12 +148,34 @@ export function parseGame(value: unknown): Game {
   if (
     !isRecord(value) ||
     !isGameId(value.gameId) ||
+    !isSeasonId(value.seasonId) ||
+    !isWeek(value.week) ||
     !isTeamId(value.homeTeamId) ||
     !isTeamId(value.awayTeamId) ||
     value.homeTeamId === value.awayTeamId
   )
     throw new TypeError('Invalid Game');
-  return { gameId: value.gameId, homeTeamId: value.homeTeamId, awayTeamId: value.awayTeamId };
+  return {
+    gameId: value.gameId,
+    seasonId: value.seasonId,
+    week: value.week,
+    homeTeamId: value.homeTeamId,
+    awayTeamId: value.awayTeamId,
+  };
+}
+/** Rejects a schedule in which a Team plays more than one Game in the same Week of a Season. */
+export function checkOneGamePerTeamPerWeek(games: readonly Game[]): void {
+  const seen = new Map<string, GameId>();
+  for (const game of games)
+    for (const teamId of [game.homeTeamId, game.awayTeamId]) {
+      const key = JSON.stringify([game.seasonId, game.week, teamId]);
+      const other = seen.get(key);
+      if (other)
+        throw new RangeError(
+          `Team ${teamId} plays both ${other} and ${game.gameId} in Season ${game.seasonId}, Week ${game.week}`,
+        );
+      seen.set(key, game.gameId);
+    }
 }
 export function parsePlayer(value: unknown): Player {
   if (

@@ -16,12 +16,24 @@ CREATE UNIQUE INDEX dim_teams_team_name_ci ON dim_teams (LOWER(team_name));
 
 CREATE TABLE dim_games (
     game_id varchar(6) PRIMARY KEY,
+    season_id varchar(20) NOT NULL,
+    week integer NOT NULL,
     home_team_id varchar(3) NOT NULL REFERENCES dim_teams (team_id),
     away_team_id varchar(3) NOT NULL REFERENCES dim_teams (team_id),
     CONSTRAINT dim_games_game_id_format
         CHECK (game_id SIMILAR TO 'gm[0-9]{4}' AND game_id <> 'gm0000'),
+    CONSTRAINT dim_games_season_id_format
+        CHECK (season_id SIMILAR TO '[A-Z0-9][A-Z0-9-]{0,19}'),
+    CONSTRAINT dim_games_week_range
+        CHECK (week BETWEEN 1 AND 18),
     CONSTRAINT dim_games_distinct_teams
-        CHECK (home_team_id <> away_team_id)
+        CHECK (home_team_id <> away_team_id),
+    -- Partial: a Team that is home in one Game and away in another in the same Week
+    -- is caught by checkOneGamePerTeamPerWeek in src/model.ts, not here.
+    CONSTRAINT dim_games_one_home_game_per_week
+        UNIQUE (season_id, week, home_team_id),
+    CONSTRAINT dim_games_one_away_game_per_week
+        UNIQUE (season_id, week, away_team_id)
 );
 
 CREATE TABLE dim_players (
