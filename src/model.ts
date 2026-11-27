@@ -290,13 +290,10 @@ export function parsePlay(value: unknown): Play {
 
 /** Facts supplied by the Game State boundary and the Rulebook, without generating either here. */
 export interface PlayContext {
-  initialState: {
-    gameId: GameId;
-    playId: number;
-    gameStateSequence: number;
-    hasPossessionTeamId: TeamId;
-    clockSecondsRemaining: number;
-  };
+  initialState: Pick<
+    GameState,
+    'gameId' | 'playId' | 'gameStateSequence' | 'hasPossessionTeamId' | 'clockSecondsRemaining'
+  >;
   hasPossessionTeamIdAfterPlay: TeamId;
   scoredTouchdown: boolean;
 }
@@ -351,4 +348,136 @@ export function checkPlays({ plays, contexts }: { plays: readonly Play[]; contex
   const playKeys = new Set(plays.map(play => key(play.gameId, play.playId)));
   for (const id of byPlay.keys())
     if (!playKeys.has(id)) throw new RangeError(`Missing Play reference for Initial Game State: ${id}`);
+}
+
+export interface GameState {
+  gameId: GameId;
+  playId: PlayId | 999;
+  gameStateSequence: number;
+  homeTeamId: TeamId;
+  awayTeamId: TeamId;
+  hasPossessionTeamId: TeamId;
+  homeScore: number;
+  awayScore: number;
+  homeTimeouts: number;
+  awayTimeouts: number;
+  down: 1 | 2 | 3 | 4 | null;
+  yardsToDown: number | null;
+  yardsToGoal: number;
+  period: 'Q1' | 'Q2' | 'Q3' | 'Q4' | 'OT';
+  clockSecondsRemaining: number;
+  clockRunStopStatus: 'running' | 'stopped' | 'expired';
+}
+function isDown(value: unknown): value is GameState['down'] {
+  return value === null || value === 1 || value === 2 || value === 3 || value === 4;
+}
+function isPeriod(value: unknown): value is GameState['period'] {
+  return value === 'Q1' || value === 'Q2' || value === 'Q3' || value === 'Q4' || value === 'OT';
+}
+export function parseGameState(value: unknown): GameState {
+  if (
+    !isRecord(value) ||
+    !isGameId(value.gameId) ||
+    (!isPlayId(value.playId) && value.playId !== 999) ||
+    !isInteger(value.gameStateSequence, 1, 999) ||
+    value.gameStateSequence !== value.playId ||
+    !isTeamId(value.homeTeamId) ||
+    !isTeamId(value.awayTeamId) ||
+    value.homeTeamId === value.awayTeamId ||
+    !isTeamId(value.hasPossessionTeamId) ||
+    (value.hasPossessionTeamId !== value.homeTeamId && value.hasPossessionTeamId !== value.awayTeamId) ||
+    !isInteger(value.homeScore, 0) ||
+    !isInteger(value.awayScore, 0) ||
+    !isInteger(value.homeTimeouts, 0, 3) ||
+    !isInteger(value.awayTimeouts, 0, 3) ||
+    !isDown(value.down) ||
+    !isInteger(value.yardsToGoal, 0, 100) ||
+    (value.yardsToDown !== null && !isInteger(value.yardsToDown, 1, value.yardsToGoal)) ||
+    (value.down === null) !== (value.yardsToDown === null) ||
+    !isPeriod(value.period) ||
+    !isInteger(value.clockSecondsRemaining, 0) ||
+    (value.clockRunStopStatus !== 'running' &&
+      value.clockRunStopStatus !== 'stopped' &&
+      value.clockRunStopStatus !== 'expired')
+  )
+    throw new TypeError('Invalid Game State');
+  if (
+    value.playId === 999
+      ? value.clockSecondsRemaining !== 0 || value.clockRunStopStatus !== 'expired' || value.down !== null
+      : value.clockSecondsRemaining === 0 || value.clockRunStopStatus === 'expired'
+  )
+    throw new TypeError('Invalid Game State Clock or final state');
+  return {
+    gameId: value.gameId,
+    playId: value.playId,
+    gameStateSequence: value.gameStateSequence,
+    homeTeamId: value.homeTeamId,
+    awayTeamId: value.awayTeamId,
+    hasPossessionTeamId: value.hasPossessionTeamId,
+    homeScore: value.homeScore,
+    awayScore: value.awayScore,
+    homeTimeouts: value.homeTimeouts,
+    awayTimeouts: value.awayTimeouts,
+    down: value.down,
+    yardsToDown: value.yardsToDown,
+    yardsToGoal: value.yardsToGoal,
+    period: value.period,
+    clockSecondsRemaining: value.clockSecondsRemaining,
+    clockRunStopStatus: value.clockRunStopStatus,
+  };
+}
+
+/** Context facts are supplied by callers; this function does not simulate a Game or run the Rulebook. */
+export function checkGameStates({
+  game,
+  plays,
+  states,
+  periodSeconds,
+  isComplete,
+  kickoffReceivingTeamIds = new Map(),
+  finalSituation,
+}: {
+  game: Game;
+  plays: readonly Play[];
+  states: readonly GameState[];
+  periodSeconds: Readonly<Record<GameState['period'], number>>;
+  isComplete: boolean;
+  kickoffReceivingTeamIds?: ReadonlyMap<number, TeamId>;
+  finalSituation?: Pick<GameState, 'hasPossessionTeamId' | 'yardsToGoal'>;
+}): void {
+  const byPlay = new Map<number, Play>();
+  for (const play of plays) {
+    if (play.gameId !== game.gameId) throw new RangeError('Play belongs to another Game');
+    if (byPlay.has(play.playId)) throw new RangeError('Duplicate Play');
+    byPlay.set(play.playId, play);
+  }
+  const seen = new Set<number>();
+  for (const state of states) {
+    if (state.gameId !== game.gameId) throw new RangeError('Game State belongs to another Game');
+    if (seen.has(state.playId)) throw new RangeError('Duplicate Game State');
+    seen.add(state.playId);
+    if (state.homeTeamId !== game.homeTeamId || state.awayTeamId !== game.awayTeamId)
+      throw new RangeError('Game State Teams disagree with Game');
+    const limit = periodSeconds[state.period];
+    if (!isInteger(limit, 1)) throw new RangeError('Invalid supplied Period length');
+    if (state.clockSecondsRemaining > limit) throw new RangeError('Game State Clock exceeds Period length');
+    if (state.playId === 999) {
+      if (!isComplete) throw new RangeError('Incomplete Game has a final state');
+      if (
+        finalSituation &&
+        (state.hasPossessionTeamId !== finalSituation.hasPossessionTeamId ||
+          state.yardsToGoal !== finalSituation.yardsToGoal)
+      )
+        throw new RangeError('Game State does not retain final situation');
+      continue;
+    }
+    const play = byPlay.get(state.playId);
+    if (!play) throw new RangeError('Game State has no matching Play');
+    if (['kickoff', 'extraPoint', 'twoPointConversion'].some(type => type === play.playType) && state.down !== null)
+      throw new RangeError('Kickoff and conversion states must have null down and distance');
+    if (play.playType === 'kickoff' && state.hasPossessionTeamId !== kickoffReceivingTeamIds.get(play.playId))
+      throw new RangeError('Kickoff state must assign possession to the supplied receiving Team');
+  }
+  for (const play of plays) if (!seen.has(play.playId)) throw new RangeError('Play has no Initial Game State');
+  if (isComplete && !seen.has(999)) throw new RangeError('Completed Game requires one final Game State');
 }

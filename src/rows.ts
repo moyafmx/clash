@@ -2,6 +2,7 @@ import type {
   BaseRatings,
   Game,
   GameId,
+  GameState,
   Play,
   Player,
   PlayerAge,
@@ -13,7 +14,7 @@ import type {
   TeamId,
   Week,
 } from './model.ts';
-import { parseGame, parsePlay, parsePlayer, parseTeam, ratingKeys } from './model.ts';
+import { parseGame, parseGameState, parsePlay, parsePlayer, parseTeam, ratingKeys } from './model.ts';
 
 export interface TeamRow {
   team_id: TeamId;
@@ -151,5 +152,65 @@ export function playToRow(play: Play): PlayRow {
     play_type: play.playType,
     play_duration_seconds: play.playDurationSeconds,
     clock_run_stop_after_play: play.clockRunStopAfterPlay,
+  };
+}
+
+export interface GameStateRow {
+  game_id: GameState['gameId'];
+  play_id: GameState['playId'];
+  game_state_sequence: GameState['gameStateSequence'];
+  home_team_id: GameState['homeTeamId'];
+  away_team_id: GameState['awayTeamId'];
+  has_possession_team_id: GameState['hasPossessionTeamId'];
+  home_score: GameState['homeScore'];
+  away_score: GameState['awayScore'];
+  home_timeouts: GameState['homeTimeouts'];
+  away_timeouts: GameState['awayTimeouts'];
+  down: GameState['down'];
+  yards_to_down: GameState['yardsToDown'];
+  yards_to_goal: GameState['yardsToGoal'];
+  period: GameState['period'];
+  clock_seconds_remaining: GameState['clockSecondsRemaining'];
+  clock_run_stop_status: GameState['clockRunStopStatus'];
+}
+export function parseGameStateRow(value: unknown): GameState {
+  const data = row(value);
+  return parseGameState({
+    gameId: data.game_id,
+    playId: data.play_id,
+    gameStateSequence: data.game_state_sequence,
+    homeTeamId: data.home_team_id,
+    awayTeamId: data.away_team_id,
+    hasPossessionTeamId: data.has_possession_team_id,
+    homeScore: data.home_score,
+    awayScore: data.away_score,
+    homeTimeouts: data.home_timeouts,
+    awayTimeouts: data.away_timeouts,
+    down: data.down,
+    yardsToDown: data.yards_to_down,
+    yardsToGoal: data.yards_to_goal,
+    period: data.period,
+    clockSecondsRemaining: data.clock_seconds_remaining,
+    clockRunStopStatus: data.clock_run_stop_status,
+  });
+}
+export function gameStateToRow(state: GameState): GameStateRow {
+  return {
+    game_id: state.gameId,
+    play_id: state.playId,
+    game_state_sequence: state.gameStateSequence,
+    home_team_id: state.homeTeamId,
+    away_team_id: state.awayTeamId,
+    has_possession_team_id: state.hasPossessionTeamId,
+    home_score: state.homeScore,
+    away_score: state.awayScore,
+    home_timeouts: state.homeTimeouts,
+    away_timeouts: state.awayTimeouts,
+    down: state.down,
+    yards_to_down: state.yardsToDown,
+    yards_to_goal: state.yardsToGoal,
+    period: state.period,
+    clock_seconds_remaining: state.clockSecondsRemaining,
+    clock_run_stop_status: state.clockRunStopStatus,
   };
 }

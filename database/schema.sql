@@ -33,7 +33,9 @@ CREATE TABLE dim_games (
     CONSTRAINT dim_games_one_home_game_per_week
         UNIQUE (season_id, week, home_team_id),
     CONSTRAINT dim_games_one_away_game_per_week
-        UNIQUE (season_id, week, away_team_id)
+        UNIQUE (season_id, week, away_team_id),
+    CONSTRAINT dim_games_state_team_reference
+        UNIQUE (game_id, home_team_id, away_team_id)
 );
 
 CREATE TABLE dim_players (
@@ -94,4 +96,43 @@ CREATE TABLE fact_plays (
         CHECK (clock_run_stop_after_play IN ('running', 'stopped', 'expired')),
     PRIMARY KEY (game_id, play_id),
     UNIQUE (game_id, drive_number, play_order)
+);
+
+
+CREATE TABLE fact_game_states (
+    game_id varchar(6) NOT NULL,
+    play_id integer NOT NULL CHECK (play_id BETWEEN 1 AND 999),
+    game_state_sequence integer NOT NULL,
+    home_team_id varchar(3) NOT NULL,
+    away_team_id varchar(3) NOT NULL,
+    has_possession_team_id varchar(3) NOT NULL,
+    home_score integer NOT NULL CHECK (home_score >= 0),
+    away_score integer NOT NULL CHECK (away_score >= 0),
+    home_timeouts integer NOT NULL CHECK (home_timeouts BETWEEN 0 AND 3),
+    away_timeouts integer NOT NULL CHECK (away_timeouts BETWEEN 0 AND 3),
+    down integer,
+    yards_to_down integer,
+    yards_to_goal integer NOT NULL CHECK (yards_to_goal BETWEEN 0 AND 100),
+    period varchar(2) NOT NULL CHECK (period IN ('Q1', 'Q2', 'Q3', 'Q4', 'OT')),
+    clock_seconds_remaining integer NOT NULL CHECK (clock_seconds_remaining >= 0),
+    clock_run_stop_status varchar(7) NOT NULL,
+    PRIMARY KEY (game_id, play_id),
+    FOREIGN KEY (game_id, home_team_id, away_team_id)
+        REFERENCES dim_games (game_id, home_team_id, away_team_id),
+    CHECK (game_state_sequence = play_id),
+    CHECK (home_team_id <> away_team_id),
+    CHECK (has_possession_team_id IN (home_team_id, away_team_id)),
+    CHECK (
+        (down IS NULL AND yards_to_down IS NULL) OR
+        (down IS NOT NULL AND yards_to_down IS NOT NULL
+         AND down BETWEEN 1 AND 4 AND yards_to_down > 0
+         AND yards_to_down <= yards_to_goal)
+    ),
+    CHECK (
+        (play_id = 999 AND clock_seconds_remaining = 0
+         AND clock_run_stop_status = 'expired'
+         AND down IS NULL AND yards_to_down IS NULL) OR
+        (play_id BETWEEN 1 AND 998 AND clock_seconds_remaining > 0
+         AND clock_run_stop_status IN ('running', 'stopped'))
+    )
 );

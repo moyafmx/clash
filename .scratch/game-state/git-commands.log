@@ -1,0 +1,14 @@
+Game State implementation Git command history
+Working directory: /home/fmoya/arco/castelo/build/clash
+Review baseline: 905d2bc4f2e75662d0fbd1a4f032749e39c48cb3
+
+Executed for baseline and review:
+git status --short
+git rev-parse HEAD
+git diff HEAD (implementation review against the captured baseline)
+
+Checkpoint commands issued after user approved the message:
+git add src/model.ts src/rows.ts database/schema.sql test/game-state.test.ts test/game-state-storage.test.ts .scratch/game-state
+git diff --cached --check
+git diff --cached --stat
+git commit -m 'feat: implement Game State model and persistence'

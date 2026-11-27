@@ -1,0 +1,163 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { GameState } from '../src/model.ts';
+import { checkGameStates, checkPlays, parseGame, parseGameState, parsePlay } from '../src/model.ts';
+
+const input = {
+  gameId: 'gm0001',
+  playId: 1,
+  gameStateSequence: 1,
+  homeTeamId: 'CLE',
+  awayTeamId: 'NE',
+  hasPossessionTeamId: 'CLE',
+  homeScore: 0,
+  awayScore: 7,
+  homeTimeouts: 3,
+  awayTimeouts: 0,
+  down: 1,
+  yardsToDown: 10,
+  yardsToGoal: 75,
+  period: 'Q1',
+  clockSecondsRemaining: 900,
+  clockRunStopStatus: 'stopped',
+};
+const finalInput = {
+  ...input,
+  playId: 999,
+  gameStateSequence: 999,
+  down: null,
+  yardsToDown: null,
+  clockSecondsRemaining: 0,
+  clockRunStopStatus: 'expired',
+};
+
+test('parses self-contained initial and final Game States with all 16 fields', () => {
+  assert.deepEqual(parseGameState(input), input);
+  assert.deepEqual(parseGameState(finalInput), finalInput);
+  assert.equal(Object.keys(parseGameState(input)).length, 16);
+  for (const period of ['Q1', 'Q2', 'Q3', 'Q4', 'OT'])
+    assert.equal(parseGameState({ ...input, period }).period, period);
+  for (const playId of [1, 998])
+    assert.equal(parseGameState({ ...input, playId, gameStateSequence: playId }).playId, playId);
+  for (const down of [1, 4]) assert.equal(parseGameState({ ...input, down }).down, down);
+  for (const yardsToGoal of [0, 100])
+    assert.equal(parseGameState({ ...input, down: null, yardsToDown: null, yardsToGoal }).yardsToGoal, yardsToGoal);
+});
+test('rejects invalid Game State fields and contradictory Clock, identity, and distance values', () => {
+  for (const field of Object.keys(input))
+    for (const value of [undefined, {}, true])
+      assert.throws(() => parseGameState({ ...input, [field]: value }), TypeError);
+  for (const field of [
+    'playId',
+    'gameStateSequence',
+    'homeScore',
+    'awayScore',
+    'homeTimeouts',
+    'awayTimeouts',
+    'down',
+    'yardsToDown',
+    'yardsToGoal',
+    'clockSecondsRemaining',
+  ])
+    for (const value of [-1, 1.5, NaN, Infinity, 2147483648, '1'])
+      assert.throws(() => parseGameState({ ...input, [field]: value }), TypeError);
+  for (const patch of [
+    { playId: 0 },
+    { playId: 1000 },
+    { gameStateSequence: 2 },
+    { homeTeamId: 'NE' },
+    { hasPossessionTeamId: 'KC' },
+    { homeTimeouts: 4 },
+    { awayTimeouts: 4 },
+    { down: 0 },
+    { down: 5 },
+    { down: null },
+    { yardsToDown: null },
+    { yardsToDown: 0 },
+    { yardsToDown: 76 },
+    { yardsToGoal: 101 },
+    { period: 'Q5' },
+    { clockRunStopStatus: 'paused' },
+    { clockRunStopStatus: 'expired' },
+    { clockSecondsRemaining: 0 },
+  ])
+    assert.throws(() => parseGameState({ ...input, ...patch }), TypeError);
+  for (const patch of [
+    { clockSecondsRemaining: 1 },
+    { clockRunStopStatus: 'stopped' },
+    { down: 1 },
+    { yardsToDown: 10 },
+  ])
+    assert.throws(() => parseGameState({ ...finalInput, ...patch }), TypeError);
+  for (const bad of [null, [], 'state', {}]) assert.throws(() => parseGameState(bad), TypeError);
+});
+
+const game = parseGame({ gameId: 'gm0001', seasonId: 'TEST', week: 1, homeTeamId: 'CLE', awayTeamId: 'NE' });
+const play = parsePlay({
+  gameId: game.gameId,
+  playId: 1,
+  driveNumber: 1,
+  playOrder: 1,
+  playType: 'run',
+  playDurationSeconds: 6,
+  clockRunStopAfterPlay: 'running',
+});
+const limits = { Q1: 900, Q2: 900, Q3: 900, Q4: 900, OT: 600 };
+function verify(states: readonly GameState[], overrides: Partial<Parameters<typeof checkGameStates>[0]> = {}) {
+  checkGameStates({ game, plays: [play], states, periodSeconds: limits, isComplete: false, ...overrides });
+}
+test('checks Game, Play, Clock limits, completion, and final situation using supplied facts', () => {
+  const initial = parseGameState(input);
+  const final = parseGameState(finalInput);
+  verify([initial]);
+  verify([initial, final], {
+    isComplete: true,
+    finalSituation: { hasPossessionTeamId: game.homeTeamId, yardsToGoal: 75 },
+  });
+  checkPlays({
+    plays: [play],
+    contexts: [{ initialState: initial, hasPossessionTeamIdAfterPlay: game.homeTeamId, scoredTouchdown: false }],
+  });
+  verify([], { plays: [] });
+  assert.throws(() => verify([initial, final]), /complete/i);
+  assert.throws(() => verify([initial], { isComplete: true }), /final/i);
+  assert.throws(() => verify([initial, initial]), /Duplicate/);
+  assert.throws(() => verify([]), /Initial Game State/);
+  assert.throws(() => verify([initial], { plays: [] }), /Play/);
+  assert.throws(() => verify([initial], { game: parseGame({ ...game, gameId: 'gm0002' }) }), /Game/);
+  assert.throws(() => verify([initial], { plays: [parsePlay({ ...play, gameId: 'gm0002' })] }), /Game/);
+  assert.throws(() => verify([parseGameState({ ...input, homeTeamId: 'NE', awayTeamId: 'CLE' })]), /Team/);
+  assert.throws(() => verify([initial], { periodSeconds: { ...limits, Q1: 899 } }), /Clock/);
+  assert.throws(() => verify([initial], { periodSeconds: { ...limits, Q1: NaN } }), /Period/);
+  assert.throws(
+    () =>
+      verify([initial, final], {
+        isComplete: true,
+        finalSituation: { hasPossessionTeamId: game.awayTeamId, yardsToGoal: 75 },
+      }),
+    /final situation/i,
+  );
+  assert.throws(
+    () =>
+      verify([initial, final], {
+        isComplete: true,
+        finalSituation: { hasPossessionTeamId: game.homeTeamId, yardsToGoal: 74 },
+      }),
+    /final situation/i,
+  );
+});
+test('validates kickoff receiver and null down/distance for kickoff and conversion states', () => {
+  const state = parseGameState({ ...input, down: null, yardsToDown: null });
+  for (const playType of ['kickoff', 'extraPoint', 'twoPointConversion']) {
+    const special = parsePlay({ ...play, playType });
+    const context = { plays: [special], kickoffReceivingTeamIds: new Map([[1, game.homeTeamId]]) };
+    verify([state], context);
+    assert.throws(() => verify([parseGameState(input)], context), /down/i);
+  }
+  const kickoff = parsePlay({ ...play, playType: 'kickoff' });
+  assert.throws(() => verify([state], { plays: [kickoff] }), /receiving Team/i);
+  assert.throws(
+    () => verify([state], { plays: [kickoff], kickoffReceivingTeamIds: new Map([[1, game.awayTeamId]]) }),
+    /receiving Team/i,
+  );
+});
