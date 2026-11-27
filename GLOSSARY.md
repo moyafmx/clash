@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.3         | Draft  | 2026/11/26   |
+| 0.4         | Draft  | 2026/11/27   |
 
 Clash is an American football simulation engine that generates game events through weighted random rolls.
 
@@ -117,7 +117,7 @@ The points a Team has accumulated in a Game.
 _Avoid_: Simulated Team Score
 
 **Drive**:
-A sequence of Plays assigned to one team. A kickoff starts the receiving team's Drive, with possession already assigned to that team. For any other Play that changes possession, the Play belongs to the Drive of the team that had possession when the Play began; the next team's Drive begins with its next Play. A conversion attempt after a touchdown belongs to the touchdown Drive.
+A numbered grouping of consecutive Plays within a Game assigned to one Team, rather than an entity with its own identity. A kickoff starts the receiving Team's group; otherwise a possession-changing Play stays in the prior group, and a conversion stays with the touchdown group.
 
 **Play Type**:
 A recipe for building Plays that describes which Events can occur and their possible sequences. Different Plays generated from the same Play Type can follow different branches and have different outcomes, influenced by weighted random rolls and relevant Player Attributes.

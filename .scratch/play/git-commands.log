@@ -1,0 +1,17 @@
+Play implementation Git command history
+Working directory: /home/fmoya/arco/castelo/build/clash
+Review baseline: a2a2ca86cd456086c8e5a35ac180ab80872773c4
+
+Executed during implementation/review:
+git status --short
+git rev-parse HEAD
+git branch --show-current
+git diff HEAD (review baseline; implementation code and new tests reviewed)
+git diff --check
+git diff --stat
+
+Checkpoint commands issued after user approved the commit message:
+git add src/model.ts src/rows.ts database/schema.sql test/play.test.ts test/play-storage.test.ts GLOSSARY.md docs/design/CONCEPTUAL-MODEL.md docs/design/LOGICAL-DATA-MODEL.md .scratch/play
+git diff --cached --check
+git diff --cached --stat
+git commit -m 'feat: implement core Play model and persistence'

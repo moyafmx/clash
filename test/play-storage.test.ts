@@ -1,0 +1,142 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import type { DuckDBConnection } from '@duckdb/node-api';
+import { DuckDBInstance } from '@duckdb/node-api';
+
+async function withDb(run: (connection: DuckDBConnection) => Promise<void>): Promise<void> {
+  const instance = await DuckDBInstance.create(':memory:');
+  const connection = await instance.connect();
+  try {
+    await connection.run(readFileSync('database/schema.sql', 'utf8'));
+    await connection.run(
+      "INSERT INTO dim_teams VALUES ('CLE', 'tm01', 'Browns', 'Cleveland'), ('NE', 'tm02', 'Patriots', 'New England')",
+    );
+    await connection.run(
+      "INSERT INTO dim_games VALUES ('gm0001', 'TEST', 1, 'CLE', 'NE'), ('gm0002', 'TEST', 2, 'CLE', 'NE')",
+    );
+    await run(connection);
+  } finally {
+    connection.closeSync();
+    instance.closeSync();
+  }
+}
+
+import { checkPlays, parseGame, parsePlay } from '../src/model.ts';
+import { parsePlayRow, playToRow } from '../src/rows.ts';
+
+const row = {
+  game_id: 'gm0001',
+  play_id: 1,
+  drive_number: 1,
+  play_order: 1,
+  play_type: 'kickoff',
+  play_duration_seconds: 0,
+  clock_run_stop_after_play: 'stopped',
+};
+async function insert(connection: DuckDBConnection, value: Record<string, string | number | null>): Promise<void> {
+  await connection.run(
+    `INSERT INTO fact_plays (${Object.keys(value).join(', ')}) VALUES (${Object.keys(value)
+      .map(() => '?')
+      .join(', ')})`,
+    Object.values(value),
+  );
+}
+test('SQL stores Plays and enforces composite identity, order, references, and ranges', async () => {
+  await withDb(async connection => {
+    await insert(connection, row);
+    assert.deepEqual((await connection.runAndReadAll('SELECT * FROM fact_plays')).getRowObjectsJson(), [row]);
+    await insert(connection, { ...row, game_id: 'gm0002' });
+    await insert(connection, { ...row, play_id: 2, drive_number: 2 });
+    for (const bad of [row, { ...row, play_id: 3 }, { ...row, game_id: 'gm0003' }])
+      await assert.rejects(insert(connection, bad), /Constraint Error/);
+  });
+  for (const bad of [
+    { play_id: 0 },
+    { play_id: 999 },
+    { drive_number: 0 },
+    { play_order: 0 },
+    { play_duration_seconds: -1 },
+    { play_type: 'onsideKick' },
+    { clock_run_stop_after_play: 'paused' },
+    ...Object.keys(row).map(key => ({ [key]: null })),
+  ])
+    await withDb(connection => assert.rejects(insert(connection, { ...row, ...bad }), /Constraint Error/));
+});
+
+test('all Play Types and Clock statuses survive TypeScript, DuckDB, and JSON', async () => {
+  const game = parseGame({ gameId: 'gm0001', seasonId: 'TEST', week: 1, homeTeamId: 'CLE', awayTeamId: 'NE' });
+  for (const playType of ['kickoff', 'pass', 'run', 'punt', 'fieldGoal', 'extraPoint', 'twoPointConversion', 'kneel'])
+    for (const clockRunStopAfterPlay of ['running', 'stopped', 'expired']) {
+      const conversion = playType === 'extraPoint' || playType === 'twoPointConversion';
+      const play = parsePlay({
+        gameId: game.gameId,
+        playId: conversion ? 2 : 1,
+        driveNumber: 1,
+        playOrder: conversion ? 2 : 1,
+        playType,
+        playDurationSeconds: clockRunStopAfterPlay === 'expired' ? 30 : 0,
+        clockRunStopAfterPlay,
+      });
+      const sequence = conversion
+        ? [
+            parsePlay({
+              ...play,
+              playId: 1,
+              playOrder: 1,
+              playType: 'run',
+              playDurationSeconds: 0,
+              clockRunStopAfterPlay: 'stopped',
+            }),
+            play,
+          ]
+        : [play];
+      const contexts = sequence.map(item => ({
+        initialState: {
+          gameId: game.gameId,
+          playId: item.playId,
+          gameStateSequence: item.playId,
+          hasPossessionTeamId: game.homeTeamId,
+          clockSecondsRemaining: 30,
+        },
+        hasPossessionTeamIdAfterPlay: game.homeTeamId,
+        scoredTouchdown: conversion && item.playId === 1,
+      }));
+      checkPlays({ plays: sequence, contexts });
+      await withDb(async connection => {
+        for (const item of sequence) await insert(connection, { ...playToRow(item) });
+        const stored = (
+          await connection.runAndReadAll('SELECT * FROM fact_plays ORDER BY play_id')
+        ).getRowObjectsJson();
+        const restored = stored.map(value => parsePlayRow(JSON.parse(JSON.stringify(value))));
+        assert.deepEqual(restored, sequence);
+        assert.equal(Object.keys(stored[0]).length, 7);
+        checkPlays({ plays: restored, contexts });
+      });
+    }
+});
+test('row mapping rejects malformed Play rows and preserves the exact field names', () => {
+  const play = parsePlay({
+    gameId: 'gm0001',
+    playId: 1,
+    driveNumber: 1,
+    playOrder: 1,
+    playType: 'kickoff',
+    playDurationSeconds: 0,
+    clockRunStopAfterPlay: 'stopped',
+  });
+  assert.deepEqual(playToRow(play), row);
+  for (const key of Object.keys(row))
+    for (const value of [undefined, null, {}, true])
+      assert.throws(() => parsePlayRow({ ...row, [key]: value }), TypeError);
+  for (const bad of [
+    null,
+    [],
+    'row',
+    { ...row, play_id: 999 },
+    { ...row, play_id: '1' },
+    { ...row, play_duration_seconds: 0.5 },
+    { ...row, play_type: 'field_goal' },
+  ])
+    assert.throws(() => parsePlayRow(bad), TypeError);
+});

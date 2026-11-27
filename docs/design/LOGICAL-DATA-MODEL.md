@@ -2,9 +2,9 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.12        | Draft  | 2026/11/26   |
+| 0.14        | Draft  | 2026/11/27   |
 
-This model defines Teams, Games, and Players, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). Drives, Plays, Events, Game States, and the remaining details of Teams and Players are deferred.
+This model defines Teams, Games, Players, Plays, and Game States, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). Events and the remaining details of Teams, Players, and Plays are deferred. Drive is a grouping property of Play, not an entity.
 
 ## Database portability
 
@@ -21,6 +21,8 @@ Tables use star-schema naming: each table name is `dim_` or `fact_` plus the sna
 | Team | `Team` | `dim_teams` | `data/teams.json` |
 | Player | `Player` | `dim_players` | `data/players.json` |
 | Game | `Game` | `dim_games` | `data/games.json` |
+| Game State | `GameState` | `fact_game_states` | Generated rows; flat JSON representation |
+| Play | `Play` | `fact_plays` | Generated rows; flat JSON representation |
 
 `dim_teams`, `dim_players`, and `dim_games` are fixed dimension tables: they are loaded only from their JSON rows by a database rebuild, and the engine reads them but never writes to them. Change their data by editing the JSON rows and rebuilding.
 
@@ -125,6 +127,70 @@ type Player = PlayerFields & PlayerPosition;
 
 Each of the 21 Base Ratings, including `hgt`, is a required integer from 0 to 100. `hgt` is a rating, not a height measurement. Age is a nonnegative whole number. Validate IDs, ages, ratings, names, and position combinations at data boundaries. The selected database engine may limit the range of its integer type. Values written to it must fit that range; no domain-specific upper age limit is defined.
 
+### Game State
+
+```ts
+type PlayId = number & { readonly __brand: "PlayId" };
+
+interface GameState {
+  gameId: GameId;
+  playId: PlayId | 999;
+  gameStateSequence: number;
+  homeTeamId: TeamId;
+  awayTeamId: TeamId;
+  hasPossessionTeamId: TeamId;
+  homeScore: number;
+  awayScore: number;
+  homeTimeouts: number;
+  awayTimeouts: number;
+  down: 1 | 2 | 3 | 4 | null;
+  yardsToDown: number | null;
+  yardsToGoal: number;
+  period: "Q1" | "Q2" | "Q3" | "Q4" | "OT";
+  clockSecondsRemaining: number;
+  clockRunStopStatus: "running" | "stopped" | "expired";
+}
+```
+
+The identity is the composite `(gameId, playId)`; there is no standalone Game State ID. `PlayId` is a validated integer from 1 to 998 identifying a Play within its Game. The literal 999 is reserved for the final state and does not reference a Play. `gameStateSequence` is stored separately for a self-contained state and must equal `playId`, including 999 for the final state.
+
+All fields are required; `down` and `yardsToDown` alone allow null. Numeric values are integers. Validate the following at boundaries; the interface alone does not enforce the cross-field and numeric rules:
+
+- Home and away Teams are distinct and match the Game. Possession identifies one of those Teams. Team IDs are repeated so a state can be read without looking up its Game.
+- Scores are nonnegative; remaining timeouts are 0–3.
+- `yardsToGoal` is 0–100, measured from the ball to the defending Team's goal line. When present, `yardsToDown` is positive and no greater than `yardsToGoal`.
+- Down and yards to down are either both null or both present. They are null for kickoffs, extra-point and two-point conversion Plays, and the final state.
+- Clock is nonnegative seconds remaining in the Period. `expired` means zero; `running` and `stopped` require positive seconds. The Rulebook supplies the upper bound for each Period's length.
+- Every Play-associated state is initial, has positive Clock seconds, and has running or stopped status. The final state has zero seconds and expired status, retains the final possession and field position, and has no down or yards to down. Completion is indicated by 999; there is no completion Boolean.
+
+An incomplete Game has no final state; a completed Game has exactly one. Intermediate end-of-Play states are calculated by the Rulebook and are not stored here. The state before a kickoff assigns possession to the receiving Team.
+
+### Play
+
+```ts
+type PlayType =
+  | "kickoff" | "pass" | "run" | "punt"
+  | "fieldGoal" | "extraPoint" | "twoPointConversion" | "kneel";
+
+interface Play {
+  gameId: GameId;
+  playId: PlayId;
+  driveNumber: number;
+  playOrder: number;
+  playType: PlayType;
+  playDurationSeconds: number;
+  clockRunStopAfterPlay: "running" | "stopped" | "expired";
+}
+```
+
+Every field is required. Identity is `(gameId, playId)`, using the existing validated `PlayId` range 1–998; 999 never identifies a Play. A Play and its Initial Game State are separate records with the same composite identity.
+
+Drive numbers and Play numbers start at 1 and advance consecutively within a Game. `playOrder` starts at 1 and advances consecutively within each drive group. `driveNumber` is a positive integer grouping property, not a reference to a Drive entity. All Plays in a group have the same possessing Team in their Initial Game States. Existing kickoff, conversion, and possession-change grouping rules remain in effect.
+
+Duration is a nonnegative integer of game-clock seconds consumed during the Play, excluding time between Plays. It cannot exceed the initial Clock's remaining seconds. If it equals those seconds, after-Play Clock status is expired; otherwise status is running or stopped. Validate these cross-record rules at the application boundary.
+
+This slice defines only the seven core Play fields. Event structure, formations, and participating Players are deferred.
+
 ## SQL schema examples
 
 These examples use PostgreSQL syntax for regular-expression checks. Their constraints express the logical model; use ANSI SQL where possible and verify the implementation on DuckDB. DuckDB does not enforce the length specified in `VARCHAR(n)`, so the implementation must enforce length limits separately. DuckDB 2.0 treats `~` as a partial match, as PostgreSQL does, so these checks behave as written; DuckDB 1.5 treated it as a full-string match. The implementation uses the ANSI `SIMILAR TO` operator with full-string patterns instead of `~`.
@@ -216,6 +282,80 @@ CREATE TABLE dim_players (
 
 The foreign key points to the Player's current team and prevents deleting or changing a referenced team ID. The application assigns Player IDs; the primary key rejects collisions. `player_name` allows at most 60 characters, and is not unique. Each rating is required and constrained independently.
 
+### Game States
+
+`fact_game_states` contains simulation-generated rows. The additional unique key on `dim_games` enables a composite foreign key to enforce that copied Team IDs agree with their Game.
+
+```sql
+ALTER TABLE dim_games
+    ADD CONSTRAINT dim_games_state_team_reference
+    UNIQUE (game_id, home_team_id, away_team_id);
+
+CREATE TABLE fact_game_states (
+    game_id varchar(6) NOT NULL,
+    play_id integer NOT NULL CHECK (play_id BETWEEN 1 AND 999),
+    game_state_sequence integer NOT NULL,
+    home_team_id varchar(3) NOT NULL,
+    away_team_id varchar(3) NOT NULL,
+    has_possession_team_id varchar(3) NOT NULL,
+    home_score integer NOT NULL CHECK (home_score >= 0),
+    away_score integer NOT NULL CHECK (away_score >= 0),
+    home_timeouts integer NOT NULL CHECK (home_timeouts BETWEEN 0 AND 3),
+    away_timeouts integer NOT NULL CHECK (away_timeouts BETWEEN 0 AND 3),
+    down integer,
+    yards_to_down integer,
+    yards_to_goal integer NOT NULL CHECK (yards_to_goal BETWEEN 0 AND 100),
+    period varchar(2) NOT NULL CHECK (period IN ('Q1', 'Q2', 'Q3', 'Q4', 'OT')),
+    clock_seconds_remaining integer NOT NULL CHECK (clock_seconds_remaining >= 0),
+    clock_run_stop_status varchar(7) NOT NULL,
+    PRIMARY KEY (game_id, play_id),
+    FOREIGN KEY (game_id, home_team_id, away_team_id)
+        REFERENCES dim_games (game_id, home_team_id, away_team_id),
+    CHECK (game_state_sequence = play_id),
+    CHECK (home_team_id <> away_team_id),
+    CHECK (has_possession_team_id IN (home_team_id, away_team_id)),
+    CHECK (
+        (down IS NULL AND yards_to_down IS NULL) OR
+        (down IS NOT NULL AND yards_to_down IS NOT NULL
+         AND down BETWEEN 1 AND 4 AND yards_to_down > 0
+         AND yards_to_down <= yards_to_goal)
+    ),
+    CHECK (
+        (play_id = 999 AND clock_seconds_remaining = 0
+         AND clock_run_stop_status = 'expired'
+         AND down IS NULL AND yards_to_down IS NULL) OR
+        (play_id BETWEEN 1 AND 998 AND clock_seconds_remaining > 0
+         AND clock_run_stop_status IN ('running', 'stopped'))
+    )
+);
+```
+
+For an implementation that cannot add a unique constraint with `ALTER TABLE`, declare that unique key when creating `dim_games`. These definitions describe the logical schema, not a migration to an existing database.
+
+Application validation checks that states numbered 1–998 reference existing Plays in the same Game; 999 is exempt. It also checks null down/distance for kickoff and conversion Play Types, the Rulebook's Period-length limit, and that final-state existence agrees with completion. The primary key allows at most one final state per Game. SQL enforces the remaining value and relationship rules above.
+
+### Plays
+
+```sql
+CREATE TABLE fact_plays (
+    game_id varchar(6) NOT NULL REFERENCES dim_games (game_id),
+    play_id integer NOT NULL CHECK (play_id BETWEEN 1 AND 998),
+    drive_number integer NOT NULL CHECK (drive_number > 0),
+    play_order integer NOT NULL CHECK (play_order > 0),
+    play_type varchar(18) NOT NULL CHECK (play_type IN (
+        'kickoff', 'pass', 'run', 'punt', 'fieldGoal',
+        'extraPoint', 'twoPointConversion', 'kneel'
+    )),
+    play_duration_seconds integer NOT NULL CHECK (play_duration_seconds >= 0),
+    clock_run_stop_after_play varchar(7) NOT NULL
+        CHECK (clock_run_stop_after_play IN ('running', 'stopped', 'expired')),
+    PRIMARY KEY (game_id, play_id),
+    UNIQUE (game_id, drive_number, play_order)
+);
+```
+
+SQL enforces required fields, row-level ranges, allowed values, the Game reference, and unique order within a drive group. Application validation checks consecutive numbering, a matching Initial Game State, duration and Clock consistency, and common possession within each drive group. There is no Drive table or Drive foreign key. Game State's existing conditional Play-reference validation remains in application code because its final-state marker 999 is exempt.
+
 ## JSON
 
 Each object represents one SQL row. JSON field names match SQL column names; mapping to and from TypeScript uses the corresponding camel-case names. Team records are referenced by `team_id`, not embedded in a Game.
@@ -276,10 +416,76 @@ The 21 ratings are top-level SQL columns and JSON fields. The application groups
 }
 ```
 
+### Game State rows
+
+Each flat JSON object contains all 16 fields using the SQL column names. Missing down and distance values are explicit nulls. Example initial state for Play 51:
+
+```json
+{
+  "game_id": "gm0001",
+  "play_id": 51,
+  "game_state_sequence": 51,
+  "home_team_id": "CLE",
+  "away_team_id": "NE",
+  "has_possession_team_id": "CLE",
+  "home_score": 7,
+  "away_score": 3,
+  "home_timeouts": 2,
+  "away_timeouts": 3,
+  "down": 2,
+  "yards_to_down": 6,
+  "yards_to_goal": 40,
+  "period": "Q2",
+  "clock_seconds_remaining": 420,
+  "clock_run_stop_status": "running"
+}
+```
+
+Example final state (999 is a reserved marker, not a Play reference):
+
+```json
+{
+  "game_id": "gm0001",
+  "play_id": 999,
+  "game_state_sequence": 999,
+  "home_team_id": "CLE",
+  "away_team_id": "NE",
+  "has_possession_team_id": "CLE",
+  "home_score": 7,
+  "away_score": 3,
+  "home_timeouts": 2,
+  "away_timeouts": 3,
+  "down": null,
+  "yards_to_down": null,
+  "yards_to_goal": 40,
+  "period": "Q4",
+  "clock_seconds_remaining": 0,
+  "clock_run_stop_status": "expired"
+}
+```
+
+### Play row
+
+One flat object represents one SQL row; values retain the agreed Play Type spelling. The Initial Game State is a separate row with matching Game and Play IDs.
+
+```json
+{
+  "game_id": "gm0001",
+  "play_id": 51,
+  "drive_number": 8,
+  "play_order": 1,
+  "play_type": "run",
+  "play_duration_seconds": 6,
+  "clock_run_stop_after_play": "running"
+}
+```
+
 ## Appendix: Revision History
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.14    | 2026/11/27 | Add core Play types, SQL, JSON, and drive grouping and Clock rules. |
+| 0.13    | 2026/11/27 | Add Game State types, composite identity, SQL constraints, and JSON rows. |
 | 0.12    | 2026/11/26 | `dim_games` is a fixed dimension table loaded from `data/games.json`, which holds the 2026 Season schedule. |
 | 0.11    | 2026/11/26 | Game gets `seasonId` and `week`; a Team plays at most one Game per Week of a Season. |
 | 0.10    | 2026/11/26 | `dim_teams` and `dim_players` are fixed dimension tables, loaded only from their JSON rows. |

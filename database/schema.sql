@@ -79,3 +79,19 @@ CREATE TABLE dim_players (
         (player_unit = 'kicking' AND position = 'K' AND detailed_position IN ('K', 'P'))
     )
 );
+
+CREATE TABLE fact_plays (
+    game_id varchar(6) NOT NULL REFERENCES dim_games (game_id),
+    play_id integer NOT NULL CHECK (play_id BETWEEN 1 AND 998),
+    drive_number integer NOT NULL CHECK (drive_number > 0),
+    play_order integer NOT NULL CHECK (play_order > 0),
+    play_type varchar(18) NOT NULL CHECK (play_type IN (
+        'kickoff', 'pass', 'run', 'punt', 'fieldGoal',
+        'extraPoint', 'twoPointConversion', 'kneel'
+    )),
+    play_duration_seconds integer NOT NULL CHECK (play_duration_seconds >= 0),
+    clock_run_stop_after_play varchar(7) NOT NULL
+        CHECK (clock_run_stop_after_play IN ('running', 'stopped', 'expired')),
+    PRIMARY KEY (game_id, play_id),
+    UNIQUE (game_id, drive_number, play_order)
+);

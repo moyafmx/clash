@@ -2,6 +2,7 @@ import type {
   BaseRatings,
   Game,
   GameId,
+  Play,
   Player,
   PlayerAge,
   PlayerId,
@@ -12,7 +13,7 @@ import type {
   TeamId,
   Week,
 } from './model.ts';
-import { parseGame, parsePlayer, parseTeam, ratingKeys } from './model.ts';
+import { parseGame, parsePlay, parsePlayer, parseTeam, ratingKeys } from './model.ts';
 
 export interface TeamRow {
   team_id: TeamId;
@@ -117,5 +118,38 @@ export function playerToRow(player: Player): PlayerRow {
     kac: player.baseRatings.kac,
     ppw: player.baseRatings.ppw,
     pac: player.baseRatings.pac,
+  };
+}
+
+export interface PlayRow {
+  game_id: GameId;
+  play_id: Play['playId'];
+  drive_number: number;
+  play_order: number;
+  play_type: Play['playType'];
+  play_duration_seconds: number;
+  clock_run_stop_after_play: Play['clockRunStopAfterPlay'];
+}
+export function parsePlayRow(value: unknown): Play {
+  const data = row(value);
+  return parsePlay({
+    gameId: data.game_id,
+    playId: data.play_id,
+    driveNumber: data.drive_number,
+    playOrder: data.play_order,
+    playType: data.play_type,
+    playDurationSeconds: data.play_duration_seconds,
+    clockRunStopAfterPlay: data.clock_run_stop_after_play,
+  });
+}
+export function playToRow(play: Play): PlayRow {
+  return {
+    game_id: play.gameId,
+    play_id: play.playId,
+    drive_number: play.driveNumber,
+    play_order: play.playOrder,
+    play_type: play.playType,
+    play_duration_seconds: play.playDurationSeconds,
+    clock_run_stop_after_play: play.clockRunStopAfterPlay,
   };
 }

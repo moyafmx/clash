@@ -231,3 +231,124 @@ export function parsePlayer(value: unknown): Player {
     baseRatings,
   };
 }
+
+export type PlayId = number & { readonly __brand: 'PlayId' };
+export type PlayType =
+  | 'kickoff'
+  | 'pass'
+  | 'run'
+  | 'punt'
+  | 'fieldGoal'
+  | 'extraPoint'
+  | 'twoPointConversion'
+  | 'kneel';
+export interface Play {
+  gameId: GameId;
+  playId: PlayId;
+  driveNumber: number;
+  playOrder: number;
+  playType: PlayType;
+  playDurationSeconds: number;
+  clockRunStopAfterPlay: 'running' | 'stopped' | 'expired';
+}
+
+function isInteger(value: unknown, min: number, max = 2147483647): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
+}
+function isPlayId(value: unknown): value is PlayId {
+  return isInteger(value, 1, 998);
+}
+function isPlayType(value: unknown): value is PlayType {
+  return ['kickoff', 'pass', 'run', 'punt', 'fieldGoal', 'extraPoint', 'twoPointConversion', 'kneel'].some(
+    type => type === value,
+  );
+}
+export function parsePlay(value: unknown): Play {
+  if (
+    !isRecord(value) ||
+    !isGameId(value.gameId) ||
+    !isPlayId(value.playId) ||
+    !isInteger(value.driveNumber, 1) ||
+    !isInteger(value.playOrder, 1) ||
+    !isPlayType(value.playType) ||
+    !isInteger(value.playDurationSeconds, 0) ||
+    (value.clockRunStopAfterPlay !== 'running' &&
+      value.clockRunStopAfterPlay !== 'stopped' &&
+      value.clockRunStopAfterPlay !== 'expired')
+  )
+    throw new TypeError('Invalid Play');
+  return {
+    gameId: value.gameId,
+    playId: value.playId,
+    driveNumber: value.driveNumber,
+    playOrder: value.playOrder,
+    playType: value.playType,
+    playDurationSeconds: value.playDurationSeconds,
+    clockRunStopAfterPlay: value.clockRunStopAfterPlay,
+  };
+}
+
+/** Facts supplied by the Game State boundary and the Rulebook, without generating either here. */
+export interface PlayContext {
+  initialState: {
+    gameId: GameId;
+    playId: number;
+    gameStateSequence: number;
+    hasPossessionTeamId: TeamId;
+    clockSecondsRemaining: number;
+  };
+  hasPossessionTeamIdAfterPlay: TeamId;
+  scoredTouchdown: boolean;
+}
+
+export function checkPlays({ plays, contexts }: { plays: readonly Play[]; contexts: readonly PlayContext[] }): void {
+  const key = (gameId: GameId, playId: number) => `${gameId}:${playId}`;
+  const byPlay = new Map<string, PlayContext>();
+  for (const context of contexts) {
+    const state = context.initialState;
+    if (state.playId === 999) continue;
+    const id = key(state.gameId, state.playId);
+    if (byPlay.has(id)) throw new RangeError(`Duplicate Initial Game State: ${id}`);
+    byPlay.set(id, context);
+  }
+  const previous = new Map<GameId, { play: Play; context: PlayContext }>();
+  for (const play of [...plays].sort((a, b) => a.playId - b.playId)) {
+    const context = byPlay.get(key(play.gameId, play.playId));
+    if (!context) throw new RangeError('Missing matching Initial Game State');
+    const state = context.initialState;
+    if (state.gameStateSequence !== play.playId) throw new RangeError('Game State sequence must match Play number');
+    if (
+      !isInteger(state.clockSecondsRemaining, 1) ||
+      play.playDurationSeconds > state.clockSecondsRemaining ||
+      (play.playDurationSeconds === state.clockSecondsRemaining) !== (play.clockRunStopAfterPlay === 'expired')
+    )
+      throw new RangeError('Play duration and Clock status disagree with Initial Game State Clock');
+    const prior = previous.get(play.gameId);
+    if (play.playId !== (prior ? prior.play.playId + 1 : 1))
+      throw new RangeError('Play numbers must be consecutive from 1');
+    const conversion = play.playType === 'extraPoint' || play.playType === 'twoPointConversion';
+    if (
+      conversion &&
+      (!prior?.context.scoredTouchdown || prior.context.initialState.hasPossessionTeamId !== state.hasPossessionTeamId)
+    )
+      throw new RangeError("A conversion must follow its Team's touchdown");
+    const changesDrive =
+      prior &&
+      (play.playType === 'kickoff' ||
+        prior.context.hasPossessionTeamIdAfterPlay !== prior.context.initialState.hasPossessionTeamId);
+    const expectedDrive = prior ? prior.play.driveNumber + (changesDrive ? 1 : 0) : 1;
+    const expectedOrder = !prior || changesDrive ? 1 : prior.play.playOrder + 1;
+    if (play.driveNumber !== expectedDrive || play.playOrder !== expectedOrder || (conversion && changesDrive))
+      throw new RangeError('Invalid drive number or Play order');
+    if (
+      prior &&
+      play.playType !== 'kickoff' &&
+      state.hasPossessionTeamId !== prior.context.hasPossessionTeamIdAfterPlay
+    )
+      throw new RangeError('Play possession disagrees with previous outcome');
+    previous.set(play.gameId, { play, context });
+  }
+  const playKeys = new Set(plays.map(play => key(play.gameId, play.playId)));
+  for (const id of byPlay.keys())
+    if (!playKeys.has(id)) throw new RangeError(`Missing Play reference for Initial Game State: ${id}`);
+}
