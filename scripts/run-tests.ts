@@ -4,12 +4,16 @@
 //   <time>_coverage.txt   the readable results, including the coverage report
 // Only the most recent KEEP_RUNS runs are kept; older result files are deleted.
 // The exit code is the test runner's, so a failing test still fails npm test and the pre-commit hook.
+// With CLASH_QUIET_TESTS set (the pre-commit hook sets it), the terminal shows only the pass/fail counts and
+// coverage total, plus the full output if anything fails. The saved files are the same either way.
 import { spawn } from 'node:child_process';
 import { createWriteStream, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { staleResultFiles } from './result-files.ts';
 
 const DIR = 'tmp/test-results';
 const KEEP_RUNS = 100;
-const RESULT_FILE = /^(\d{4}-\d{2}-\d{2}_\d{6})(\.xml|_coverage\.txt)$/;
+const QUIET = Boolean(process.env.CLASH_QUIET_TESTS);
+const SUMMARY_LINE = /^ℹ (tests|pass|fail) |^ℹ all files /;
 const pad = (n: number) => String(n).padStart(2, '0');
 const now = new Date();
 const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
@@ -25,6 +29,7 @@ const child = spawn(
     '--test',
     '--experimental-test-coverage',
     '--test-coverage-include=src/**',
+    '--test-coverage-include=scripts/result-files.ts',
     '--test-reporter=spec',
     '--test-reporter-destination=stdout',
     '--test-reporter=junit',
@@ -34,24 +39,20 @@ const child = spawn(
   { stdio: ['inherit', 'pipe', 'inherit'] },
 );
 
+let output = '';
 child.stdout.on('data', chunk => {
-  process.stdout.write(chunk);
+  if (QUIET) output += chunk;
+  else process.stdout.write(chunk);
   report.write(chunk);
 });
-// Run stamps sort chronologically, so the newest runs are the last ones.
-function pruneOldRuns(): void {
-  const files = readdirSync(DIR).flatMap(name => {
-    const run = RESULT_FILE.exec(name)?.[1];
-    return run ? [{ name, run }] : [];
-  });
-  const runs = [...new Set(files.map(file => file.run))].sort();
-  const stale = new Set(runs.slice(0, Math.max(0, runs.length - KEEP_RUNS)));
-  for (const file of files) if (stale.has(file.run)) rmSync(`${DIR}/${file.name}`);
-}
 
 child.on('close', code => {
   report.end(() => {
-    pruneOldRuns();
+    if (QUIET) {
+      const summary = output.split('\n').filter(line => SUMMARY_LINE.test(line));
+      process.stdout.write(code === 0 ? `${summary.join('\n')}\n` : output);
+    }
+    for (const name of staleResultFiles(readdirSync(DIR), KEEP_RUNS)) rmSync(`${DIR}/${name}`);
     console.log(`saved ${DIR}/${stamp}.xml and ${DIR}/${stamp}_coverage.txt`);
     process.exit(code ?? 1);
   });

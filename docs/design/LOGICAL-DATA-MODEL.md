@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.9         | Draft  | 2026/11/26   |
+| 0.10        | Draft  | 2026/11/26   |
 
 This model defines Teams, Games, and Players, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). Drives, Plays, Events, Game States, and the remaining details of Teams and Players are deferred.
 
@@ -21,6 +21,8 @@ Tables use star-schema naming: each table name is `dim_` or `fact_` plus the sna
 | Team | `Team` | `dim_teams` | `data/teams.json` |
 | Player | `Player` | `dim_players` | `data/players.json` |
 | Game | `Game` | `dim_games` | None yet |
+
+`dim_teams` and `dim_players` are fixed dimension tables: they are loaded only from their JSON rows by a database rebuild, and the engine reads them but never writes to them. Change their data by editing the JSON rows and rebuilding.
 
 The SQL examples below use PostgreSQL-specific syntax where noted. They describe the data constraints and are not a guarantee that every engine enforces them identically. Verify the constraints on the selected database engine.
 
@@ -258,6 +260,7 @@ The 21 ratings are top-level SQL columns and JSON fields. The application groups
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.10    | 2026/11/26 | `dim_teams` and `dim_players` are fixed dimension tables, loaded only from their JSON rows. |
 | 0.9     | 2026/11/26 | Implementation moves to DuckDB 2.0; update DuckDB behavior notes (`~` is now a partial match; `VARCHAR(n)` length is still not enforced). |
 | 0.8     | 2026/11/25 | Rename Simulated Team to Team and SimGame to Game; `teamId` becomes the legible primary key and the former ID becomes `teamCode`; Game IDs use `gm`; tables use star-schema names. |
 | 0.7     | 2026/11/25 | Use a repo-relative link to the glossary. |

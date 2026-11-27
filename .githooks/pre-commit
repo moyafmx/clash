@@ -1,4 +1,5 @@
 #!/bin/sh
 # Runs every repo check before a commit. Enable once per clone:
 #   git config core.hooksPath .githooks
-exec npm run -s check
+# CLASH_QUIET_TESTS keeps the output to a summary; full results are still saved in tmp/test-results/.
+CLASH_QUIET_TESTS=1 exec npm run -s check
