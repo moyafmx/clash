@@ -2,9 +2,9 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.15        | Draft  | 2026/11/27   |
+| 0.16        | Draft  | 2026/11/28   |
 
-This model defines Teams, Games, Players, Plays, and Game States, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). Events and the remaining details of Teams, Players, and Plays are deferred. Drive is a grouping property of Play, not an entity.
+This model defines Teams, Games, Players, Plays, Game States, and Events, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). Event-specific details and the remaining details of Teams, Players, and Plays are deferred. Drive is a grouping property of Play, not an entity.
 
 ## Database portability
 
@@ -23,6 +23,7 @@ Tables use star-schema naming: each table name is `dim_` or `fact_` plus the sna
 | Game | `Game` | `dim_games` | `data/games.json` |
 | Game State | `GameState` | `fact_game_states` | Generated rows; flat JSON representation |
 | Play | `Play` | `fact_plays` | Generated rows; flat JSON representation |
+| Event | `Event` | `fact_events` | Generated rows; flat JSON representation |
 
 `dim_teams`, `dim_players`, and `dim_games` are fixed dimension tables: they are loaded only from their JSON rows by a database rebuild, and the engine reads them but never writes to them. Change their data by editing the JSON rows and rebuilding.
 
@@ -189,7 +190,30 @@ Drive numbers and Play numbers start at 1 and advance consecutively within a Gam
 
 Duration is a nonnegative integer of game-clock seconds consumed during the Play, excluding time between Plays. It cannot exceed the initial Clock's remaining seconds. If it equals those seconds, after-Play Clock status is expired; otherwise status is running or stopped. Validate these cross-record rules at the application boundary.
 
-This slice defines only the seven core Play fields. Event structure, formations, and participating Players are deferred.
+This slice defines only the seven core Play fields. Additional Event details, formations, and participating Players are deferred.
+
+### Event
+
+```ts
+type EventId = number & { readonly __brand: "EventId" };
+type EventName = string & { readonly __brand: "EventName" };
+
+interface Event {
+  gameId: GameId;
+  playId: PlayId;
+  eventId: EventId;
+  eventOrder: number;
+  eventName: EventName;
+}
+```
+
+All five fields are required. An Event has composite identity `(gameId, playId, eventId)` and belongs to exactly one existing Play. Events remain separate records; the Play object does not embed them. The final Game State marker 999 does not identify a Play and cannot own Events.
+
+`EventId` is a positive integer without a fixed-width format. It remains stable when ordering changes and may have gaps. `eventOrder` is a positive integer, unique and consecutive from 1 within each Play. Numeric values must fit the chosen SQL integer type.
+
+Trim surrounding whitespace from `eventName`, then validate the result: 1–60 ASCII characters, a lowercase first letter followed by letters or digits (`[a-z][A-Za-z0-9]*`). Preserve internal capitalization, such as `possessionChange`; reject spaces, underscores, and an uppercase first letter. Names are not silently converted to lowercase. The recognized-name catalogue is deferred.
+
+Complete-batch validation requires at least one Event for every Play, a matching Play for every Event, unique composite identities, and consecutive unique ordering within each Play. Play and Event records are normally recorded together. Additional Event details and sequences specific to Play Types are outside this slice.
 
 ## SQL schema examples
 
@@ -358,6 +382,40 @@ CREATE TABLE fact_plays (
 
 SQL enforces required fields, row-level ranges, allowed values, the Game reference, and unique order within a drive group. Application validation checks consecutive numbering, a matching Initial Game State, duration and Clock consistency, and common possession within each drive group. There is no Drive table or Drive foreign key. Game State's existing conditional Play-reference validation remains in application code because its final-state marker 999 is exempt.
 
+### Events
+
+```sql
+CREATE TABLE fact_events (
+    game_id varchar(6) NOT NULL,
+    play_id integer NOT NULL,
+    event_id integer NOT NULL CHECK (event_id > 0),
+    event_order integer NOT NULL CHECK (event_order > 0),
+    event_name varchar(60) NOT NULL,
+    PRIMARY KEY (game_id, play_id, event_id),
+    FOREIGN KEY (game_id, play_id) REFERENCES fact_plays (game_id, play_id),
+    UNIQUE (game_id, play_id, event_order),
+    CHECK (event_name SIMILAR TO '[a-z][A-Za-z0-9]*'),
+    CHECK (CHAR_LENGTH(event_name) <= 60)
+);
+```
+
+The name pattern is a full-string check. SQL accepts normalized names and rejects surrounding whitespace; application parsing performs trimming. The explicit length check also enforces the limit on engines that do not enforce `varchar(60)` length.
+
+The foreign key ensures every Event belongs to an existing Play. No Event can reference the reserved final-state marker. Primary and unique keys enforce identity and order uniqueness. Complete-batch validation checks at least one Event per Play and consecutive order values. For SQL, given the keys and positive-order constraint above, the following query reports invalid groups after a complete batch:
+
+```sql
+SELECT p.game_id, p.play_id
+FROM fact_plays AS p
+LEFT JOIN fact_events AS e
+    ON p.game_id = e.game_id AND p.play_id = e.play_id
+GROUP BY p.game_id, p.play_id
+HAVING COUNT(e.event_id) = 0
+    OR MIN(e.event_order) <> 1
+    OR MAX(e.event_order) <> COUNT(e.event_id);
+```
+
+Run this validation alongside the existing database batch checks. Inserting the parent Play before its Events can temporarily leave a group empty; completeness is checked after the batch. This design specifies record validation and storage without implementing Event generation.
+
 ## JSON
 
 Each object represents one SQL row. JSON field names match SQL column names; mapping to and from TypeScript uses the corresponding camel-case names. Team records are referenced by `team_id`, not embedded in a Game.
@@ -482,10 +540,24 @@ One flat object represents one SQL row; values retain the agreed Play Type spell
 }
 ```
 
+### Event rows
+
+An Event serializes as one flat SQL-row object. Names remain camelCase values while keys use snake_case. These are illustrative names, not a recognized-name catalogue. The IDs demonstrate permitted gaps; ordering remains consecutive:
+
+```json
+[
+  {"game_id": "gm0001", "play_id": 51, "event_id": 2, "event_order": 1, "event_name": "sampleEvent"},
+  {"game_id": "gm0001", "play_id": 51, "event_id": 7, "event_order": 2, "event_name": "anotherEvent"}
+]
+```
+
+Every object has all five fields and no null values. Interpret sequence through `event_order`, not Event ID or database row-return order.
+
 ## Appendix: Revision History
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.16    | 2026/11/28 | Add core Event types, composite keys, Event Name validation, ordering and cardinality checks, and JSON representation. |
 | 0.15    | 2026/11/27 | Add explicit SQL validation of the Play/Initial Game State one-to-one relationship, with final marker exemption. |
 | 0.14    | 2026/11/27 | Add core Play types, SQL, JSON, and drive grouping and Clock rules. |
 | 0.13    | 2026/11/27 | Add Game State types, composite identity, SQL constraints, and JSON rows. |

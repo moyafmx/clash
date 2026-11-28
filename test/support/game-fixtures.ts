@@ -1,12 +1,21 @@
 import assert from 'node:assert/strict';
-import type { GameState, Play, PlayContext } from '../../src/model.ts';
-import { checkGameStates, checkPlays, parseGame, parseGameState, parsePlay } from '../../src/model.ts';
+import type { Event, GameState, Play, PlayContext } from '../../src/model.ts';
+import {
+  checkEvents,
+  checkGameStates,
+  checkPlays,
+  parseEvent,
+  parseGame,
+  parseGameState,
+  parsePlay,
+} from '../../src/model.ts';
 
 type PlayOutcome = Pick<Play, 'playId'> & Omit<PlayContext, 'initialState'>;
 type ClosingGameFixture = Omit<Parameters<typeof checkGameStates>[0], 'plays' | 'states'> & {
   plays: Play[];
   states: GameState[];
   outcomes: PlayOutcome[];
+  events: Event[];
 };
 
 /** A short Q4 example: kickoff, touchdown, conversion, kickoff, and a Play expiring the Clock. */
@@ -137,6 +146,21 @@ export function buildClosingGameFixture({
       [4, game.awayTeamId],
     ]),
     finalSituation: { hasPossessionTeamId: game.awayTeamId, yardsToGoal: 75 },
+    // Illustrative names only: this example does not define real Event sequences.
+    events: plays.flatMap(play => [
+      parseEvent({ gameId: play.gameId, playId: play.playId, eventId: 20, eventOrder: 1, eventName: 'sampleEvent' }),
+      ...(play.playId === 1
+        ? [
+            parseEvent({
+              gameId: play.gameId,
+              playId: play.playId,
+              eventId: 3,
+              eventOrder: 2,
+              eventName: 'anotherEvent',
+            }),
+          ]
+        : []),
+    ]),
     outcomes: plays.map((play, index) => ({
       playId: play.playId,
       hasPossessionTeamIdAfterPlay: states[index].hasPossessionTeamId,
@@ -165,6 +189,7 @@ export function checkClosingGameFixture(fixture: ClosingGameFixture): void {
     };
   });
   checkPlays({ plays: fixture.plays, contexts });
+  checkEvents({ plays: fixture.plays, events: fixture.events });
   const ordered = [...fixture.states].sort((a, b) => a.playId - b.playId);
   for (const [index, initial] of ordered.entries()) {
     if (initial.playId === 999) continue;

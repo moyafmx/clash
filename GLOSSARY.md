@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.4         | Draft  | 2026/11/27   |
+| 0.5         | Draft  | 2026/11/28   |
 
 Clash is an American football simulation engine that generates game events through weighted random rolls.
 
@@ -132,6 +132,9 @@ The value from 1 to 4 that identifies the offense's current attempt to gain a fi
 
 **Event**:
 An action, outcome, or milestone within a Play, including the details needed to interpret what occurred. Every Event belongs to a Play, including bookkeeping Events.
+
+**Event Name**:
+The name of the action, outcome, or milestone recorded by an Event.
 
 **Snap**:
 The Event that starts a Play. Every Play except a Kickoff starts with a Snap as its first Event.

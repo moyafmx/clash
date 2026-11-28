@@ -20,9 +20,9 @@ async function withDb(run: (connection: DuckDBConnection) => Promise<void>): Pro
   }
 }
 
-import { checkStoredPlayStates } from '../src/db-validation.ts';
+import { checkStoredDatabase, checkStoredPlayStates } from '../src/db-validation.ts';
 import { parseGameState } from '../src/model.ts';
-import { gameStateToRow, parseGameStateRow, parsePlayRow, playToRow } from '../src/rows.ts';
+import { eventToRow, gameStateToRow, parseEventRow, parseGameStateRow, parsePlayRow, playToRow } from '../src/rows.ts';
 
 import { buildClosingGameFixture, checkClosingGameFixture } from './support/game-fixtures.ts';
 
@@ -172,6 +172,16 @@ test('initial, kickoff, conversion, and final states survive DuckDB and JSON wit
         );
       }
       for (const state of states) await insert(connection, { ...gameStateToRow(state) });
+      await assert.rejects(checkStoredDatabase(connection), /missing_events/);
+      for (const event of fixture.events) {
+        const data = eventToRow(event);
+        await connection.run(
+          `INSERT INTO fact_events (${Object.keys(data).join(',')}) VALUES (${Object.keys(data)
+            .map(() => '?')
+            .join(',')})`,
+          Object.values(data),
+        );
+      }
       const rows = (
         await connection.runAndReadAll('SELECT * FROM fact_game_states ORDER BY play_id')
       ).getRowObjectsJson();
@@ -186,8 +196,14 @@ test('initial, kickoff, conversion, and final states survive DuckDB and JSON wit
         .getRowObjectsJson()
         .map(parsePlayRow);
       assert.deepEqual(restoredPlays, plays);
-      checkClosingGameFixture({ ...fixture, plays: restoredPlays, states: restored });
-      await checkStoredPlayStates(connection);
+      const restoredEvents = (
+        await connection.runAndReadAll('SELECT * FROM fact_events ORDER BY game_id,play_id,event_order')
+      )
+        .getRowObjectsJson()
+        .map(value => parseEventRow(JSON.parse(JSON.stringify(value))));
+      assert.deepEqual(restoredEvents, fixture.events);
+      checkClosingGameFixture({ ...fixture, plays: restoredPlays, states: restored, events: restoredEvents });
+      await checkStoredDatabase(connection);
     });
   }
 });

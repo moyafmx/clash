@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { checkEvents, parseEvent, parsePlay } from '../src/model.ts';
+
+const input = { gameId: 'gm0001', playId: 1, eventId: 7, eventOrder: 1, eventName: 'possessionChange' };
+
+test('parses the five Event fields, trimming names and preserving camelCase', () => {
+  assert.deepEqual(parseEvent({ ...input, eventName: '  possessionChange\n' }), input);
+  assert.equal(Object.keys(parseEvent(input)).length, 5);
+  for (const eventName of ['a', 'a'.repeat(60), 'passTD', 'event2'])
+    assert.equal(parseEvent({ ...input, eventName }).eventName, eventName);
+  assert.equal(parseEvent({ ...input, eventId: 2147483647, eventOrder: 2147483647 }).eventId, 2147483647);
+  assert.equal(parseEvent({ ...input, playId: 998 }).playId, 998);
+});
+test('rejects malformed Event identities, order, and names', () => {
+  for (const key of Object.keys(input))
+    for (const value of [undefined, null, {}, true])
+      assert.throws(() => parseEvent({ ...input, [key]: value }), TypeError);
+  for (const key of ['playId', 'eventId', 'eventOrder'])
+    for (const value of [0, -1, 1.5, '1', NaN, Infinity, 2147483648])
+      assert.throws(() => parseEvent({ ...input, [key]: value }), TypeError);
+  for (const eventName of ['', '   ', 'Pass', 'pass_run', 'pass run', 'pass-run', '2pass', 'évent', 'a'.repeat(61)])
+    assert.throws(() => parseEvent({ ...input, eventName }), TypeError);
+  for (const bad of [null, [], {}, 'event', { ...input, gameId: 'gm0000' }, { ...input, playId: 999 }])
+    assert.throws(() => parseEvent(bad), TypeError);
+});
+
+const play = parsePlay({
+  gameId: 'gm0001',
+  playId: 1,
+  driveNumber: 1,
+  playOrder: 1,
+  playType: 'run',
+  playDurationSeconds: 5,
+  clockRunStopAfterPlay: 'running',
+});
+const first = parseEvent({ ...input, eventId: 20, eventOrder: 1 });
+const second = parseEvent({ ...input, eventId: 3, eventOrder: 2 });
+test('validates one or more ordered Events per Play independently of Event ID order', () => {
+  checkEvents({ plays: [], events: [] });
+  checkEvents({ plays: [play], events: [first] });
+  checkEvents({ plays: [play], events: [second, first] });
+  const otherPlay = parsePlay({ ...play, playId: 2, playOrder: 2 });
+  const otherGame = parsePlay({ ...play, gameId: 'gm0002' });
+  checkEvents({
+    plays: [play, otherPlay, otherGame],
+    events: [first, parseEvent({ ...input, playId: 2 }), parseEvent({ ...input, gameId: 'gm0002' })],
+  });
+  assert.equal(first.eventId, 20);
+  assert.equal(second.eventId, 3);
+});
+test('rejects missing Play partners, empty Plays, duplicate identities/order, and order gaps', () => {
+  assert.throws(() => checkEvents({ plays: [], events: [first] }), /Play/);
+  assert.throws(() => checkEvents({ plays: [play], events: [] }), /at least one Event/);
+  assert.throws(() => checkEvents({ plays: [play, play], events: [first] }), /Duplicate Play/);
+  assert.throws(() => checkEvents({ plays: [play], events: [first, first] }), /identity/);
+  assert.throws(
+    () => checkEvents({ plays: [play], events: [first, parseEvent({ ...second, eventOrder: 1 })] }),
+    /order/,
+  );
+  for (const events of [[second], [first, parseEvent({ ...second, eventOrder: 3 })]])
+    assert.throws(() => checkEvents({ plays: [play], events }), /consecutive/);
+  for (const patch of [{ gameId: 'gm0002' }, { playId: 2 }])
+    assert.throws(() => checkEvents({ plays: [play], events: [parseEvent({ ...input, ...patch })] }), /Play/);
+});

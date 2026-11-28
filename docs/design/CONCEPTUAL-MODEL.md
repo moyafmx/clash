@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.10        | Draft  | 2026/11/27   |
+| 0.11        | Draft  | 2026/11/28   |
 
 This initial model describes the record of a football game. It uses the language in the [Clash glossary](../../GLOSSARY.md). Play Type scripts and Rulebook behavior are outside this model.
 
@@ -16,7 +16,7 @@ Each Team, Player, Game, Play, Event, and Game State has its own identity. Corre
 | **Player** | `playerId`; `playerName`; `teamId` of the current Team; Detailed Position, which determines Player Position and Player Unit; age; injury status; Base Ratings. |
 | **Game** | `gameId`; `seasonId` of its Season; `week` in that Season; `homeTeamId` and `awayTeamId` for the two participating Teams. |
 | **Play** | Composite identity `(gameId, playId)`; `driveNumber` grouping; `playOrder` within the group; `playType`; `playDurationSeconds`; `clockRunStopAfterPlay` (running, stopped, or expired). |
-| **Event** | `eventId`; kind; details relevant to interpreting it; `eventOrder` in its Play. |
+| **Event** | Composite identity `(gameId, playId, eventId)`; `eventName`; `eventOrder` in its Play. Additional Event details are deferred. |
 | **Game State** | Composite identity: its Game and Play (or the reserved final-state marker); state sequence matching the Play number; home and away Teams, scores, possession, down, Yards To Down, Yards To Goal, Period, remaining Clock seconds and running/stopped/expired status, and timeouts. |
 
 Game State repeats its Game's home and away Team references to be self-contained. Its identity is `(gameId, playId)`; ordinary Play numbers are 1–998, and 999 identifies the final state without an associated Play. Its separate sequence matches the Play number, including the final marker.
@@ -40,7 +40,7 @@ A Play's type identifies it as a Kickoff, Pass, or another kind of Play. The scr
 - Every Game belongs to exactly one Season and one Week of that Season. Within a Season, a Team plays at most one Game per Week; a Week without a Game is that Team's bye.
 - A Game has zero or more ordered Plays; each Play belongs to exactly one Game.
 - Drive is a grouping property of Play, not an entity. Plays in the same Game share a drive number to form a Drive. Play numbers and drive numbers are consecutive from 1 within a Game; Play order is consecutive from 1 within each group. All Plays in a group have the same possessing Team in their Initial Game States.
-- A Play has one or more ordered Events; each Event belongs to exactly one Play.
+- A Play has one or more ordered Events; each Event belongs to exactly one Play. Event identity stays stable independently of ordering; IDs may have gaps, while Event order is unique and consecutive from 1 within a Play. Plays and their Events are normally recorded together and cardinality is validated over the complete batch.
 - Each Play has exactly one Initial Game State, and each Initial Game State is associated with exactly one Play. It belongs to the same Game as the Play.
 - Every Game State belongs to exactly one Game. An incomplete Game has no final Game State; a completed Game has exactly one final Game State. The final Game State has no associated Play.
 
@@ -62,6 +62,7 @@ Clock means the Game Clock, never the Play Clock or a real-life clock. Play Dura
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.11    | 2026/11/28 | Define core Event identity, Event Name, and ordering independently of identity. |
 | 0.10    | 2026/11/27 | Define core Play identity and fields; replace Drive entity with Play grouping. |
 | 0.9     | 2026/11/27 | Define composite Game State identity, self-contained fields, and final-state semantics. |
 | 0.8     | 2026/11/26 | Game gets a Season and a Week; a Team plays at most one Game per Week. |

@@ -7,7 +7,7 @@
 // session on the file first.
 import { readFileSync, renameSync, rmSync } from 'node:fs';
 import { DuckDBInstance } from '@duckdb/node-api';
-import { checkStoredPlayStates } from '../src/db-validation.ts';
+import { checkStoredDatabase } from '../src/db-validation.ts';
 
 const DATABASE = 'database/nonstop.duckdb';
 const TEMP = 'database/nonstop.rebuild.duckdb';
@@ -38,7 +38,7 @@ try {
     const [[count]] = (await connection.runAndReadAll(`SELECT count(*) FROM ${table}`)).getRows();
     console.log(`${table}: ${count} rows from ${seed}`);
   }
-  await checkStoredPlayStates(connection);
+  await checkStoredDatabase(connection);
 } finally {
   connection.closeSync();
   instance.closeSync();

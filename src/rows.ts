@@ -1,5 +1,6 @@
 import type {
   BaseRatings,
+  Event,
   Game,
   GameId,
   GameState,
@@ -14,7 +15,7 @@ import type {
   TeamId,
   Week,
 } from './model.ts';
-import { parseGame, parseGameState, parsePlay, parsePlayer, parseTeam, ratingKeys } from './model.ts';
+import { parseEvent, parseGame, parseGameState, parsePlay, parsePlayer, parseTeam, ratingKeys } from './model.ts';
 
 export interface TeamRow {
   team_id: TeamId;
@@ -212,5 +213,32 @@ export function gameStateToRow(state: GameState): GameStateRow {
     period: state.period,
     clock_seconds_remaining: state.clockSecondsRemaining,
     clock_run_stop_status: state.clockRunStopStatus,
+  };
+}
+
+export interface EventRow {
+  game_id: Event['gameId'];
+  play_id: Event['playId'];
+  event_id: Event['eventId'];
+  event_order: Event['eventOrder'];
+  event_name: Event['eventName'];
+}
+export function parseEventRow(value: unknown): Event {
+  const data = row(value);
+  return parseEvent({
+    gameId: data.game_id,
+    playId: data.play_id,
+    eventId: data.event_id,
+    eventOrder: data.event_order,
+    eventName: data.event_name,
+  });
+}
+export function eventToRow(event: Event): EventRow {
+  return {
+    game_id: event.gameId,
+    play_id: event.playId,
+    event_id: event.eventId,
+    event_order: event.eventOrder,
+    event_name: event.eventName,
   };
 }

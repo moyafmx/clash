@@ -136,3 +136,16 @@ CREATE TABLE fact_game_states (
          AND clock_run_stop_status IN ('running', 'stopped'))
     )
 );
+
+CREATE TABLE fact_events (
+    game_id varchar(6) NOT NULL,
+    play_id integer NOT NULL,
+    event_id integer NOT NULL CHECK (event_id > 0),
+    event_order integer NOT NULL CHECK (event_order > 0),
+    event_name varchar(60) NOT NULL,
+    PRIMARY KEY (game_id, play_id, event_id),
+    FOREIGN KEY (game_id, play_id) REFERENCES fact_plays (game_id, play_id),
+    UNIQUE (game_id, play_id, event_order),
+    CHECK (event_name SIMILAR TO '[a-z][A-Za-z0-9]*'),
+    CHECK (CHAR_LENGTH(event_name) <= 60)
+);

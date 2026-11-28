@@ -481,3 +481,64 @@ export function checkGameStates({
   for (const play of plays) if (!seen.has(play.playId)) throw new RangeError('Play has no Initial Game State');
   if (isComplete && !seen.has(999)) throw new RangeError('Completed Game requires one final Game State');
 }
+
+export type EventId = number & { readonly __brand: 'EventId' };
+export type EventName = string & { readonly __brand: 'EventName' };
+export interface Event {
+  gameId: GameId;
+  playId: PlayId;
+  eventId: EventId;
+  eventOrder: number;
+  eventName: EventName;
+}
+function isEventId(value: unknown): value is EventId {
+  return isInteger(value, 1);
+}
+function isEventName(value: unknown): value is EventName {
+  return typeof value === 'string' && value.length >= 1 && value.length <= 60 && /^[a-z][A-Za-z0-9]*$/.test(value);
+}
+export function parseEvent(value: unknown): Event {
+  if (
+    !isRecord(value) ||
+    !isGameId(value.gameId) ||
+    !isPlayId(value.playId) ||
+    !isEventId(value.eventId) ||
+    !isInteger(value.eventOrder, 1) ||
+    typeof value.eventName !== 'string'
+  )
+    throw new TypeError('Invalid Event');
+  const eventName = value.eventName.trim();
+  if (!isEventName(eventName)) throw new TypeError('Invalid Event Name');
+  return {
+    gameId: value.gameId,
+    playId: value.playId,
+    eventId: value.eventId,
+    eventOrder: value.eventOrder,
+    eventName,
+  };
+}
+
+/** Validates a complete Play/Event batch, including Plays whose Events have not been supplied. */
+export function checkEvents({ plays, events }: { plays: readonly Play[]; events: readonly Event[] }): void {
+  const key = (gameId: GameId, playId: PlayId) => `${gameId}:${playId}`;
+  const groups = new Map<string, { ids: Set<EventId>; orders: Set<number> }>();
+  for (const play of plays) {
+    const id = key(play.gameId, play.playId);
+    if (groups.has(id)) throw new RangeError(`Duplicate Play: ${id}`);
+    groups.set(id, { ids: new Set(), orders: new Set() });
+  }
+  for (const event of events) {
+    const id = key(event.gameId, event.playId);
+    const group = groups.get(id);
+    if (!group) throw new RangeError(`Event has no matching Play: ${id}`);
+    if (group.ids.has(event.eventId)) throw new RangeError(`Duplicate Event identity: ${id}:${event.eventId}`);
+    if (group.orders.has(event.eventOrder)) throw new RangeError(`Duplicate Event order: ${id}:${event.eventOrder}`);
+    group.ids.add(event.eventId);
+    group.orders.add(event.eventOrder);
+  }
+  for (const [id, group] of groups) {
+    if (group.ids.size === 0) throw new RangeError(`Play requires at least one Event: ${id}`);
+    for (let order = 1; order <= group.orders.size; order++)
+      if (!group.orders.has(order)) throw new RangeError(`Event order must be consecutive from 1: ${id}`);
+  }
+}

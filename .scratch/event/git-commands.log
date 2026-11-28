@@ -1,0 +1,19 @@
+Event implementation Git command history
+Project: /home/fmoya/arco/castelo/build/clash
+Baseline: 9240632dcdf725bd0894e18ec2be82c023a785cb
+Initial inspection: git status --short; git branch --show-current; git rev-parse HEAD
+
+Preparation inspection:
+git branch --list 'integration/events' 'event/*'
+git worktree list
+Aborted request: git switch -c integration/events (user interrupted before execution).
+User requested the existing branch and earlier implementation procedure.
+Verified: git branch --show-current; git status --short; git worktree list
+Result: main, no additional branches or worktrees created.
+Review: git diff HEAD against baseline 9240632dcdf725bd0894e18ec2be82c023a785cb.
+
+Approved checkpoint commands:
+git add AGENTS.md GLOSSARY.md docs/design/CONCEPTUAL-MODEL.md docs/design/LOGICAL-DATA-MODEL.md .scratch/event database/schema.sql database/validate-events.sql src/model.ts src/rows.ts src/db-validation.ts scripts/check-play-states.ts scripts/check-db.ts scripts/rebuild-db.ts package.json test/event.test.ts test/event-storage.test.ts test/game-fixtures.test.ts test/game-state-storage.test.ts test/support/game-fixtures.ts
+git diff --cached --check
+git diff --cached --stat
+git commit -m 'feat: implement core Event model and persistence'

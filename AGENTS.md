@@ -18,4 +18,4 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/ag
 
 ### Gameplay test data
 
-For a completed Play/Game State example, use `test/support/game-fixtures.ts`. Its closing-sequence builder validates the records and Clock continuity before a test uses them.
+For a completed Play/Game State/Event example, use `test/support/game-fixtures.ts`. Its closing-sequence builder validates the records and Clock continuity before a test uses them.

@@ -33,3 +33,11 @@ test('rejects a conversion without its touchdown and missing state partners', ()
   missing.states = missing.states.filter(state => state.playId !== 3);
   assert.throws(() => checkClosingGameFixture(missing), /Initial Game State/);
 });
+
+test('complete gameplay examples include Events for every Play and validate missing partners', () => {
+  const fixture = buildClosingGameFixture();
+  assert.ok(fixture.events.length >= fixture.plays.length);
+  assert.notEqual(fixture.events[0].eventId, fixture.events[0].eventOrder);
+  const missing = { ...fixture, events: fixture.events.filter(event => event.playId !== 3) };
+  assert.throws(() => checkClosingGameFixture(missing), /at least one Event/);
+});
