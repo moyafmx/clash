@@ -124,6 +124,11 @@ export function playerToRow(player: Player): PlayerRow {
 }
 
 export interface PlayRow {
+  possession_team_id: Play['possessionTeamId'];
+  initial_player_id: Play['initialPlayerId'];
+  related_player_id: Play['relatedPlayerId'];
+  related_player_team_id: Play['relatedPlayerTeamId'];
+  yard_gain: Play['yardGain'];
   game_id: GameId;
   play_id: Play['playId'];
   drive_number: number;
@@ -135,6 +140,11 @@ export interface PlayRow {
 export function parsePlayRow(value: unknown): Play {
   const data = row(value);
   return parsePlay({
+    possessionTeamId: data.possession_team_id,
+    initialPlayerId: data.initial_player_id,
+    relatedPlayerId: data.related_player_id,
+    relatedPlayerTeamId: data.related_player_team_id,
+    yardGain: data.yard_gain,
     gameId: data.game_id,
     playId: data.play_id,
     driveNumber: data.drive_number,
@@ -146,6 +156,11 @@ export function parsePlayRow(value: unknown): Play {
 }
 export function playToRow(play: Play): PlayRow {
   return {
+    possession_team_id: play.possessionTeamId,
+    initial_player_id: play.initialPlayerId,
+    related_player_id: play.relatedPlayerId,
+    related_player_team_id: play.relatedPlayerTeamId,
+    yard_gain: play.yardGain,
     game_id: play.gameId,
     play_id: play.playId,
     drive_number: play.driveNumber,
@@ -162,7 +177,7 @@ export interface GameStateRow {
   game_state_sequence: GameState['gameStateSequence'];
   home_team_id: GameState['homeTeamId'];
   away_team_id: GameState['awayTeamId'];
-  has_possession_team_id: GameState['hasPossessionTeamId'];
+  possession_team_id: GameState['possessionTeamId'];
   home_score: GameState['homeScore'];
   away_score: GameState['awayScore'];
   home_timeouts: GameState['homeTimeouts'];
@@ -182,7 +197,7 @@ export function parseGameStateRow(value: unknown): GameState {
     gameStateSequence: data.game_state_sequence,
     homeTeamId: data.home_team_id,
     awayTeamId: data.away_team_id,
-    hasPossessionTeamId: data.has_possession_team_id,
+    possessionTeamId: data.possession_team_id,
     homeScore: data.home_score,
     awayScore: data.away_score,
     homeTimeouts: data.home_timeouts,
@@ -202,7 +217,7 @@ export function gameStateToRow(state: GameState): GameStateRow {
     game_state_sequence: state.gameStateSequence,
     home_team_id: state.homeTeamId,
     away_team_id: state.awayTeamId,
-    has_possession_team_id: state.hasPossessionTeamId,
+    possession_team_id: state.possessionTeamId,
     home_score: state.homeScore,
     away_score: state.awayScore,
     home_timeouts: state.homeTimeouts,
@@ -217,28 +232,49 @@ export function gameStateToRow(state: GameState): GameStateRow {
 }
 
 export interface EventRow {
+  possession_team_id: Event['possessionTeamId'];
+  initial_player_id: Event['initialPlayerId'];
+  related_player_id: Event['relatedPlayerId'];
+  related_player_team_id: Event['relatedPlayerTeamId'];
+  yard_gain: Event['yardGain'];
   game_id: Event['gameId'];
   play_id: Event['playId'];
   event_id: Event['eventId'];
   event_order: Event['eventOrder'];
   event_name: Event['eventName'];
+  is_play_start: boolean;
+  is_play_end: boolean;
 }
 export function parseEventRow(value: unknown): Event {
   const data = row(value);
   return parseEvent({
+    possessionTeamId: data.possession_team_id,
+    initialPlayerId: data.initial_player_id,
+    relatedPlayerId: data.related_player_id,
+    relatedPlayerTeamId: data.related_player_team_id,
+    yardGain: data.yard_gain,
     gameId: data.game_id,
     playId: data.play_id,
     eventId: data.event_id,
     eventOrder: data.event_order,
     eventName: data.event_name,
+    isPlayStart: data.is_play_start,
+    isPlayEnd: data.is_play_end,
   });
 }
 export function eventToRow(event: Event): EventRow {
   return {
+    possession_team_id: event.possessionTeamId,
+    initial_player_id: event.initialPlayerId,
+    related_player_id: event.relatedPlayerId,
+    related_player_team_id: event.relatedPlayerTeamId,
+    yard_gain: event.yardGain,
     game_id: event.gameId,
     play_id: event.playId,
     event_id: event.eventId,
     event_order: event.eventOrder,
     event_name: event.eventName,
+    is_play_start: event.isPlayStart,
+    is_play_end: event.isPlayEnd,
   };
 }

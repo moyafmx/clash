@@ -9,7 +9,7 @@ const input = {
   gameStateSequence: 1,
   homeTeamId: 'CLE',
   awayTeamId: 'NE',
-  hasPossessionTeamId: 'CLE',
+  possessionTeamId: 'CLE',
   homeScore: 0,
   awayScore: 7,
   homeTimeouts: 3,
@@ -66,7 +66,7 @@ test('rejects invalid Game State fields and contradictory Clock, identity, and d
     { playId: 1000 },
     { gameStateSequence: 2 },
     { homeTeamId: 'NE' },
-    { hasPossessionTeamId: 'KC' },
+    { possessionTeamId: 'KC' },
     { homeTimeouts: 4 },
     { awayTimeouts: 4 },
     { down: 0 },
@@ -94,6 +94,11 @@ test('rejects invalid Game State fields and contradictory Clock, identity, and d
 
 const game = parseGame({ gameId: 'gm0001', seasonId: 'TEST', week: 1, homeTeamId: 'CLE', awayTeamId: 'NE' });
 const play = parsePlay({
+  possessionTeamId: 'CLE',
+  initialPlayerId: null,
+  relatedPlayerId: null,
+  relatedPlayerTeamId: null,
+  yardGain: null,
   gameId: game.gameId,
   playId: 1,
   driveNumber: 1,
@@ -112,11 +117,11 @@ test('checks Game, Play, Clock limits, completion, and final situation using sup
   verify([initial]);
   verify([initial, final], {
     isComplete: true,
-    finalSituation: { hasPossessionTeamId: game.homeTeamId, yardsToGoal: 75 },
+    finalSituation: { possessionTeamId: game.homeTeamId, yardsToGoal: 75 },
   });
   checkPlays({
     plays: [play],
-    contexts: [{ initialState: initial, hasPossessionTeamIdAfterPlay: game.homeTeamId, scoredTouchdown: false }],
+    contexts: [{ initialState: initial, possessionTeamIdAfterPlay: game.homeTeamId, scoredTouchdown: false }],
   });
   verify([], { plays: [] });
   assert.throws(() => verify([initial, final]), /complete/i);
@@ -133,7 +138,7 @@ test('checks Game, Play, Clock limits, completion, and final situation using sup
     () =>
       verify([initial, final], {
         isComplete: true,
-        finalSituation: { hasPossessionTeamId: game.awayTeamId, yardsToGoal: 75 },
+        finalSituation: { possessionTeamId: game.awayTeamId, yardsToGoal: 75 },
       }),
     /final situation/i,
   );
@@ -141,7 +146,7 @@ test('checks Game, Play, Clock limits, completion, and final situation using sup
     () =>
       verify([initial, final], {
         isComplete: true,
-        finalSituation: { hasPossessionTeamId: game.homeTeamId, yardsToGoal: 74 },
+        finalSituation: { possessionTeamId: game.homeTeamId, yardsToGoal: 74 },
       }),
     /final situation/i,
   );

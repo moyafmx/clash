@@ -13,6 +13,7 @@ export async function checkStoredPlayStates(connection: DuckDBConnection): Promi
 }
 export async function checkStoredEvents(connection: DuckDBConnection): Promise<void> {
   await checkRelationship(connection, 'validate-events.sql', 'Play/Event');
+  await checkRelationship(connection, 'validate-action-teams.sql', 'Action/Game Teams');
 }
 export async function checkStoredDatabase(connection: DuckDBConnection): Promise<void> {
   await checkStoredPlayStates(connection);

@@ -1,0 +1,14 @@
+git status --short
+git diff --stat
+git diff --check
+git diff -- src/rows.ts database/schema.sql test/game-state-storage.test.ts test/game-state.test.ts
+git diff --check
+git status --short
+git status --short
+git branch --show-current
+git remote -v
+git diff --check
+git add -A
+git diff --cached --check
+git commit -m "feat: expand Play and Event representation"
+git push origin main

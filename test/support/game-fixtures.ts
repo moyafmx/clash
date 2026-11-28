@@ -31,7 +31,7 @@ export function buildClosingGameFixture({
     gameStateSequence: 1,
     homeTeamId: game.homeTeamId,
     awayTeamId: game.awayTeamId,
-    hasPossessionTeamId: game.homeTeamId,
+    possessionTeamId: game.homeTeamId,
     homeScore: 0,
     awayScore: 3,
     homeTimeouts: 3,
@@ -46,6 +46,11 @@ export function buildClosingGameFixture({
   const homeScore = conversion === 'extraPoint' ? 7 : 8;
   const plays = [
     parsePlay({
+      possessionTeamId: 'CLE',
+      initialPlayerId: null,
+      relatedPlayerId: null,
+      relatedPlayerTeamId: null,
+      yardGain: null,
       gameId: game.gameId,
       playId: 1,
       driveNumber: 1,
@@ -55,6 +60,11 @@ export function buildClosingGameFixture({
       clockRunStopAfterPlay: 'stopped',
     }),
     parsePlay({
+      possessionTeamId: 'CLE',
+      initialPlayerId: null,
+      relatedPlayerId: null,
+      relatedPlayerTeamId: null,
+      yardGain: null,
       gameId: game.gameId,
       playId: 2,
       driveNumber: 1,
@@ -64,6 +74,11 @@ export function buildClosingGameFixture({
       clockRunStopAfterPlay: 'stopped',
     }),
     parsePlay({
+      possessionTeamId: 'CLE',
+      initialPlayerId: null,
+      relatedPlayerId: null,
+      relatedPlayerTeamId: null,
+      yardGain: null,
       gameId: game.gameId,
       playId: 3,
       driveNumber: 1,
@@ -73,6 +88,11 @@ export function buildClosingGameFixture({
       clockRunStopAfterPlay: 'stopped',
     }),
     parsePlay({
+      possessionTeamId: game.awayTeamId,
+      initialPlayerId: null,
+      relatedPlayerId: null,
+      relatedPlayerTeamId: null,
+      yardGain: null,
       gameId: game.gameId,
       playId: 4,
       driveNumber: 2,
@@ -82,6 +102,11 @@ export function buildClosingGameFixture({
       clockRunStopAfterPlay: 'running',
     }),
     parsePlay({
+      possessionTeamId: game.awayTeamId,
+      initialPlayerId: null,
+      relatedPlayerId: null,
+      relatedPlayerTeamId: null,
+      yardGain: null,
       gameId: game.gameId,
       playId: 5,
       driveNumber: 2,
@@ -110,7 +135,7 @@ export function buildClosingGameFixture({
       gameStateSequence: 4,
       down: null,
       yardsToDown: null,
-      hasPossessionTeamId: game.awayTeamId,
+      possessionTeamId: game.awayTeamId,
       homeScore,
       clockSecondsRemaining: 15,
     }),
@@ -118,7 +143,7 @@ export function buildClosingGameFixture({
       ...before,
       playId: 5,
       gameStateSequence: 5,
-      hasPossessionTeamId: game.awayTeamId,
+      possessionTeamId: game.awayTeamId,
       homeScore,
       clockSecondsRemaining: 10,
       clockRunStopStatus: 'running',
@@ -129,7 +154,7 @@ export function buildClosingGameFixture({
       gameStateSequence: 999,
       down: null,
       yardsToDown: null,
-      hasPossessionTeamId: game.awayTeamId,
+      possessionTeamId: game.awayTeamId,
       homeScore,
       clockSecondsRemaining: 0,
       clockRunStopStatus: 'expired',
@@ -145,13 +170,33 @@ export function buildClosingGameFixture({
       [1, game.homeTeamId],
       [4, game.awayTeamId],
     ]),
-    finalSituation: { hasPossessionTeamId: game.awayTeamId, yardsToGoal: 75 },
+    finalSituation: { possessionTeamId: game.awayTeamId, yardsToGoal: 75 },
     // Illustrative names only: this example does not define real Event sequences.
     events: plays.flatMap(play => [
-      parseEvent({ gameId: play.gameId, playId: play.playId, eventId: 20, eventOrder: 1, eventName: 'sampleEvent' }),
+      parseEvent({
+        possessionTeamId: play.possessionTeamId,
+        initialPlayerId: null,
+        relatedPlayerId: null,
+        relatedPlayerTeamId: null,
+        yardGain: null,
+        isPlayStart: true,
+        isPlayEnd: play.playId !== 1,
+        gameId: play.gameId,
+        playId: play.playId,
+        eventId: 20,
+        eventOrder: 1,
+        eventName: 'sampleEvent',
+      }),
       ...(play.playId === 1
         ? [
             parseEvent({
+              possessionTeamId: play.possessionTeamId,
+              initialPlayerId: null,
+              relatedPlayerId: null,
+              relatedPlayerTeamId: null,
+              yardGain: null,
+              isPlayStart: false,
+              isPlayEnd: true,
               gameId: play.gameId,
               playId: play.playId,
               eventId: 3,
@@ -163,7 +208,7 @@ export function buildClosingGameFixture({
     ]),
     outcomes: plays.map((play, index) => ({
       playId: play.playId,
-      hasPossessionTeamIdAfterPlay: states[index].hasPossessionTeamId,
+      possessionTeamIdAfterPlay: states[index].possessionTeamId,
       scoredTouchdown: play.playId === 2,
     })),
   };
@@ -184,12 +229,12 @@ export function checkClosingGameFixture(fixture: ClosingGameFixture): void {
     assert.ok(outcome, 'Fixture is missing a Play outcome');
     return {
       initialState,
-      hasPossessionTeamIdAfterPlay: outcome.hasPossessionTeamIdAfterPlay,
+      possessionTeamIdAfterPlay: outcome.possessionTeamIdAfterPlay,
       scoredTouchdown: outcome.scoredTouchdown,
     };
   });
   checkPlays({ plays: fixture.plays, contexts });
-  checkEvents({ plays: fixture.plays, events: fixture.events });
+  checkEvents({ games: [fixture.game], players: [], plays: fixture.plays, events: fixture.events });
   const ordered = [...fixture.states].sort((a, b) => a.playId - b.playId);
   for (const [index, initial] of ordered.entries()) {
     if (initial.playId === 999) continue;
@@ -202,8 +247,8 @@ export function checkClosingGameFixture(fixture: ClosingGameFixture): void {
     if (next.playId === 999) {
       assert.equal(next.clockSecondsRemaining, endSeconds, 'Fixture final Clock must match the last Play');
       assert.equal(
-        next.hasPossessionTeamId,
-        outcomes.get(play.playId)?.hasPossessionTeamIdAfterPlay,
+        next.possessionTeamId,
+        outcomes.get(play.playId)?.possessionTeamIdAfterPlay,
         'Fixture final possession must match the last outcome',
       );
     } else if (play.clockRunStopAfterPlay === 'running') {

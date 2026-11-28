@@ -40,6 +40,7 @@ CREATE TABLE dim_games (
 
 CREATE TABLE dim_players (
     player_id varchar(6) PRIMARY KEY,
+    UNIQUE (player_id, team_id),
     player_name varchar(60) NOT NULL,
     team_id varchar(3) NOT NULL REFERENCES dim_teams (team_id),
     age integer NOT NULL CHECK (age >= 0),
@@ -94,6 +95,16 @@ CREATE TABLE fact_plays (
     play_duration_seconds integer NOT NULL CHECK (play_duration_seconds >= 0),
     clock_run_stop_after_play varchar(7) NOT NULL
         CHECK (clock_run_stop_after_play IN ('running', 'stopped', 'expired')),
+    possession_team_id varchar(3) NOT NULL REFERENCES dim_teams (team_id),
+    initial_player_id varchar(6),
+    related_player_id varchar(6),
+    related_player_team_id varchar(3),
+    yard_gain integer,
+    FOREIGN KEY (initial_player_id, possession_team_id) REFERENCES dim_players (player_id, team_id),
+    FOREIGN KEY (related_player_id, related_player_team_id) REFERENCES dim_players (player_id, team_id),
+    CHECK ((related_player_id IS NULL AND related_player_team_id IS NULL) OR
+           (initial_player_id IS NOT NULL AND related_player_id IS NOT NULL AND related_player_team_id IS NOT NULL)),
+    CHECK (initial_player_id <> related_player_id),
     PRIMARY KEY (game_id, play_id),
     UNIQUE (game_id, drive_number, play_order)
 );
@@ -105,7 +116,7 @@ CREATE TABLE fact_game_states (
     game_state_sequence integer NOT NULL,
     home_team_id varchar(3) NOT NULL,
     away_team_id varchar(3) NOT NULL,
-    has_possession_team_id varchar(3) NOT NULL,
+    possession_team_id varchar(3) NOT NULL,
     home_score integer NOT NULL CHECK (home_score >= 0),
     away_score integer NOT NULL CHECK (away_score >= 0),
     home_timeouts integer NOT NULL CHECK (home_timeouts BETWEEN 0 AND 3),
@@ -121,7 +132,7 @@ CREATE TABLE fact_game_states (
         REFERENCES dim_games (game_id, home_team_id, away_team_id),
     CHECK (game_state_sequence = play_id),
     CHECK (home_team_id <> away_team_id),
-    CHECK (has_possession_team_id IN (home_team_id, away_team_id)),
+    CHECK (possession_team_id IN (home_team_id, away_team_id)),
     CHECK (
         (down IS NULL AND yards_to_down IS NULL) OR
         (down IS NOT NULL AND yards_to_down IS NOT NULL
@@ -143,6 +154,18 @@ CREATE TABLE fact_events (
     event_id integer NOT NULL CHECK (event_id > 0),
     event_order integer NOT NULL CHECK (event_order > 0),
     event_name varchar(60) NOT NULL,
+    is_play_start boolean NOT NULL,
+    is_play_end boolean NOT NULL,
+    possession_team_id varchar(3) NOT NULL REFERENCES dim_teams (team_id),
+    initial_player_id varchar(6),
+    related_player_id varchar(6),
+    related_player_team_id varchar(3),
+    yard_gain integer,
+    FOREIGN KEY (initial_player_id, possession_team_id) REFERENCES dim_players (player_id, team_id),
+    FOREIGN KEY (related_player_id, related_player_team_id) REFERENCES dim_players (player_id, team_id),
+    CHECK ((related_player_id IS NULL AND related_player_team_id IS NULL) OR
+           (initial_player_id IS NOT NULL AND related_player_id IS NOT NULL AND related_player_team_id IS NOT NULL)),
+    CHECK (initial_player_id <> related_player_id),
     PRIMARY KEY (game_id, play_id, event_id),
     FOREIGN KEY (game_id, play_id) REFERENCES fact_plays (game_id, play_id),
     UNIQUE (game_id, play_id, event_order),

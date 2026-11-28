@@ -4,6 +4,11 @@ import type { Play, PlayContext } from '../src/model.ts';
 import { checkPlays, parseGame, parsePlay } from '../src/model.ts';
 
 const input = {
+  possessionTeamId: 'CLE',
+  initialPlayerId: null,
+  relatedPlayerId: null,
+  relatedPlayerTeamId: null,
+  yardGain: null,
   gameId: 'gm0001',
   playId: 1,
   driveNumber: 1,
@@ -13,7 +18,7 @@ const input = {
   clockRunStopAfterPlay: 'stopped',
 };
 
-test('parses the seven core Play fields and rejects invalid values', () => {
+test('parses all Play fields and rejects invalid values', () => {
   assert.deepEqual(parsePlay(input), input);
   for (const playType of ['kickoff', 'pass', 'run', 'punt', 'fieldGoal', 'extraPoint', 'twoPointConversion', 'kneel'])
     assert.equal(parsePlay({ ...input, playType }).playType, playType);
@@ -47,7 +52,14 @@ const plays = [
   [5, 2, 2, 'pass'],
   [6, 3, 1, 'run'],
 ].map(([playId, driveNumber, playOrder, playType]) =>
-  parsePlay({ ...input, playId, driveNumber, playOrder, playType }),
+  parsePlay({
+    ...input,
+    playId,
+    driveNumber,
+    playOrder,
+    playType,
+    possessionTeamId: [4, 5].includes(Number(playId)) ? 'NE' : 'CLE',
+  }),
 );
 function contextsFor(values: readonly Play[]): PlayContext[] {
   return values.map(play => {
@@ -57,10 +69,10 @@ function contextsFor(values: readonly Play[]): PlayContext[] {
         gameId: play.gameId,
         playId: play.playId,
         gameStateSequence: play.playId,
-        hasPossessionTeamId: team,
+        possessionTeamId: team,
         clockSecondsRemaining: 30,
       },
-      hasPossessionTeamIdAfterPlay: play.playId === 5 ? game.homeTeamId : team,
+      possessionTeamIdAfterPlay: play.playId === 5 ? game.homeTeamId : team,
       scoredTouchdown: play.playId === 2,
     };
   });
@@ -103,7 +115,7 @@ test('rejects missing states, gaps, conflicting drive ownership, and invalid bou
   noTouchdown[1].scoredTouchdown = false;
   assert.throws(() => checkPlays({ plays, contexts: noTouchdown }), /conversion/i);
   const mixed = contextsFor(plays);
-  mixed[1].initialState.hasPossessionTeamId = game.awayTeamId;
+  mixed[1].initialState.possessionTeamId = game.awayTeamId;
   assert.throws(() => checkPlays({ plays, contexts: mixed }), /possession/i);
   const turnoverWrongGroup = plays.map(p => (p.playId === 6 ? parsePlay({ ...p, driveNumber: 2, playOrder: 3 }) : p));
   assert.throws(() => checkPlays({ plays: turnoverWrongGroup, contexts: contextsFor(turnoverWrongGroup) }), /drive/i);

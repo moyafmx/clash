@@ -21,11 +21,27 @@ async function withDb(run: (connection: DuckDBConnection) => Promise<void>): Pro
 }
 
 import { checkStoredDatabase, checkStoredEvents } from '../src/db-validation.ts';
-import { checkEvents, parseEvent, parsePlay } from '../src/model.ts';
+import { checkEvents, parseEvent, parseGame, parsePlay } from '../src/model.ts';
 import { eventToRow, parseEventRow } from '../src/rows.ts';
 
-const row = { game_id: 'gm0001', play_id: 1, event_id: 20, event_order: 1, event_name: 'sampleEvent' };
-async function insert(connection: DuckDBConnection, value: Record<string, string | number | null>): Promise<void> {
+const row = {
+  possession_team_id: 'CLE',
+  initial_player_id: null,
+  related_player_id: null,
+  related_player_team_id: null,
+  yard_gain: null,
+  is_play_start: true,
+  is_play_end: true,
+  game_id: 'gm0001',
+  play_id: 1,
+  event_id: 20,
+  event_order: 1,
+  event_name: 'sampleEvent',
+};
+async function insert(
+  connection: DuckDBConnection,
+  value: Record<string, string | number | boolean | null>,
+): Promise<void> {
   await connection.run(
     `INSERT INTO fact_events (${Object.keys(value).join(',')}) VALUES (${Object.keys(value)
       .map(() => '?')
@@ -35,15 +51,15 @@ async function insert(connection: DuckDBConnection, value: Record<string, string
 }
 async function addPlays(connection: DuckDBConnection): Promise<void> {
   await connection.run(
-    "INSERT INTO fact_plays VALUES ('gm0001',1,1,1,'run',5,'running'),('gm0001',2,1,2,'run',5,'running'),('gm0002',1,1,1,'run',5,'running')",
+    "INSERT INTO fact_plays VALUES ('gm0001',1,1,1,'run',5,'running','CLE',NULL,NULL,NULL,NULL),('gm0001',2,1,2,'run',5,'running','CLE',NULL,NULL,NULL,NULL),('gm0002',1,1,1,'run',5,'running','CLE',NULL,NULL,NULL,NULL)",
   );
 }
 test('SQL stores ordered Events with independent identities scoped to their Play and Game', async () => {
   await withDb(async connection => {
     await addPlays(connection);
     const values = [
-      row,
-      { ...row, event_id: 3, event_order: 2 },
+      { ...row, is_play_end: false },
+      { ...row, event_id: 3, event_order: 2, is_play_start: false },
       { ...row, play_id: 2 },
       { ...row, game_id: 'gm0002' },
     ];
@@ -67,7 +83,9 @@ test('SQL enforces nonnull fields, positive numbers, full camelCase names, and n
   await withDb(async connection => {
     await addPlays(connection);
     for (const patch of [
-      ...Object.keys(row).map(key => ({ [key]: null })),
+      ...Object.keys(row)
+        .filter(key => !['initial_player_id', 'related_player_id', 'related_player_team_id', 'yard_gain'].includes(key))
+        .map(key => ({ [key]: null })),
       { event_id: 0 },
       { event_id: -1 },
       { event_order: 0 },
@@ -103,6 +121,9 @@ test('SQL batch audit detects empty Plays and order gaps without confusing Event
     await insert(connection, { ...row, event_id: 3, event_order: 3 });
     await assert.rejects(checkStoredEvents(connection), /nonconsecutive_event_order/);
     await connection.run("UPDATE fact_events SET event_order=2 WHERE game_id='gm0001' AND play_id=1 AND event_id=3");
+    await connection.run(
+      "UPDATE fact_events SET is_play_start=(event_order=1), is_play_end=(event_order=2) WHERE game_id='gm0001' AND play_id=1",
+    );
     await checkStoredEvents(connection);
     // Event completeness never disables the existing Play/Game State audit.
     await assert.rejects(checkStoredDatabase(connection), /missing_initial_game_state/);
@@ -111,8 +132,8 @@ test('SQL batch audit detects empty Plays and order gaps without confusing Event
 
 test('Event fields survive TypeScript, real DuckDB, and flat JSON in Event order', async () => {
   const values = [
-    row,
-    { ...row, event_id: 3, event_order: 2, event_name: 'anotherEvent' },
+    { ...row, is_play_end: false },
+    { ...row, event_id: 3, event_order: 2, is_play_start: false, event_name: 'anotherEvent' },
     { ...row, play_id: 2, event_name: 'a' },
     { ...row, game_id: 'gm0002', event_id: 2147483647, event_name: 'a'.repeat(60) },
   ];
@@ -131,6 +152,11 @@ test('Event fields survive TypeScript, real DuckDB, and flat JSON in Event order
     assert.deepEqual(parsed.map(parseEventRow), events);
     const plays = [
       parsePlay({
+        possessionTeamId: 'CLE',
+        initialPlayerId: null,
+        relatedPlayerId: null,
+        relatedPlayerTeamId: null,
+        yardGain: null,
         gameId: 'gm0001',
         playId: 1,
         driveNumber: 1,
@@ -140,6 +166,11 @@ test('Event fields survive TypeScript, real DuckDB, and flat JSON in Event order
         clockRunStopAfterPlay: 'running',
       }),
       parsePlay({
+        possessionTeamId: 'CLE',
+        initialPlayerId: null,
+        relatedPlayerId: null,
+        relatedPlayerTeamId: null,
+        yardGain: null,
         gameId: 'gm0001',
         playId: 2,
         driveNumber: 1,
@@ -149,6 +180,11 @@ test('Event fields survive TypeScript, real DuckDB, and flat JSON in Event order
         clockRunStopAfterPlay: 'running',
       }),
       parsePlay({
+        possessionTeamId: 'CLE',
+        initialPlayerId: null,
+        relatedPlayerId: null,
+        relatedPlayerTeamId: null,
+        yardGain: null,
         gameId: 'gm0002',
         playId: 1,
         driveNumber: 1,
@@ -158,15 +194,47 @@ test('Event fields survive TypeScript, real DuckDB, and flat JSON in Event order
         clockRunStopAfterPlay: 'running',
       }),
     ];
-    checkEvents({ plays, events: parsed.map(parseEventRow) });
+    checkEvents({
+      games: ['gm0001', 'gm0002'].map(gameId =>
+        parseGame({ gameId, seasonId: 'TEST', week: gameId === 'gm0001' ? 1 : 2, homeTeamId: 'CLE', awayTeamId: 'NE' }),
+      ),
+      players: [],
+      plays,
+      events: parsed.map(parseEventRow),
+    });
   });
 });
-test('Event row mapping preserves five fields and reuses input validation', () => {
+test('Event row mapping preserves all fields and reuses input validation', () => {
   assert.deepEqual(
-    eventToRow(parseEvent({ gameId: 'gm0001', playId: 1, eventId: 20, eventOrder: 1, eventName: ' sampleEvent ' })),
+    eventToRow(
+      parseEvent({
+        possessionTeamId: 'CLE',
+        initialPlayerId: null,
+        relatedPlayerId: null,
+        relatedPlayerTeamId: null,
+        yardGain: null,
+        isPlayStart: true,
+        isPlayEnd: true,
+        gameId: 'gm0001',
+        playId: 1,
+        eventId: 20,
+        eventOrder: 1,
+        eventName: ' sampleEvent ',
+      }),
+    ),
     row,
   );
-  for (const key of Object.keys(row))
+  for (const key of Object.keys(row).filter(
+    key =>
+      ![
+        'initial_player_id',
+        'related_player_id',
+        'related_player_team_id',
+        'yard_gain',
+        'is_play_start',
+        'is_play_end',
+      ].includes(key),
+  ))
     for (const value of [undefined, null, {}, true])
       assert.throws(() => parseEventRow({ ...row, [key]: value }), TypeError);
   for (const bad of [

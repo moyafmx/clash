@@ -32,7 +32,7 @@ const row = {
   game_state_sequence: 1,
   home_team_id: 'CLE',
   away_team_id: 'NE',
-  has_possession_team_id: 'CLE',
+  possession_team_id: 'CLE',
   home_score: 0,
   away_score: 7,
   home_timeouts: 3,
@@ -85,7 +85,7 @@ test('SQL rejects invalid Game State values including partial null pairs', async
     { play_id: 0, game_state_sequence: 0 },
     { play_id: 1000, game_state_sequence: 1000 },
     { game_state_sequence: 2 },
-    { has_possession_team_id: 'KC' },
+    { possession_team_id: 'KC' },
     { home_score: -1 },
     { away_score: -1 },
     { home_timeouts: 4 },
@@ -125,7 +125,7 @@ const initialInput = {
   gameStateSequence: 1,
   homeTeamId: 'CLE',
   awayTeamId: 'NE',
-  hasPossessionTeamId: 'CLE',
+  possessionTeamId: 'CLE',
   homeScore: 0,
   awayScore: 7,
   homeTimeouts: 3,
@@ -244,14 +244,14 @@ test('SQL validates both directions of the one-to-one relationship using the ful
     // Final states have no Play and must not be reported as orphans.
     await insert(connection, final);
     await checkStoredPlayStates(connection);
-    await connection.run("INSERT INTO fact_plays VALUES ('gm0001',1,1,1,'run',6,'running')");
+    await connection.run("INSERT INTO fact_plays VALUES ('gm0001',1,1,1,'run',6,'running','CLE',NULL,NULL,NULL,NULL)");
     await assert.rejects(checkStoredPlayStates(connection), /gm0001.*1.*missing_initial_game_state/);
     await insert(connection, row);
     await checkStoredPlayStates(connection);
     await insert(connection, { ...row, play_id: 2, game_state_sequence: 2 });
     await assert.rejects(checkStoredPlayStates(connection), /gm0001.*2.*missing_play/);
     await connection.run("DELETE FROM fact_game_states WHERE game_id='gm0001' AND play_id=2");
-    await connection.run("INSERT INTO fact_plays VALUES ('gm0002',1,1,1,'run',6,'running')");
+    await connection.run("INSERT INTO fact_plays VALUES ('gm0002',1,1,1,'run',6,'running','CLE',NULL,NULL,NULL,NULL)");
     await assert.rejects(checkStoredPlayStates(connection), /gm0002.*1.*missing_initial_game_state/);
     await insert(connection, { ...row, game_id: 'gm0002' });
     await checkStoredPlayStates(connection);
@@ -259,7 +259,7 @@ test('SQL validates both directions of the one-to-one relationship using the ful
     await assert.rejects(insert(connection, row), /Constraint Error/);
     await assert.rejects(insert(connection, final), /Constraint Error/);
     await assert.rejects(
-      connection.run("INSERT INTO fact_plays VALUES ('gm0001',1,1,1,'run',6,'running')"),
+      connection.run("INSERT INTO fact_plays VALUES ('gm0001',1,1,1,'run',6,'running','CLE',NULL,NULL,NULL,NULL)"),
       /Constraint Error/,
     );
     // Matching counts in different Games do not constitute a relationship.

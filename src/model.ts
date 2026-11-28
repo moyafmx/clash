@@ -242,7 +242,66 @@ export type PlayType =
   | 'extraPoint'
   | 'twoPointConversion'
   | 'kneel';
-export interface Play {
+export type PlayerInvolvement =
+  | { initialPlayerId: null; relatedPlayerId: null; relatedPlayerTeamId: null }
+  | { initialPlayerId: PlayerId; relatedPlayerId: null; relatedPlayerTeamId: null }
+  | { initialPlayerId: PlayerId; relatedPlayerId: PlayerId; relatedPlayerTeamId: TeamId };
+
+export type ActionDetails = PlayerInvolvement & {
+  possessionTeamId: TeamId;
+  yardGain: number | null;
+};
+
+function parseActionDetails(value: Record<string, unknown>): ActionDetails {
+  if (!isTeamId(value.possessionTeamId) || (value.yardGain !== null && !isInteger(value.yardGain, -2147483648)))
+    throw new TypeError('Invalid possession or Yard Gain');
+  const common = { possessionTeamId: value.possessionTeamId, yardGain: value.yardGain };
+  if (value.initialPlayerId === null && value.relatedPlayerId === null && value.relatedPlayerTeamId === null)
+    return { ...common, initialPlayerId: null, relatedPlayerId: null, relatedPlayerTeamId: null };
+  if (!isPlayerId(value.initialPlayerId)) throw new TypeError('Invalid initial Player');
+  if (value.relatedPlayerId === null && value.relatedPlayerTeamId === null)
+    return { ...common, initialPlayerId: value.initialPlayerId, relatedPlayerId: null, relatedPlayerTeamId: null };
+  if (
+    !isPlayerId(value.relatedPlayerId) ||
+    !isTeamId(value.relatedPlayerTeamId) ||
+    value.initialPlayerId === value.relatedPlayerId
+  )
+    throw new TypeError('Invalid related Player or Team');
+  return {
+    ...common,
+    initialPlayerId: value.initialPlayerId,
+    relatedPlayerId: value.relatedPlayerId,
+    relatedPlayerTeamId: value.relatedPlayerTeamId,
+  };
+}
+
+export function checkActionDetails({
+  action,
+  game,
+  players,
+}: {
+  action: ActionDetails;
+  game: Game;
+  players: readonly Player[];
+}): void {
+  if (action.possessionTeamId !== game.homeTeamId && action.possessionTeamId !== game.awayTeamId)
+    throw new RangeError('Possession Team must participate in Game');
+  if (
+    action.relatedPlayerTeamId !== null &&
+    action.relatedPlayerTeamId !== game.homeTeamId &&
+    action.relatedPlayerTeamId !== game.awayTeamId
+  )
+    throw new RangeError('Related Player Team must participate in Game');
+  for (const [id, team] of [
+    [action.initialPlayerId, action.possessionTeamId],
+    [action.relatedPlayerId, action.relatedPlayerTeamId],
+  ]) {
+    if (id !== null && !players.some(player => player.playerId === id && player.teamId === team))
+      throw new RangeError('Player reference or current Team membership is invalid');
+  }
+}
+
+export type Play = ActionDetails & {
   gameId: GameId;
   playId: PlayId;
   driveNumber: number;
@@ -250,7 +309,7 @@ export interface Play {
   playType: PlayType;
   playDurationSeconds: number;
   clockRunStopAfterPlay: 'running' | 'stopped' | 'expired';
-}
+};
 
 function isInteger(value: unknown, min: number, max = 2147483647): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
@@ -285,6 +344,7 @@ export function parsePlay(value: unknown): Play {
     playType: value.playType,
     playDurationSeconds: value.playDurationSeconds,
     clockRunStopAfterPlay: value.clockRunStopAfterPlay,
+    ...parseActionDetails(value),
   };
 }
 
@@ -292,9 +352,9 @@ export function parsePlay(value: unknown): Play {
 export interface PlayContext {
   initialState: Pick<
     GameState,
-    'gameId' | 'playId' | 'gameStateSequence' | 'hasPossessionTeamId' | 'clockSecondsRemaining'
+    'gameId' | 'playId' | 'gameStateSequence' | 'possessionTeamId' | 'clockSecondsRemaining'
   >;
-  hasPossessionTeamIdAfterPlay: TeamId;
+  possessionTeamIdAfterPlay: TeamId;
   scoredTouchdown: boolean;
 }
 
@@ -313,6 +373,8 @@ export function checkPlays({ plays, contexts }: { plays: readonly Play[]; contex
     const context = byPlay.get(key(play.gameId, play.playId));
     if (!context) throw new RangeError('Missing matching Initial Game State');
     const state = context.initialState;
+    if (play.possessionTeamId !== state.possessionTeamId)
+      throw new RangeError('Play possession disagrees with Initial Game State');
     if (state.gameStateSequence !== play.playId) throw new RangeError('Game State sequence must match Play number');
     if (
       !isInteger(state.clockSecondsRemaining, 1) ||
@@ -326,22 +388,18 @@ export function checkPlays({ plays, contexts }: { plays: readonly Play[]; contex
     const conversion = play.playType === 'extraPoint' || play.playType === 'twoPointConversion';
     if (
       conversion &&
-      (!prior?.context.scoredTouchdown || prior.context.initialState.hasPossessionTeamId !== state.hasPossessionTeamId)
+      (!prior?.context.scoredTouchdown || prior.context.initialState.possessionTeamId !== state.possessionTeamId)
     )
       throw new RangeError("A conversion must follow its Team's touchdown");
     const changesDrive =
       prior &&
       (play.playType === 'kickoff' ||
-        prior.context.hasPossessionTeamIdAfterPlay !== prior.context.initialState.hasPossessionTeamId);
+        prior.context.possessionTeamIdAfterPlay !== prior.context.initialState.possessionTeamId);
     const expectedDrive = prior ? prior.play.driveNumber + (changesDrive ? 1 : 0) : 1;
     const expectedOrder = !prior || changesDrive ? 1 : prior.play.playOrder + 1;
     if (play.driveNumber !== expectedDrive || play.playOrder !== expectedOrder || (conversion && changesDrive))
       throw new RangeError('Invalid drive number or Play order');
-    if (
-      prior &&
-      play.playType !== 'kickoff' &&
-      state.hasPossessionTeamId !== prior.context.hasPossessionTeamIdAfterPlay
-    )
+    if (prior && play.playType !== 'kickoff' && state.possessionTeamId !== prior.context.possessionTeamIdAfterPlay)
       throw new RangeError('Play possession disagrees with previous outcome');
     previous.set(play.gameId, { play, context });
   }
@@ -356,7 +414,7 @@ export interface GameState {
   gameStateSequence: number;
   homeTeamId: TeamId;
   awayTeamId: TeamId;
-  hasPossessionTeamId: TeamId;
+  possessionTeamId: TeamId;
   homeScore: number;
   awayScore: number;
   homeTimeouts: number;
@@ -384,8 +442,8 @@ export function parseGameState(value: unknown): GameState {
     !isTeamId(value.homeTeamId) ||
     !isTeamId(value.awayTeamId) ||
     value.homeTeamId === value.awayTeamId ||
-    !isTeamId(value.hasPossessionTeamId) ||
-    (value.hasPossessionTeamId !== value.homeTeamId && value.hasPossessionTeamId !== value.awayTeamId) ||
+    !isTeamId(value.possessionTeamId) ||
+    (value.possessionTeamId !== value.homeTeamId && value.possessionTeamId !== value.awayTeamId) ||
     !isInteger(value.homeScore, 0) ||
     !isInteger(value.awayScore, 0) ||
     !isInteger(value.homeTimeouts, 0, 3) ||
@@ -413,7 +471,7 @@ export function parseGameState(value: unknown): GameState {
     gameStateSequence: value.gameStateSequence,
     homeTeamId: value.homeTeamId,
     awayTeamId: value.awayTeamId,
-    hasPossessionTeamId: value.hasPossessionTeamId,
+    possessionTeamId: value.possessionTeamId,
     homeScore: value.homeScore,
     awayScore: value.awayScore,
     homeTimeouts: value.homeTimeouts,
@@ -443,7 +501,7 @@ export function checkGameStates({
   periodSeconds: Readonly<Record<GameState['period'], number>>;
   isComplete: boolean;
   kickoffReceivingTeamIds?: ReadonlyMap<number, TeamId>;
-  finalSituation?: Pick<GameState, 'hasPossessionTeamId' | 'yardsToGoal'>;
+  finalSituation?: Pick<GameState, 'possessionTeamId' | 'yardsToGoal'>;
 }): void {
   const byPlay = new Map<number, Play>();
   for (const play of plays) {
@@ -465,17 +523,18 @@ export function checkGameStates({
       if (!isComplete) throw new RangeError('Incomplete Game has a final state');
       if (
         finalSituation &&
-        (state.hasPossessionTeamId !== finalSituation.hasPossessionTeamId ||
-          state.yardsToGoal !== finalSituation.yardsToGoal)
+        (state.possessionTeamId !== finalSituation.possessionTeamId || state.yardsToGoal !== finalSituation.yardsToGoal)
       )
         throw new RangeError('Game State does not retain final situation');
       continue;
     }
     const play = byPlay.get(state.playId);
     if (!play) throw new RangeError('Game State has no matching Play');
+    if (play.possessionTeamId !== state.possessionTeamId)
+      throw new RangeError('Play possession disagrees with Initial Game State');
     if (['kickoff', 'extraPoint', 'twoPointConversion'].some(type => type === play.playType) && state.down !== null)
       throw new RangeError('Kickoff and conversion states must have null down and distance');
-    if (play.playType === 'kickoff' && state.hasPossessionTeamId !== kickoffReceivingTeamIds.get(play.playId))
+    if (play.playType === 'kickoff' && state.possessionTeamId !== kickoffReceivingTeamIds.get(play.playId))
       throw new RangeError('Kickoff state must assign possession to the supplied receiving Team');
   }
   for (const play of plays) if (!seen.has(play.playId)) throw new RangeError('Play has no Initial Game State');
@@ -484,13 +543,15 @@ export function checkGameStates({
 
 export type EventId = number & { readonly __brand: 'EventId' };
 export type EventName = string & { readonly __brand: 'EventName' };
-export interface Event {
+export type Event = ActionDetails & {
   gameId: GameId;
   playId: PlayId;
   eventId: EventId;
   eventOrder: number;
   eventName: EventName;
-}
+  isPlayStart: boolean;
+  isPlayEnd: boolean;
+};
 function isEventId(value: unknown): value is EventId {
   return isInteger(value, 1);
 }
@@ -504,6 +565,8 @@ export function parseEvent(value: unknown): Event {
     !isPlayId(value.playId) ||
     !isEventId(value.eventId) ||
     !isInteger(value.eventOrder, 1) ||
+    typeof value.isPlayStart !== 'boolean' ||
+    typeof value.isPlayEnd !== 'boolean' ||
     typeof value.eventName !== 'string'
   )
     throw new TypeError('Invalid Event');
@@ -515,17 +578,35 @@ export function parseEvent(value: unknown): Event {
     eventId: value.eventId,
     eventOrder: value.eventOrder,
     eventName,
+    isPlayStart: value.isPlayStart,
+    isPlayEnd: value.isPlayEnd,
+    ...parseActionDetails(value),
   };
 }
 
 /** Validates a complete Play/Event batch, including Plays whose Events have not been supplied. */
-export function checkEvents({ plays, events }: { plays: readonly Play[]; events: readonly Event[] }): void {
+export function checkEvents({
+  plays,
+  events,
+  games,
+  players,
+}: {
+  plays: readonly Play[];
+  events: readonly Event[];
+  games: readonly Game[];
+  players: readonly Player[];
+}): void {
+  for (const action of [...plays, ...events]) {
+    const game = games.find(game => game.gameId === action.gameId);
+    if (!game) throw new RangeError('Missing Game reference');
+    checkActionDetails({ action, game, players });
+  }
   const key = (gameId: GameId, playId: PlayId) => `${gameId}:${playId}`;
-  const groups = new Map<string, { ids: Set<EventId>; orders: Set<number> }>();
+  const groups = new Map<string, { ids: Set<EventId>; orders: Set<number>; events: Event[]; play: Play }>();
   for (const play of plays) {
     const id = key(play.gameId, play.playId);
     if (groups.has(id)) throw new RangeError(`Duplicate Play: ${id}`);
-    groups.set(id, { ids: new Set(), orders: new Set() });
+    groups.set(id, { ids: new Set(), orders: new Set(), events: [], play });
   }
   for (const event of events) {
     const id = key(event.gameId, event.playId);
@@ -533,6 +614,7 @@ export function checkEvents({ plays, events }: { plays: readonly Play[]; events:
     if (!group) throw new RangeError(`Event has no matching Play: ${id}`);
     if (group.ids.has(event.eventId)) throw new RangeError(`Duplicate Event identity: ${id}:${event.eventId}`);
     if (group.orders.has(event.eventOrder)) throw new RangeError(`Duplicate Event order: ${id}:${event.eventOrder}`);
+    group.events.push(event);
     group.ids.add(event.eventId);
     group.orders.add(event.eventOrder);
   }
@@ -540,5 +622,14 @@ export function checkEvents({ plays, events }: { plays: readonly Play[]; events:
     if (group.ids.size === 0) throw new RangeError(`Play requires at least one Event: ${id}`);
     for (let order = 1; order <= group.orders.size; order++)
       if (!group.orders.has(order)) throw new RangeError(`Event order must be consecutive from 1: ${id}`);
+    for (const event of group.events) {
+      if (
+        event.isPlayStart !== (event.eventOrder === 1) ||
+        event.isPlayEnd !== (event.eventOrder === group.events.length)
+      )
+        throw new RangeError(`Event start/end flags must match first/last order: ${id}`);
+      if (event.isPlayStart && event.possessionTeamId !== group.play.possessionTeamId)
+        throw new RangeError(`Starting Event possession must match Play: ${id}`);
+    }
   }
 }

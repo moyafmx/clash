@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.5         | Draft  | 2026/11/28   |
+| 0.6         | Draft  | 2026/11/28   |
 
 Clash is an American football simulation engine that generates game events through weighted random rolls.
 
@@ -132,6 +132,24 @@ The value from 1 to 4 that identifies the offense's current attempt to gain a fi
 
 **Event**:
 An action, outcome, or milestone within a Play, including the details needed to interpret what occurred. Every Event belongs to a Play, including bookkeeping Events.
+
+**Possession Team**:
+The Team that possesses the ball at the start of a Play or immediately before an Event. After a possession change, subsequent Events use the new Possession Team.
+
+**Initial Player**:
+The first Player associated with a Play or Event, belonging to its Possession Team. A Play or Event can have no associated Players.
+
+**Related Player**:
+The second Player associated with a Play or Event, distinct from its Initial Player. The Related Player can belong to either participating Team and requires an Initial Player.
+
+**Yard Gain**:
+The signed distance attributed to a Play or Event, with negative values for a loss and zero for no gain. Event Yard Gain is measured toward the Possession Team's opposing goal line; how Play Yard Gain is calculated remains undecided.
+
+**Play Start**:
+The first Event of a Play.
+
+**Play End**:
+The last Event of a Play. In a Play with one Event, that Event is both the Play Start and the Play End.
 
 **Event Name**:
 The name of the action, outcome, or milestone recorded by an Event.

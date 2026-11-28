@@ -2,15 +2,15 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.16        | Draft  | 2026/11/28   |
+| 0.17        | Draft  | 2026/11/28   |
 
-This model defines Teams, Games, Players, Plays, Game States, and Events, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). Event-specific details and the remaining details of Teams, Players, and Plays are deferred. Drive is a grouping property of Play, not an entity.
+This model defines Teams, Games, Players, Plays, Game States, and Events, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). Event-specific sequences, Play participant selection and Yard Gain calculation, and the remaining details of Teams and Players are deferred. Drive is a grouping property of Play, not an entity.
 
 ## Database portability
 
 The database engine can be switched between database management systems. The initial implementation uses DuckDB 2.0. Use ANSI SQL as the default. If an implementation requires a specific SQL dialect, prefer PostgreSQL over other dialects.
 
-Each property defined by an entity has a distinct name across entities. References may reuse the name of the identity they reference, such as `teamId`. SQL and JSON use snake-case equivalents of the TypeScript property names.
+Properties that express the same domain concept use the same name across entities, including references and repeated attributes such as `yardGain`. Different concepts use distinct names. SQL and JSON use snake-case equivalents of the TypeScript property names.
 
 ## Naming and mapping
 
@@ -139,7 +139,7 @@ interface GameState {
   gameStateSequence: number;
   homeTeamId: TeamId;
   awayTeamId: TeamId;
-  hasPossessionTeamId: TeamId;
+  possessionTeamId: TeamId;
   homeScore: number;
   awayScore: number;
   homeTimeouts: number;
@@ -173,7 +173,17 @@ type PlayType =
   | "kickoff" | "pass" | "run" | "punt"
   | "fieldGoal" | "extraPoint" | "twoPointConversion" | "kneel";
 
-interface Play {
+type PlayerInvolvement =
+  | { initialPlayerId: null; relatedPlayerId: null; relatedPlayerTeamId: null }
+  | { initialPlayerId: PlayerId; relatedPlayerId: null; relatedPlayerTeamId: null }
+  | { initialPlayerId: PlayerId; relatedPlayerId: PlayerId; relatedPlayerTeamId: TeamId };
+
+type ActionDetails = PlayerInvolvement & {
+  possessionTeamId: TeamId;
+  yardGain: number | null;
+};
+
+type Play = ActionDetails & {
   gameId: GameId;
   playId: PlayId;
   driveNumber: number;
@@ -181,16 +191,32 @@ interface Play {
   playType: PlayType;
   playDurationSeconds: number;
   clockRunStopAfterPlay: "running" | "stopped" | "expired";
-}
+};
 ```
 
-Every field is required. Identity is `(gameId, playId)`, using the existing validated `PlayId` range 1–998; 999 never identifies a Play. A Play and its Initial Game State are separate records with the same composite identity.
+Every key is required; Player references and `yardGain` allow null as described below. Identity is `(gameId, playId)`, using the existing validated `PlayId` range 1–998; 999 never identifies a Play. A Play and its Initial Game State are separate records with the same composite identity.
 
 Drive numbers and Play numbers start at 1 and advance consecutively within a Game. `playOrder` starts at 1 and advances consecutively within each drive group. `driveNumber` is a positive integer grouping property, not a reference to a Drive entity. All Plays in a group have the same possessing Team in their Initial Game States. Existing kickoff, conversion, and possession-change grouping rules remain in effect.
 
 Duration is a nonnegative integer of game-clock seconds consumed during the Play, excluding time between Plays. It cannot exceed the initial Clock's remaining seconds. If it equals those seconds, after-Play Clock status is expired; otherwise status is running or stopped. Validate these cross-record rules at the application boundary.
 
-This slice defines only the seven core Play fields. Additional Event details, formations, and participating Players are deferred.
+### Shared Play and Event attributes
+
+Both entities require `possessionTeamId`. On Play it matches the Initial Game State; on Event it identifies possession immediately before the Event. Both possession and any related-player Team must be participants in the Game. Game State also uses `possessionTeamId`, replacing its former possession property name.
+
+All keys are present. The permitted Player combinations are:
+
+| Initial Player | Related Player | Related Player Team |
+| --- | --- | --- |
+| null | null | null |
+| Player ID | null | null |
+| Player ID | Different Player ID | Team ID |
+
+Player IDs reference existing Players. The Initial Player belongs to the Possession Team; the Related Player belongs to `relatedPlayerTeamId`. The Related Player may belong to either Game Team. Membership is checked against the current roster. Play participant-selection rules remain deferred.
+
+`yardGain` is an optional signed whole number, represented by explicit null when unspecified or inapplicable. Zero records no gain, and negative values record losses. Values fit the SQL `integer` range, −2147483648 through 2147483647. Event Yard Gain is measured toward the Possession Team's opposing goal line. Play Yard Gain calculation remains deferred; it is not validated as a sum of Event values.
+
+Boundary parsers validate formats, integer values, null combinations, and distinct Player IDs. `checkActionDetails` validates Game participation and current Player membership. `checkEvents` applies those checks to the complete Play and Event batch using supplied Games and Players. `checkPlays` and `checkGameStates` also enforce that Play possession matches its Initial Game State. Formations and Play participant selection remain deferred.
 
 ### Event
 
@@ -198,22 +224,26 @@ This slice defines only the seven core Play fields. Additional Event details, fo
 type EventId = number & { readonly __brand: "EventId" };
 type EventName = string & { readonly __brand: "EventName" };
 
-interface Event {
+type Event = ActionDetails & {
   gameId: GameId;
   playId: PlayId;
   eventId: EventId;
   eventOrder: number;
   eventName: EventName;
-}
+  isPlayStart: boolean;
+  isPlayEnd: boolean;
+};
 ```
 
-All five fields are required. An Event has composite identity `(gameId, playId, eventId)` and belongs to exactly one existing Play. Events remain separate records; the Play object does not embed them. The final Game State marker 999 does not identify a Play and cannot own Events.
+All twelve keys are required; only the three Player-related fields and `yardGain` allow null. An Event has composite identity `(gameId, playId, eventId)` and belongs to exactly one existing Play. Events remain separate records; the Play object does not embed them. The final Game State marker 999 does not identify a Play and cannot own Events.
 
 `EventId` is a positive integer without a fixed-width format. It remains stable when ordering changes and may have gaps. `eventOrder` is a positive integer, unique and consecutive from 1 within each Play. Numeric values must fit the chosen SQL integer type.
 
 Trim surrounding whitespace from `eventName`, then validate the result: 1–60 ASCII characters, a lowercase first letter followed by letters or digits (`[a-z][A-Za-z0-9]*`). Preserve internal capitalization, such as `possessionChange`; reject spaces, underscores, and an uppercase first letter. Names are not silently converted to lowercase. The recognized-name catalogue is deferred.
 
-Complete-batch validation requires at least one Event for every Play, a matching Play for every Event, unique composite identities, and consecutive unique ordering within each Play. Play and Event records are normally recorded together. Additional Event details and sequences specific to Play Types are outside this slice.
+Complete-batch validation requires at least one Event for every Play, a matching Play for every Event, unique composite identities, and consecutive unique ordering within each Play. Play and Event records are normally recorded together. Both `isPlayStart` and `isPlayEnd` are required Booleans. Exactly the first ordered Event has `isPlayStart = true`, and exactly the last has `isPlayEnd = true`. A one-Event Play has both flags true. The starting Event's possession matches the Play. Every Event belongs to a Play, including bookkeeping Events.
+
+An interception Event records the passing Team as possessing, with the QB as Initial Player and interceptor as Related Player. A subsequent return Event uses the intercepting Team as possessing and the interceptor as Initial Player. The Rulebook remains responsible for interpreting possession changes. Additional sequences specific to Play Types are outside this slice.
 
 ## SQL schema examples
 
@@ -263,6 +293,7 @@ Primary keys reject duplicate IDs. Foreign keys reject references to missing tea
 ```sql
 CREATE TABLE dim_players (
     player_id varchar(6) PRIMARY KEY,
+    UNIQUE (player_id, team_id),
     player_name varchar(60) NOT NULL,
     team_id varchar(3) NOT NULL REFERENCES dim_teams (team_id),
     age integer NOT NULL CHECK (age >= 0),
@@ -321,7 +352,7 @@ CREATE TABLE fact_game_states (
     game_state_sequence integer NOT NULL,
     home_team_id varchar(3) NOT NULL,
     away_team_id varchar(3) NOT NULL,
-    has_possession_team_id varchar(3) NOT NULL,
+    possession_team_id varchar(3) NOT NULL,
     home_score integer NOT NULL CHECK (home_score >= 0),
     away_score integer NOT NULL CHECK (away_score >= 0),
     home_timeouts integer NOT NULL CHECK (home_timeouts BETWEEN 0 AND 3),
@@ -337,7 +368,7 @@ CREATE TABLE fact_game_states (
         REFERENCES dim_games (game_id, home_team_id, away_team_id),
     CHECK (game_state_sequence = play_id),
     CHECK (home_team_id <> away_team_id),
-    CHECK (has_possession_team_id IN (home_team_id, away_team_id)),
+    CHECK (possession_team_id IN (home_team_id, away_team_id)),
     CHECK (
         (down IS NULL AND yards_to_down IS NULL) OR
         (down IS NOT NULL AND yards_to_down IS NOT NULL
@@ -358,7 +389,7 @@ For an implementation that cannot add a unique constraint with `ALTER TABLE`, de
 
 Application validation checks that states numbered 1–998 reference existing Plays in the same Game; 999 is exempt. It also checks null down/distance for kickoff and conversion Play Types, the Rulebook's Period-length limit, and that final-state existence agrees with completion. The primary key allows at most one final state per Game. SQL enforces the remaining value and relationship rules above.
 
-The one-to-one Play/Initial Game State relationship uses the full `(game_id, play_id)` key. Primary keys enforce at most one record per side. The [SQL relationship validation query](../../database/validate-play-states.sql) detects missing partners in either direction, exempting final Game State 999. Run `npm run db:validate` after writing a complete batch; database rebuilds run it before replacing the database. This is a validation step, not an immediate cross-table insertion constraint: inserting the two separate records can temporarily leave one side unmatched. TypeScript's `checkGameStates` rejects duplicate identities and missing partners before accepting a complete Game's records.
+The one-to-one Play/Initial Game State relationship uses the full `(game_id, play_id)` key. Primary keys enforce at most one record per side. The [SQL relationship validation query](../../database/validate-play-states.sql) detects missing partners in either direction and possession mismatches, exempting final Game State 999. Run `npm run db:validate` after writing a complete batch; database rebuilds run it before replacing the database. This is a validation step, not an immediate cross-table insertion constraint: inserting the two separate records can temporarily leave one side unmatched. TypeScript's `checkGameStates` rejects duplicate identities and missing partners before accepting a complete Game's records.
 
 ### Plays
 
@@ -375,12 +406,22 @@ CREATE TABLE fact_plays (
     play_duration_seconds integer NOT NULL CHECK (play_duration_seconds >= 0),
     clock_run_stop_after_play varchar(7) NOT NULL
         CHECK (clock_run_stop_after_play IN ('running', 'stopped', 'expired')),
+    possession_team_id varchar(3) NOT NULL REFERENCES dim_teams (team_id),
+    initial_player_id varchar(6),
+    related_player_id varchar(6),
+    related_player_team_id varchar(3),
+    yard_gain integer,
+    FOREIGN KEY (initial_player_id, possession_team_id) REFERENCES dim_players (player_id, team_id),
+    FOREIGN KEY (related_player_id, related_player_team_id) REFERENCES dim_players (player_id, team_id),
+    CHECK ((related_player_id IS NULL AND related_player_team_id IS NULL) OR
+           (initial_player_id IS NOT NULL AND related_player_id IS NOT NULL AND related_player_team_id IS NOT NULL)),
+    CHECK (initial_player_id <> related_player_id),
     PRIMARY KEY (game_id, play_id),
     UNIQUE (game_id, drive_number, play_order)
 );
 ```
 
-SQL enforces required fields, row-level ranges, allowed values, the Game reference, and unique order within a drive group. Application validation checks consecutive numbering, a matching Initial Game State, duration and Clock consistency, and common possession within each drive group. There is no Drive table or Drive foreign key. Game State's existing conditional Play-reference validation remains in application code because its final-state marker 999 is exempt.
+SQL enforces required fields, row-level ranges, allowed values, the Game reference, and unique order within a drive group. Application validation checks consecutive numbering, a matching Initial Game State, duration and Clock consistency, and common possession within each drive group. There is no Drive table or Drive foreign key. Composite Player foreign keys reference `(player_id, team_id)` and enforce current membership; null combinations and distinct Players are checked per row. Game participation is checked after the batch by [the action-Team validation query](../../database/validate-action-teams.sql). Game State's existing conditional Play-reference validation remains in application code because its final-state marker 999 is exempt.
 
 ### Events
 
@@ -391,6 +432,18 @@ CREATE TABLE fact_events (
     event_id integer NOT NULL CHECK (event_id > 0),
     event_order integer NOT NULL CHECK (event_order > 0),
     event_name varchar(60) NOT NULL,
+    is_play_start boolean NOT NULL,
+    is_play_end boolean NOT NULL,
+    possession_team_id varchar(3) NOT NULL REFERENCES dim_teams (team_id),
+    initial_player_id varchar(6),
+    related_player_id varchar(6),
+    related_player_team_id varchar(3),
+    yard_gain integer,
+    FOREIGN KEY (initial_player_id, possession_team_id) REFERENCES dim_players (player_id, team_id),
+    FOREIGN KEY (related_player_id, related_player_team_id) REFERENCES dim_players (player_id, team_id),
+    CHECK ((related_player_id IS NULL AND related_player_team_id IS NULL) OR
+           (initial_player_id IS NOT NULL AND related_player_id IS NOT NULL AND related_player_team_id IS NOT NULL)),
+    CHECK (initial_player_id <> related_player_id),
     PRIMARY KEY (game_id, play_id, event_id),
     FOREIGN KEY (game_id, play_id) REFERENCES fact_plays (game_id, play_id),
     UNIQUE (game_id, play_id, event_order),
@@ -401,20 +454,29 @@ CREATE TABLE fact_events (
 
 The name pattern is a full-string check. SQL accepts normalized names and rejects surrounding whitespace; application parsing performs trimming. The explicit length check also enforces the limit on engines that do not enforce `varchar(60)` length.
 
-The foreign key ensures every Event belongs to an existing Play. No Event can reference the reserved final-state marker. Primary and unique keys enforce identity and order uniqueness. Complete-batch validation checks at least one Event per Play and consecutive order values. For SQL, given the keys and positive-order constraint above, the following query reports invalid groups after a complete batch:
+The Play foreign key ensures every Event belongs to an existing Play. Composite Player foreign keys enforce Player existence and membership. Row checks enforce valid null combinations and distinct Players. The action-Team batch query checks that referenced Teams participate in the Game. No Event can reference the reserved final-state marker. Primary and unique keys enforce identity and order uniqueness. Complete-batch validation checks at least one Event per Play, consecutive order values, boundary flags, and starting possession. For SQL, given the keys and positive-order constraint above, the following query reports invalid groups after a complete batch:
 
 ```sql
-SELECT p.game_id, p.play_id
+SELECT p.game_id, p.play_id,
+    CASE WHEN COUNT(e.event_id) = 0 THEN 'missing_events'
+         WHEN MIN(e.event_order) <> 1 OR MAX(e.event_order) <> COUNT(e.event_id) THEN 'nonconsecutive_event_order'
+         ELSE 'invalid_event_boundaries' END AS violation
 FROM fact_plays AS p
 LEFT JOIN fact_events AS e
     ON p.game_id = e.game_id AND p.play_id = e.play_id
 GROUP BY p.game_id, p.play_id
 HAVING COUNT(e.event_id) = 0
     OR MIN(e.event_order) <> 1
-    OR MAX(e.event_order) <> COUNT(e.event_id);
+    OR MAX(e.event_order) <> COUNT(e.event_id)
+    OR SUM(CASE WHEN e.is_play_start THEN 1 ELSE 0 END) <> 1
+    OR SUM(CASE WHEN e.is_play_end THEN 1 ELSE 0 END) <> 1
+    OR MIN(CASE WHEN e.is_play_start THEN e.event_order END) <> 1
+    OR MAX(CASE WHEN e.is_play_end THEN e.event_order END) <> COUNT(e.event_id)
+    OR SUM(CASE WHEN e.event_order = 1 AND e.possession_team_id <> p.possession_team_id THEN 1 ELSE 0 END) > 0
+ORDER BY p.game_id, p.play_id;
 ```
 
-Run this validation alongside the existing database batch checks. Inserting the parent Play before its Events can temporarily leave a group empty; completeness is checked after the batch. This design specifies record validation and storage without implementing Event generation.
+Run this validation alongside the existing database batch checks, including action-Team participation and Play/Initial Game State possession agreement. Inserting the parent Play before its Events can temporarily leave a group empty; completeness is checked after the batch. This design specifies record validation and storage without implementing Event generation.
 
 ## JSON
 
@@ -487,7 +549,7 @@ Each flat JSON object contains all 16 fields using the SQL column names. Missing
   "game_state_sequence": 51,
   "home_team_id": "CLE",
   "away_team_id": "NE",
-  "has_possession_team_id": "CLE",
+  "possession_team_id": "CLE",
   "home_score": 7,
   "away_score": 3,
   "home_timeouts": 2,
@@ -510,7 +572,7 @@ Example final state (999 is a reserved marker, not a Play reference):
   "game_state_sequence": 999,
   "home_team_id": "CLE",
   "away_team_id": "NE",
-  "has_possession_team_id": "CLE",
+  "possession_team_id": "CLE",
   "home_score": 7,
   "away_score": 3,
   "home_timeouts": 2,
@@ -536,7 +598,12 @@ One flat object represents one SQL row; values retain the agreed Play Type spell
   "play_order": 1,
   "play_type": "run",
   "play_duration_seconds": 6,
-  "clock_run_stop_after_play": "running"
+  "clock_run_stop_after_play": "running",
+  "possession_team_id": "CLE",
+  "initial_player_id": null,
+  "related_player_id": null,
+  "related_player_team_id": null,
+  "yard_gain": -2
 }
 ```
 
@@ -546,17 +613,18 @@ An Event serializes as one flat SQL-row object. Names remain camelCase values wh
 
 ```json
 [
-  {"game_id": "gm0001", "play_id": 51, "event_id": 2, "event_order": 1, "event_name": "sampleEvent"},
-  {"game_id": "gm0001", "play_id": 51, "event_id": 7, "event_order": 2, "event_name": "anotherEvent"}
+  {"game_id": "gm0001", "play_id": 51, "event_id": 2, "event_order": 1, "event_name": "sampleEvent", "possession_team_id": "CLE", "initial_player_id": null, "related_player_id": null, "related_player_team_id": null, "yard_gain": null, "is_play_start": true, "is_play_end": false},
+  {"game_id": "gm0001", "play_id": 51, "event_id": 7, "event_order": 2, "event_name": "anotherEvent", "possession_team_id": "CLE", "initial_player_id": null, "related_player_id": null, "related_player_team_id": null, "yard_gain": -2, "is_play_start": false, "is_play_end": true}
 ]
 ```
 
-Every object has all five fields and no null values. Interpret sequence through `event_order`, not Event ID or database row-return order.
+Every object has all twelve keys. Absent Player references, related Team, and Yard Gain use explicit nulls. Flags are JSON Booleans. Interpret sequence through `event_order`, not Event ID or database row-return order.
 
 ## Appendix: Revision History
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.17    | 2026/11/28 | Add shared possession, optional Player references and signed Yard Gain, Event boundary flags, roster and batch constraints, and rename Game State possession. |
 | 0.16    | 2026/11/28 | Add core Event types, composite keys, Event Name validation, ordering and cardinality checks, and JSON representation. |
 | 0.15    | 2026/11/27 | Add explicit SQL validation of the Play/Initial Game State one-to-one relationship, with final marker exemption. |
 | 0.14    | 2026/11/27 | Add core Play types, SQL, JSON, and drive grouping and Clock rules. |

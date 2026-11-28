@@ -26,6 +26,11 @@ import { checkPlays, parseGame, parsePlay } from '../src/model.ts';
 import { parsePlayRow, playToRow } from '../src/rows.ts';
 
 const row = {
+  possession_team_id: 'CLE',
+  initial_player_id: null,
+  related_player_id: null,
+  related_player_team_id: null,
+  yard_gain: null,
   game_id: 'gm0001',
   play_id: 1,
   drive_number: 1,
@@ -34,7 +39,10 @@ const row = {
   play_duration_seconds: 0,
   clock_run_stop_after_play: 'stopped',
 };
-async function insert(connection: DuckDBConnection, value: Record<string, string | number | null>): Promise<void> {
+async function insert(
+  connection: DuckDBConnection,
+  value: Record<string, string | number | boolean | null>,
+): Promise<void> {
   await connection.run(
     `INSERT INTO fact_plays (${Object.keys(value).join(', ')}) VALUES (${Object.keys(value)
       .map(() => '?')
@@ -59,7 +67,9 @@ test('SQL stores Plays and enforces composite identity, order, references, and r
     { play_duration_seconds: -1 },
     { play_type: 'onsideKick' },
     { clock_run_stop_after_play: 'paused' },
-    ...Object.keys(row).map(key => ({ [key]: null })),
+    ...Object.keys(row)
+      .filter(key => !['initial_player_id', 'related_player_id', 'related_player_team_id', 'yard_gain'].includes(key))
+      .map(key => ({ [key]: null })),
   ])
     await withDb(connection => assert.rejects(insert(connection, { ...row, ...bad }), /Constraint Error/));
 });
@@ -70,6 +80,11 @@ test('all Play Types and Clock statuses survive TypeScript, DuckDB, and JSON', a
     for (const clockRunStopAfterPlay of ['running', 'stopped', 'expired']) {
       const conversion = playType === 'extraPoint' || playType === 'twoPointConversion';
       const play = parsePlay({
+        possessionTeamId: 'CLE',
+        initialPlayerId: null,
+        relatedPlayerId: null,
+        relatedPlayerTeamId: null,
+        yardGain: null,
         gameId: game.gameId,
         playId: conversion ? 2 : 1,
         driveNumber: 1,
@@ -96,10 +111,10 @@ test('all Play Types and Clock statuses survive TypeScript, DuckDB, and JSON', a
           gameId: game.gameId,
           playId: item.playId,
           gameStateSequence: item.playId,
-          hasPossessionTeamId: game.homeTeamId,
+          possessionTeamId: game.homeTeamId,
           clockSecondsRemaining: 30,
         },
-        hasPossessionTeamIdAfterPlay: game.homeTeamId,
+        possessionTeamIdAfterPlay: game.homeTeamId,
         scoredTouchdown: conversion && item.playId === 1,
       }));
       checkPlays({ plays: sequence, contexts });
@@ -110,13 +125,18 @@ test('all Play Types and Clock statuses survive TypeScript, DuckDB, and JSON', a
         ).getRowObjectsJson();
         const restored = stored.map(value => parsePlayRow(JSON.parse(JSON.stringify(value))));
         assert.deepEqual(restored, sequence);
-        assert.equal(Object.keys(stored[0]).length, 7);
+        assert.equal(Object.keys(stored[0]).length, 12);
         checkPlays({ plays: restored, contexts });
       });
     }
 });
 test('row mapping rejects malformed Play rows and preserves the exact field names', () => {
   const play = parsePlay({
+    possessionTeamId: 'CLE',
+    initialPlayerId: null,
+    relatedPlayerId: null,
+    relatedPlayerTeamId: null,
+    yardGain: null,
     gameId: 'gm0001',
     playId: 1,
     driveNumber: 1,
@@ -126,7 +146,17 @@ test('row mapping rejects malformed Play rows and preserves the exact field name
     clockRunStopAfterPlay: 'stopped',
   });
   assert.deepEqual(playToRow(play), row);
-  for (const key of Object.keys(row))
+  for (const key of Object.keys(row).filter(
+    key =>
+      ![
+        'initial_player_id',
+        'related_player_id',
+        'related_player_team_id',
+        'yard_gain',
+        'is_play_start',
+        'is_play_end',
+      ].includes(key),
+  ))
     for (const value of [undefined, null, {}, true])
       assert.throws(() => parsePlayRow({ ...row, [key]: value }), TypeError);
   for (const bad of [
