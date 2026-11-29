@@ -3,6 +3,7 @@
 // 2. Each design doc's `Doc Version` header matches the top row of its Revision History.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { checkLogicalModelExamples } from './model-examples.ts';
 
 const HISTORY_HEADING = '## Appendix: Revision History';
 const FROZEN = new Set(['docs/design/00-clash-engine-project-description.md']);
@@ -59,8 +60,17 @@ for (const file of files('docs/design')) {
     );
 }
 
+let exampleCount = 0;
+try {
+  exampleCount = checkLogicalModelExamples(readFileSync('docs/design/LOGICAL-DATA-MODEL.md', 'utf8'));
+} catch (error) {
+  failures.push(`docs/design/LOGICAL-DATA-MODEL.md: ${error instanceof Error ? error.message : String(error)}`);
+}
+
 if (failures.length) {
   console.error(failures.join('\n'));
   process.exit(1);
 }
-console.log(`docs ok: ${avoided.length} avoided terms checked, design doc versions match their history`);
+console.log(
+  `docs ok: ${avoided.length} avoided terms checked, design doc versions match their history, ${exampleCount} JSON examples validated`,
+);

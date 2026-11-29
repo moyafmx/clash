@@ -22,3 +22,12 @@ git add -A
 git diff --cached --check
 git commit -m "feat: support independent related players and kickoff events"
 git push origin main
+git diff --check
+git diff --stat
+git status --short
+git branch --show-current
+git diff --check
+git add -A
+git diff --cached --check
+git commit -m "chore: validate model examples and clarify modeling workflow"
+git push origin main

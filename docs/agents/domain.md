@@ -7,6 +7,7 @@ How the engineering skills should consume this repo's domain documentation when 
 - **`GLOSSARY.md`** at the repo root, or
 - **`GLOSSARY-MAP.md`** at the repo root if it exists: it points at one `GLOSSARY.md` per context. Read each one relevant to the topic.
 - **`docs/design/CONCEPTUAL-MODEL.md`** and **`docs/design/LOGICAL-DATA-MODEL.md`** when the work touches entities, attributes, or storage (see Domain document stack below).
+- **[A data-first approach to domain modeling](../design/01-A-data-first-approach-to-domain-modeling.md)** when designing or changing a data model. It defines the approach to storage, representation, and deferred generation rules.
 - **`docs/adr/`**: read ADRs that touch the area you're about to work in. In multi-context repos, also check `src/<context>/docs/adr/` for context-scoped decisions.
 
 If any of these files don't exist, **proceed silently**. Don't flag their absence; don't suggest creating them upfront. The `/domain-modeling` skill (reached via `/grill-with-docs` and `/improve-codebase-architecture`) creates them lazily when terms or decisions actually get resolved.
@@ -27,9 +28,15 @@ The domain is described in layers. Each layer owns one kind of fact and links to
 
 When you change one layer, apply the change to every layer above it that it affects, top-down and in the same commit, and bump each edited document's version line. Only changes of **meaning** (a new or renamed concept, a changed relationship or rule) propagate upward. Attribute, type, and constraint details stay in the logical model; the glossary stays free of implementation details.
 
-`npm run check:docs` enforces the mechanical parts: no glossary `_Avoid_` term in code or current docs, and each design doc's version header matching its latest Revision History row.
+`npm run check:docs` checks glossary terminology, design document versions, and marked JSON examples in the logical model. It parses examples through the real row parsers and compares the bound kickoff examples with the shared test fixture.
+
+Mark each logical-model JSON example with `<!-- model-example: TYPE -->` immediately before its JSON code block. TYPE is Team, Player, Game, GameState, Play, or Event. Objects represent single rows; arrays represent several rows. The kickoff Play and Event examples also use `fixture=kickoff-touchback` in the marker to require equality with their tested records.
 
 After changing `database/schema.sql` or the seed files in `data/`, rebuild the local database with `npm run db:rebuild`. One-off scripts that rewrite seed data for a model change are throwaway: run them from outside the repo and do not commit them.
+
+## Completion evidence
+
+For data-model or storage changes, report where the example was verified: documentation, an in-memory database, or the persistent local database. Link the exact test when citing test evidence. When reporting a rebuild, distinguish seed loading from insertion of generated Plays, Events, or Game States. Report persistent example rows only after querying those records in that database.
 
 ## File structure
 

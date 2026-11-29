@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.18        | Draft  | 2026/11/28   |
+| 0.19        | Draft  | 2026/11/28   |
 
 This model defines Teams, Games, Players, Plays, Game States, and Events, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). Event-specific sequences, Play participant selection and Yard Gain calculation, and the remaining details of Teams and Players are deferred. Drive is a grouping property of Play, not an entity.
 
@@ -485,15 +485,21 @@ Each object represents one SQL row. JSON field names match SQL column names; map
 
 Example Team rows:
 
+<!-- model-example: Team -->
+
 ```json
 {"team_id": "CLE", "team_code": "tm01", "team_name": "Browns", "region": "Cleveland"}
 ```
+
+<!-- model-example: Team -->
 
 ```json
 {"team_id": "NE", "team_code": "tm02", "team_name": "Patriots", "region": "New England"}
 ```
 
 Example Game row referring to those Teams:
+
+<!-- model-example: Game -->
 
 ```json
 {"game_id": "gm0001", "season_id": "2026", "week": 1, "home_team_id": "CLE", "away_team_id": "NE"}
@@ -504,6 +510,8 @@ Team and Game JSON values are strings, except `week`, which is an integer; `seas
 ### Player row
 
 The 21 ratings are top-level SQL columns and JSON fields. The application groups them into `baseRatings` when mapping the row to TypeScript.
+
+<!-- model-example: Player -->
 
 ```json
 {
@@ -543,6 +551,8 @@ The 21 ratings are top-level SQL columns and JSON fields. The application groups
 
 Each flat JSON object contains all 16 fields using the SQL column names. Missing down and distance values are explicit nulls. Example initial state for Play 51:
 
+<!-- model-example: GameState -->
+
 ```json
 {
   "game_id": "gm0001",
@@ -565,6 +575,8 @@ Each flat JSON object contains all 16 fields using the SQL column names. Missing
 ```
 
 Example final state (999 is a reserved marker, not a Play reference):
+
+<!-- model-example: GameState -->
 
 ```json
 {
@@ -591,6 +603,8 @@ Example final state (999 is a reserved marker, not a Play reference):
 
 One flat object represents one SQL row; values retain the agreed Play Type spelling. The Initial Game State is a separate row with matching Game and Play IDs.
 
+<!-- model-example: Play -->
+
 ```json
 {
   "game_id": "gm0001",
@@ -612,6 +626,8 @@ One flat object represents one SQL row; values retain the agreed Play Type spell
 
 An Event serializes as one flat SQL-row object. Names remain camelCase values while keys use snake_case. These are illustrative names, not a recognized-name catalogue. The IDs demonstrate permitted gaps; ordering remains consecutive:
 
+<!-- model-example: Event -->
+
 ```json
 [
   {"game_id": "gm0001", "play_id": 51, "event_id": 2, "event_order": 1, "event_name": "sampleEvent", "possession_team_id": "CLE", "main_player_id": null, "related_player_id": null, "related_player_team_id": null, "yard_gain": null, "is_play_start": true, "is_play_end": false},
@@ -626,6 +642,8 @@ Every object has all twelve keys. Absent Player references, related Team, and Ya
 This example assumes an existing Game between CLE and NE, with CLE receiving, and an existing kicker `pl1002` on NE. Its Initial Game State assigns possession to CLE and has null down and distance. The Play and both Events can record the kicker as Related Player with no Main Player. The kick starts the Play; the separate touchback Event ends it.
 
 The recorded Play uses zero game-clock seconds and leaves the Clock stopped. These values are supplied record data; this example does not define generation or Play participant-selection rules.
+
+<!-- model-example: Play fixture=kickoff-touchback -->
 
 ```json
 {
@@ -643,6 +661,8 @@ The recorded Play uses zero game-clock seconds and leaves the Clock stopped. The
   "clock_run_stop_after_play": "stopped"
 }
 ```
+
+<!-- model-example: Event fixture=kickoff-touchback -->
 
 ```json
 [
@@ -683,6 +703,7 @@ The recorded Play uses zero game-clock seconds and leaves the Clock stopped. The
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.19    | 2026/11/28 | Mark JSON examples for parser validation and bind the kickoff example to its tested fixture. |
 | 0.18    | 2026/11/28 | Rename the Main Player reference, allow independent Related Player references, and illustrate separate kickoff and touchback Events. |
 | 0.17    | 2026/11/28 | Add shared possession, optional Player references and signed Yard Gain, Event boundary flags, roster and batch constraints, and rename Game State possession. |
 | 0.16    | 2026/11/28 | Add core Event types, composite keys, Event Name validation, ordering and cardinality checks, and JSON representation. |
