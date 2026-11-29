@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.17        | Draft  | 2026/11/28   |
+| 0.18        | Draft  | 2026/11/28   |
 
 This model defines Teams, Games, Players, Plays, Game States, and Events, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). Event-specific sequences, Play participant selection and Yard Gain calculation, and the remaining details of Teams and Players are deferred. Drive is a grouping property of Play, not an entity.
 
@@ -173,10 +173,10 @@ type PlayType =
   | "kickoff" | "pass" | "run" | "punt"
   | "fieldGoal" | "extraPoint" | "twoPointConversion" | "kneel";
 
-type PlayerInvolvement =
-  | { initialPlayerId: null; relatedPlayerId: null; relatedPlayerTeamId: null }
-  | { initialPlayerId: PlayerId; relatedPlayerId: null; relatedPlayerTeamId: null }
-  | { initialPlayerId: PlayerId; relatedPlayerId: PlayerId; relatedPlayerTeamId: TeamId };
+type PlayerInvolvement = { mainPlayerId: PlayerId | null } & (
+  | { relatedPlayerId: null; relatedPlayerTeamId: null }
+  | { relatedPlayerId: PlayerId; relatedPlayerTeamId: TeamId }
+);
 
 type ActionDetails = PlayerInvolvement & {
   possessionTeamId: TeamId;
@@ -202,17 +202,18 @@ Duration is a nonnegative integer of game-clock seconds consumed during the Play
 
 ### Shared Play and Event attributes
 
-Both entities require `possessionTeamId`. On Play it matches the Initial Game State; on Event it identifies possession immediately before the Event. Both possession and any related-player Team must be participants in the Game. Game State also uses `possessionTeamId`, replacing its former possession property name.
+Both entities use `mainPlayerId` for the former initial-player reference. Both entities require `possessionTeamId`. On Play it matches the Initial Game State; on Event it identifies possession immediately before the Event. Both possession and any related-player Team must be participants in the Game. Game State also uses `possessionTeamId`, replacing its former possession property name.
 
 All keys are present. The permitted Player combinations are:
 
-| Initial Player | Related Player | Related Player Team |
+| Main Player | Related Player | Related Player Team |
 | --- | --- | --- |
 | null | null | null |
 | Player ID | null | null |
+| null | Player ID | Team ID |
 | Player ID | Different Player ID | Team ID |
 
-Player IDs reference existing Players. The Initial Player belongs to the Possession Team; the Related Player belongs to `relatedPlayerTeamId`. The Related Player may belong to either Game Team. Membership is checked against the current roster. Play participant-selection rules remain deferred.
+Player IDs reference existing Players. The Main Player belongs to the Possession Team; the Related Player belongs to `relatedPlayerTeamId`. The Related Player may belong to either Game Team and does not require a Main Player. When both Players are present, their IDs differ. Membership is checked against the current roster. Play participant-selection rules remain deferred.
 
 `yardGain` is an optional signed whole number, represented by explicit null when unspecified or inapplicable. Zero records no gain, and negative values record losses. Values fit the SQL `integer` range, −2147483648 through 2147483647. Event Yard Gain is measured toward the Possession Team's opposing goal line. Play Yard Gain calculation remains deferred; it is not validated as a sum of Event values.
 
@@ -243,7 +244,7 @@ Trim surrounding whitespace from `eventName`, then validate the result: 1–60 A
 
 Complete-batch validation requires at least one Event for every Play, a matching Play for every Event, unique composite identities, and consecutive unique ordering within each Play. Play and Event records are normally recorded together. Both `isPlayStart` and `isPlayEnd` are required Booleans. Exactly the first ordered Event has `isPlayStart = true`, and exactly the last has `isPlayEnd = true`. A one-Event Play has both flags true. The starting Event's possession matches the Play. Every Event belongs to a Play, including bookkeeping Events.
 
-An interception Event records the passing Team as possessing, with the QB as Initial Player and interceptor as Related Player. A subsequent return Event uses the intercepting Team as possessing and the interceptor as Initial Player. The Rulebook remains responsible for interpreting possession changes. Additional sequences specific to Play Types are outside this slice.
+An interception Event records the passing Team as possessing, with the QB as Main Player and interceptor as Related Player. A subsequent return Event uses the intercepting Team as possessing and the interceptor as Main Player. The Rulebook remains responsible for interpreting possession changes. Additional sequences specific to Play Types are outside this slice.
 
 ## SQL schema examples
 
@@ -407,15 +408,15 @@ CREATE TABLE fact_plays (
     clock_run_stop_after_play varchar(7) NOT NULL
         CHECK (clock_run_stop_after_play IN ('running', 'stopped', 'expired')),
     possession_team_id varchar(3) NOT NULL REFERENCES dim_teams (team_id),
-    initial_player_id varchar(6),
+    main_player_id varchar(6),
     related_player_id varchar(6),
     related_player_team_id varchar(3),
     yard_gain integer,
-    FOREIGN KEY (initial_player_id, possession_team_id) REFERENCES dim_players (player_id, team_id),
+    FOREIGN KEY (main_player_id, possession_team_id) REFERENCES dim_players (player_id, team_id),
     FOREIGN KEY (related_player_id, related_player_team_id) REFERENCES dim_players (player_id, team_id),
     CHECK ((related_player_id IS NULL AND related_player_team_id IS NULL) OR
-           (initial_player_id IS NOT NULL AND related_player_id IS NOT NULL AND related_player_team_id IS NOT NULL)),
-    CHECK (initial_player_id <> related_player_id),
+           (related_player_id IS NOT NULL AND related_player_team_id IS NOT NULL)),
+    CHECK (main_player_id <> related_player_id),
     PRIMARY KEY (game_id, play_id),
     UNIQUE (game_id, drive_number, play_order)
 );
@@ -435,15 +436,15 @@ CREATE TABLE fact_events (
     is_play_start boolean NOT NULL,
     is_play_end boolean NOT NULL,
     possession_team_id varchar(3) NOT NULL REFERENCES dim_teams (team_id),
-    initial_player_id varchar(6),
+    main_player_id varchar(6),
     related_player_id varchar(6),
     related_player_team_id varchar(3),
     yard_gain integer,
-    FOREIGN KEY (initial_player_id, possession_team_id) REFERENCES dim_players (player_id, team_id),
+    FOREIGN KEY (main_player_id, possession_team_id) REFERENCES dim_players (player_id, team_id),
     FOREIGN KEY (related_player_id, related_player_team_id) REFERENCES dim_players (player_id, team_id),
     CHECK ((related_player_id IS NULL AND related_player_team_id IS NULL) OR
-           (initial_player_id IS NOT NULL AND related_player_id IS NOT NULL AND related_player_team_id IS NOT NULL)),
-    CHECK (initial_player_id <> related_player_id),
+           (related_player_id IS NOT NULL AND related_player_team_id IS NOT NULL)),
+    CHECK (main_player_id <> related_player_id),
     PRIMARY KEY (game_id, play_id, event_id),
     FOREIGN KEY (game_id, play_id) REFERENCES fact_plays (game_id, play_id),
     UNIQUE (game_id, play_id, event_order),
@@ -600,7 +601,7 @@ One flat object represents one SQL row; values retain the agreed Play Type spell
   "play_duration_seconds": 6,
   "clock_run_stop_after_play": "running",
   "possession_team_id": "CLE",
-  "initial_player_id": null,
+  "main_player_id": null,
   "related_player_id": null,
   "related_player_team_id": null,
   "yard_gain": -2
@@ -613,17 +614,76 @@ An Event serializes as one flat SQL-row object. Names remain camelCase values wh
 
 ```json
 [
-  {"game_id": "gm0001", "play_id": 51, "event_id": 2, "event_order": 1, "event_name": "sampleEvent", "possession_team_id": "CLE", "initial_player_id": null, "related_player_id": null, "related_player_team_id": null, "yard_gain": null, "is_play_start": true, "is_play_end": false},
-  {"game_id": "gm0001", "play_id": 51, "event_id": 7, "event_order": 2, "event_name": "anotherEvent", "possession_team_id": "CLE", "initial_player_id": null, "related_player_id": null, "related_player_team_id": null, "yard_gain": -2, "is_play_start": false, "is_play_end": true}
+  {"game_id": "gm0001", "play_id": 51, "event_id": 2, "event_order": 1, "event_name": "sampleEvent", "possession_team_id": "CLE", "main_player_id": null, "related_player_id": null, "related_player_team_id": null, "yard_gain": null, "is_play_start": true, "is_play_end": false},
+  {"game_id": "gm0001", "play_id": 51, "event_id": 7, "event_order": 2, "event_name": "anotherEvent", "possession_team_id": "CLE", "main_player_id": null, "related_player_id": null, "related_player_team_id": null, "yard_gain": -2, "is_play_start": false, "is_play_end": true}
 ]
 ```
 
 Every object has all twelve keys. Absent Player references, related Team, and Yard Gain use explicit nulls. Flags are JSON Booleans. Interpret sequence through `event_order`, not Event ID or database row-return order.
 
+### Kickoff followed by a touchback
+
+This example assumes an existing Game between CLE and NE, with CLE receiving, and an existing kicker `pl1002` on NE. Its Initial Game State assigns possession to CLE and has null down and distance. The Play and both Events can record the kicker as Related Player with no Main Player. The kick starts the Play; the separate touchback Event ends it.
+
+The recorded Play uses zero game-clock seconds and leaves the Clock stopped. These values are supplied record data; this example does not define generation or Play participant-selection rules.
+
+```json
+{
+  "game_id": "gm0001",
+  "play_id": 1,
+  "possession_team_id": "CLE",
+  "main_player_id": null,
+  "related_player_id": "pl1002",
+  "related_player_team_id": "NE",
+  "yard_gain": null,
+  "drive_number": 1,
+  "play_order": 1,
+  "play_type": "kickoff",
+  "play_duration_seconds": 0,
+  "clock_run_stop_after_play": "stopped"
+}
+```
+
+```json
+[
+  {
+    "game_id": "gm0001",
+    "play_id": 1,
+    "possession_team_id": "CLE",
+    "main_player_id": null,
+    "related_player_id": "pl1002",
+    "related_player_team_id": "NE",
+    "yard_gain": null,
+    "event_id": 20,
+    "event_order": 1,
+    "event_name": "kickoff",
+    "is_play_start": true,
+    "is_play_end": false
+  },
+  {
+    "game_id": "gm0001",
+    "play_id": 1,
+    "possession_team_id": "CLE",
+    "main_player_id": null,
+    "related_player_id": "pl1002",
+    "related_player_team_id": "NE",
+    "yard_gain": null,
+    "event_id": 3,
+    "event_order": 2,
+    "event_name": "touchback",
+    "is_play_start": false,
+    "is_play_end": true
+  }
+]
+```
+
+`kickoff` and `touchback` illustrate this agreed sequence. The complete Event Name catalogue and validation of sequences by Play Type remain deferred.
+
 ## Appendix: Revision History
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.18    | 2026/11/28 | Rename the Main Player reference, allow independent Related Player references, and illustrate separate kickoff and touchback Events. |
 | 0.17    | 2026/11/28 | Add shared possession, optional Player references and signed Yard Gain, Event boundary flags, roster and batch constraints, and rename Game State possession. |
 | 0.16    | 2026/11/28 | Add core Event types, composite keys, Event Name validation, ordering and cardinality checks, and JSON representation. |
 | 0.15    | 2026/11/27 | Add explicit SQL validation of the Play/Initial Game State one-to-one relationship, with final marker exemption. |

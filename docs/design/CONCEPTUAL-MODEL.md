@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.12        | Draft  | 2026/11/28   |
+| 0.13        | Draft  | 2026/11/28   |
 
 This initial model describes the record of a football game. It uses the language in the [Clash glossary](../../GLOSSARY.md). Play Type scripts and Rulebook behavior are outside this model.
 
@@ -15,8 +15,8 @@ Each Team, Player, Game, Play, Event, and Game State has its own identity. Corre
 | **Team** | `teamId`; `teamCode`; `teamName`; `region`. |
 | **Player** | `playerId`; `playerName`; `teamId` of the current Team; Detailed Position, which determines Player Position and Player Unit; age; injury status; Base Ratings. |
 | **Game** | `gameId`; `seasonId` of its Season; `week` in that Season; `homeTeamId` and `awayTeamId` for the two participating Teams. |
-| **Play** | Composite identity `(gameId, playId)`; `driveNumber` grouping; `playOrder` within the group; `playType`; `playDurationSeconds`; `clockRunStopAfterPlay` (running, stopped, or expired); Possession Team; optional Initial Player, Related Player and its Team, and Yard Gain. |
-| **Event** | Composite identity `(gameId, playId, eventId)`; `eventName`; `eventOrder` in its Play. Possession Team; optional Initial Player, Related Player and its Team, and Yard Gain; Play Start and Play End markers. |
+| **Play** | Composite identity `(gameId, playId)`; `driveNumber` grouping; `playOrder` within the group; `playType`; `playDurationSeconds`; `clockRunStopAfterPlay` (running, stopped, or expired); Possession Team; optional Main Player, Related Player and its Team, and Yard Gain. |
+| **Event** | Composite identity `(gameId, playId, eventId)`; `eventName`; `eventOrder` in its Play. Possession Team; optional Main Player, Related Player and its Team, and Yard Gain; Play Start and Play End markers. |
 | **Game State** | Composite identity: its Game and Play (or the reserved final-state marker); state sequence matching the Play number; home and away Teams, scores, possession, down, Yards To Down, Yards To Goal, Period, remaining Clock seconds and running/stopped/expired status, and timeouts. |
 
 Game State repeats its Game's home and away Team references to be self-contained. Its identity is `(gameId, playId)`; ordinary Play numbers are 1–998, and 999 identifies the final state without an associated Play. Its separate sequence matches the Play number, including the final marker.
@@ -52,9 +52,9 @@ A Play and its Initial Game State are separate records matched by `(gameId, play
 
 A Play records the Team with possession at its start, matching its Initial Game State. An Event records possession immediately before that Event. Both possession references identify one of the Game's Teams. Game State, Play, and Event use the shared name `possessionTeamId`.
 
-A Play or Event has zero, one, or two associated Players. The Initial Player belongs to its Possession Team. A Related Player requires an Initial Player, is distinct from that Player, and belongs to either participating Team. Its Team is recorded with the reference. Player membership uses the current Team Roster, as elsewhere in this model.
+A Play or Event has zero, one, or two associated Players. The Main Player belongs to its Possession Team. A Related Player can be recorded independently of a Main Player and belongs to either participating Team. When both Players are recorded, they are distinct. Its Team is recorded with the reference. Player membership uses the current Team Roster, as elsewhere in this model.
 
-For an interception Event, possession still identifies the passing Team, the Initial Player can be the QB, and the Related Player the interceptor. A subsequent return Event identifies the intercepting Team as possessing and the interceptor as its Initial Player. Play participant-selection rules remain deferred.
+For an interception Event, possession still identifies the passing Team, the Main Player can be the QB, and the Related Player the interceptor. A subsequent return Event identifies the intercepting Team as possessing and the interceptor as its Main Player. Play participant-selection rules remain deferred.
 
 Yard Gain is optional for both Plays and Events. Negative values represent a loss. Event Yard Gain is measured toward the Possession Team's opposing goal line. Play Yard Gain calculation remains deferred.
 
@@ -62,7 +62,7 @@ Every Play has exactly one Play Start marker on its first Event and exactly one 
 
 ## Drive boundaries
 
-A kickoff Play starts a new Drive assigned to the receiving team. The receiving team has possession in that Play's Initial Game State. A kickoff always results in the receiving team taking control in this initial model. Its first Event is a receiving-team catch, an out-of-bounds kick, or a touchback kick; the kick itself is not a separate Event.
+A kickoff Play starts a new Drive assigned to the receiving team. The receiving team has possession in that Play's Initial Game State. A kickoff always results in the receiving team taking control in this initial model. The kick is a separate Event that can record the kicker as Related Player with no Main Player. Receiving actions and outcomes follow the kick. For a kickoff followed by a touchback, the kickoff Event starts the Play and the touchback Event ends it; both can record the kicker as Related Player with no Main Player. Both Events retain receiving-team possession.
 
 For a non-kickoff Play that changes possession, the Play belongs to the Drive of the team that possessed the ball when the Play began; the next Drive starts with the next Play. A conversion attempt after a touchdown belongs to the touchdown Drive.
 
@@ -74,6 +74,7 @@ Clock means the Game Clock, never the Play Clock or a real-life clock. Play Dura
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.13    | 2026/11/28 | Rename Main Player, allow Related Player without Main Player, and record kickoff separately from its outcome. |
 | 0.12    | 2026/11/28 | Add Play and Event possession, optional Players and Yard Gain, Event boundary markers, and shared concept naming. |
 | 0.11    | 2026/11/28 | Define core Event identity, Event Name, and ordering independently of identity. |
 | 0.10    | 2026/11/27 | Define core Play identity and fields; replace Drive entity with Play grouping. |

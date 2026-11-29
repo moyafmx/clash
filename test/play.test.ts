@@ -5,7 +5,7 @@ import { checkPlays, parseGame, parsePlay } from '../src/model.ts';
 
 const input = {
   possessionTeamId: 'CLE',
-  initialPlayerId: null,
+  mainPlayerId: null,
   relatedPlayerId: null,
   relatedPlayerTeamId: null,
   yardGain: null,

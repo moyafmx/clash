@@ -242,10 +242,10 @@ export type PlayType =
   | 'extraPoint'
   | 'twoPointConversion'
   | 'kneel';
-export type PlayerInvolvement =
-  | { initialPlayerId: null; relatedPlayerId: null; relatedPlayerTeamId: null }
-  | { initialPlayerId: PlayerId; relatedPlayerId: null; relatedPlayerTeamId: null }
-  | { initialPlayerId: PlayerId; relatedPlayerId: PlayerId; relatedPlayerTeamId: TeamId };
+export type PlayerInvolvement = { mainPlayerId: PlayerId | null } & (
+  | { relatedPlayerId: null; relatedPlayerTeamId: null }
+  | { relatedPlayerId: PlayerId; relatedPlayerTeamId: TeamId }
+);
 
 export type ActionDetails = PlayerInvolvement & {
   possessionTeamId: TeamId;
@@ -255,21 +255,22 @@ export type ActionDetails = PlayerInvolvement & {
 function parseActionDetails(value: Record<string, unknown>): ActionDetails {
   if (!isTeamId(value.possessionTeamId) || (value.yardGain !== null && !isInteger(value.yardGain, -2147483648)))
     throw new TypeError('Invalid possession or Yard Gain');
-  const common = { possessionTeamId: value.possessionTeamId, yardGain: value.yardGain };
-  if (value.initialPlayerId === null && value.relatedPlayerId === null && value.relatedPlayerTeamId === null)
-    return { ...common, initialPlayerId: null, relatedPlayerId: null, relatedPlayerTeamId: null };
-  if (!isPlayerId(value.initialPlayerId)) throw new TypeError('Invalid initial Player');
+  if (value.mainPlayerId !== null && !isPlayerId(value.mainPlayerId)) throw new TypeError('Invalid Main Player');
+  const common = {
+    possessionTeamId: value.possessionTeamId,
+    yardGain: value.yardGain,
+    mainPlayerId: value.mainPlayerId,
+  };
   if (value.relatedPlayerId === null && value.relatedPlayerTeamId === null)
-    return { ...common, initialPlayerId: value.initialPlayerId, relatedPlayerId: null, relatedPlayerTeamId: null };
+    return { ...common, relatedPlayerId: null, relatedPlayerTeamId: null };
   if (
     !isPlayerId(value.relatedPlayerId) ||
     !isTeamId(value.relatedPlayerTeamId) ||
-    value.initialPlayerId === value.relatedPlayerId
+    value.mainPlayerId === value.relatedPlayerId
   )
     throw new TypeError('Invalid related Player or Team');
   return {
     ...common,
-    initialPlayerId: value.initialPlayerId,
     relatedPlayerId: value.relatedPlayerId,
     relatedPlayerTeamId: value.relatedPlayerTeamId,
   };
@@ -293,7 +294,7 @@ export function checkActionDetails({
   )
     throw new RangeError('Related Player Team must participate in Game');
   for (const [id, team] of [
-    [action.initialPlayerId, action.possessionTeamId],
+    [action.mainPlayerId, action.possessionTeamId],
     [action.relatedPlayerId, action.relatedPlayerTeamId],
   ]) {
     if (id !== null && !players.some(player => player.playerId === id && player.teamId === team))

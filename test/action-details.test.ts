@@ -6,13 +6,25 @@ import { checkStoredDatabase, checkStoredEvents, checkStoredPlayStates } from '.
 import {
   checkActionDetails,
   checkEvents,
+  checkGameStates,
+  checkPlays,
   parseEvent,
   parseGame,
   parsePlay,
   parsePlayer,
   ratingKeys,
 } from '../src/model.ts';
-import { eventToRow, parseEventRow, parsePlayRow, playerToRow, playToRow } from '../src/rows.ts';
+import {
+  eventToRow,
+  gameStateToRow,
+  parseEventRow,
+  parseGameStateRow,
+  parsePlayRow,
+  playerToRow,
+  playToRow,
+} from '../src/rows.ts';
+
+import { buildKickoffTouchbackFixture } from './support/game-fixtures.ts';
 
 const game = parseGame({ gameId: 'gm0001', seasonId: 'TEST', week: 1, homeTeamId: 'CLE', awayTeamId: 'NE' });
 const players = [
@@ -35,7 +47,7 @@ const players = [
 );
 const details = {
   possessionTeamId: 'CLE',
-  initialPlayerId: null,
+  mainPlayerId: null,
   relatedPlayerId: null,
   relatedPlayerTeamId: null,
   yardGain: null,
@@ -72,9 +84,11 @@ test('Play and Event accept optional signed Yard Gain and exactly the valid Play
       assert.throws(() => parse({ ...input, yardGain }), TypeError);
     for (const patch of [
       {},
-      { initialPlayerId: 'pl1000' },
-      { initialPlayerId: 'pl1000', relatedPlayerId: 'pl1001', relatedPlayerTeamId: 'CLE' },
-      { initialPlayerId: 'pl1000', relatedPlayerId: 'pl1002', relatedPlayerTeamId: 'NE' },
+      { mainPlayerId: 'pl1000' },
+      { relatedPlayerId: 'pl1001', relatedPlayerTeamId: 'CLE' },
+      { relatedPlayerId: 'pl1002', relatedPlayerTeamId: 'NE' },
+      { mainPlayerId: 'pl1000', relatedPlayerId: 'pl1001', relatedPlayerTeamId: 'CLE' },
+      { mainPlayerId: 'pl1000', relatedPlayerId: 'pl1002', relatedPlayerTeamId: 'NE' },
     ]) {
       const action = parse({ ...input, ...patch });
       checkActionDetails({ action, game, players });
@@ -83,16 +97,15 @@ test('Play and Event accept optional signed Yard Gain and exactly the valid Play
       { possessionTeamId: undefined },
       { possessionTeamId: null },
       { possessionTeamId: 'cle' },
-      { initialPlayerId: undefined },
-      { initialPlayerId: 'bad' },
+      { mainPlayerId: undefined },
+      { mainPlayerId: 'bad' },
       { relatedPlayerId: undefined },
       { relatedPlayerTeamId: undefined },
-      { relatedPlayerId: 'pl1002', relatedPlayerTeamId: 'NE' },
-      { initialPlayerId: 'pl1000', relatedPlayerId: 'pl1002' },
-      { initialPlayerId: 'pl1000', relatedPlayerTeamId: 'NE' },
-      { initialPlayerId: 'pl1000', relatedPlayerId: 'bad', relatedPlayerTeamId: 'NE' },
-      { initialPlayerId: 'pl1000', relatedPlayerId: 'pl1002', relatedPlayerTeamId: 'bad' },
-      { initialPlayerId: 'pl1000', relatedPlayerId: 'pl1000', relatedPlayerTeamId: 'CLE' },
+      { mainPlayerId: 'pl1000', relatedPlayerId: 'pl1002' },
+      { mainPlayerId: 'pl1000', relatedPlayerTeamId: 'NE' },
+      { mainPlayerId: 'pl1000', relatedPlayerId: 'bad', relatedPlayerTeamId: 'NE' },
+      { mainPlayerId: 'pl1000', relatedPlayerId: 'pl1002', relatedPlayerTeamId: 'bad' },
+      { mainPlayerId: 'pl1000', relatedPlayerId: 'pl1000', relatedPlayerTeamId: 'CLE' },
     ])
       assert.throws(() => parse({ ...input, ...patch }), TypeError);
   }
@@ -104,11 +117,14 @@ test('Play and Event accept optional signed Yard Gain and exactly the valid Play
 test('complete batches enforce Game participation, existing Players, and current roster membership', () => {
   for (const patch of [
     { possessionTeamId: 'BUF' },
-    { initialPlayerId: 'pl9999' },
-    { initialPlayerId: 'pl1002' },
-    { initialPlayerId: 'pl1000', relatedPlayerId: 'pl1001', relatedPlayerTeamId: 'NE' },
-    { initialPlayerId: 'pl1000', relatedPlayerId: 'pl9999', relatedPlayerTeamId: 'NE' },
-    { initialPlayerId: 'pl1000', relatedPlayerId: 'pl1003', relatedPlayerTeamId: 'BUF' },
+    { mainPlayerId: 'pl9999' },
+    { mainPlayerId: 'pl1002' },
+    { relatedPlayerId: 'pl1001', relatedPlayerTeamId: 'NE' },
+    { relatedPlayerId: 'pl9999', relatedPlayerTeamId: 'NE' },
+    { relatedPlayerId: 'pl1003', relatedPlayerTeamId: 'BUF' },
+    { mainPlayerId: 'pl1000', relatedPlayerId: 'pl1001', relatedPlayerTeamId: 'NE' },
+    { mainPlayerId: 'pl1000', relatedPlayerId: 'pl9999', relatedPlayerTeamId: 'NE' },
+    { mainPlayerId: 'pl1000', relatedPlayerId: 'pl1003', relatedPlayerTeamId: 'BUF' },
   ]) {
     const play = parsePlay(playInput);
     const event = parseEvent(eventInput);
@@ -130,7 +146,7 @@ test('complete batches enforce Game participation, existing Players, and current
 test('interception and return preserve possession before each Event and validate the boundary markers', () => {
   const play = parsePlay({
     ...playInput,
-    initialPlayerId: 'pl1000',
+    mainPlayerId: 'pl1000',
     relatedPlayerId: 'pl1001',
     relatedPlayerTeamId: 'CLE',
     yardGain: -8,
@@ -143,7 +159,7 @@ test('interception and return preserve possession before each Event and validate
     eventName: 'interception',
     isPlayStart: false,
     isPlayEnd: false,
-    initialPlayerId: 'pl1000',
+    mainPlayerId: 'pl1000',
     relatedPlayerId: 'pl1002',
     relatedPlayerTeamId: 'NE',
     yardGain: 15,
@@ -155,7 +171,7 @@ test('interception and return preserve possession before each Event and validate
     eventName: 'return',
     isPlayStart: false,
     possessionTeamId: 'NE',
-    initialPlayerId: 'pl1002',
+    mainPlayerId: 'pl1002',
     yardGain: 23,
   });
   const validate = (events: ReturnType<typeof parseEvent>[]) =>
@@ -189,14 +205,14 @@ test('real DuckDB and JSON preserve Players, negative Yard Gain, and Booleans an
     for (const player of players) await insert('dim_players', { ...playerToRow(player) });
     const play = parsePlay({
       ...playInput,
-      initialPlayerId: 'pl1000',
+      mainPlayerId: 'pl1000',
       relatedPlayerId: 'pl1001',
       relatedPlayerTeamId: 'CLE',
       yardGain: -2,
     });
     const event = parseEvent({
       ...eventInput,
-      initialPlayerId: 'pl1000',
+      mainPlayerId: 'pl1000',
       relatedPlayerId: 'pl1002',
       relatedPlayerTeamId: 'NE',
       yardGain: -2,
@@ -206,9 +222,8 @@ test('real DuckDB and JSON preserve Players, negative Yard Gain, and Booleans an
       ['fact_events', eventToRow(event)],
     ] as const) {
       for (const patch of [
-        { initial_player_id: null },
-        { initial_player_id: 'pl9999' },
-        { initial_player_id: 'pl1002' },
+        { main_player_id: 'pl9999' },
+        { main_player_id: 'pl1002' },
         { related_player_id: null },
         { related_player_team_id: null },
         { related_player_id: 'pl9999' },
@@ -233,7 +248,7 @@ test('real DuckDB and JSON preserve Players, negative Yard Gain, and Booleans an
     }
     // A no-Player Event may refer to either Game Team, but its first possession must match Play.
     await connection.run(
-      'UPDATE fact_events SET initial_player_id=NULL, related_player_id=NULL, related_player_team_id=NULL',
+      'UPDATE fact_events SET main_player_id=NULL, related_player_id=NULL, related_player_team_id=NULL',
     );
     await connection.run("UPDATE fact_events SET possession_team_id='NE'");
     await assert.rejects(checkStoredEvents(connection), /invalid_event_boundaries/);
@@ -266,6 +281,85 @@ test('real DuckDB and JSON preserve Players, negative Yard Gain, and Booleans an
     await assert.rejects(checkStoredPlayStates(connection), /possession_mismatch/);
     await connection.run("UPDATE fact_game_states SET possession_team_id='CLE'");
     await checkStoredDatabase(connection);
+  } finally {
+    connection.closeSync();
+    instance.closeSync();
+  }
+});
+
+test('kickoff and touchback retain the kicker without a Main Player across TypeScript, DuckDB, and JSON', async () => {
+  const fixture = buildKickoffTouchbackFixture();
+  const instance = await DuckDBInstance.create(':memory:');
+  const connection = await instance.connect();
+  const insert = async (table: string, row: Record<string, string | number | boolean | null>) => {
+    await connection.run(
+      `INSERT INTO ${table} (${Object.keys(row).join(',')}) VALUES (${Object.keys(row)
+        .map(() => '?')
+        .join(',')})`,
+      Object.values(row),
+    );
+  };
+  try {
+    await connection.run(readFileSync('database/schema.sql', 'utf8'));
+    await connection.run(
+      "INSERT INTO dim_teams VALUES ('CLE','tm01','Browns','Cleveland'),('NE','tm02','Patriots','New England')",
+    );
+    await connection.run("INSERT INTO dim_games VALUES ('gm0001','TEST',1,'CLE','NE')");
+    await insert('dim_players', { ...playerToRow(fixture.players[0]) });
+    const playRow = playToRow(fixture.plays[0]);
+    const kickoffRow = eventToRow(fixture.events[0]);
+    // Null Main Player does not relax Related Player existence, membership, or the paired Team requirement.
+    for (const [table, row] of [
+      ['fact_plays', playRow],
+      ['fact_events', kickoffRow],
+    ] as const) {
+      for (const patch of [
+        { related_player_id: 'pl9999' },
+        { related_player_team_id: 'CLE' },
+        { related_player_team_id: null },
+        { related_player_id: null },
+      ])
+        await assert.rejects(insert(table, { ...row, ...patch }), /Constraint Error/);
+      await insert(table, { ...row });
+    }
+    await insert('fact_events', { ...eventToRow(fixture.events[1]) });
+    await insert('fact_game_states', { ...gameStateToRow(fixture.states[0]) });
+    await checkStoredDatabase(connection);
+    const restored = {
+      ...fixture,
+      plays: (await connection.runAndReadAll('SELECT * FROM fact_plays'))
+        .getRowObjectsJson()
+        .map(row => parsePlayRow(JSON.parse(JSON.stringify(row)))),
+      states: (await connection.runAndReadAll('SELECT * FROM fact_game_states'))
+        .getRowObjectsJson()
+        .map(row => parseGameStateRow(JSON.parse(JSON.stringify(row)))),
+      events: (await connection.runAndReadAll('SELECT * FROM fact_events ORDER BY event_order'))
+        .getRowObjectsJson()
+        .map(row => parseEventRow(JSON.parse(JSON.stringify(row)))),
+    };
+    assert.deepEqual(restored.plays, fixture.plays);
+    assert.deepEqual(restored.states, fixture.states);
+    assert.deepEqual(restored.events, fixture.events);
+    assert.deepEqual(
+      restored.events.map(event => [
+        event.eventName,
+        event.mainPlayerId,
+        event.relatedPlayerId,
+        event.isPlayStart,
+        event.isPlayEnd,
+      ]),
+      [
+        ['kickoff', null, fixture.players[0].playerId, true, false],
+        ['touchback', null, fixture.players[0].playerId, false, true],
+      ],
+    );
+    for (const row of [playRow, kickoffRow]) {
+      assert.ok('main_player_id' in row);
+      assert.ok(!('initial_player_id' in row));
+    }
+    checkGameStates(restored);
+    checkPlays(restored);
+    checkEvents({ ...restored, games: [restored.game] });
   } finally {
     connection.closeSync();
     instance.closeSync();

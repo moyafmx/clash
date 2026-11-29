@@ -26,7 +26,7 @@ import { eventToRow, parseEventRow } from '../src/rows.ts';
 
 const row = {
   possession_team_id: 'CLE',
-  initial_player_id: null,
+  main_player_id: null,
   related_player_id: null,
   related_player_team_id: null,
   yard_gain: null,
@@ -84,7 +84,7 @@ test('SQL enforces nonnull fields, positive numbers, full camelCase names, and n
     await addPlays(connection);
     for (const patch of [
       ...Object.keys(row)
-        .filter(key => !['initial_player_id', 'related_player_id', 'related_player_team_id', 'yard_gain'].includes(key))
+        .filter(key => !['main_player_id', 'related_player_id', 'related_player_team_id', 'yard_gain'].includes(key))
         .map(key => ({ [key]: null })),
       { event_id: 0 },
       { event_id: -1 },
@@ -153,7 +153,7 @@ test('Event fields survive TypeScript, real DuckDB, and flat JSON in Event order
     const plays = [
       parsePlay({
         possessionTeamId: 'CLE',
-        initialPlayerId: null,
+        mainPlayerId: null,
         relatedPlayerId: null,
         relatedPlayerTeamId: null,
         yardGain: null,
@@ -167,7 +167,7 @@ test('Event fields survive TypeScript, real DuckDB, and flat JSON in Event order
       }),
       parsePlay({
         possessionTeamId: 'CLE',
-        initialPlayerId: null,
+        mainPlayerId: null,
         relatedPlayerId: null,
         relatedPlayerTeamId: null,
         yardGain: null,
@@ -181,7 +181,7 @@ test('Event fields survive TypeScript, real DuckDB, and flat JSON in Event order
       }),
       parsePlay({
         possessionTeamId: 'CLE',
-        initialPlayerId: null,
+        mainPlayerId: null,
         relatedPlayerId: null,
         relatedPlayerTeamId: null,
         yardGain: null,
@@ -209,7 +209,7 @@ test('Event row mapping preserves all fields and reuses input validation', () =>
     eventToRow(
       parseEvent({
         possessionTeamId: 'CLE',
-        initialPlayerId: null,
+        mainPlayerId: null,
         relatedPlayerId: null,
         relatedPlayerTeamId: null,
         yardGain: null,
@@ -227,7 +227,7 @@ test('Event row mapping preserves all fields and reuses input validation', () =>
   for (const key of Object.keys(row).filter(
     key =>
       ![
-        'initial_player_id',
+        'main_player_id',
         'related_player_id',
         'related_player_team_id',
         'yard_gain',

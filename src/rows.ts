@@ -125,7 +125,7 @@ export function playerToRow(player: Player): PlayerRow {
 
 export interface PlayRow {
   possession_team_id: Play['possessionTeamId'];
-  initial_player_id: Play['initialPlayerId'];
+  main_player_id: Play['mainPlayerId'];
   related_player_id: Play['relatedPlayerId'];
   related_player_team_id: Play['relatedPlayerTeamId'];
   yard_gain: Play['yardGain'];
@@ -141,7 +141,7 @@ export function parsePlayRow(value: unknown): Play {
   const data = row(value);
   return parsePlay({
     possessionTeamId: data.possession_team_id,
-    initialPlayerId: data.initial_player_id,
+    mainPlayerId: data.main_player_id,
     relatedPlayerId: data.related_player_id,
     relatedPlayerTeamId: data.related_player_team_id,
     yardGain: data.yard_gain,
@@ -157,7 +157,7 @@ export function parsePlayRow(value: unknown): Play {
 export function playToRow(play: Play): PlayRow {
   return {
     possession_team_id: play.possessionTeamId,
-    initial_player_id: play.initialPlayerId,
+    main_player_id: play.mainPlayerId,
     related_player_id: play.relatedPlayerId,
     related_player_team_id: play.relatedPlayerTeamId,
     yard_gain: play.yardGain,
@@ -233,7 +233,7 @@ export function gameStateToRow(state: GameState): GameStateRow {
 
 export interface EventRow {
   possession_team_id: Event['possessionTeamId'];
-  initial_player_id: Event['initialPlayerId'];
+  main_player_id: Event['mainPlayerId'];
   related_player_id: Event['relatedPlayerId'];
   related_player_team_id: Event['relatedPlayerTeamId'];
   yard_gain: Event['yardGain'];
@@ -249,7 +249,7 @@ export function parseEventRow(value: unknown): Event {
   const data = row(value);
   return parseEvent({
     possessionTeamId: data.possession_team_id,
-    initialPlayerId: data.initial_player_id,
+    mainPlayerId: data.main_player_id,
     relatedPlayerId: data.related_player_id,
     relatedPlayerTeamId: data.related_player_team_id,
     yardGain: data.yard_gain,
@@ -265,7 +265,7 @@ export function parseEventRow(value: unknown): Event {
 export function eventToRow(event: Event): EventRow {
   return {
     possession_team_id: event.possessionTeamId,
-    initial_player_id: event.initialPlayerId,
+    main_player_id: event.mainPlayerId,
     related_player_id: event.relatedPlayerId,
     related_player_team_id: event.relatedPlayerTeamId,
     yard_gain: event.yardGain,

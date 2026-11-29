@@ -12,3 +12,13 @@ git add -A
 git diff --cached --check
 git commit -m "feat: expand Play and Event representation"
 git push origin main
+git diff --check
+git diff --stat
+git diff -- src/model.ts database/schema.sql GLOSSARY.md
+git status --short
+git branch --show-current
+git diff --check
+git add -A
+git diff --cached --check
+git commit -m "feat: support independent related players and kickoff events"
+git push origin main

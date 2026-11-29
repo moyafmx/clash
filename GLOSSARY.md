@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.6         | Draft  | 2026/11/28   |
+| 0.7         | Draft  | 2026/11/28   |
 
 Clash is an American football simulation engine that generates game events through weighted random rolls.
 
@@ -136,11 +136,11 @@ An action, outcome, or milestone within a Play, including the details needed to 
 **Possession Team**:
 The Team that possesses the ball at the start of a Play or immediately before an Event. After a possession change, subsequent Events use the new Possession Team.
 
-**Initial Player**:
-The first Player associated with a Play or Event, belonging to its Possession Team. A Play or Event can have no associated Players.
+**Main Player**:
+An optional Player associated with a Play or Event who belongs to its Possession Team. A Related Player can be recorded without a Main Player.
 
 **Related Player**:
-The second Player associated with a Play or Event, distinct from its Initial Player. The Related Player can belong to either participating Team and requires an Initial Player.
+An optional Player associated with a Play or Event who can belong to either participating Team, independently of whether a Main Player is recorded. When both Players are recorded, they are distinct.
 
 **Yard Gain**:
 The signed distance attributed to a Play or Event, with negative values for a loss and zero for no gain. Event Yard Gain is measured toward the Possession Team's opposing goal line; how Play Yard Gain is calculated remains undecided.
@@ -150,6 +150,12 @@ The first Event of a Play.
 
 **Play End**:
 The last Event of a Play. In a Play with one Event, that Event is both the Play Start and the Play End.
+
+**Kickoff**:
+A kick that begins a kickoff Play, recorded as its own Event before the receiving action or outcome. The receiving Team is the Possession Team; the kicker can be recorded as the Related Player with no Main Player.
+
+**Touchback**:
+An outcome that awards the receiving Team possession at the field position specified by the Rulebook. In a kickoff Play, it follows the kickoff Event and can retain the kicker as the Related Player with no Main Player.
 
 **Event Name**:
 The name of the action, outcome, or milestone recorded by an Event.

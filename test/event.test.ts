@@ -8,7 +8,7 @@ const games = ['gm0001', 'gm0002'].map(gameId =>
 
 const input = {
   possessionTeamId: 'CLE',
-  initialPlayerId: null,
+  mainPlayerId: null,
   relatedPlayerId: null,
   relatedPlayerTeamId: null,
   yardGain: null,
@@ -44,7 +44,7 @@ test('rejects malformed Event identities, order, and names', () => {
 
 const play = parsePlay({
   possessionTeamId: 'CLE',
-  initialPlayerId: null,
+  mainPlayerId: null,
   relatedPlayerId: null,
   relatedPlayerTeamId: null,
   yardGain: null,

@@ -95,7 +95,7 @@ test('rejects invalid Game State fields and contradictory Clock, identity, and d
 const game = parseGame({ gameId: 'gm0001', seasonId: 'TEST', week: 1, homeTeamId: 'CLE', awayTeamId: 'NE' });
 const play = parsePlay({
   possessionTeamId: 'CLE',
-  initialPlayerId: null,
+  mainPlayerId: null,
   relatedPlayerId: null,
   relatedPlayerTeamId: null,
   yardGain: null,

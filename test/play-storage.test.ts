@@ -27,7 +27,7 @@ import { parsePlayRow, playToRow } from '../src/rows.ts';
 
 const row = {
   possession_team_id: 'CLE',
-  initial_player_id: null,
+  main_player_id: null,
   related_player_id: null,
   related_player_team_id: null,
   yard_gain: null,
@@ -68,7 +68,7 @@ test('SQL stores Plays and enforces composite identity, order, references, and r
     { play_type: 'onsideKick' },
     { clock_run_stop_after_play: 'paused' },
     ...Object.keys(row)
-      .filter(key => !['initial_player_id', 'related_player_id', 'related_player_team_id', 'yard_gain'].includes(key))
+      .filter(key => !['main_player_id', 'related_player_id', 'related_player_team_id', 'yard_gain'].includes(key))
       .map(key => ({ [key]: null })),
   ])
     await withDb(connection => assert.rejects(insert(connection, { ...row, ...bad }), /Constraint Error/));
@@ -81,7 +81,7 @@ test('all Play Types and Clock statuses survive TypeScript, DuckDB, and JSON', a
       const conversion = playType === 'extraPoint' || playType === 'twoPointConversion';
       const play = parsePlay({
         possessionTeamId: 'CLE',
-        initialPlayerId: null,
+        mainPlayerId: null,
         relatedPlayerId: null,
         relatedPlayerTeamId: null,
         yardGain: null,
@@ -133,7 +133,7 @@ test('all Play Types and Clock statuses survive TypeScript, DuckDB, and JSON', a
 test('row mapping rejects malformed Play rows and preserves the exact field names', () => {
   const play = parsePlay({
     possessionTeamId: 'CLE',
-    initialPlayerId: null,
+    mainPlayerId: null,
     relatedPlayerId: null,
     relatedPlayerTeamId: null,
     yardGain: null,
@@ -149,7 +149,7 @@ test('row mapping rejects malformed Play rows and preserves the exact field name
   for (const key of Object.keys(row).filter(
     key =>
       ![
-        'initial_player_id',
+        'main_player_id',
         'related_player_id',
         'related_player_team_id',
         'yard_gain',

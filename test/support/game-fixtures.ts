@@ -8,6 +8,8 @@ import {
   parseGame,
   parseGameState,
   parsePlay,
+  parsePlayer,
+  ratingKeys,
 } from '../../src/model.ts';
 
 type PlayOutcome = Pick<Play, 'playId'> & Omit<PlayContext, 'initialState'>;
@@ -47,7 +49,7 @@ export function buildClosingGameFixture({
   const plays = [
     parsePlay({
       possessionTeamId: 'CLE',
-      initialPlayerId: null,
+      mainPlayerId: null,
       relatedPlayerId: null,
       relatedPlayerTeamId: null,
       yardGain: null,
@@ -61,7 +63,7 @@ export function buildClosingGameFixture({
     }),
     parsePlay({
       possessionTeamId: 'CLE',
-      initialPlayerId: null,
+      mainPlayerId: null,
       relatedPlayerId: null,
       relatedPlayerTeamId: null,
       yardGain: null,
@@ -75,7 +77,7 @@ export function buildClosingGameFixture({
     }),
     parsePlay({
       possessionTeamId: 'CLE',
-      initialPlayerId: null,
+      mainPlayerId: null,
       relatedPlayerId: null,
       relatedPlayerTeamId: null,
       yardGain: null,
@@ -89,7 +91,7 @@ export function buildClosingGameFixture({
     }),
     parsePlay({
       possessionTeamId: game.awayTeamId,
-      initialPlayerId: null,
+      mainPlayerId: null,
       relatedPlayerId: null,
       relatedPlayerTeamId: null,
       yardGain: null,
@@ -103,7 +105,7 @@ export function buildClosingGameFixture({
     }),
     parsePlay({
       possessionTeamId: game.awayTeamId,
-      initialPlayerId: null,
+      mainPlayerId: null,
       relatedPlayerId: null,
       relatedPlayerTeamId: null,
       yardGain: null,
@@ -175,7 +177,7 @@ export function buildClosingGameFixture({
     events: plays.flatMap(play => [
       parseEvent({
         possessionTeamId: play.possessionTeamId,
-        initialPlayerId: null,
+        mainPlayerId: null,
         relatedPlayerId: null,
         relatedPlayerTeamId: null,
         yardGain: null,
@@ -191,7 +193,7 @@ export function buildClosingGameFixture({
         ? [
             parseEvent({
               possessionTeamId: play.possessionTeamId,
-              initialPlayerId: null,
+              mainPlayerId: null,
               relatedPlayerId: null,
               relatedPlayerTeamId: null,
               yardGain: null,
@@ -257,4 +259,71 @@ export function checkClosingGameFixture(fixture: ClosingGameFixture): void {
       assert.equal(next.clockSecondsRemaining, endSeconds, 'Fixture stopped Clock cannot lose time');
     }
   }
+}
+
+/** A recorded kickoff and touchback; generation and Play participant selection remain outside this fixture. */
+export function buildKickoffTouchbackFixture() {
+  const game = parseGame({ gameId: 'gm0001', seasonId: 'TEST', week: 1, homeTeamId: 'CLE', awayTeamId: 'NE' });
+  const kicker = parsePlayer({
+    playerId: 'pl1002',
+    playerName: 'Example Kicker',
+    teamId: game.awayTeamId,
+    age: 25,
+    injuryStatus: 'healthy',
+    position: 'K',
+    detailedPosition: 'K',
+    playerUnit: 'kicking',
+    baseRatings: Object.fromEntries(ratingKeys.map(key => [key, 50])),
+  });
+  const play = parsePlay({
+    gameId: game.gameId,
+    playId: 1,
+    driveNumber: 1,
+    playOrder: 1,
+    playType: 'kickoff',
+    possessionTeamId: game.homeTeamId,
+    mainPlayerId: null,
+    relatedPlayerId: kicker.playerId,
+    relatedPlayerTeamId: kicker.teamId,
+    yardGain: null,
+    playDurationSeconds: 0,
+    clockRunStopAfterPlay: 'stopped',
+  });
+  const state = parseGameState({
+    gameId: game.gameId,
+    playId: 1,
+    gameStateSequence: 1,
+    homeTeamId: game.homeTeamId,
+    awayTeamId: game.awayTeamId,
+    possessionTeamId: game.homeTeamId,
+    homeScore: 0,
+    awayScore: 0,
+    homeTimeouts: 3,
+    awayTimeouts: 3,
+    down: null,
+    yardsToDown: null,
+    yardsToGoal: 35,
+    period: 'Q1',
+    clockSecondsRemaining: 900,
+    clockRunStopStatus: 'stopped',
+  });
+  const events = [
+    parseEvent({ ...play, eventId: 20, eventOrder: 1, eventName: 'kickoff', isPlayStart: true, isPlayEnd: false }),
+    parseEvent({ ...play, eventId: 3, eventOrder: 2, eventName: 'touchback', isPlayStart: false, isPlayEnd: true }),
+  ];
+  const fixture = {
+    game,
+    players: [kicker],
+    plays: [play],
+    states: [state],
+    events,
+    contexts: [{ initialState: state, possessionTeamIdAfterPlay: game.homeTeamId, scoredTouchdown: false }],
+    periodSeconds: { Q1: 900, Q2: 900, Q3: 900, Q4: 900, OT: 600 },
+    isComplete: false,
+    kickoffReceivingTeamIds: new Map([[1, game.homeTeamId]]),
+  };
+  checkGameStates(fixture);
+  checkPlays(fixture);
+  checkEvents({ ...fixture, games: [game] });
+  return fixture;
 }
