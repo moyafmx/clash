@@ -13,15 +13,31 @@ const input = {
   playId: 1,
   driveNumber: 1,
   playOrder: 1,
-  playType: 'kickoff',
+  playType: 'rush',
   playDurationSeconds: 0,
   clockRunStopAfterPlay: 'stopped',
 };
 
 test('parses all Play fields and rejects invalid values', () => {
   assert.deepEqual(parsePlay(input), input);
-  for (const playType of ['kickoff', 'pass', 'run', 'punt', 'fieldGoal', 'extraPoint', 'twoPointConversion', 'kneel'])
-    assert.equal(parsePlay({ ...input, playType }).playType, playType);
+  for (const playType of [
+    'kickoff',
+    'pass',
+    'rush',
+    'punt',
+    'fieldGoal',
+    'extraPoint',
+    'twoPointConversion',
+    'onsideKick',
+  ])
+    assert.equal(
+      parsePlay({
+        ...input,
+        playType,
+        ...(['kickoff', 'onsideKick'].includes(playType) ? { driveNumber: null, playOrder: null } : {}),
+      }).playType,
+      playType,
+    );
   for (const clockRunStopAfterPlay of ['running', 'stopped', 'expired'])
     assert.equal(parsePlay({ ...input, clockRunStopAfterPlay }).clockRunStopAfterPlay, clockRunStopAfterPlay);
   assert.equal(parsePlay({ ...input, playId: 998 }).playId, 998);
@@ -37,7 +53,7 @@ test('parses all Play fields and rejects invalid values', () => {
     { ...input, playId: 0 },
     { ...input, driveNumber: 0 },
     { ...input, playOrder: 0 },
-    { ...input, playType: 'onsideKick' },
+    { ...input, playType: 'run' },
     { ...input, clockRunStopAfterPlay: 'paused' },
   ])
     assert.throws(() => parsePlay(bad), TypeError);
@@ -45,12 +61,12 @@ test('parses all Play fields and rejects invalid values', () => {
 
 const game = parseGame({ gameId: 'gm0001', seasonId: 'TEST', week: 1, homeTeamId: 'CLE', awayTeamId: 'NE' });
 const plays = [
-  [1, 1, 1, 'kickoff'],
-  [2, 1, 2, 'run'],
-  [3, 1, 3, 'extraPoint'],
-  [4, 2, 1, 'kickoff'],
-  [5, 2, 2, 'pass'],
-  [6, 3, 1, 'run'],
+  [1, null, null, 'kickoff'],
+  [2, 1, 1, 'rush'],
+  [3, 1, 2, 'extraPoint'],
+  [4, null, null, 'kickoff'],
+  [5, 2, 1, 'pass'],
+  [6, 3, 1, 'rush'],
 ].map(([playId, driveNumber, playOrder, playType]) =>
   parsePlay({
     ...input,
@@ -73,7 +89,7 @@ function contextsFor(values: readonly Play[]): PlayContext[] {
         clockSecondsRemaining: 30,
       },
       possessionTeamIdAfterPlay: play.playId === 5 ? game.homeTeamId : team,
-      scoredTouchdown: play.playId === 2,
+      touchdownTeamId: play.playId === 2 ? play.possessionTeamId : null,
     };
   });
 }
@@ -112,15 +128,14 @@ test('rejects missing states, gaps, conflicting drive ownership, and invalid bou
     assert.throws(() => checkPlays({ plays: bad, contexts: contextsFor(bad) }));
   }
   const noTouchdown = contextsFor(plays);
-  noTouchdown[1].scoredTouchdown = false;
+  noTouchdown[1].touchdownTeamId = null;
   assert.throws(() => checkPlays({ plays, contexts: noTouchdown }), /conversion/i);
   const mixed = contextsFor(plays);
   mixed[1].initialState.possessionTeamId = game.awayTeamId;
   assert.throws(() => checkPlays({ plays, contexts: mixed }), /possession/i);
   const turnoverWrongGroup = plays.map(p => (p.playId === 6 ? parsePlay({ ...p, driveNumber: 2, playOrder: 3 }) : p));
   assert.throws(() => checkPlays({ plays: turnoverWrongGroup, contexts: contextsFor(turnoverWrongGroup) }), /drive/i);
-  const kickoffWrongGroup = plays.map(p => (p.playId === 4 ? parsePlay({ ...p, driveNumber: 1, playOrder: 4 }) : p));
-  assert.throws(() => checkPlays({ plays: kickoffWrongGroup, contexts: contextsFor(kickoffWrongGroup) }), /drive/i);
+  assert.throws(() => parsePlay({ ...plays[3], driveNumber: 1, playOrder: 4 }), /Drive/i);
   const conversionWrongGroup = plays.map(p => (p.playId === 3 ? parsePlay({ ...p, driveNumber: 2, playOrder: 1 }) : p));
   assert.throws(
     () => checkPlays({ plays: conversionWrongGroup, contexts: contextsFor(conversionWrongGroup) }),

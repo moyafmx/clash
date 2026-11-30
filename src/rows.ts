@@ -131,8 +131,8 @@ export interface PlayRow {
   yard_gain: Play['yardGain'];
   game_id: GameId;
   play_id: Play['playId'];
-  drive_number: number;
-  play_order: number;
+  drive_number: number | null;
+  play_order: number | null;
   play_type: Play['playType'];
   play_duration_seconds: number;
   clock_run_stop_after_play: Play['clockRunStopAfterPlay'];

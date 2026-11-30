@@ -51,7 +51,7 @@ async function insert(
 }
 async function addPlays(connection: DuckDBConnection): Promise<void> {
   await connection.run(
-    "INSERT INTO fact_plays VALUES ('gm0001',1,1,1,'run',5,'running','CLE',NULL,NULL,NULL,NULL),('gm0001',2,1,2,'run',5,'running','CLE',NULL,NULL,NULL,NULL),('gm0002',1,1,1,'run',5,'running','CLE',NULL,NULL,NULL,NULL)",
+    "INSERT INTO fact_plays VALUES ('gm0001',1,1,1,'rush',5,'running','CLE',NULL,NULL,NULL,NULL),('gm0001',2,1,2,'rush',5,'running','CLE',NULL,NULL,NULL,NULL),('gm0002',1,1,1,'rush',5,'running','CLE',NULL,NULL,NULL,NULL)",
   );
 }
 test('SQL stores ordered Events with independent identities scoped to their Play and Game', async () => {
@@ -161,7 +161,7 @@ test('Event fields survive TypeScript, real DuckDB, and flat JSON in Event order
         playId: 1,
         driveNumber: 1,
         playOrder: 1,
-        playType: 'run',
+        playType: 'rush',
         playDurationSeconds: 5,
         clockRunStopAfterPlay: 'running',
       }),
@@ -175,7 +175,7 @@ test('Event fields survive TypeScript, real DuckDB, and flat JSON in Event order
         playId: 2,
         driveNumber: 1,
         playOrder: 2,
-        playType: 'run',
+        playType: 'rush',
         playDurationSeconds: 5,
         clockRunStopAfterPlay: 'running',
       }),
@@ -189,19 +189,29 @@ test('Event fields survive TypeScript, real DuckDB, and flat JSON in Event order
         playId: 1,
         driveNumber: 1,
         playOrder: 1,
-        playType: 'run',
+        playType: 'rush',
         playDurationSeconds: 5,
         clockRunStopAfterPlay: 'running',
       }),
     ];
-    checkEvents({
-      games: ['gm0001', 'gm0002'].map(gameId =>
-        parseGame({ gameId, seasonId: 'TEST', week: gameId === 'gm0001' ? 1 : 2, homeTeamId: 'CLE', awayTeamId: 'NE' }),
-      ),
-      players: [],
-      plays,
-      events: parsed.map(parseEventRow),
-    });
+    assert.throws(
+      () =>
+        checkEvents({
+          games: ['gm0001', 'gm0002'].map(gameId =>
+            parseGame({
+              gameId,
+              seasonId: 'TEST',
+              week: gameId === 'gm0001' ? 1 : 2,
+              homeTeamId: 'CLE',
+              awayTeamId: 'NE',
+            }),
+          ),
+          players: [],
+          plays,
+          events: parsed.map(parseEventRow),
+        }),
+      /requires|Expected/,
+    );
   });
 });
 test('Event row mapping preserves all fields and reuses input validation', () => {

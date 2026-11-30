@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.7         | Draft  | 2026/11/28   |
+| 0.16        | Draft  | 2026/11/30   |
 
 Clash is an American football simulation engine that generates game events through weighted random rolls.
 
@@ -100,7 +100,7 @@ The entity that interprets and can judge or qualify a completed Play's Events, i
 Future versions may handle more complex scenarios, while the Rulebook's main responsibility remains interpreting Plays to determine the resulting Game State and valid next Play Types.
 
 **Play Sheet**:
-The entity both Teams use to select the setup for the next Play, using the same selection logic for each Team. For each Play, it selects a valid Play Type from the perspective of the Team with possession, then chooses each Team's Formation for that Play Type and its Players on Field. Play Type selection uses weighted randomness influenced by the Down, Yards To Down, Yards To Goal, both Teams' scores, Period, Clock and its status, and both Teams' remaining timeouts. Formation selection depends only on the Play Type; Player selection depends only on the Formation and Players' attributes and roles. Both selections can use weighted randomness, and injury status can make a Player unavailable.
+The entity both Teams use to select the setup for the next Play, using the same selection logic for each Team. For each Play, it selects a valid Play Type as the intended starting action from the perspective of the Team with possession, then chooses each Team's Formation for that action and its Players on Field; the recorded Play Type describes the action that occurs. Selection uses weighted randomness influenced by the Down, Yards To Down, Yards To Goal, both Teams' scores, Period, Clock and its status, and both Teams' remaining timeouts. Formation selection depends only on the selected action; Player selection depends only on the Formation and Players' attributes and roles. Both selections can use weighted randomness, and injury status can make a Player unavailable.
 
 **Yards To Down**:
 The distance the offense must gain for a first down.
@@ -117,15 +117,24 @@ The points a Team has accumulated in a Game.
 _Avoid_: Simulated Team Score
 
 **Drive**:
-A numbered grouping of consecutive Plays within a Game assigned to one Team, rather than an entity with its own identity. A kickoff starts the receiving Team's group; otherwise a possession-changing Play stays in the prior group, and a conversion stays with the touchdown group.
+A numbered grouping of Plays within a Game assigned to one Team, rather than an entity with its own identity. Kickoff and Onside Kick Plays belong to no Drive; the following scrimmage Play starts a new Drive for the Team with possession.
+
+**Transition Play**:
+A Play that belongs to no Drive: a Kickoff, an Onside Kick, or a conversion after a transition-play touchdown or defending-Team return touchdown.
 
 **Play Type**:
-A recipe for building Plays that describes which Events can occur and their possible sequences. Different Plays generated from the same Play Type can follow different branches and have different outcomes, influenced by weighted random rolls and relevant Player Attributes.
+A classification of a Play by its original action and scoring context, rather than the action intended. Later turnovers and returns do not change that classification; Two Point Conversion retains its conversion classification regardless of the action used.
 
-The initial Play Types are Kickoff, Pass, Run, Punt, Field Goal, Extra Point, Two Point Conversion, and Kneel.
+The initial Play Types are Kickoff, Rush, Pass, Punt, Extra Point, Field Goal, Two Point Conversion, and Onside Kick.
+
+**Onside Kick**:
+A Play Type for a kick intended for recovery by the kicking Team, governed separately from an ordinary Kickoff.
+
+**Rush**:
+A Play Type that includes rushing attempts, QB scrambles after a dropback, and kneels as distinct Event sequences.
 
 **Play**:
-A unit of action generated from one Play Type, with a defined start and end and one or more ordered Events.
+A unit of action with a defined start and end and one or more ordered Events, classified by one Play Type.
 
 **Down**:
 The value from 1 to 4 that identifies the offense's current attempt to gain a first down.
@@ -143,7 +152,7 @@ An optional Player associated with a Play or Event who belongs to its Possession
 An optional Player associated with a Play or Event who can belong to either participating Team, independently of whether a Main Player is recorded. When both Players are recorded, they are distinct.
 
 **Yard Gain**:
-The signed distance attributed to a Play or Event, with negative values for a loss and zero for no gain. Event Yard Gain is measured toward the Possession Team's opposing goal line; how Play Yard Gain is calculated remains undecided.
+The signed distance attributed to a Play or Event, with negative values for a loss and zero for no gain. Event movement is measured in its Possession Team's direction; Rush and Pass net movement is measured in the starting Team's direction, while a good Field Goal records kick distance.
 
 **Play Start**:
 The first Event of a Play.
@@ -155,11 +164,29 @@ The last Event of a Play. In a Play with one Event, that Event is both the Play 
 A kick that begins a kickoff Play, recorded as its own Event before the receiving action or outcome. The receiving Team is the Possession Team; the kicker can be recorded as the Related Player with no Main Player.
 
 **Touchback**:
-An outcome that awards the receiving Team possession at the field position specified by the Rulebook. In a kickoff Play, it follows the kickoff Event and can retain the kicker as the Related Player with no Main Player.
+An outcome that awards a Team possession at the field position specified by the Rulebook, including after a kick or a fumble into or through the opponent's end zone.
+
+**Tackle Inbounds**:
+An action ending ball-carrier movement inbounds, normally because an opponent brings the carrier down. It also marks specified recoveries without advance and can precede a scoring or conversion-result outcome.
+
+**Tackle Outbounds**:
+An action ending ball-carrier movement when an opponent forces the carrier out of bounds.
+
+**Player Outbounds**:
+An action ending ball-carrier movement when the carrier goes out of bounds without being forced out by an opponent.
+
+**Fair Catch**:
+A reception of a kick that ends the Play without a return.
+
+**Touchdown**:
+A scoring outcome in which a Player reaches or possesses the ball in the opposing Team's end zone, ending the Play.
+
+**Safety**:
+A scoring outcome that awards points to the opposing Team when the ball carrier is tackled in their own end zone.
 
 **Event Name**:
 The name of the action, outcome, or milestone recorded by an Event.
 
 **Snap**:
-The Event that starts a Play. Every Play except a Kickoff starts with a Snap as its first Event.
+The Event that starts a Play. Every Play except a Kickoff or Onside Kick starts with a Snap as its first Event.
 

@@ -7,7 +7,7 @@ const instance = await DuckDBInstance.create(process.argv[2] ?? 'database/nonsto
 const connection = await instance.connect();
 try {
   await checkStoredDatabase(connection);
-  console.log('Database relationships valid: Play/Game State and ordered Play/Events');
+  console.log('Database records valid: relationships, Play Types, Drives, and Clock continuity');
 } finally {
   connection.closeSync();
   instance.closeSync();

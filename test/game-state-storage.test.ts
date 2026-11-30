@@ -22,7 +22,15 @@ async function withDb(run: (connection: DuckDBConnection) => Promise<void>): Pro
 
 import { checkStoredDatabase, checkStoredPlayStates } from '../src/db-validation.ts';
 import { parseGameState } from '../src/model.ts';
-import { eventToRow, gameStateToRow, parseEventRow, parseGameStateRow, parsePlayRow, playToRow } from '../src/rows.ts';
+import {
+  eventToRow,
+  gameStateToRow,
+  parseEventRow,
+  parseGameStateRow,
+  parsePlayRow,
+  playerToRow,
+  playToRow,
+} from '../src/rows.ts';
 
 import { buildClosingGameFixture, checkClosingGameFixture } from './support/game-fixtures.ts';
 
@@ -162,6 +170,15 @@ test('initial, kickoff, conversion, and final states survive DuckDB and JSON wit
   for (const fixture of [buildClosingGameFixture(), buildClosingGameFixture({ conversion: 'twoPointConversion' })]) {
     const { plays, states } = fixture;
     await withDb(async connection => {
+      for (const player of fixture.players) {
+        const data = playerToRow(player);
+        await connection.run(
+          `INSERT INTO dim_players (${Object.keys(data).join(',')}) VALUES (${Object.keys(data)
+            .map(() => '?')
+            .join(',')})`,
+          Object.values(data),
+        );
+      }
       for (const play of plays) {
         const data = playToRow(play);
         await connection.run(
@@ -244,14 +261,14 @@ test('SQL validates both directions of the one-to-one relationship using the ful
     // Final states have no Play and must not be reported as orphans.
     await insert(connection, final);
     await checkStoredPlayStates(connection);
-    await connection.run("INSERT INTO fact_plays VALUES ('gm0001',1,1,1,'run',6,'running','CLE',NULL,NULL,NULL,NULL)");
+    await connection.run("INSERT INTO fact_plays VALUES ('gm0001',1,1,1,'rush',6,'running','CLE',NULL,NULL,NULL,NULL)");
     await assert.rejects(checkStoredPlayStates(connection), /gm0001.*1.*missing_initial_game_state/);
     await insert(connection, row);
     await checkStoredPlayStates(connection);
     await insert(connection, { ...row, play_id: 2, game_state_sequence: 2 });
     await assert.rejects(checkStoredPlayStates(connection), /gm0001.*2.*missing_play/);
     await connection.run("DELETE FROM fact_game_states WHERE game_id='gm0001' AND play_id=2");
-    await connection.run("INSERT INTO fact_plays VALUES ('gm0002',1,1,1,'run',6,'running','CLE',NULL,NULL,NULL,NULL)");
+    await connection.run("INSERT INTO fact_plays VALUES ('gm0002',1,1,1,'rush',6,'running','CLE',NULL,NULL,NULL,NULL)");
     await assert.rejects(checkStoredPlayStates(connection), /gm0002.*1.*missing_initial_game_state/);
     await insert(connection, { ...row, game_id: 'gm0002' });
     await checkStoredPlayStates(connection);
@@ -259,7 +276,7 @@ test('SQL validates both directions of the one-to-one relationship using the ful
     await assert.rejects(insert(connection, row), /Constraint Error/);
     await assert.rejects(insert(connection, final), /Constraint Error/);
     await assert.rejects(
-      connection.run("INSERT INTO fact_plays VALUES ('gm0001',1,1,1,'run',6,'running','CLE',NULL,NULL,NULL,NULL)"),
+      connection.run("INSERT INTO fact_plays VALUES ('gm0001',1,1,1,'rush',6,'running','CLE',NULL,NULL,NULL,NULL)"),
       /Constraint Error/,
     );
     // Matching counts in different Games do not constitute a relationship.

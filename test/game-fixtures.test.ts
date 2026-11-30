@@ -27,7 +27,7 @@ test('rejects a stopped Clock losing time between consecutive Plays', () => {
 });
 test('rejects a conversion without its touchdown and missing state partners', () => {
   const fixture = buildClosingGameFixture();
-  fixture.outcomes = fixture.outcomes.map(outcome => ({ ...outcome, scoredTouchdown: false }));
+  fixture.outcomes = fixture.outcomes.map(outcome => ({ ...outcome, touchdownTeamId: null }));
   assert.throws(() => checkClosingGameFixture(fixture), /conversion/i);
   const missing = buildClosingGameFixture();
   missing.states = missing.states.filter(state => state.playId !== 3);

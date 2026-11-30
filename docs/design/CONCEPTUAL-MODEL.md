@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.13        | Draft  | 2026/11/28   |
+| 0.18        | Draft  | 2026/11/30   |
 
 This initial model describes the record of a football game. It uses the language in the [Clash glossary](../../GLOSSARY.md). Play Type scripts and Rulebook behavior are outside this model.
 
@@ -15,7 +15,7 @@ Each Team, Player, Game, Play, Event, and Game State has its own identity. Corre
 | **Team** | `teamId`; `teamCode`; `teamName`; `region`. |
 | **Player** | `playerId`; `playerName`; `teamId` of the current Team; Detailed Position, which determines Player Position and Player Unit; age; injury status; Base Ratings. |
 | **Game** | `gameId`; `seasonId` of its Season; `week` in that Season; `homeTeamId` and `awayTeamId` for the two participating Teams. |
-| **Play** | Composite identity `(gameId, playId)`; `driveNumber` grouping; `playOrder` within the group; `playType`; `playDurationSeconds`; `clockRunStopAfterPlay` (running, stopped, or expired); Possession Team; optional Main Player, Related Player and its Team, and Yard Gain. |
+| **Play** | Composite identity `(gameId, playId)`; optional `driveNumber` grouping and `playOrder` within the group; `playType`; `playDurationSeconds`; `clockRunStopAfterPlay` (running, stopped, or expired); Possession Team; optional Main Player, Related Player and its Team, and Yard Gain. |
 | **Event** | Composite identity `(gameId, playId, eventId)`; `eventName`; `eventOrder` in its Play. Possession Team; optional Main Player, Related Player and its Team, and Yard Gain; Play Start and Play End markers. |
 | **Game State** | Composite identity: its Game and Play (or the reserved final-state marker); state sequence matching the Play number; home and away Teams, scores, possession, down, Yards To Down, Yards To Goal, Period, remaining Clock seconds and running/stopped/expired status, and timeouts. |
 
@@ -31,7 +31,7 @@ Season is not yet an entity: every Game records the name of its Season, and `sea
 
 Teams and Players do not yet depend on a Season. A Game in any Season uses the current Players of its Teams; Players are expected to gain a Season later.
 
-A Play's type identifies it as a Kickoff, Pass, or another kind of Play. The scripts for Play Types are maintained and versioned in code; Play Type is not an entity in this model.
+A Play's type classifies the original action that occurred and its scoring context, not its intended action. A QB scramble after a dropback is Rush; sacks and direct dropback fumbles remain Pass. Later turnover returns do not change the original-action classification. Two Point Conversion retains its conversion classification regardless of whether the action is a run, pass, sack, or turnover. Play Type is not an entity in this model; generation scripts are maintained and versioned in code.
 
 ## Relationships and cardinalities
 
@@ -39,12 +39,12 @@ A Play's type identifies it as a Kickoff, Pass, or another kind of Play. The scr
 - A Game has exactly two Teams; each Drive is assigned to one of those teams.
 - Every Game belongs to exactly one Season and one Week of that Season. Within a Season, a Team plays at most one Game per Week; a Week without a Game is that Team's bye.
 - A Game has zero or more ordered Plays; each Play belongs to exactly one Game.
-- Drive is a grouping property of Play, not an entity. Plays in the same Game share a drive number to form a Drive. Play numbers and drive numbers are consecutive from 1 within a Game; Play order is consecutive from 1 within each group. All Plays in a group have the same possessing Team in their Initial Game States.
+- Drive is an optional grouping property of Play, not an entity. Plays in the same Game can share a drive number to form a Drive. Transition Plays belong to no Drive and have no order within a Drive. Play numbers include all Plays and are consecutive from 1 within a Game; Drive numbers count only actual Drives, and Play order is consecutive from 1 within each Drive. All Plays in a Drive have the same possessing Team in their Initial Game States.
 - A Play has one or more ordered Events; each Event belongs to exactly one Play. Event identity stays stable independently of ordering; IDs may have gaps, while Event order is unique and consecutive from 1 within a Play. Plays and their Events are normally recorded together and cardinality is validated over the complete batch.
 - Each Play has exactly one Initial Game State, and each Initial Game State is associated with exactly one Play. It belongs to the same Game as the Play.
 - Every Game State belongs to exactly one Game. An incomplete Game has no final Game State; a completed Game has exactly one final Game State. The final Game State has no associated Play.
 
-The final Game State retains possession and field position, has an expired Clock with zero seconds remaining, and has no Down or Yards To Down. Down and Yards To Down are also absent for kickoff and conversion Plays. Initial Game States always have a positive Clock.
+The final Game State retains possession and field position, has an expired Clock with zero seconds remaining, and has no Down or Yards To Down. Down and Yards To Down are also absent for Kickoff, Onside Kick, and conversion Plays. Initial Game States always have a positive Clock.
 
 A Play and its Initial Game State are separate records matched by `(gameId, playId)`. Duration cannot exceed the initial Clock; consuming all remaining seconds gives expired status, otherwise status is running or stopped.
 
@@ -54,17 +54,19 @@ A Play records the Team with possession at its start, matching its Initial Game 
 
 A Play or Event has zero, one, or two associated Players. The Main Player belongs to its Possession Team. A Related Player can be recorded independently of a Main Player and belongs to either participating Team. When both Players are recorded, they are distinct. Its Team is recorded with the reference. Player membership uses the current Team Roster, as elsewhere in this model.
 
-For an interception Event, possession still identifies the passing Team, the Main Player can be the QB, and the Related Player the interceptor. A subsequent return Event identifies the intercepting Team as possessing and the interceptor as its Main Player. Play participant-selection rules remain deferred.
+For an interception Event, possession still identifies the passing Team, the Main Player is the QB, and the Related Player is the interceptor. In Pass, a possession-change Event precedes the return, which identifies the intercepting Team as possessing and the interceptor as Main Player. Two Point Conversion instead ends with its failed-result Event and no possession change or return. Participant assignments are defined in the Play Type tables; the process for selecting Players remains deferred.
 
-Yard Gain is optional for both Plays and Events. Negative values represent a loss. Event Yard Gain is measured toward the Possession Team's opposing goal line. Play Yard Gain calculation remains deferred.
+Yard Gain is optional for both Plays and Events. Negative movement represents a loss. Event Yard Gain is measured toward the Possession Team's opposing goal line. Rush and Pass Play Yard Gain record net field movement in the starting Possession Team's direction; kneels record zero for simplicity. A good Field Goal records NFL kick distance, while a missed or blocked Field Goal has no Play Yard Gain. Other Play Types have no Play Yard Gain. See the [Play Type design](./PLAY-TYPES.md) for all eight confirmed branch and participant tables.
 
 Every Play has exactly one Play Start marker on its first Event and exactly one Play End marker on its last Event. A single-Event Play has both markers. The first Event's Possession Team matches the Play's. All bookkeeping Events continue to belong to a Play.
 
 ## Drive boundaries
 
-A kickoff Play starts a new Drive assigned to the receiving team. The receiving team has possession in that Play's Initial Game State. A kickoff always results in the receiving team taking control in this initial model. The kick is a separate Event that can record the kicker as Related Player with no Main Player. Receiving actions and outcomes follow the kick. For a kickoff followed by a touchback, the kickoff Event starts the Play and the touchback Event ends it; both can record the kicker as Related Player with no Main Player. Both Events retain receiving-team possession.
+Kickoff and Onside Kick are Transition Plays outside all Drives. A Kickoff starts with receiving-team possession and retains receiving-team control. Onside Kick starts with kicking-team possession, retained on success and changed to the receiving Team on failure. The next scrimmage Play starts a new Drive assigned to the Team with possession, regardless of which Team possessed before the transition.
 
-For a non-kickoff Play that changes possession, the Play belongs to the Drive of the team that possessed the ball when the Play began; the next Drive starts with the next Play. A conversion attempt after a touchdown belongs to the touchdown Drive.
+The kick is a separate Event that can record the kicker as Related Player with no Main Player. For a Kickoff followed by a touchback, the kickoff Event starts the Play and the touchback Event ends it; both can record the kicker as Related Player with no Main Player. Both Events retain receiving-team possession.
+
+For a Drive Play that changes possession, the Play belongs to the Drive of the Team that possessed the ball when it began; the next scrimmage Play starts the new Possession Team's Drive. A conversion after a touchdown by that Drive's Team stays with the touchdown group. A conversion after a transition-play touchdown or defending-Team return touchdown is a Transition Play outside Drives. The return touchdown itself remains in the original Play's Drive. [ADR-0003](../adr/0003-transition-plays-outside-drives.md) records the grouping decision.
 
 ## Clock between Plays
 
@@ -74,6 +76,11 @@ Clock means the Game Clock, never the Play Clock or a real-life clock. Play Dura
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.18    | 2026/11/30 | Confirm defensive-score conversions outside Drives and reconcile all eight Play Types, Yard Gain conventions, and participant rules. |
+| 0.17    | 2026/11/30 | Place conversions after transition-play touchdowns outside Drives and identify defensive-score conversion grouping as open. |
+| 0.16    | 2026/11/30 | Place Kickoff and Onside Kick outside Drives as Transition Plays and start Drives on subsequent scrimmage Plays. |
+| 0.15    | 2026/11/30 | Classify Plays by actual original action, including scrambles as Rush, independently of later returns. |
+| 0.14    | 2026/11/30 | Define Rush net Play Yard Gain and link the developing Play Type design. |
 | 0.13    | 2026/11/28 | Rename Main Player, allow Related Player without Main Player, and record kickoff separately from its outcome. |
 | 0.12    | 2026/11/28 | Add Play and Event possession, optional Players and Yard Gain, Event boundary markers, and shared concept naming. |
 | 0.11    | 2026/11/28 | Define core Event identity, Event Name, and ordering independently of identity. |

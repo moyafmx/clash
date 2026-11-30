@@ -23,8 +23,8 @@ import {
   playerToRow,
   playToRow,
 } from '../src/rows.ts';
-
 import { buildKickoffTouchbackFixture } from './support/game-fixtures.ts';
+import { makePlayCase } from './support/play-cases.ts';
 
 const game = parseGame({ gameId: 'gm0001', seasonId: 'TEST', week: 1, homeTeamId: 'CLE', awayTeamId: 'NE' });
 const players = [
@@ -144,45 +144,25 @@ test('complete batches enforce Game participation, existing Players, and current
 });
 
 test('interception and return preserve possession before each Event and validate the boundary markers', () => {
-  const play = parsePlay({
-    ...playInput,
-    mainPlayerId: 'pl1000',
-    relatedPlayerId: 'pl1001',
-    relatedPlayerTeamId: 'CLE',
-    yardGain: -8,
-  });
-  const first = parseEvent({ ...eventInput, isPlayEnd: false });
-  const interception = parseEvent({
-    ...eventInput,
-    eventId: 7,
-    eventOrder: 2,
-    eventName: 'interception',
-    isPlayStart: false,
-    isPlayEnd: false,
-    mainPlayerId: 'pl1000',
-    relatedPlayerId: 'pl1002',
-    relatedPlayerTeamId: 'NE',
-    yardGain: 15,
-  });
-  const last = parseEvent({
-    ...eventInput,
-    eventId: 3,
-    eventOrder: 3,
-    eventName: 'return',
-    isPlayStart: false,
-    possessionTeamId: 'NE',
-    mainPlayerId: 'pl1002',
-    yardGain: 23,
-  });
-  const validate = (events: ReturnType<typeof parseEvent>[]) =>
-    checkEvents({ games: [game], players, plays: [play], events });
-  validate([last, first, interception]);
-  for (const patch of [{ isPlayStart: false }, { isPlayEnd: true }, { possessionTeamId: 'NE' }])
-    assert.throws(() => validate([parseEvent({ ...first, ...patch }), interception, last]), /flags|possession/);
-  for (const patch of [{ isPlayStart: true }, { isPlayEnd: true }])
-    assert.throws(() => validate([first, parseEvent({ ...interception, ...patch }), last]), /flags/);
-  assert.throws(() => validate([first, interception, parseEvent({ ...last, isPlayEnd: false })]), /flags/);
-  validate([parseEvent(eventInput)]);
+  const fixture = makePlayCase('pass', [
+    'snap',
+    'dropback',
+    'interception',
+    'possessionChange',
+    'interceptionReturn',
+    'tackleInbounds',
+  ]);
+  const first = fixture.events[0];
+  const events = fixture.events;
+  const validate = (values: typeof events) => checkEvents({ ...fixture, events: values });
+  validate([...events].reverse());
+  for (const patch of [{ isPlayStart: false }, { isPlayEnd: true }, { possessionTeamId: game.awayTeamId }])
+    assert.throws(
+      () => validate([parseEvent({ ...first, ...patch }), ...events.slice(1)]),
+      /flags|possession|membership/,
+    );
+  assert.throws(() => validate(events.map(e => parseEvent({ ...e, isPlayEnd: false }))), /flags/);
+  assert.throws(() => validate([parseEvent(eventInput)]));
 });
 
 test('real DuckDB and JSON preserve Players, negative Yard Gain, and Booleans and reject invalid relationships', async () => {
@@ -280,7 +260,8 @@ test('real DuckDB and JSON preserve Players, negative Yard Gain, and Booleans an
     );
     await assert.rejects(checkStoredPlayStates(connection), /possession_mismatch/);
     await connection.run("UPDATE fact_game_states SET possession_team_id='CLE'");
-    await checkStoredDatabase(connection);
+    await checkStoredPlayStates(connection);
+    await assert.rejects(checkStoredDatabase(connection), /requires|Expected/);
   } finally {
     connection.closeSync();
     instance.closeSync();

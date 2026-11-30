@@ -35,7 +35,7 @@ const row = {
   play_id: 1,
   drive_number: 1,
   play_order: 1,
-  play_type: 'kickoff',
+  play_type: 'rush',
   play_duration_seconds: 0,
   clock_run_stop_after_play: 'stopped',
 };
@@ -65,7 +65,7 @@ test('SQL stores Plays and enforces composite identity, order, references, and r
     { drive_number: 0 },
     { play_order: 0 },
     { play_duration_seconds: -1 },
-    { play_type: 'onsideKick' },
+    { play_type: 'run' },
     { clock_run_stop_after_play: 'paused' },
     ...Object.keys(row)
       .filter(key => !['main_player_id', 'related_player_id', 'related_player_team_id', 'yard_gain'].includes(key))
@@ -76,7 +76,16 @@ test('SQL stores Plays and enforces composite identity, order, references, and r
 
 test('all Play Types and Clock statuses survive TypeScript, DuckDB, and JSON', async () => {
   const game = parseGame({ gameId: 'gm0001', seasonId: 'TEST', week: 1, homeTeamId: 'CLE', awayTeamId: 'NE' });
-  for (const playType of ['kickoff', 'pass', 'run', 'punt', 'fieldGoal', 'extraPoint', 'twoPointConversion', 'kneel'])
+  for (const playType of [
+    'kickoff',
+    'pass',
+    'rush',
+    'punt',
+    'fieldGoal',
+    'extraPoint',
+    'twoPointConversion',
+    'onsideKick',
+  ])
     for (const clockRunStopAfterPlay of ['running', 'stopped', 'expired']) {
       const conversion = playType === 'extraPoint' || playType === 'twoPointConversion';
       const play = parsePlay({
@@ -87,8 +96,8 @@ test('all Play Types and Clock statuses survive TypeScript, DuckDB, and JSON', a
         yardGain: null,
         gameId: game.gameId,
         playId: conversion ? 2 : 1,
-        driveNumber: 1,
-        playOrder: conversion ? 2 : 1,
+        driveNumber: ['kickoff', 'onsideKick'].includes(playType) ? null : 1,
+        playOrder: ['kickoff', 'onsideKick'].includes(playType) ? null : conversion ? 2 : 1,
         playType,
         playDurationSeconds: clockRunStopAfterPlay === 'expired' ? 30 : 0,
         clockRunStopAfterPlay,
@@ -99,7 +108,7 @@ test('all Play Types and Clock statuses survive TypeScript, DuckDB, and JSON', a
               ...play,
               playId: 1,
               playOrder: 1,
-              playType: 'run',
+              playType: 'rush',
               playDurationSeconds: 0,
               clockRunStopAfterPlay: 'stopped',
             }),
@@ -115,7 +124,7 @@ test('all Play Types and Clock statuses survive TypeScript, DuckDB, and JSON', a
           clockSecondsRemaining: 30,
         },
         possessionTeamIdAfterPlay: game.homeTeamId,
-        scoredTouchdown: conversion && item.playId === 1,
+        touchdownTeamId: conversion && item.playId === 1 ? game.homeTeamId : null,
       }));
       checkPlays({ plays: sequence, contexts });
       await withDb(async connection => {
@@ -141,7 +150,7 @@ test('row mapping rejects malformed Play rows and preserves the exact field name
     playId: 1,
     driveNumber: 1,
     playOrder: 1,
-    playType: 'kickoff',
+    playType: 'rush',
     playDurationSeconds: 0,
     clockRunStopAfterPlay: 'stopped',
   });

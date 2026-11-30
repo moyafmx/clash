@@ -86,11 +86,11 @@ CREATE TABLE dim_players (
 CREATE TABLE fact_plays (
     game_id varchar(6) NOT NULL REFERENCES dim_games (game_id),
     play_id integer NOT NULL CHECK (play_id BETWEEN 1 AND 998),
-    drive_number integer NOT NULL CHECK (drive_number > 0),
-    play_order integer NOT NULL CHECK (play_order > 0),
+    drive_number integer CHECK (drive_number > 0),
+    play_order integer CHECK (play_order > 0),
     play_type varchar(18) NOT NULL CHECK (play_type IN (
-        'kickoff', 'pass', 'run', 'punt', 'fieldGoal',
-        'extraPoint', 'twoPointConversion', 'kneel'
+        'kickoff', 'pass', 'rush', 'punt', 'fieldGoal',
+        'extraPoint', 'twoPointConversion', 'onsideKick'
     )),
     play_duration_seconds integer NOT NULL CHECK (play_duration_seconds >= 0),
     clock_run_stop_after_play varchar(7) NOT NULL
@@ -106,6 +106,10 @@ CREATE TABLE fact_plays (
            (related_player_id IS NOT NULL AND related_player_team_id IS NOT NULL)),
     CHECK (main_player_id <> related_player_id),
     PRIMARY KEY (game_id, play_id),
+    CHECK ((drive_number IS NULL AND play_order IS NULL) OR (drive_number IS NOT NULL AND play_order IS NOT NULL)),
+    CHECK (CASE WHEN play_type IN ('kickoff', 'onsideKick') THEN drive_number IS NULL
+                WHEN play_type IN ('extraPoint', 'twoPointConversion') THEN TRUE
+                ELSE drive_number IS NOT NULL END),
     UNIQUE (game_id, drive_number, play_order)
 );
 

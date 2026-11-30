@@ -103,7 +103,7 @@ const play = parsePlay({
   playId: 1,
   driveNumber: 1,
   playOrder: 1,
-  playType: 'run',
+  playType: 'rush',
   playDurationSeconds: 6,
   clockRunStopAfterPlay: 'running',
 });
@@ -121,7 +121,7 @@ test('checks Game, Play, Clock limits, completion, and final situation using sup
   });
   checkPlays({
     plays: [play],
-    contexts: [{ initialState: initial, possessionTeamIdAfterPlay: game.homeTeamId, scoredTouchdown: false }],
+    contexts: [{ initialState: initial, possessionTeamIdAfterPlay: game.homeTeamId, touchdownTeamId: null }],
   });
   verify([], { plays: [] });
   assert.throws(() => verify([initial, final]), /complete/i);
@@ -153,13 +153,17 @@ test('checks Game, Play, Clock limits, completion, and final situation using sup
 });
 test('validates kickoff receiver and null down/distance for kickoff and conversion states', () => {
   const state = parseGameState({ ...input, down: null, yardsToDown: null });
-  for (const playType of ['kickoff', 'extraPoint', 'twoPointConversion']) {
-    const special = parsePlay({ ...play, playType });
+  for (const playType of ['kickoff', 'onsideKick', 'extraPoint', 'twoPointConversion']) {
+    const special = parsePlay({
+      ...play,
+      playType,
+      ...(['kickoff', 'onsideKick'].includes(playType) ? { driveNumber: null, playOrder: null } : {}),
+    });
     const context = { plays: [special], kickoffReceivingTeamIds: new Map([[1, game.homeTeamId]]) };
     verify([state], context);
     assert.throws(() => verify([parseGameState(input)], context), /down/i);
   }
-  const kickoff = parsePlay({ ...play, playType: 'kickoff' });
+  const kickoff = parsePlay({ ...play, playType: 'kickoff', driveNumber: null, playOrder: null });
   assert.throws(() => verify([state], { plays: [kickoff] }), /receiving Team/i);
   assert.throws(
     () => verify([state], { plays: [kickoff], kickoffReceivingTeamIds: new Map([[1, game.awayTeamId]]) }),

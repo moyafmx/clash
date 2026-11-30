@@ -1,0 +1,279 @@
+import { readFileSync } from 'node:fs';
+import type { PlayerId, PlayType, TeamId } from '../../src/model.ts';
+import { parseEvent, parseGame, parsePlay, parsePlayer, ratingKeys } from '../../src/model.ts';
+
+const roles = { qb: 0, runner: 1, center: 2, kicker: 3, punter: 4, holder: 5, tackler: 6, snapper: 7 };
+export const caseGame = parseGame({ gameId: 'gm0001', seasonId: 'TEST', week: 1, homeTeamId: 'CLE', awayTeamId: 'NE' });
+const home = caseGame.homeTeamId;
+const away = caseGame.awayTeamId;
+const opposite = (team: TeamId) => (team === home ? away : home);
+export const casePlayers = [home, away].flatMap(team =>
+  Object.entries(roles).map(([role, offset]) => {
+    const position =
+      role === 'kicker' || role === 'punter'
+        ? 'K'
+        : role === 'center' || role === 'snapper'
+          ? 'OL'
+          : role === 'runner'
+            ? 'RB'
+            : 'QB';
+    return parsePlayer({
+      playerId: `pl${(team === home ? 1000 : 1100) + offset}`,
+      teamId: team,
+      playerName: `${team} ${role}`,
+      position,
+      detailedPosition: role === 'punter' ? 'P' : role === 'center' ? 'C' : role === 'snapper' ? 'LS' : position,
+      playerUnit: ['kicker', 'punter', 'snapper'].includes(role) ? 'kicking' : 'offense',
+      age: 25,
+      injuryStatus: 'healthy',
+      baseRatings: Object.fromEntries(ratingKeys.map(key => [key, 50])),
+    });
+  }),
+);
+function id(role: keyof typeof roles, team = home): PlayerId {
+  const player = casePlayers.find(p => p.playerName === `${team} ${role}`);
+  if (!player) throw new Error('Missing test Player');
+  return player.playerId;
+}
+
+/** Independent branch examples use the confirmed document, never the implementation's grammar. */
+export function documentedBranches(type: PlayType): string[][] {
+  const headings = {
+    kickoff: 'Kickoff',
+    rush: 'Rush',
+    pass: 'Pass',
+    punt: 'Punt',
+    extraPoint: 'Extra Point',
+    fieldGoal: 'Field Goal',
+    twoPointConversion: 'Two Point Conversion',
+    onsideKick: 'Onside Kick',
+  };
+  const section = readFileSync('docs/design/PLAY-TYPES.md', 'utf8')
+    .split(`## ${headings[type]}\n`)[1]
+    .split('\n## ')[0];
+  const table = section.split('### Branch participants\n')[1];
+  const macros: Record<string, string[]> = {
+    P: ['snap → handoff → run', 'snap → run', 'snap → dropback → run'],
+    C: ['snap → dropback → passComplete'],
+    K: [type === 'twoPointConversion' ? 'snap → run' : 'snap → dropback → sack'],
+    D: ['snap → dropback'],
+    I: ['snap → dropback → interception → possessionChange → interceptionReturn'],
+    H: ['snap → handoff → run'],
+    R: ['snap → dropback → run'],
+    S: ['snap → dropback → sack'],
+    N: ['snap → punt → possessionChange → puntReturn'],
+    BReturn: ['snap → punt → puntBlocked → puntLost → possessionChange → puntReturn'],
+    BR: ['snap → fieldGoalKick → fieldGoalBlocked → fieldGoalLost → possessionChange → fieldGoalReturn'],
+    F:
+      type === 'onsideKick'
+        ? ['onsideKick → onsideKickFailed → possessionChange → onsideKickReturn']
+        : type === 'twoPointConversion'
+          ? ['H', 'K', 'R', 'C', 'S', 'D']
+          : ['C', 'K', 'D'],
+  };
+  function expand(tokens: string[]): string[][] {
+    const [first, ...rest] = tokens;
+    return macros[first] ? macros[first].flatMap(value => expand([...value.split(' → '), ...rest])) : [tokens];
+  }
+  return table
+    .split('\n')
+    .filter(line => line.startsWith('| `'))
+    .flatMap(line => {
+      const column = line.split('|')[1];
+      return [...column.matchAll(/`([^`]+)`/g)].flatMap(match => expand(match[1].split(' → ')));
+    });
+}
+
+export function makePlayCase(type: PlayType, sequence: readonly string[]) {
+  let team = home;
+  let carrier = id('qb');
+  let recoverer = carrier;
+  let terminalRecovery = false;
+  let net = 0;
+  const qb = id('qb');
+  const kicker = id(type === 'punt' ? 'punter' : 'kicker', type === 'kickoff' ? away : home);
+  let main: PlayerId | null = ['punt', 'extraPoint', 'fieldGoal', 'onsideKick'].includes(type)
+    ? kicker
+    : type === 'kickoff'
+      ? null
+      : qb;
+  let related: PlayerId | null = type === 'kickoff' ? kicker : null;
+  const blocked = sequence.some(n => n.endsWith('Blocked'));
+  const touchback = sequence.includes('touchback');
+  const events = sequence.map((annotated, index) => {
+    const name = annotated.replace(/\([AB]\)/, '');
+    let m: PlayerId | null = null;
+    let r: PlayerId | null = null;
+    let gain: number | null = null;
+    if (name === 'snap') {
+      m = id(type === 'punt' ? 'punter' : ['extraPoint', 'fieldGoal'].includes(type) ? 'holder' : 'qb');
+      r = id(['punt', 'extraPoint', 'fieldGoal'].includes(type) ? 'snapper' : 'center');
+    } else if (name === 'dropback') m = qb;
+    else if (name === 'handoff') {
+      carrier = id('runner');
+      m = carrier;
+      r = qb;
+      main = carrier;
+      related = qb;
+    } else if (name === 'run') {
+      m = carrier;
+      gain = type === 'twoPointConversion' ? 2 : 8;
+    } else if (name === 'kneel') {
+      m = qb;
+      gain = 0;
+    } else if (name === 'passComplete') {
+      m = qb;
+      r = id('runner');
+      carrier = r;
+      main = qb;
+      related = r;
+      gain = type === 'twoPointConversion' ? 2 : 8;
+    } else if (name === 'passIncomplete') {
+      m = qb;
+      r = id('runner');
+      related = r;
+      gain = 0;
+    } else if (name === 'sack') {
+      m = qb;
+      r = id('tackler', away);
+      related = r;
+      gain = -7;
+    } else if (name === 'interception') {
+      m = qb;
+      r = id('runner', away);
+      recoverer = r;
+      carrier = r;
+      related = r;
+      gain = touchback ? 60 : 15;
+    } else if (name === 'kickoff' || name === 'onsideKick') {
+      r = kicker;
+      gain = name === 'kickoff' ? -65 : 12;
+    } else if (name === 'punt' || name === 'fieldGoalKick' || name === 'extraPointKick') {
+      m = kicker;
+      gain = name === 'punt' ? (blocked ? -7 : touchback ? 60 : 45) : name === 'fieldGoalKick' && blocked ? -7 : null;
+    } else if (name.endsWith('Blocked')) {
+      m = kicker;
+      r = id('tackler', away);
+      related = r;
+    } else if (name === 'fumble') {
+      m = carrier;
+    } else if (
+      [
+        'fumbleRecovered',
+        'fumbleLost',
+        'puntRecovered',
+        'puntLost',
+        'fieldGoalRecovered',
+        'fieldGoalLost',
+        'onsideKickSuccessful',
+        'onsideKickFailed',
+      ].includes(name)
+    ) {
+      const owner = annotated.endsWith('(A)')
+        ? home
+        : annotated.endsWith('(B)')
+          ? away
+          : name === 'fumbleRecovered'
+            ? team
+            : name === 'fumbleLost'
+              ? opposite(team)
+              : name.endsWith('Recovered') || name === 'onsideKickSuccessful'
+                ? home
+                : away;
+      r = id('runner', owner);
+      recoverer = r;
+      carrier = r;
+      terminalRecovery = true;
+      if (type === 'onsideKick') related = r;
+    } else if (name === 'possessionChange') {
+      const unrecovered =
+        sequence[index - 1]?.replace(/\([AB]\)/, '') === 'fumble' || sequence[index - 1]?.endsWith('Outbounds');
+      const noReturn = ['touchback', 'puntDowned', 'puntOutbounds'].includes(sequence[index + 1] ?? '');
+      r = unrecovered || (type === 'punt' && !blocked && noReturn) ? null : recoverer;
+      if (type === 'punt' && !blocked && sequence[index - 1] === 'punt' && !noReturn) {
+        recoverer = id('runner', away);
+        carrier = recoverer;
+        r = recoverer;
+      }
+    } else if (name.endsWith('Return')) {
+      if (name === 'kickoffReturn') {
+        carrier = id('runner');
+        main = carrier;
+      }
+      m = carrier;
+      gain = name === 'interceptionReturn' && touchback ? 0 : 20;
+      terminalRecovery = false;
+      if (type === 'punt' && !blocked) related = carrier;
+    } else if (name === 'fairCatch') {
+      m = id('runner', team);
+      if (type === 'kickoff') main = m;
+      if (type === 'punt') related = m;
+    } else if (name === 'touchback') {
+      if (type === 'kickoff' || type === 'punt') r = kicker;
+      else if (sequence.includes('interceptionReturn') || sequence.some(n => n.startsWith('fumbleLost'))) m = carrier;
+    } else if (name === 'puntOutbounds' || name === 'fieldGoalOutbounds') r = kicker;
+    else if (name === 'puntDowned') {
+      r = id('tackler');
+      related = r;
+    } else if (name === 'tackleInbounds' || name === 'tackleOutbounds') {
+      if (!terminalRecovery) {
+        m = carrier;
+        r = id('tackler', opposite(team));
+      }
+    } else if (
+      name === 'playerOutbounds' ||
+      name === 'touchdown' ||
+      name === 'safety' ||
+      name === 'twoPointConversionGood'
+    )
+      m = carrier;
+    else if (['extraPointGood', 'extraPointMissed', 'fieldGoalGood', 'fieldGoalMissed'].includes(name)) m = kicker;
+    else if (name !== 'twoPointConversionFailed') throw new Error(`Unsupported test Event ${name}`);
+    const event = parseEvent({
+      gameId: caseGame.gameId,
+      playId: 1,
+      eventId: 100 - index * 2,
+      eventOrder: index + 1,
+      eventName: name,
+      possessionTeamId: team,
+      mainPlayerId: m,
+      relatedPlayerId: r,
+      relatedPlayerTeamId: r === null ? null : casePlayers.find(p => p.playerId === r)?.teamId,
+      yardGain: gain,
+      isPlayStart: index === 0,
+      isPlayEnd: index === sequence.length - 1,
+    });
+    net += (team === home ? 1 : -1) * (gain ?? 0);
+    if (name === 'possessionChange') team = opposite(team);
+    return event;
+  });
+  if (touchback && ['rush', 'pass'].includes(type)) net = 40;
+  const play = parsePlay({
+    gameId: caseGame.gameId,
+    playId: 1,
+    playType: type,
+    driveNumber: ['kickoff', 'onsideKick'].includes(type) ? null : 1,
+    playOrder: ['kickoff', 'onsideKick'].includes(type) ? null : 1,
+    possessionTeamId: home,
+    mainPlayerId: main,
+    relatedPlayerId: related,
+    relatedPlayerTeamId: related === null ? null : casePlayers.find(p => p.playerId === related)?.teamId,
+    yardGain: ['rush', 'pass'].includes(type)
+      ? net
+      : type === 'fieldGoal' && sequence.includes('fieldGoalGood')
+        ? 47
+        : null,
+    playDurationSeconds: 0,
+    clockRunStopAfterPlay: 'stopped',
+  });
+  return {
+    games: [caseGame],
+    players: casePlayers,
+    plays: [play],
+    events,
+    situations:
+      touchback && ['rush', 'pass'].includes(type)
+        ? [{ gameId: caseGame.gameId, playId: play.playId, initialYardsToGoal: 60, endingYardsToGoal: 80 }]
+        : [],
+  };
+}

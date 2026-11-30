@@ -2,9 +2,9 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.19        | Draft  | 2026/11/28   |
+| 0.24        | Draft  | 2026/11/30   |
 
-This model defines Teams, Games, Players, Plays, Game States, and Events, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). Event-specific sequences, Play participant selection and Yard Gain calculation, and the remaining details of Teams and Players are deferred. Drive is a grouping property of Play, not an entity.
+This model defines Teams, Games, Players, Plays, Game States, and Events, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). The [Play Type design](./PLAY-TYPES.md) defines the confirmed sequence, participant, and Yard Gain rules; completed-batch validation and stored-database auditing enforce those rules. Remaining details of Teams and Players are deferred. Drive is an optional grouping property of Play, not an entity.
 
 ## Database portability
 
@@ -160,18 +160,22 @@ All fields are required; `down` and `yardsToDown` alone allow null. Numeric valu
 - Home and away Teams are distinct and match the Game. Possession identifies one of those Teams. Team IDs are repeated so a state can be read without looking up its Game.
 - Scores are nonnegative; remaining timeouts are 0–3.
 - `yardsToGoal` is 0–100, measured from the ball to the defending Team's goal line. When present, `yardsToDown` is positive and no greater than `yardsToGoal`.
-- Down and yards to down are either both null or both present. They are null for kickoffs, extra-point and two-point conversion Plays, and the final state.
+- Down and yards to down are either both null or both present. They are null for Kickoff, Onside Kick, Extra Point, and Two Point Conversion Plays, and the final state.
 - Clock is nonnegative seconds remaining in the Period. `expired` means zero; `running` and `stopped` require positive seconds. The Rulebook supplies the upper bound for each Period's length.
 - Every Play-associated state is initial, has positive Clock seconds, and has running or stopped status. The final state has zero seconds and expired status, retains the final possession and field position, and has no down or yards to down. Completion is indicated by 999; there is no completion Boolean.
 
-An incomplete Game has no final state; a completed Game has exactly one. Intermediate end-of-Play states are calculated by the Rulebook and are not stored here. The state before a kickoff assigns possession to the receiving Team.
+An incomplete Game has no final state; a completed Game has exactly one. Intermediate end-of-Play states are calculated by the Rulebook and are not stored here. The state before a Kickoff assigns possession to the receiving Team; Onside Kick assigns it to the kicking Team.
 
 ### Play
 
+The model makes `driveNumber` and `playOrder` null together for Transition Plays: Kickoff, Onside Kick, and conversions after transition-play or defending-Team return touchdowns. Drive Plays retain positive values. Global Play numbering includes transitions; Drive numbering skips them. A conversion after a touchdown by the Drive's Team remains in that Drive. Grouping validation must check the preceding scoring context for conversions.
+
+The Play Type values are `kickoff`, `rush`, `pass`, `punt`, `extraPoint`, `fieldGoal`, `twoPointConversion`, and `onsideKick`. Kneel is a Rush branch. The declarations, SQL, row mapping, and bound JSON examples use this catalogue and paired nullable Drive grouping.
+
 ```ts
 type PlayType =
-  | "kickoff" | "pass" | "run" | "punt"
-  | "fieldGoal" | "extraPoint" | "twoPointConversion" | "kneel";
+  | "kickoff" | "rush" | "pass" | "punt"
+  | "fieldGoal" | "extraPoint" | "twoPointConversion" | "onsideKick";
 
 type PlayerInvolvement = { mainPlayerId: PlayerId | null } & (
   | { relatedPlayerId: null; relatedPlayerTeamId: null }
@@ -183,20 +187,22 @@ type ActionDetails = PlayerInvolvement & {
   yardGain: number | null;
 };
 
-type Play = ActionDetails & {
+type DriveGrouping =
+  | { driveNumber: number; playOrder: number }
+  | { driveNumber: null; playOrder: null };
+
+type Play = ActionDetails & DriveGrouping & {
   gameId: GameId;
   playId: PlayId;
-  driveNumber: number;
-  playOrder: number;
   playType: PlayType;
   playDurationSeconds: number;
   clockRunStopAfterPlay: "running" | "stopped" | "expired";
 };
 ```
 
-Every key is required; Player references and `yardGain` allow null as described below. Identity is `(gameId, playId)`, using the existing validated `PlayId` range 1–998; 999 never identifies a Play. A Play and its Initial Game State are separate records with the same composite identity.
+Every key is required; Player references, `yardGain`, and paired Drive grouping allow null as described below. Identity is `(gameId, playId)`, using the existing validated `PlayId` range 1–998; 999 never identifies a Play. A Play and its Initial Game State are separate records with the same composite identity.
 
-Drive numbers and Play numbers start at 1 and advance consecutively within a Game. `playOrder` starts at 1 and advances consecutively within each drive group. `driveNumber` is a positive integer grouping property, not a reference to a Drive entity. All Plays in a group have the same possessing Team in their Initial Game States. Existing kickoff, conversion, and possession-change grouping rules remain in effect.
+Drive numbers and Play numbers start at 1 and advance consecutively within a Game. `playOrder` starts at 1 and advances consecutively within each drive group. `driveNumber` is a positive integer grouping property for Drive Plays and null for Transition Plays, not a reference to a Drive entity. All Plays in a group have the same possessing Team in their Initial Game States. Transition Plays have no within-Drive order; the next scrimmage Play starts a new Drive. Conversions use the scoring context described above.
 
 Duration is a nonnegative integer of game-clock seconds consumed during the Play, excluding time between Plays. It cannot exceed the initial Clock's remaining seconds. If it equals those seconds, after-Play Clock status is expired; otherwise status is running or stopped. Validate these cross-record rules at the application boundary.
 
@@ -215,9 +221,9 @@ All keys are present. The permitted Player combinations are:
 
 Player IDs reference existing Players. The Main Player belongs to the Possession Team; the Related Player belongs to `relatedPlayerTeamId`. The Related Player may belong to either Game Team and does not require a Main Player. When both Players are present, their IDs differ. Membership is checked against the current roster. Play participant-selection rules remain deferred.
 
-`yardGain` is an optional signed whole number, represented by explicit null when unspecified or inapplicable. Zero records no gain, and negative values record losses. Values fit the SQL `integer` range, −2147483648 through 2147483647. Event Yard Gain is measured toward the Possession Team's opposing goal line. Play Yard Gain calculation remains deferred; it is not validated as a sum of Event values.
+`yardGain` is an optional signed whole number, represented by explicit null when unspecified or inapplicable. Zero records no gain, and negative movement represents a loss. Values fit the SQL `integer` range, −2147483648 through 2147483647. Event Yard Gain is measured toward the Possession Team's opposing goal line. Rush and Pass Play Yard Gain record net field movement in the starting Possession Team's direction, using awarded field position for touchbacks. Kneel Event and Play Yard Gain are zero. A good Field Goal records NFL kick distance on the Play; missed and blocked Field Goals have null Play Yard Gain. Kickoff, Punt, Extra Point, Two Point Conversion, and Onside Kick have null Play Yard Gain. Event-specific distances and nulls are defined by the [Play Type tables](./PLAY-TYPES.md). Completed-batch validation enforces these conventions; Play Yard Gain is not a universal sum of Event values. Touchback net distance uses supplied initial and awarded field position; stored auditing obtains it from the next Game State. A supplied actual Field Goal distance can validate the recorded successful kick length without assuming a fixed holder offset.
 
-Boundary parsers validate formats, integer values, null combinations, and distinct Player IDs. `checkActionDetails` validates Game participation and current Player membership. `checkEvents` applies those checks to the complete Play and Event batch using supplied Games and Players. `checkPlays` and `checkGameStates` also enforce that Play possession matches its Initial Game State. Formations and Play participant selection remain deferred.
+Boundary parsers validate formats, integer values, null combinations, and distinct Player IDs. `checkActionDetails` validates Game participation and current Player membership. `checkEvents` applies those checks to the complete Play and Event batch using supplied Games and Players. `checkPlays` and `checkGameStates` also enforce that Play possession matches its Initial Game State. `checkEvents` returns possession after the recorded Events and the touchdown-scoring Team. Post-Play contexts separately carry Rulebook-adjudicated possession: the database audit uses the next Game State for implicit fourth-down or unblocked missed-Field-Goal outcomes, without inventing possession-change Events. It also checks final possession and Clock against the last Play and same-Period Clock continuity. Formations and Play participant selection remain deferred.
 
 ### Event
 
@@ -240,11 +246,11 @@ All twelve keys are required; only the three Player-related fields and `yardGain
 
 `EventId` is a positive integer without a fixed-width format. It remains stable when ordering changes and may have gaps. `eventOrder` is a positive integer, unique and consecutive from 1 within each Play. Numeric values must fit the chosen SQL integer type.
 
-Trim surrounding whitespace from `eventName`, then validate the result: 1–60 ASCII characters, a lowercase first letter followed by letters or digits (`[a-z][A-Za-z0-9]*`). Preserve internal capitalization, such as `possessionChange`; reject spaces, underscores, and an uppercase first letter. Names are not silently converted to lowercase. The recognized-name catalogue is deferred.
+Trim surrounding whitespace from `eventName`, then validate the result: 1–60 ASCII characters, a lowercase first letter followed by letters or digits (`[a-z][A-Za-z0-9]*`). Preserve internal capitalization, such as `possessionChange`; reject spaces, underscores, and an uppercase first letter. Names are not silently converted to lowercase. The [Play Type tables](./PLAY-TYPES.md) define the confirmed Event Name catalogue; completed-batch sequence validation rejects unrecognized or misplaced Events.
 
 Complete-batch validation requires at least one Event for every Play, a matching Play for every Event, unique composite identities, and consecutive unique ordering within each Play. Play and Event records are normally recorded together. Both `isPlayStart` and `isPlayEnd` are required Booleans. Exactly the first ordered Event has `isPlayStart = true`, and exactly the last has `isPlayEnd = true`. A one-Event Play has both flags true. The starting Event's possession matches the Play. Every Event belongs to a Play, including bookkeeping Events.
 
-An interception Event records the passing Team as possessing, with the QB as Main Player and interceptor as Related Player. A subsequent return Event uses the intercepting Team as possessing and the interceptor as Main Player. The Rulebook remains responsible for interpreting possession changes. Additional sequences specific to Play Types are outside this slice.
+An interception Event records the passing Team as possessing, with the QB as Main Player and interceptor as Related Player. In Pass, a possession-change Event precedes the return, which uses the intercepting Team as possessing and interceptor as Main Player. Two Point Conversion omits that possession change and return, ending with its failed-result Event. The Rulebook remains responsible for interpreting the confirmed [Play Type sequences](./PLAY-TYPES.md).
 
 ## SQL schema examples
 
@@ -388,7 +394,7 @@ CREATE TABLE fact_game_states (
 
 For an implementation that cannot add a unique constraint with `ALTER TABLE`, declare that unique key when creating `dim_games`. These definitions describe the logical schema, not a migration to an existing database.
 
-Application validation checks that states numbered 1–998 reference existing Plays in the same Game; 999 is exempt. It also checks null down/distance for kickoff and conversion Play Types, the Rulebook's Period-length limit, and that final-state existence agrees with completion. The primary key allows at most one final state per Game. SQL enforces the remaining value and relationship rules above.
+Application validation checks that states numbered 1–998 reference existing Plays in the same Game; 999 is exempt. It also checks null down/distance for Kickoff, Onside Kick, and conversion Play Types, the Rulebook's Period-length limit, and that final-state existence agrees with completion. The primary key allows at most one final state per Game. SQL enforces the remaining value and relationship rules above.
 
 The one-to-one Play/Initial Game State relationship uses the full `(game_id, play_id)` key. Primary keys enforce at most one record per side. The [SQL relationship validation query](../../database/validate-play-states.sql) detects missing partners in either direction and possession mismatches, exempting final Game State 999. Run `npm run db:validate` after writing a complete batch; database rebuilds run it before replacing the database. This is a validation step, not an immediate cross-table insertion constraint: inserting the two separate records can temporarily leave one side unmatched. TypeScript's `checkGameStates` rejects duplicate identities and missing partners before accepting a complete Game's records.
 
@@ -398,11 +404,11 @@ The one-to-one Play/Initial Game State relationship uses the full `(game_id, pla
 CREATE TABLE fact_plays (
     game_id varchar(6) NOT NULL REFERENCES dim_games (game_id),
     play_id integer NOT NULL CHECK (play_id BETWEEN 1 AND 998),
-    drive_number integer NOT NULL CHECK (drive_number > 0),
-    play_order integer NOT NULL CHECK (play_order > 0),
+    drive_number integer CHECK (drive_number > 0),
+    play_order integer CHECK (play_order > 0),
     play_type varchar(18) NOT NULL CHECK (play_type IN (
-        'kickoff', 'pass', 'run', 'punt', 'fieldGoal',
-        'extraPoint', 'twoPointConversion', 'kneel'
+        'kickoff', 'pass', 'rush', 'punt', 'fieldGoal',
+        'extraPoint', 'twoPointConversion', 'onsideKick'
     )),
     play_duration_seconds integer NOT NULL CHECK (play_duration_seconds >= 0),
     clock_run_stop_after_play varchar(7) NOT NULL
@@ -418,6 +424,10 @@ CREATE TABLE fact_plays (
            (related_player_id IS NOT NULL AND related_player_team_id IS NOT NULL)),
     CHECK (main_player_id <> related_player_id),
     PRIMARY KEY (game_id, play_id),
+    CHECK ((drive_number IS NULL AND play_order IS NULL) OR (drive_number IS NOT NULL AND play_order IS NOT NULL)),
+    CHECK (CASE WHEN play_type IN ('kickoff', 'onsideKick') THEN drive_number IS NULL
+                WHEN play_type IN ('extraPoint', 'twoPointConversion') THEN TRUE
+                ELSE drive_number IS NOT NULL END),
     UNIQUE (game_id, drive_number, play_order)
 );
 ```
@@ -515,7 +525,7 @@ The 21 ratings are top-level SQL columns and JSON fields. The application groups
 
 ```json
 {
-  "player_id": "pl1000",
+  "player_id": "pl1007",
   "player_name": "Example Player",
   "team_id": "CLE",
   "age": 25,
@@ -611,11 +621,11 @@ One flat object represents one SQL row; values retain the agreed Play Type spell
   "play_id": 51,
   "drive_number": 8,
   "play_order": 1,
-  "play_type": "run",
+  "play_type": "rush",
   "play_duration_seconds": 6,
   "clock_run_stop_after_play": "running",
   "possession_team_id": "CLE",
-  "main_player_id": null,
+  "main_player_id": "pl1000",
   "related_player_id": null,
   "related_player_team_id": null,
   "yard_gain": -2
@@ -624,14 +634,54 @@ One flat object represents one SQL row; values retain the agreed Play Type spell
 
 ### Event rows
 
-An Event serializes as one flat SQL-row object. Names remain camelCase values while keys use snake_case. These are illustrative names, not a recognized-name catalogue. The IDs demonstrate permitted gaps; ordering remains consecutive:
+An Event serializes as one flat SQL-row object. Names remain camelCase values while keys use snake_case. This independent Rush illustration assumes a CLE QB `pl1000`, CLE center `pl1001`, and NE tackler `pl1003`. The IDs demonstrate permitted gaps; ordering remains consecutive:
 
 <!-- model-example: Event -->
 
 ```json
 [
-  {"game_id": "gm0001", "play_id": 51, "event_id": 2, "event_order": 1, "event_name": "sampleEvent", "possession_team_id": "CLE", "main_player_id": null, "related_player_id": null, "related_player_team_id": null, "yard_gain": null, "is_play_start": true, "is_play_end": false},
-  {"game_id": "gm0001", "play_id": 51, "event_id": 7, "event_order": 2, "event_name": "anotherEvent", "possession_team_id": "CLE", "main_player_id": null, "related_player_id": null, "related_player_team_id": null, "yard_gain": -2, "is_play_start": false, "is_play_end": true}
+  {
+    "game_id": "gm0001",
+    "play_id": 51,
+    "possession_team_id": "CLE",
+    "main_player_id": "pl1000",
+    "related_player_id": "pl1001",
+    "related_player_team_id": "CLE",
+    "yard_gain": null,
+    "event_id": 2,
+    "event_order": 1,
+    "event_name": "snap",
+    "is_play_start": true,
+    "is_play_end": false
+  },
+  {
+    "game_id": "gm0001",
+    "play_id": 51,
+    "possession_team_id": "CLE",
+    "main_player_id": "pl1000",
+    "related_player_id": null,
+    "related_player_team_id": null,
+    "yard_gain": -2,
+    "event_id": 7,
+    "event_order": 2,
+    "event_name": "run",
+    "is_play_start": false,
+    "is_play_end": false
+  },
+  {
+    "game_id": "gm0001",
+    "play_id": 51,
+    "possession_team_id": "CLE",
+    "main_player_id": "pl1000",
+    "related_player_id": "pl1003",
+    "related_player_team_id": "NE",
+    "yard_gain": null,
+    "event_id": 9,
+    "event_order": 3,
+    "event_name": "tackleInbounds",
+    "is_play_start": false,
+    "is_play_end": true
+  }
 ]
 ```
 
@@ -647,15 +697,15 @@ The recorded Play uses zero game-clock seconds and leaves the Clock stopped. The
 
 ```json
 {
-  "game_id": "gm0001",
-  "play_id": 1,
   "possession_team_id": "CLE",
   "main_player_id": null,
   "related_player_id": "pl1002",
   "related_player_team_id": "NE",
   "yard_gain": null,
-  "drive_number": 1,
-  "play_order": 1,
+  "game_id": "gm0001",
+  "play_id": 1,
+  "drive_number": null,
+  "play_order": null,
   "play_type": "kickoff",
   "play_duration_seconds": 0,
   "clock_run_stop_after_play": "stopped"
@@ -667,13 +717,13 @@ The recorded Play uses zero game-clock seconds and leaves the Clock stopped. The
 ```json
 [
   {
-    "game_id": "gm0001",
-    "play_id": 1,
     "possession_team_id": "CLE",
     "main_player_id": null,
     "related_player_id": "pl1002",
     "related_player_team_id": "NE",
-    "yard_gain": null,
+    "yard_gain": -65,
+    "game_id": "gm0001",
+    "play_id": 1,
     "event_id": 20,
     "event_order": 1,
     "event_name": "kickoff",
@@ -681,13 +731,13 @@ The recorded Play uses zero game-clock seconds and leaves the Clock stopped. The
     "is_play_end": false
   },
   {
-    "game_id": "gm0001",
-    "play_id": 1,
     "possession_team_id": "CLE",
     "main_player_id": null,
     "related_player_id": "pl1002",
     "related_player_team_id": "NE",
     "yard_gain": null,
+    "game_id": "gm0001",
+    "play_id": 1,
     "event_id": 3,
     "event_order": 2,
     "event_name": "touchback",
@@ -697,12 +747,17 @@ The recorded Play uses zero game-clock seconds and leaves the Clock stopped. The
 ]
 ```
 
-`kickoff` and `touchback` illustrate this agreed sequence. The complete Event Name catalogue and validation of sequences by Play Type remain deferred.
+`kickoff` and `touchback` illustrate the agreed sequence. This bound example has null Drive grouping and is checked against the shared fixture. The complete Event Name catalogue and sequences are defined in [Play Types](./PLAY-TYPES.md); completed-batch and stored-database validation enforce them.
 
 ## Appendix: Revision History
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.24    | 2026/11/30 | Implement the eight-type catalogue, transition grouping, sequence validation, and current executable examples. |
+| 0.23    | 2026/11/30 | Record the confirmed eight-type catalogue, conversion transition grouping, Yard Gain rules, and implementation migration boundary. |
+| 0.22    | 2026/11/30 | Extend nullable transition grouping to conversions after transition-play touchdowns. |
+| 0.21    | 2026/11/30 | Record nullable transition grouping as the agreed target, pending coordinated schema, parser, and fixture migration. |
+| 0.20    | 2026/11/30 | Record agreed Rush and Kickoff Yard Gain conventions pending Play Type implementation. |
 | 0.19    | 2026/11/28 | Mark JSON examples for parser validation and bind the kickoff example to its tested fixture. |
 | 0.18    | 2026/11/28 | Rename the Main Player reference, allow independent Related Player references, and illustrate separate kickoff and touchback Events. |
 | 0.17    | 2026/11/28 | Add shared possession, optional Player references and signed Yard Gain, Event boundary flags, roster and batch constraints, and rename Game State possession. |
