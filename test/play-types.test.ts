@@ -52,6 +52,8 @@ test('the eight-type catalogue supports transitions without allocating a Drive',
         gameStateSequence: play.playId,
         possessionTeamId: game.homeTeamId,
         clockSecondsRemaining: 30,
+        period: 'Q1' as const,
+        clockRunStopStatus: 'stopped' as const,
       },
       possessionTeamIdAfterPlay: game.homeTeamId,
       touchdownTeamId: null,
@@ -258,6 +260,8 @@ test('defensive touchdown conversions and consecutive transitions do not allocat
       gameStateSequence: p.playId,
       possessionTeamId: p.possessionTeamId,
       clockSecondsRemaining: 30,
+      period: 'Q1' as const,
+      clockRunStopStatus: 'stopped' as const,
     },
     possessionTeamIdAfterPlay: i === 0 ? game.awayTeamId : p.possessionTeamId,
     touchdownTeamId: i === 0 ? game.awayTeamId : null,
@@ -476,7 +480,7 @@ test('direct dropback fumble loss and own recovery advance contribute once to Pl
     );
 });
 
-test('worked recovery advances support second fumbles, either Team, scoring, and unchanged special-team summaries', async () => {
+test('worked model adjustments preserve movement, scoring, and special-team summaries', async () => {
   const { modelAdjustmentCases } = await import('./support/model-adjustment-cases.ts');
   for (const example of modelAdjustmentCases) {
     const fixture = makePlayCase(example.playType, example.branch, example.caseOptions);
@@ -587,4 +591,50 @@ test('Rulebook field-position awards need not equal recorded recovery movement',
   // The provided final position differs from a one-yard gain. Adjudication owns this award.
   assert.equal(fixture.states.at(-1)?.yardsToGoal, 80);
   checkClosingGameFixture(fixture);
+});
+
+test('either specialist can perform every kicking action without changing snap roles', () => {
+  for (const type of ['punt', 'fieldGoal', 'extraPoint', 'kickoff', 'onsideKick'] as const) {
+    const fixture = makePlayCase(type, documentedBranches(type)[0]);
+    const kick = fixture.events.find(e =>
+      ['punt', 'fieldGoalKick', 'extraPointKick', 'kickoff', 'onsideKick'].includes(e.eventName),
+    );
+    assert.ok(kick);
+    const kickerId = kick.mainPlayerId ?? kick.relatedPlayerId;
+    for (const detailedPosition of ['K', 'P']) {
+      checkEvents({
+        ...fixture,
+        players: fixture.players.map(p =>
+          p.playerId === kickerId ? parsePlayer({ ...p, position: 'K', detailedPosition, playerUnit: 'kicking' }) : p,
+        ),
+      });
+    }
+    assert.throws(() =>
+      checkEvents({
+        ...fixture,
+        players: fixture.players.map(p =>
+          p.playerId === kickerId
+            ? parsePlayer({ ...p, position: 'QB', detailedPosition: 'QB', playerUnit: 'offense' })
+            : p,
+        ),
+      }),
+    );
+    assert.throws(() =>
+      checkEvents({
+        ...fixture,
+        players: fixture.players.map(p =>
+          p.playerId === kickerId
+            ? parsePlayer({ ...p, teamId: p.teamId === game.homeTeamId ? game.awayTeamId : game.homeTeamId })
+            : p,
+        ),
+      }),
+    );
+    if (type === 'punt')
+      assert.throws(() =>
+        checkEvents({
+          ...fixture,
+          events: fixture.events.map(e => (e.eventName === 'snap' ? parseEvent({ ...e, mainPlayerId: 'pl1005' }) : e)),
+        }),
+      );
+  }
 });

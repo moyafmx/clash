@@ -147,8 +147,10 @@ CREATE TABLE fact_game_states (
         (play_id = 999 AND clock_seconds_remaining = 0
          AND clock_run_stop_status = 'expired'
          AND down IS NULL AND yards_to_down IS NULL) OR
-        (play_id BETWEEN 1 AND 998 AND clock_seconds_remaining > 0
-         AND clock_run_stop_status IN ('running', 'stopped'))
+        (play_id BETWEEN 1 AND 998 AND
+         ((clock_seconds_remaining > 0 AND clock_run_stop_status IN ('running', 'stopped')) OR
+          (clock_seconds_remaining = 0 AND clock_run_stop_status = 'expired')))
+        -- The completed-record audit restricts zero-clock initial states to eligible conversions.
     )
 );
 

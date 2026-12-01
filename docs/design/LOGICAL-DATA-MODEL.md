@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.26        | Draft  | 2026/12/01   |
+| 0.27        | Draft  | 2026/12/01   |
 
 This model defines Teams, Games, Players, Plays, Game States, and Events, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). The [Play Type design](./PLAY-TYPES.md) defines the confirmed sequence, participant, and Yard Gain rules; completed-batch validation and stored-database auditing enforce those rules. Remaining details of Teams and Players are deferred. Drive is an optional grouping property of Play, not an entity.
 
@@ -122,7 +122,7 @@ interface PlayerFields {
 type Player = PlayerFields & PlayerPosition;
 ```
 
-`Player` combines common fields with a union of valid position combinations, so TypeScript can reject conflicting combinations. `position` is the default simplified position; `detailedPosition` determines both it and `playerUnit`. A long snapper is `OL` / `LS` / `kicking`. Punt, Extra Point, and Field Goal snaps accept any same-Team Player with `position: "OL"`, including offense-unit linemen and kicking-unit long snappers. Snap eligibility does not change the Player’s classification. Returner roles are not modeled.
+`Player` combines common fields with a union of valid position combinations, so TypeScript can reject conflicting combinations. `position` is the default simplified position; `detailedPosition` determines both it and `playerUnit`. A long snapper is `OL` / `LS` / `kicking`. Punt, Extra Point, and Field Goal snaps accept any same-Team Player with `position: "OL"`, including offense-unit linemen and kicking-unit long snappers. Snap eligibility does not change the Player’s classification. For Punt, Field Goal, Extra Point, Kickoff, and Onside Kick, the kicking Player may have Detailed Position K or P, without injury or roster-shortage conditions. Both retain Player Position K and Player Unit kicking. Kicker and punter in participant tables describe the action performed. Punt still requires the kicking Player to receive the snap; Field Goal and Extra Point retain their holder and same-Team OL snapper rules. Returner roles are not modeled.
 
 `PlayerId` is `pl1000` through `pl9999` and stays with the Player when their team changes. `teamId` refers to the current team; transfer history is outside this slice. `playerName` is required and must contain a non-whitespace character. Player names need not be unique; a Player name is not a guaranteed unique identifier for an NFL Player. The initial model has no separate NFL Player ID.
 
@@ -162,7 +162,7 @@ All fields are required; `down` and `yardsToDown` alone allow null. Numeric valu
 - `yardsToGoal` is 0–100, measured from the ball to the defending Team's goal line. When present, `yardsToDown` is positive and no greater than `yardsToGoal`.
 - Down and yards to down are either both null or both present. They are null for Kickoff, Onside Kick, Extra Point, and Two Point Conversion Plays, and the final state.
 - Clock is nonnegative seconds remaining in the Period. `expired` means zero; `running` and `stopped` require positive seconds. The Rulebook supplies the upper bound for each Period's length.
-- Every Play-associated state is initial, has positive Clock seconds, and has running or stopped status. The final state has zero seconds and expired status, retains the final possession and field position, and has no down or yards to down. Completion is indicated by 999; there is no completion Boolean.
+- Every Play-associated state is initial. Non-conversions require positive Clock seconds; Conversions start with stopped positive time or expired zero time. The final state has zero seconds and expired status, retains the final possession and field position, and has no down or yards to down. Completion is indicated by 999; there is no completion Boolean.
 
 An incomplete Game has no final state; a completed Game has exactly one. Intermediate end-of-Play states are calculated by the Rulebook and are not stored here. The state before a Kickoff assigns possession to the receiving Team; Onside Kick assigns it to the kicking Team.
 
@@ -204,7 +204,11 @@ Every key is required; Player references, `yardGain`, and paired Drive grouping 
 
 Drive numbers and Play numbers start at 1 and advance consecutively within a Game. `playOrder` starts at 1 and advances consecutively within each drive group. `driveNumber` is a positive integer grouping property for Drive Plays and null for Transition Plays, not a reference to a Drive entity. All Plays in a group have the same possessing Team in their Initial Game States. Transition Plays have no within-Drive order; the next scrimmage Play starts a new Drive. Conversions use the scoring context described above.
 
-Duration is a nonnegative integer of game-clock seconds consumed during the Play, excluding time between Plays. It cannot exceed the initial Clock's remaining seconds. If it equals those seconds, after-Play Clock status is expired; otherwise status is running or stopped. Validate these cross-record rules at the application boundary.
+Duration is a nonnegative integer of game-clock seconds consumed during the Play, excluding time between Plays. It cannot exceed the initial Clock's remaining seconds. If it equals those seconds, after-Play Clock status is expired; otherwise status is running or stopped. Validate these cross-record rules at the application boundary. Every Conversion is untimed and records zero game-clock seconds. With positive time remaining, its Initial Game State and after-Play Clock status are stopped, preserving the same time. At zero, both are expired. An expired Clock has no time remaining but may still permit a required Conversion.
+
+A zero-clock Conversion immediately follows its Team's touchdown that consumed the Period's remaining time. It remains in the touchdown's Period, including OT, before the Rulebook advances the Period or completes the Game. A Conversion cannot be deferred into the next Period. If play continues after an expiring touchdown, the next recorded Play must be its Conversion; omitting it is permitted when the touchdown is the last Play. Every other Play Type requires positive initial Clock time.
+
+The Rulebook decides whether the Game ends after the touchdown or a Conversion is required. It omits a final try whenever the try cannot affect the outcome, including an already-determined win or a deficit of at least three. Record validation does not infer complete overtime outcomes from scores alone. Multiple overtime Periods and final Game States with positive Clock time remain deferred.
 
 ### Shared Play and Event attributes
 
@@ -395,15 +399,17 @@ CREATE TABLE fact_game_states (
         (play_id = 999 AND clock_seconds_remaining = 0
          AND clock_run_stop_status = 'expired'
          AND down IS NULL AND yards_to_down IS NULL) OR
-        (play_id BETWEEN 1 AND 998 AND clock_seconds_remaining > 0
-         AND clock_run_stop_status IN ('running', 'stopped'))
+        (play_id BETWEEN 1 AND 998 AND
+         ((clock_seconds_remaining > 0 AND clock_run_stop_status IN ('running', 'stopped')) OR
+          (clock_seconds_remaining = 0 AND clock_run_stop_status = 'expired')))
+        -- Completed-record auditing restricts zero-clock initial states to eligible Conversions.
     )
 );
 ```
 
 For an implementation that cannot add a unique constraint with `ALTER TABLE`, declare that unique key when creating `dim_games`. These definitions describe the logical schema, not a migration to an existing database.
 
-Application validation checks that states numbered 1–998 reference existing Plays in the same Game; 999 is exempt. It also checks null down/distance for Kickoff, Onside Kick, and conversion Play Types, the Rulebook's Period-length limit, and that final-state existence agrees with completion. The primary key allows at most one final state per Game. SQL enforces the remaining value and relationship rules above.
+Application validation checks that states numbered 1–998 reference existing Plays in the same Game; 999 is exempt. It also checks null down/distance for Kickoff, Onside Kick, and conversion Play Types, the Rulebook's Period-length limit, and that final-state existence agrees with completion. Standalone parsing and SQL row checks admit 0/expired because Game State has no Play Type or predecessor. Complete-record validation checks conversion eligibility, matching Period, and the expiring touchdown; PlayContext includes the existing Period and Clock status. The stored database audit applies those checks too. No new Game State field or type is needed. The primary key allows at most one final state per Game. SQL enforces the remaining value and relationship rules above.
 
 The one-to-one Play/Initial Game State relationship uses the full `(game_id, play_id)` key. Primary keys enforce at most one record per side. The [SQL relationship validation query](../../database/validate-play-states.sql) detects missing partners in either direction and possession mismatches, exempting final Game State 999. Run `npm run db:validate` after writing a complete batch; database rebuilds run it before replacing the database. This is a validation step, not an immediate cross-table insertion constraint: inserting the two separate records can temporarily leave one side unmatched. TypeScript's `checkGameStates` rejects duplicate identities and missing partners before accepting a complete Game's records.
 
@@ -921,10 +927,109 @@ The following incomplete-pass Events belong to separate example Plays. They illu
 ]
 ```
 
+## Untimed conversion JSON example
+
+The touchdown consumes the Period's remaining seconds. Its Extra Point stays in Q4 at 0:00, consumes zero seconds, and leaves the Clock expired. The final marker represents the supplied Rulebook completion decision, not a score-based decision by record validation.
+
+<!-- model-example: Play -->
+```json
+[
+  {
+    "possession_team_id": "CLE",
+    "main_player_id": "pl1001",
+    "related_player_id": "pl1000",
+    "related_player_team_id": "CLE",
+    "yard_gain": 80,
+    "game_id": "gm0001",
+    "play_id": 1,
+    "drive_number": 1,
+    "play_order": 1,
+    "play_type": "rush",
+    "play_duration_seconds": 15,
+    "clock_run_stop_after_play": "expired"
+  },
+  {
+    "possession_team_id": "CLE",
+    "main_player_id": "pl1003",
+    "related_player_id": null,
+    "related_player_team_id": null,
+    "yard_gain": null,
+    "game_id": "gm0001",
+    "play_id": 2,
+    "drive_number": 1,
+    "play_order": 2,
+    "play_type": "extraPoint",
+    "play_duration_seconds": 0,
+    "clock_run_stop_after_play": "expired"
+  }
+]
+```
+
+<!-- model-example: GameState -->
+```json
+[
+  {
+    "game_id": "gm0001",
+    "play_id": 1,
+    "game_state_sequence": 1,
+    "home_team_id": "CLE",
+    "away_team_id": "NE",
+    "possession_team_id": "CLE",
+    "home_score": 0,
+    "away_score": 3,
+    "home_timeouts": 3,
+    "away_timeouts": 0,
+    "down": 1,
+    "yards_to_down": 10,
+    "yards_to_goal": 80,
+    "period": "Q4",
+    "clock_seconds_remaining": 15,
+    "clock_run_stop_status": "stopped"
+  },
+  {
+    "game_id": "gm0001",
+    "play_id": 2,
+    "game_state_sequence": 2,
+    "home_team_id": "CLE",
+    "away_team_id": "NE",
+    "possession_team_id": "CLE",
+    "home_score": 6,
+    "away_score": 3,
+    "home_timeouts": 3,
+    "away_timeouts": 0,
+    "down": null,
+    "yards_to_down": null,
+    "yards_to_goal": 15,
+    "period": "Q4",
+    "clock_seconds_remaining": 0,
+    "clock_run_stop_status": "expired"
+  },
+  {
+    "game_id": "gm0001",
+    "play_id": 999,
+    "game_state_sequence": 999,
+    "home_team_id": "CLE",
+    "away_team_id": "NE",
+    "possession_team_id": "CLE",
+    "home_score": 7,
+    "away_score": 3,
+    "home_timeouts": 3,
+    "away_timeouts": 0,
+    "down": null,
+    "yards_to_down": null,
+    "yards_to_goal": 72,
+    "period": "Q4",
+    "clock_seconds_remaining": 0,
+    "clock_run_stop_status": "expired"
+  }
+]
+```
+
 ## Appendix: Revision History
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.27 | 2026/12/01 | Allow specialist substitutions and zero-clock Conversions with complete-record eligibility checks. |
 | 0.26 | 2026/12/01 | Separate Event distance storage and define incomplete depth, assists, kneel losses, and recovery advances. |
 | 0.25    | 2026/11/30 | Allow any same-Team OL to snap Punt, Extra Point, and Field Goal Plays regardless of Player Unit. |
 | 0.24    | 2026/11/30 | Implement the eight-type catalogue, transition grouping, sequence validation, and current executable examples. |

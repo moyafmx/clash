@@ -90,6 +90,7 @@ export function makePlayCase(
   options: {
     eventYards?: Readonly<Record<number, number | null>>;
     namedRecoveryTackles?: boolean;
+    kickingRole?: 'kicker' | 'punter';
   } = {},
 ) {
   let team = home;
@@ -98,7 +99,7 @@ export function makePlayCase(
   let terminalRecovery = false;
   let net = 0;
   const qb = id('qb');
-  const kicker = id(type === 'punt' ? 'punter' : 'kicker', type === 'kickoff' ? away : home);
+  const kicker = id(options.kickingRole ?? (type === 'punt' ? 'punter' : 'kicker'), type === 'kickoff' ? away : home);
   let main: PlayerId | null = ['punt', 'extraPoint', 'fieldGoal', 'onsideKick'].includes(type)
     ? kicker
     : type === 'kickoff'
@@ -113,7 +114,7 @@ export function makePlayCase(
     let r: PlayerId | null = null;
     let gain: number | null = null;
     if (name === 'snap') {
-      m = id(type === 'punt' ? 'punter' : ['extraPoint', 'fieldGoal'].includes(type) ? 'holder' : 'qb');
+      m = type === 'punt' ? kicker : id(['extraPoint', 'fieldGoal'].includes(type) ? 'holder' : 'qb');
       r = id('center');
     } else if (name === 'dropback') m = qb;
     else if (name === 'handoff') {

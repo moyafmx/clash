@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.19        | Draft  | 2026/12/01   |
+| 0.20        | Draft  | 2026/12/01   |
 
 This initial model describes the record of a football game. It uses the language in the [Clash glossary](../../GLOSSARY.md). Play Type scripts and Rulebook behavior are outside this model.
 
@@ -44,7 +44,7 @@ A Play's type classifies the original action that occurred and its scoring conte
 - Each Play has exactly one Initial Game State, and each Initial Game State is associated with exactly one Play. It belongs to the same Game as the Play.
 - Every Game State belongs to exactly one Game. An incomplete Game has no final Game State; a completed Game has exactly one final Game State. The final Game State has no associated Play.
 
-The final Game State retains possession and field position, has an expired Clock with zero seconds remaining, and has no Down or Yards To Down. Down and Yards To Down are also absent for Kickoff, Onside Kick, and conversion Plays. Initial Game States always have a positive Clock.
+The final Game State retains possession and field position, has an expired Clock with zero seconds remaining, and has no Down or Yards To Down. Down and Yards To Down are also absent for Kickoff, Onside Kick, and conversion Plays. Initial Game States have positive Clock time except eligible zero-clock Conversions following an expiring touchdown.
 
 A Play and its Initial Game State are separate records matched by `(gameId, playId)`. Duration cannot exceed the initial Clock; consuming all remaining seconds gives expired status, otherwise status is running or stopped.
 
@@ -72,14 +72,26 @@ The kick is a separate Event that can record the kicker as Related Player with n
 
 For a Drive Play that changes possession, the Play belongs to the Drive of the Team that possessed the ball when it began; the next scrimmage Play starts the new Possession Team's Drive. A conversion after a touchdown by that Drive's Team stays with the touchdown group. A conversion after a transition-play touchdown or defending-Team return touchdown is a Transition Play outside Drives. The return touchdown itself remains in the original Play's Drive. [ADR-0003](../adr/0003-transition-plays-outside-drives.md) records the grouping decision.
 
+## Kicking eligibility
+
+For Punt, Field Goal, Extra Point, Kickoff, and Onside Kick, the kicking Player may have Detailed Position K or P, without injury or roster-shortage conditions. Both retain Player Position K and Player Unit kicking. Kicker and punter in participant tables describe the action performed. Punt still requires the kicking Player to receive the snap; Field Goal and Extra Point retain their holder and same-Team OL snapper rules.
+
 ## Clock between Plays
 
 Clock means the Game Clock, never the Play Clock or a real-life clock. Play Duration excludes time between Plays. The Rulebook determines the end-of-Play Clock and Clock Status from the Initial Game State, Duration, and Events. The next Play has its own Initial Game State; a separate end-of-Play Game State is not recorded. The game-clock time that runs between Plays can be derived from the calculated end clock and the next initial clock, accounting for period changes. This does not measure real-world elapsed time.
+
+
+Every Conversion is untimed and records zero game-clock seconds. With positive time remaining, its Initial Game State and after-Play Clock status are stopped, preserving the same time. At zero, both are expired. An expired Clock has no time remaining but may still permit a required Conversion.
+
+A zero-clock Conversion immediately follows its Team's touchdown that consumed the Period's remaining time. It remains in the touchdown's Period, including OT, before the Rulebook advances the Period or completes the Game. A Conversion cannot be deferred into the next Period. If play continues after an expiring touchdown, the next recorded Play must be its Conversion; omitting it is permitted when the touchdown is the last Play. Every other Play Type requires positive initial Clock time.
+
+The Rulebook decides whether the Game ends after the touchdown or a Conversion is required. It omits a final try whenever the try cannot affect the outcome, including an already-determined win or a deficit of at least three. Record validation does not infer complete overtime outcomes from scores alone. Multiple overtime Periods and final Game States with positive Clock time remain deferred.
 
 ## Appendix: Revision History
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.20 | 2026/12/01 | Allow both kicking specialists and represent untimed Conversions at Period expiry. |
 | 0.19 | 2026/12/01 | Separate Event Yards, add Tackle Assist, and record incomplete depth, kneel losses, and own-recovery advances. |
 | 0.18    | 2026/11/30 | Confirm defensive-score conversions outside Drives and reconcile all eight Play Types, Yard Gain conventions, and participant rules. |
 | 0.17    | 2026/11/30 | Place conversions after transition-play touchdowns outside Drives and identify defensive-score conversion grouping as open. |

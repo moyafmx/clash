@@ -194,7 +194,8 @@ export function checkClosingGameFixture(fixture: ClosingGameFixture): void {
     const next = ordered[index + 1];
     assert.ok(play);
     assert.ok(next, 'Closing example requires a final state');
-    assert.equal(next.period, initial.period, 'Closing example must stay in one Period');
+    if (next.playId !== 999 && next.period !== initial.period) continue;
+    assert.equal(next.period, initial.period, 'Final state must stay in the last Play Period');
     const endSeconds = initial.clockSecondsRemaining - play.playDurationSeconds;
     if (next.playId === 999) {
       assert.equal(next.clockSecondsRemaining, endSeconds, 'Fixture final Clock must match the last Play');
@@ -237,8 +238,8 @@ export function buildPlayTypeGameFixture({
       gameId: game.gameId,
       playId: i + 1,
       playOrder: conversion ? i + 1 : c.plays[0].playOrder,
-      playDurationSeconds: last ? 30 : 0,
-      clockRunStopAfterPlay: last ? 'expired' : 'stopped',
+      playDurationSeconds: conversion ? (last ? 0 : 30) : last ? 30 : 0,
+      clockRunStopAfterPlay: 'expired',
     });
     const actions = c.events.map(e => parseEvent({ ...e, gameId: game.gameId, playId: play.playId }));
     plays.push(play);
@@ -258,8 +259,8 @@ export function buildPlayTypeGameFixture({
       yardsToDown: ['kickoff', 'onsideKick', 'extraPoint', 'twoPointConversion'].includes(play.playType) ? null : 10,
       yardsToGoal: conversion && last ? 2 : 60,
       period: 'Q1',
-      clockSecondsRemaining: 30,
-      clockRunStopStatus: 'stopped',
+      clockSecondsRemaining: conversion && last ? 0 : 30,
+      clockRunStopStatus: conversion && last ? 'expired' : 'stopped',
     });
     states.push(state);
     const end = actions.at(-1);
@@ -439,5 +440,58 @@ export function buildKickoffTouchbackFixture() {
   checkGameStates(fixture);
   checkPlays(fixture);
   checkEvents({ ...fixture, games: [game] });
+  return fixture;
+}
+
+/** An expiring touchdown and its untimed conversion share a Period before final adjudication. */
+export function buildUntimedConversionFixture({
+  conversion = 'extraPoint',
+  period = 'Q1',
+}: {
+  conversion?: 'extraPoint' | 'twoPointConversion';
+  period?: GameState['period'];
+} = {}): ClosingGameFixture {
+  const fixture = buildClosingGameFixture({ conversion });
+  const touchdown = fixture.states[1];
+  const tryState = fixture.states[2];
+  const final = fixture.states.at(-1);
+  assert.ok(final);
+  fixture.plays = fixture.plays
+    .filter(p => p.playId === 2 || p.playId === 3)
+    .map(p =>
+      parsePlay({
+        ...p,
+        playId: p.playId - 1,
+        playOrder: p.playId - 1,
+        playDurationSeconds: p.playId === 2 ? 15 : 0,
+        clockRunStopAfterPlay: 'expired',
+      }),
+    );
+  fixture.events = fixture.events
+    .filter(e => e.playId === 2 || e.playId === 3)
+    .map(e => parseEvent({ ...e, playId: e.playId - 1 }));
+  fixture.states = [
+    parseGameState({ ...touchdown, playId: 1, gameStateSequence: 1, period, clockSecondsRemaining: 15 }),
+    parseGameState({
+      ...tryState,
+      playId: 2,
+      gameStateSequence: 2,
+      period,
+      clockSecondsRemaining: 0,
+      clockRunStopStatus: 'expired',
+    }),
+    parseGameState({ ...final, period, possessionTeamId: fixture.game.homeTeamId }),
+  ];
+  fixture.outcomes = [
+    {
+      playId: fixture.plays[0].playId,
+      possessionTeamIdAfterPlay: fixture.game.homeTeamId,
+      touchdownTeamId: fixture.game.homeTeamId,
+    },
+    { playId: fixture.plays[1].playId, possessionTeamIdAfterPlay: fixture.game.homeTeamId, touchdownTeamId: null },
+  ];
+  fixture.kickoffReceivingTeamIds = new Map();
+  fixture.finalSituation = { possessionTeamId: fixture.game.homeTeamId, yardsToGoal: final.yardsToGoal };
+  checkClosingGameFixture(fixture);
   return fixture;
 }

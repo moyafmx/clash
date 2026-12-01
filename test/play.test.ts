@@ -87,6 +87,8 @@ function contextsFor(values: readonly Play[]): PlayContext[] {
         gameStateSequence: play.playId,
         possessionTeamId: team,
         clockSecondsRemaining: 30,
+        period: 'Q1' as const,
+        clockRunStopStatus: 'stopped' as const,
       },
       possessionTeamIdAfterPlay: play.playId === 5 ? game.homeTeamId : team,
       touchdownTeamId: play.playId === 2 ? play.possessionTeamId : null,
@@ -142,4 +144,101 @@ test('rejects missing states, gaps, conflicting drive ownership, and invalid bou
     /drive/i,
   );
   assert.throws(() => checkPlays({ plays: [plays[0], plays[0]], contexts: contextsFor([plays[0]]) }), /number/i);
+});
+
+test('zero-clock conversion context preserves offensive, defensive, and transition Drive grouping', () => {
+  for (const kind of ['offensive', 'defensive', 'transition']) {
+    const scoringTeam = kind === 'defensive' ? game.awayTeamId : game.homeTeamId;
+    const touchdown = parsePlay({
+      ...input,
+      playType: kind === 'transition' ? 'kickoff' : 'rush',
+      driveNumber: kind === 'transition' ? null : 1,
+      playOrder: kind === 'transition' ? null : 1,
+      playDurationSeconds: 30,
+      clockRunStopAfterPlay: 'expired',
+    });
+    const conversion = parsePlay({
+      ...input,
+      playId: 2,
+      playType: 'extraPoint',
+      possessionTeamId: scoringTeam,
+      driveNumber: kind === 'offensive' ? 1 : null,
+      playOrder: kind === 'offensive' ? 2 : null,
+      playDurationSeconds: 0,
+      clockRunStopAfterPlay: 'expired',
+    });
+    const contexts: PlayContext[] = [
+      {
+        initialState: {
+          gameId: game.gameId,
+          playId: touchdown.playId,
+          gameStateSequence: 1,
+          possessionTeamId: game.homeTeamId,
+          clockSecondsRemaining: 30,
+          clockRunStopStatus: 'stopped',
+          period: 'Q1',
+        },
+        possessionTeamIdAfterPlay: scoringTeam,
+        touchdownTeamId: scoringTeam,
+      },
+      {
+        initialState: {
+          gameId: game.gameId,
+          playId: conversion.playId,
+          gameStateSequence: 2,
+          possessionTeamId: scoringTeam,
+          clockSecondsRemaining: 0,
+          clockRunStopStatus: 'expired',
+          period: 'Q1',
+        },
+        possessionTeamIdAfterPlay: scoringTeam,
+        touchdownTeamId: null,
+      },
+    ];
+    checkPlays({ plays: [touchdown, conversion], contexts });
+    assert.throws(
+      () =>
+        checkPlays({
+          plays: [touchdown, conversion],
+          contexts: contexts.map((c, i) => (i === 0 ? { ...c, touchdownTeamId: null } : c)),
+        }),
+      /touchdown/,
+    );
+    assert.throws(() => checkPlays({ plays: [conversion], contexts: contexts.slice(1) }));
+  }
+});
+
+test('continued play after an expiring touchdown requires its conversion before the next Period', () => {
+  const touchdown = parsePlay({ ...input, playDurationSeconds: 30, clockRunStopAfterPlay: 'expired' });
+  const kickoff = parsePlay({ ...input, playId: 2, playType: 'kickoff', driveNumber: null, playOrder: null });
+  const contexts: PlayContext[] = [
+    {
+      initialState: {
+        gameId: game.gameId,
+        playId: touchdown.playId,
+        gameStateSequence: 1,
+        possessionTeamId: game.homeTeamId,
+        clockSecondsRemaining: 30,
+        clockRunStopStatus: 'stopped',
+        period: 'Q1',
+      },
+      possessionTeamIdAfterPlay: game.homeTeamId,
+      touchdownTeamId: game.homeTeamId,
+    },
+    {
+      initialState: {
+        gameId: game.gameId,
+        playId: kickoff.playId,
+        gameStateSequence: 2,
+        possessionTeamId: game.homeTeamId,
+        clockSecondsRemaining: 900,
+        clockRunStopStatus: 'stopped',
+        period: 'Q2',
+      },
+      possessionTeamIdAfterPlay: game.homeTeamId,
+      touchdownTeamId: null,
+    },
+  ];
+  assert.throws(() => checkPlays({ plays: [touchdown, kickoff], contexts }), /conversion/i);
+  checkPlays({ plays: [touchdown], contexts: contexts.slice(0, 1) });
 });

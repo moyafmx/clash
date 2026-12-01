@@ -206,7 +206,11 @@ export function checkPlayType({
     const e = movement('sack', qb, sacker);
     if (e.eventYards !== null && e.eventYards > 0) fail('Sack cannot gain yards');
   }
-  function kickSnap(detail: 'P' | 'K') {
+  function specialist(id: PlayerId) {
+    if (!players.some(p => p.playerId === id && (p.detailedPosition === 'K' || p.detailedPosition === 'P')))
+      fail('Expected K or P specialist');
+  }
+  function kickSnap(kind: 'punt' | 'placeKick') {
     const e = events[index];
     const kick = events[index + 1];
     if (!e || !kick) fail('Missing kick opening');
@@ -214,8 +218,8 @@ export function checkPlayType({
     const snapper = participant(e, 'related');
     if (!players.some(player => player.playerId === snapper && player.position === 'OL')) fail('Expected OL Player');
     const kicker = participant(kick, 'main');
-    position(kicker, detail);
-    if (detail === 'P' && receiver !== kicker) fail('Punter must receive the Snap');
+    specialist(kicker);
+    if (kind === 'punt' && receiver !== kicker) fail('Punter must receive the Snap');
     setup('snap', receiver, snapper);
     summaryMain = kicker;
     return kicker;
@@ -253,7 +257,7 @@ export function checkPlayType({
     const kick = events[index];
     if (!kick) fail('Missing kickoff');
     const kicker = participant(kick, 'related', other(possession));
-    position(kicker, 'K');
+    specialist(kicker);
     movement('kickoff', null, kicker);
     summaryRelated = kicker;
     if (peek() === 'touchback') setup('touchback', null, kicker);
@@ -320,7 +324,7 @@ export function checkPlayType({
     } else if (peek() === 'fumble') recoverFumble({ carrier: qb, mode: 'original' });
     else fail('Expected a Pass outcome');
   } else if (play.playType === 'punt') {
-    const kicker = kickSnap('P');
+    const kicker = kickSnap('punt');
     movement('punt', kicker, null);
     if (peek() === 'puntBlocked') blockedKick('punt', kicker);
     else {
@@ -346,7 +350,7 @@ export function checkPlayType({
       }
     }
   } else if (play.playType === 'extraPoint') {
-    const kicker = kickSnap('K');
+    const kicker = kickSnap('placeKick');
     setup('extraPointKick', kicker, null);
     if (peek() === 'extraPointGood' || peek() === 'extraPointMissed') setup(peek() ?? '', kicker, null);
     else {
@@ -355,7 +359,7 @@ export function checkPlayType({
       summaryRelated = blocker;
     }
   } else if (play.playType === 'fieldGoal') {
-    const kicker = kickSnap('K');
+    const kicker = kickSnap('placeKick');
     if (events[index + 1]?.eventName === 'fieldGoalBlocked') {
       movement('fieldGoalKick', kicker, null);
       blockedKick('fieldGoal', kicker);
@@ -415,7 +419,7 @@ export function checkPlayType({
     const kick = events[index];
     if (!kick) fail('Missing onside kick');
     const kicker = participant(kick, 'related');
-    position(kicker, 'K');
+    specialist(kicker);
     movement('onsideKick', null, kicker);
     summaryMain = kicker;
     const kept = peek() === 'onsideKickSuccessful';

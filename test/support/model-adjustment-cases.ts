@@ -10,6 +10,31 @@ type Example = {
 
 /** Worked examples for the agreed model adjustments, including optional branch insertions. */
 export const modelAdjustmentCases: Example[] = [
+  {
+    playType: 'punt',
+    branch: ['snap', 'punt', 'possessionChange', 'fairCatch'],
+    caseOptions: { kickingRole: 'kicker' },
+    expectedGain: null,
+  },
+  {
+    playType: 'fieldGoal',
+    branch: ['snap', 'fieldGoalKick', 'fieldGoalGood'],
+    caseOptions: { kickingRole: 'punter' },
+    expectedGain: 47,
+  },
+  {
+    playType: 'extraPoint',
+    branch: ['snap', 'extraPointKick', 'extraPointGood'],
+    caseOptions: { kickingRole: 'punter' },
+    expectedGain: null,
+  },
+  { playType: 'kickoff', branch: ['kickoff', 'touchback'], caseOptions: { kickingRole: 'punter' }, expectedGain: null },
+  {
+    playType: 'onsideKick',
+    branch: ['onsideKick', 'onsideKickSuccessful', 'tackleInbounds'],
+    caseOptions: { kickingRole: 'punter' },
+    expectedGain: null,
+  },
   ...[22, -3, null].flatMap(
     depth =>
       [

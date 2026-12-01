@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.17        | Draft  | 2026/12/01   |
+| 0.18        | Draft  | 2026/12/01   |
 
 Clash is an American football simulation engine that generates game events through weighted random rolls.
 
@@ -64,7 +64,7 @@ The specific Players participating in a Play as determined by their teams' Forma
 ### Game and play
 
 **Clock**:
-The Game Clock in a Game. Clock never refers to the Play Clock or a real-life clock.
+The Game Clock in a Game, never the Play Clock or a real-life clock. An expired Clock has no time remaining, although a required Conversion may still follow.
 
 **NFL Game**:
 A scheduled contest between two NFL Teams, with an identity that continues before, during, and after play.
@@ -92,7 +92,7 @@ A numbered round of a Season's regular season. Each Team plays at most one Game 
 **Game State**:
 The situation in a Game at a point in time, including the teams, score, possession, down, field position, period, clock, timeouts, and whether the Game is complete. It contains the information needed to determine valid Play Types.
 
-Plays always start before the Clock runs out.
+Plays start before the Clock runs out, except an Extra Point or Two Point Conversion immediately following a touchdown that consumed the Period's remaining time. Such a conversion remains in the touchdown's Period.
 
 **Rulebook**:
 The entity that interprets and can judge or qualify a completed Play's Events, in order and in the context of the pre-Play Game State and information such as Play Duration. It determines the resulting field position, Down, and score, uses the `possessionChange` Event to identify a change of possession, determines the Clock value at the end of the Play and whether it is running or stopped, and determines whether the Period has ended. It deterministically produces the next Game State and the set of valid Play Types for the next Play, without adding Events to the Play; the Game State contains the end-of-Play Clock value, and when the Clock is running, the Rulebook does not determine its value at the start of the next Play. It also determines valid Play Types for the initial Game State; a completed Game has no valid next Play Types.
@@ -126,6 +126,9 @@ A Play that belongs to no Drive: a Kickoff, an Onside Kick, or a conversion afte
 A classification of a Play by its original action and scoring context, rather than the action intended. Later turnovers and returns do not change that classification; Two Point Conversion retains its conversion classification regardless of the action used.
 
 The initial Play Types are Kickoff, Rush, Pass, Punt, Extra Point, Field Goal, Two Point Conversion, and Onside Kick.
+
+**Conversion**:
+An Extra Point or Two Point Conversion attempted by the scoring Team after a touchdown, consuming no game-clock time.
 
 **Onside Kick**:
 A Play Type for a kick intended for recovery by the kicking Team, governed separately from an ordinary Kickoff.

@@ -370,7 +370,13 @@ export function parsePlay(value: unknown): Play {
 export interface PlayContext {
   initialState: Pick<
     GameState,
-    'gameId' | 'playId' | 'gameStateSequence' | 'possessionTeamId' | 'clockSecondsRemaining'
+    | 'gameId'
+    | 'playId'
+    | 'gameStateSequence'
+    | 'possessionTeamId'
+    | 'clockSecondsRemaining'
+    | 'clockRunStopStatus'
+    | 'period'
   >;
   possessionTeamIdAfterPlay: TeamId;
   touchdownTeamId: TeamId | null;
@@ -395,8 +401,9 @@ export function checkPlays({ plays, contexts }: { plays: readonly Play[]; contex
     if (play.possessionTeamId !== state.possessionTeamId)
       throw new RangeError('Play possession disagrees with Initial Game State');
     if (state.gameStateSequence !== play.playId) throw new RangeError('Game State sequence must match Play number');
+    const conversion = play.playType === 'extraPoint' || play.playType === 'twoPointConversion';
     if (
-      !isInteger(state.clockSecondsRemaining, 1) ||
+      !isInteger(state.clockSecondsRemaining, conversion ? 0 : 1) ||
       play.playDurationSeconds > state.clockSecondsRemaining ||
       (play.playDurationSeconds === state.clockSecondsRemaining) !== (play.clockRunStopAfterPlay === 'expired')
     )
@@ -404,9 +411,25 @@ export function checkPlays({ plays, contexts }: { plays: readonly Play[]; contex
     const prior = previous.get(play.gameId);
     if (play.playId !== (prior ? prior.play.playId + 1 : 1))
       throw new RangeError('Play numbers must be consecutive from 1');
-    const conversion = play.playType === 'extraPoint' || play.playType === 'twoPointConversion';
     if (conversion && (!prior?.context.touchdownTeamId || prior.context.touchdownTeamId !== state.possessionTeamId))
       throw new RangeError("A conversion must follow its Team's touchdown");
+    if (prior?.context.touchdownTeamId && prior.play.clockRunStopAfterPlay === 'expired' && !conversion)
+      throw new RangeError('Continued play after an expiring touchdown requires a conversion');
+    if (conversion) {
+      if (
+        play.playDurationSeconds !== 0 ||
+        state.clockRunStopStatus !== (state.clockSecondsRemaining === 0 ? 'expired' : 'stopped') ||
+        play.clockRunStopAfterPlay !== state.clockRunStopStatus
+      )
+        throw new RangeError('Conversion must preserve its stopped or expired Clock without consuming time');
+      if (
+        !prior ||
+        state.period !== prior.context.initialState.period ||
+        state.clockSecondsRemaining !==
+          prior.context.initialState.clockSecondsRemaining - prior.play.playDurationSeconds
+      )
+        throw new RangeError('Conversion must follow the touchdown in the same Period at its ending Clock');
+    }
     const transition =
       play.playType === 'kickoff' ||
       play.playType === 'onsideKick' ||
@@ -498,7 +521,7 @@ export function parseGameState(value: unknown): GameState {
   if (
     value.playId === 999
       ? value.clockSecondsRemaining !== 0 || value.clockRunStopStatus !== 'expired' || value.down !== null
-      : value.clockSecondsRemaining === 0 || value.clockRunStopStatus === 'expired'
+      : (value.clockSecondsRemaining === 0) !== (value.clockRunStopStatus === 'expired')
   )
     throw new TypeError('Invalid Game State Clock or final state');
   return {

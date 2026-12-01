@@ -74,7 +74,7 @@ test('SQL stores Plays and enforces composite identity, order, references, and r
     await withDb(connection => assert.rejects(insert(connection, { ...row, ...bad }), /Constraint Error/));
 });
 
-test('all Play Types and Clock statuses survive TypeScript, DuckDB, and JSON', async () => {
+test('all valid Play Type and Clock combinations survive TypeScript, DuckDB, and JSON', async () => {
   const game = parseGame({ gameId: 'gm0001', seasonId: 'TEST', week: 1, homeTeamId: 'CLE', awayTeamId: 'NE' });
   for (const playType of [
     'kickoff',
@@ -88,6 +88,7 @@ test('all Play Types and Clock statuses survive TypeScript, DuckDB, and JSON', a
   ])
     for (const clockRunStopAfterPlay of ['running', 'stopped', 'expired']) {
       const conversion = playType === 'extraPoint' || playType === 'twoPointConversion';
+      if (conversion && clockRunStopAfterPlay === 'running') continue;
       const play = parsePlay({
         possessionTeamId: 'CLE',
         mainPlayerId: null,
@@ -99,7 +100,7 @@ test('all Play Types and Clock statuses survive TypeScript, DuckDB, and JSON', a
         driveNumber: ['kickoff', 'onsideKick'].includes(playType) ? null : 1,
         playOrder: ['kickoff', 'onsideKick'].includes(playType) ? null : conversion ? 2 : 1,
         playType,
-        playDurationSeconds: clockRunStopAfterPlay === 'expired' ? 30 : 0,
+        playDurationSeconds: !conversion && clockRunStopAfterPlay === 'expired' ? 30 : 0,
         clockRunStopAfterPlay,
       });
       const sequence = conversion
@@ -109,8 +110,8 @@ test('all Play Types and Clock statuses survive TypeScript, DuckDB, and JSON', a
               playId: 1,
               playOrder: 1,
               playType: 'rush',
-              playDurationSeconds: 0,
-              clockRunStopAfterPlay: 'stopped',
+              playDurationSeconds: clockRunStopAfterPlay === 'expired' ? 30 : 0,
+              clockRunStopAfterPlay: clockRunStopAfterPlay === 'expired' ? 'expired' : 'stopped',
             }),
             play,
           ]
@@ -121,7 +122,12 @@ test('all Play Types and Clock statuses survive TypeScript, DuckDB, and JSON', a
           playId: item.playId,
           gameStateSequence: item.playId,
           possessionTeamId: game.homeTeamId,
-          clockSecondsRemaining: 30,
+          clockSecondsRemaining: conversion && item.playId === 2 && clockRunStopAfterPlay === 'expired' ? 0 : 30,
+          period: 'Q1' as const,
+          clockRunStopStatus:
+            conversion && item.playId === 2 && clockRunStopAfterPlay === 'expired'
+              ? ('expired' as const)
+              : ('stopped' as const),
         },
         possessionTeamIdAfterPlay: game.homeTeamId,
         touchdownTeamId: conversion && item.playId === 1 ? game.homeTeamId : null,
