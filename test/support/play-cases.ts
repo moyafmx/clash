@@ -107,7 +107,7 @@ export function makePlayCase(type: PlayType, sequence: readonly string[]) {
     let gain: number | null = null;
     if (name === 'snap') {
       m = id(type === 'punt' ? 'punter' : ['extraPoint', 'fieldGoal'].includes(type) ? 'holder' : 'qb');
-      r = id(['punt', 'extraPoint', 'fieldGoal'].includes(type) ? 'snapper' : 'center');
+      r = id('center');
     } else if (name === 'dropback') m = qb;
     else if (name === 'handoff') {
       carrier = id('runner');

@@ -175,7 +175,7 @@ export function checkPlayType({
     if (!e || !kick) fail('Missing kick opening');
     const receiver = participant(e, 'main');
     const snapper = participant(e, 'related');
-    position(snapper, 'LS');
+    if (!players.some(player => player.playerId === snapper && player.position === 'OL')) fail('Expected OL Player');
     const kicker = participant(kick, 'main');
     position(kicker, detail);
     if (detail === 'P' && receiver !== kicker) fail('Punter must receive the Snap');

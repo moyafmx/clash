@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checkEvents, checkPlays, parseEvent, parseGame, parsePlay } from '../src/model.ts';
+import { checkEvents, checkPlays, parseEvent, parseGame, parsePlay, parsePlayer } from '../src/model.ts';
 import { documentedBranches, makePlayCase } from './support/play-cases.ts';
 
 const game = parseGame({ gameId: 'gm0001', seasonId: 'TEST', week: 1, homeTeamId: 'CLE', awayTeamId: 'NE' });
@@ -114,6 +114,58 @@ test('Punt validates all normal and blocked branches with no Play Yard Gain', ()
     const fixture = makePlayCase('punt', branch);
     checkEvents(fixture);
     assert.throws(() => checkEvents({ ...fixture, plays: [parsePlay({ ...fixture.plays[0], yardGain: 0 })] }));
+  }
+});
+
+test('Punt, Extra Point, and Field Goal snaps accept any same-Team OL regardless of Player Unit', () => {
+  for (const type of ['punt', 'extraPoint', 'fieldGoal'] satisfies Array<'punt' | 'extraPoint' | 'fieldGoal'>) {
+    const fixture = makePlayCase(type, documentedBranches(type)[0]);
+    const snap = fixture.events[0];
+    assert.equal(snap.eventName, 'snap');
+    const snapper = fixture.players.find(player => player.playerId === snap.relatedPlayerId);
+    assert.ok(snapper);
+    for (const detailedPosition of ['LT', 'LG', 'C', 'RG', 'RT', 'LS']) {
+      const players = fixture.players.map(player =>
+        player.playerId === snapper.playerId
+          ? parsePlayer({
+              ...player,
+              position: 'OL',
+              detailedPosition,
+              playerUnit: detailedPosition === 'LS' ? 'kicking' : 'offense',
+            })
+          : player,
+      );
+      assert.doesNotThrow(() => checkEvents({ ...fixture, players }), `${type}: ${detailedPosition}`);
+    }
+    const nonLineman = parsePlayer({ ...snapper, position: 'QB', detailedPosition: 'QB', playerUnit: 'offense' });
+    assert.throws(
+      () =>
+        checkEvents({
+          ...fixture,
+          players: fixture.players.map(player => (player.playerId === snapper.playerId ? nonLineman : player)),
+        }),
+      /OL/,
+    );
+    const opposingLineman = fixture.players.find(
+      player => player.teamId !== snapper.teamId && player.position === 'OL',
+    );
+    assert.ok(opposingLineman);
+    assert.throws(
+      () =>
+        checkEvents({
+          ...fixture,
+          events: fixture.events.map(event =>
+            event.eventName === 'snap'
+              ? parseEvent({
+                  ...event,
+                  relatedPlayerId: opposingLineman.playerId,
+                  relatedPlayerTeamId: opposingLineman.teamId,
+                })
+              : event,
+          ),
+        }),
+      /requires related Player/,
+    );
   }
 });
 

@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.24        | Draft  | 2026/11/30   |
+| 0.25        | Draft  | 2026/11/30   |
 
 This model defines Teams, Games, Players, Plays, Game States, and Events, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). The [Play Type design](./PLAY-TYPES.md) defines the confirmed sequence, participant, and Yard Gain rules; completed-batch validation and stored-database auditing enforce those rules. Remaining details of Teams and Players are deferred. Drive is an optional grouping property of Play, not an entity.
 
@@ -122,7 +122,7 @@ interface PlayerFields {
 type Player = PlayerFields & PlayerPosition;
 ```
 
-`Player` combines common fields with a union of valid position combinations, so TypeScript can reject conflicting combinations. `position` is the default simplified position; `detailedPosition` determines both it and `playerUnit`. A long snapper is `OL` / `LS` / `kicking`. Returner roles are not modeled.
+`Player` combines common fields with a union of valid position combinations, so TypeScript can reject conflicting combinations. `position` is the default simplified position; `detailedPosition` determines both it and `playerUnit`. A long snapper is `OL` / `LS` / `kicking`. Punt, Extra Point, and Field Goal snaps accept any same-Team Player with `position: "OL"`, including offense-unit linemen and kicking-unit long snappers. Snap eligibility does not change the Player’s classification. Returner roles are not modeled.
 
 `PlayerId` is `pl1000` through `pl9999` and stays with the Player when their team changes. `teamId` refers to the current team; transfer history is outside this slice. `playerName` is required and must contain a non-whitespace character. Player names need not be unique; a Player name is not a guaranteed unique identifier for an NFL Player. The initial model has no separate NFL Player ID.
 
@@ -753,6 +753,7 @@ The recorded Play uses zero game-clock seconds and leaves the Clock stopped. The
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.25    | 2026/11/30 | Allow any same-Team OL to snap Punt, Extra Point, and Field Goal Plays regardless of Player Unit. |
 | 0.24    | 2026/11/30 | Implement the eight-type catalogue, transition grouping, sequence validation, and current executable examples. |
 | 0.23    | 2026/11/30 | Record the confirmed eight-type catalogue, conversion transition grouping, Yard Gain rules, and implementation migration boundary. |
 | 0.22    | 2026/11/30 | Extend nullable transition grouping to conversions after transition-play touchdowns. |

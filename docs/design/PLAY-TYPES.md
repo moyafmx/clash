@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.57        | Draft  | 2026/11/30   |
+| 0.58        | Draft  | 2026/11/30   |
 
 This design follows the [glossary](../../GLOSSARY.md), [conceptual model](./CONCEPTUAL-MODEL.md), and [data-first approach](./01-A-data-first-approach-to-domain-modeling.md). It defines the confirmed Event sequences, participant assignments, Yard Gain conventions, and Drive grouping for eight Play Types. Generation algorithms and probabilities remain deferred.
 
@@ -17,6 +17,8 @@ Penalties are out of scope. The sequences define recorded actions and outcomes; 
 Each Play Type has an Event participant table and a complete-branch Play participant table.
 
 ## Shared rules
+
+For Punt, Extra Point, and Field Goal snaps, any Player with Position OL may snap: LT, LG, C, RG, RT, or LS. The snapper must belong to the kicking Team, but may belong to either the offense or kicking/punting Player Unit. This eligibility does not change the Player’s Detailed Position or Player Unit. The snapper remains the Related Player; the punter or holder remains the Main Player on the snap.
 
 Play Type describes the original action that occurred. A QB scramble after a dropback is Rush; sacks and direct dropback fumbles remain Pass. Later turnover returns do not change the original-action classification. Two Point Conversion retains its conversion classification regardless of whether the action is a run, pass, sack, or turnover.
 
@@ -311,7 +313,7 @@ Named roles are required unless marked optional. None means null. All Events exc
 
 | Event | Main Player | Related Player |
 | --- | --- | --- |
-| `snap` | Punter | Long snapper |
+| `snap` | Punter | Same-Team OL Player |
 | `punt` | Punter | None |
 | `puntBlocked` | Punter | Blocker |
 | `puntRecovered` | None | Kicking-team recoverer |
@@ -368,7 +370,7 @@ Extra Point belongs to the touchdown Drive when that Drive's Team scored. After 
 
 | Event | Main Player | Related Player |
 | --- | --- | --- |
-| `snap` | Holder | Long snapper |
+| `snap` | Holder | Same-Team OL Player |
 | `extraPointKick` | Kicker | None |
 | `extraPointGood` | Kicker | None |
 | `extraPointMissed` | Kicker | None |
@@ -408,7 +410,7 @@ Named roles are required unless marked optional. None means null. Event Yard Gai
 
 | Event | Main Player | Related Player |
 | --- | --- | --- |
-| `snap` | Holder | Long snapper |
+| `snap` | Holder | Same-Team OL Player |
 | `fieldGoalKick` | Kicker | None |
 | `fieldGoalGood` | Kicker | None |
 | `fieldGoalMissed` | Kicker | None |
@@ -573,6 +575,7 @@ The catalogue uses `rush` with kneel as a branch and includes `onsideKick`. Tran
 
 | Version | Date | Summary of changes |
 | --- | --- | --- |
+| 0.58 | 2026/11/30 | Allow any same-Team OL Player to snap Punt, Extra Point, and Field Goal Plays regardless of Player Unit. |
 | 0.57 | 2026/11/30 | Implement the confirmed record contract and synchronize parsers, schema, validation, fixtures, and examples. |
 | 0.56 | 2026/11/30 | Confirm Onside Kick and defensive-score conversion grouping; reconcile final tables and shared rules and remove superseded interview text. |
 | 0.55 | 2026/11/30 | Place conversions after transition touchdowns outside Drives and present final Onside Kick tables. |
