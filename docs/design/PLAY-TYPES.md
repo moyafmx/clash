@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.60        | Draft  | 2026/12/01   |
+| 0.61        | Draft  | 2026/12/01   |
 
 This design follows the [glossary](../../GLOSSARY.md), [conceptual model](./CONCEPTUAL-MODEL.md), and [data-first approach](./01-A-data-first-approach-to-domain-modeling.md). It defines the confirmed Event sequences, participant assignments, Yard Gain conventions, and Drive grouping for eight Play Types. Generation algorithms and probabilities remain deferred.
 
@@ -36,7 +36,7 @@ Every Event records possession immediately before that Event. Main Player belong
 
 `fumbleRecovered` means the Team that committed the immediately preceding fumble recovers it; `fumbleLost` means its opponent recovers it. Recovery and `possessionChange` Events have no Main Player and record the gaining Player as Related Player. Subsequent Events use the changed possession. When possession is awarded without a recovering Player, both Player references on possession change are null. Two Point Conversion explicitly omits possession-change Events on turnovers.
 
-Use fumble Events rather than a separate muff Event. Each Play Type defines whether fumbles, recoveries, and returns are allowed. Playerless `tackleInbounds` Events mark specified recoveries that end the action without advance. Other tackle Events require the ball carrier and opponent. An action-ending Event can be followed by a scoring or conversion-result Event; only the final listed Event has the Play End marker. The first listed Event has the Play Start marker.
+Use fumble Events rather than a separate muff Event. Each Play Type defines whether fumbles, recoveries, and returns are allowed. Playerless `tackleInbounds` Events mark specified recoveries that end the action without subsequent movement. Other tackle Events require the ball carrier and opponent. An action-ending Event can be followed by a scoring or conversion-result Event; only the final listed Event has the Play End marker. The first listed Event has the Play Start marker.
 
 The Rulebook determines turnover on downs from the completed Play and Initial Game State; there is no `turnoverOnDowns` Event. It interprets scoring Events rather than adding Events to a completed Play.
 
@@ -45,15 +45,15 @@ The Rulebook determines turnover on downs from the completed Play and Initial Ga
 
 Every named `tackleInbounds` or `tackleOutbounds` in any branch may be immediately preceded by one `tackleAssist`. This includes sacks, returns, tackles before safety or touchback, and conversions. The assist repeats the tackle's Main Player and Possession Team, names a different opposing tackler as Related Player, and has null Event Yards. It is neither Play Start nor Play End. Playerless tackles cannot have assists. This intentionally limits representation to two tacklers; branch tables below omit the optional insertion.
 
-### Own-team recovery advances
+### Own-team recovery movement
 
-Every `fumbleRecovered` in Rush, Pass, Two Point Conversion, Punt, and Field Goal records required nonnegative whole-number Event Yards. It measures the recovering Player's advance from the recovery spot. Own-team refers to the Team that committed the immediately preceding fumble, including a defending Team during a return. The Event retains no Main Player and names the recoverer as Related Player. Separate loose-ball travel remains omitted.
+Every `fumbleRecovered` in Rush, Pass, Two Point Conversion, Punt, and Field Goal records required signed whole-number Event Yards. It measures the recovering Player's movement after securing the ball, relative to the recovery spot. Positive means forward, negative means backward, and zero means no movement; null is invalid. Own-team refers to the Team that committed the immediately preceding fumble, including a defending Team during a return. The Event retains no Main Player and names the recoverer as Related Player. Separate loose-ball travel remains omitted.
 
-A positive advance ends with a named `tackleInbounds`, `tackleOutbounds`, `playerOutbounds`, or scoring outcome. Endings use the recoverer as carrier, and tackles name an opposing tackler. Zero advance allows these named endings or the existing playerless `tackleInbounds` marker. Safeties after own recovery remain excluded. Advance cannot exceed the distance to the opposing goal line, and reaching it requires a scoring outcome. Conversion scoring uses `twoPointConversionGood` instead of `touchdown`.
+Nonzero recovery movement uses a named `tackleInbounds`, `tackleOutbounds`, or `playerOutbounds` ending. Only forward recovery movement may end directly in a scoring outcome; backward movement cannot score directly. Endings use the recoverer as carrier, and tackles name an opposing tackler and may have an assist. Playerless `tackleInbounds` is permitted only for exactly zero movement; named zero-movement endings remain valid. Safeties after own recovery remain excluded: with field-position context, reject movement reaching or crossing the recovering Team's own goal line. Keep the opposing goal-line bound, requiring a scoring outcome when that line is reached. Conversion scoring uses `twoPointConversionGood` instead of `touchdown`.
 
-An own recoverer may fumble again, with at most two fumbles per Play. Recovery of a second own-team fumble may advance but cannot lead to a third fumble. `fumbleLost` branches and their return restrictions remain unchanged. Expand each existing `fumbleRecovered → tackleInbounds` suffix using these rules, retaining the original Play participant assignments. This shared expansion and the optional assist rule supplement the base branch tables below. They also apply recursively to the second permitted fumble.
+An own recoverer may fumble again, including after backward movement, with at most two fumbles per Play. Recovery of a second own-team fumble may record signed movement but cannot lead to a third fumble. `fumbleLost` branches and their return restrictions remain unchanged. Expand each existing `fumbleRecovered → tackleInbounds` suffix using these rules, retaining the original Play participant assignments. This shared expansion and the optional assist rule supplement the base branch tables below. They also apply recursively to the second permitted fumble.
 
-Rush and Pass include this advance in net Play Yard Gain in the starting Team's direction. Other Play Types keep their existing Play Yard Gain rules. The Rulebook determines resulting Game State; no cross-record field-position equality is required, because penalties may affect awarded position.
+Rush and Pass include this signed movement in net Play Yard Gain in the starting Team's direction. Other Play Types keep their existing Play Yard Gain rules. The Rulebook determines resulting Game State; no cross-record field-position equality is required, because penalties may affect awarded position.
 
 ### Drive grouping
 
@@ -130,13 +130,13 @@ Allowed openings are `snap → handoff → run`, `snap → run` for a QB keeper,
 
 An ordinary run ends with `tackleInbounds`, `tackleOutbounds`, `playerOutbounds`, or `touchdown`. The run records movement and the ending Event has null Event Yards. A fumble branches before an ending Event.
 
-Either Team can recover a fumble, with at most two fumbles in the same Play. `fumbleReturn` applies exclusively when the recovering Team differs from the Play's starting Possession Team. Own-team recovery uses the shared recovery-advance rules, including named endings or a playerless tackle for zero advance.
+Either Team can recover a fumble, with at most two fumbles in the same Play. `fumbleReturn` applies exclusively when the recovering Team differs from the Play's starting Possession Team. Own-team recovery uses the shared recovery-movement rules, including named endings or a playerless tackle for zero movement.
 
-After a second fumble, own-team recovery may advance under the shared rules. Opponent recovery ends with a playerless `tackleInbounds`, with `possessionChange` first. No further `fumbleReturn` follows a second fumble.
+After a second fumble, own-team recovery may record signed movement under the shared rules. Opponent recovery ends with a playerless `tackleInbounds`, with `possessionChange` first. No further `fumbleReturn` follows a second fumble.
 
 Both recovery Events record possession immediately before recovery. When recovery changes possession, `possessionChange` follows before further movement or the ending Event. It retains the old Possession Team; subsequent Events use the new Possession Team. This also applies when the starting Team recovers a second fumble from its opponent.
 
-Rush fumble Events have null Event Yards. Movement comes from `run`, `fumbleReturn`, and own-recovery advance; separate loose-ball travel is omitted.
+Rush fumble Events have null Event Yards. Movement comes from `run`, `fumbleReturn`, and own-recovery movement; separate loose-ball travel is omitted.
 
 An opponent's recovery of the first fumble leads to `fumbleReturn`, including a zero-yard return, before an ending or second fumble, except on the touchback branch below. Its ordinary endings are `tackleInbounds`, `tackleOutbounds`, `playerOutbounds`, and `touchdown`. The returner is the Main Player; tackle endings identify the opposing tackler as Related Player. Ending Event Yards is null.
 
@@ -152,7 +152,7 @@ Touchbacks apply only to the original rushing fumble. Touchbacks after a fumble 
 
 Play participant assignments remain unchanged through recoveries and possession changes. Play Type remains Rush even when the opponent recovers and returns a fumble.
 
-Rush fumbles occur after `run`, `fumbleReturn`, or an advancing `fumbleRecovered`, not during `snap`, `handoff`, or `kneel`.
+Rush fumbles occur after `run`, `fumbleReturn`, or an `fumbleRecovered`, not during `snap`, `handoff`, or `kneel`.
 
 Rush Play Yard Gain records net field movement in the starting Possession Team's direction of attack, consistent with the Play belonging to that Team's Drive. An original 8-yard run followed by an opponent's 20-yard return records -12 on the Play, +8 on `run`, and +20 on `fumbleReturn`. Event distances remain relative to each Event's Possession Team. On a touchback, Play Yard Gain uses the Rulebook's awarded position, although the touchback Event has null Event Yards.
 
@@ -168,7 +168,7 @@ Kneel Event Yards and Play Yard Gain are equal and exactly −1 or −2. A kneel
 | `run` | Runner | None | Signed run distance |
 | `kneel` | QB | None | −1 or −2 |
 | `fumble` | Fumbling Player | Opponent forcing it, optional | Null |
-| `fumbleRecovered` | None | Recovering Player | Nonnegative recovery advance |
+| `fumbleRecovered` | None | Recovering Player | Signed recovery movement |
 | `fumbleLost` | None | Recovering Player | Null |
 | `possessionChange` | None | Recovering Player; None for unrecovered touchback | Null |
 | `fumbleReturn` | Returner | None | Signed return distance |
@@ -217,7 +217,7 @@ A sack uses `snap → dropback → sack → tackleInbounds`. The sack records th
 
 The ordinary interception sequence is `snap → dropback → interception → possessionChange → interceptionReturn → ending`. The interception records passing-team possession, QB as Main Player, and interceptor as Related Player. The return records intercepting-team possession and interceptor as Main Player. A return is required even for zero yards, including touchbacks.
 
-Interception returns allow ordinary tackle, out-of-bounds, and touchdown endings, and fumbles within the two-fumble limit. Return safeties are excluded. Own-team recovery of a return fumble may advance under the shared rules; opponent recovery retains the playerless tackle and possession change.
+Interception returns allow ordinary tackle, out-of-bounds, and touchdown endings, and fumbles within the two-fumble limit. Return safeties are excluded. Own-team recovery of a return fumble may record signed movement under the shared rules; opponent recovery retains the playerless tackle and possession change.
 
 Fumbles are allowed directly after `dropback`, `passComplete`, and `sack`, as well as after returns. Scramble fumbles belong to Rush. A sack-fumble branches to `fumble` before the tackle Event.
 
@@ -229,7 +229,7 @@ Interception distance is measured in the passing Team's direction. It supports f
 
 An interception touchback uses `snap → dropback → interception → possessionChange → interceptionReturn → touchback`, or the same sequence with `tackleInbounds` between return and touchback. The return records zero yards. The optional tackle uses ordinary tackle participant rules: ball carrier as Main Player, tackler as Related Player. Touchback records the interceptor as Main Player and no Related Player. Both ending Events have null Event Yards. Interception distance in the end zone is measured only to the goal line, ignoring end-zone depth.
 
-First fumbles after dropback, completion, and sack reuse Rush's recovery branches and two-fumble limit, with the shared own-recovery advances. Possession changes are explicit as in Rush. Direct dropback fumbles record Event Yards from −10 through −2 inclusive, measuring loss from the line of scrimmage to the fumble spot. Sack-fumbles keep null fumble distance and count the sack loss once.
+First fumbles after dropback, completion, and sack reuse Rush's recovery branches and two-fumble limit, with the shared own-recovery movements. Possession changes are explicit as in Rush. Direct dropback fumbles record Event Yards from −10 through −2 inclusive, measuring loss from the line of scrimmage to the fumble spot. Sack-fumbles keep null fumble distance and count the sack loss once.
 
 Pass also reuses both Rush fumble-touchback branches and their participants: opponent recovery without a return, and an unrecovered fumble through the opponent's end zone. These apply only to the first fumble before a return. Touchbacks after return fumbles are excluded.
 
@@ -252,7 +252,7 @@ Named roles are required unless marked optional. None means null.
 | `possessionChange` | None | Player gaining possession; None for unrecovered touchback | Null |
 | `interceptionReturn` | Interceptor | None | Signed return distance; zero for touchback |
 | `fumble` | Fumbling Player | Opponent forcing it, optional | −10 through −2 after direct dropback; null otherwise |
-| `fumbleRecovered` | None | Recovering Player | Nonnegative recovery advance |
+| `fumbleRecovered` | None | Recovering Player | Signed recovery movement |
 | `fumbleLost` | None | Recovering Player | Null |
 | `fumbleReturn` | Returner | None | Signed return distance |
 | `tackleInbounds`, ordinary or before interception touchback | Ball carrier | Tackler | Null |
@@ -314,7 +314,7 @@ No-return outcomes are distinct Events: `fairCatch`, `touchback`, `puntOutbounds
 
 Blocked punts begin `snap → punt → puntBlocked`. Recovery and out-of-bounds branches are listed below.
 
-Punt returns use ordinary `tackleInbounds`, `tackleOutbounds`, `playerOutbounds`, and `touchdown` endings with their existing participant rules. A return can fumble. Own-team recovery uses the shared advance rules; opponent recovery retains possession change and a playerless `tackleInbounds`. Punt-return safeties and touchbacks caused by return fumbles are excluded.
+Punt returns use ordinary `tackleInbounds`, `tackleOutbounds`, `playerOutbounds`, and `touchdown` endings with their existing participant rules. A return can fumble. Own-team recovery uses the shared recovery-movement rules; opponent recovery retains possession change and a playerless `tackleInbounds`. Punt-return safeties and touchbacks caused by return fumbles are excluded.
 
 ### Blocked-punt recovery
 
@@ -334,7 +334,7 @@ All blocked-punt branches retain Play Type Punt, including recoveries, returns, 
 
 ### Event participants
 
-Named roles are required unless marked optional. None means null. Punt records signed kick movement, return records receiving-team movement, and fumbleRecovered records nonnegative own-recovery advance. Other Events have null Event Yards.
+Named roles are required unless marked optional. None means null. Punt records signed kick movement, return records receiving-team movement, and fumbleRecovered records signed own-recovery movement. Other Events have null Event Yards.
 
 | Event | Main Player | Related Player |
 | --- | --- | --- |
@@ -421,7 +421,7 @@ Kicking-Team recovery is followed by a playerless `tackleInbounds`, with no adva
 
 An unrecovered blocked kick out of bounds uses `snap → fieldGoalKick → fieldGoalBlocked → fieldGoalOutbounds → possessionChange`. There is no recovering Player on possession change.
 
-Field Goal returns use `tackleInbounds`, `tackleOutbounds`, `playerOutbounds`, or `touchdown`, with existing participant rules. A return may fumble. Own-team recovery uses the shared advance rules; opponent recovery retains possession change and a playerless `tackleInbounds` ending the action. Return safeties and kicking-Team recovery safeties are excluded.
+Field Goal returns use `tackleInbounds`, `tackleOutbounds`, `playerOutbounds`, or `touchdown`, with existing participant rules. A return may fumble. Own-team recovery uses the shared recovery-movement rules; opponent recovery retains possession change and a playerless `tackleInbounds` ending the action. Return safeties and kicking-Team recovery safeties are excluded.
 
 Field Goal Play Yard Gain records NFL field-goal distance when good, and null when missed or blocked. The [NFL Guide for Statisticians, Field Goals section](https://www.nflgsis.com/gsis/documentation/stadiumguides/guide_for_statisticians.pdf) measures the field goal from the spot of the kick, not the line of scrimmage. For example, with the line at the opponent's 30 and the kick at its 37, a good Field Goal records 47 on the Play, including the 10-yard end zone. Seven yards behind the line is an example, not a required kick-placement rule. Kick-placement generation details remain deferred.
 
@@ -483,9 +483,9 @@ Defensive returns and safety branches are excluded. Unsuccessful attempts append
 
 An interception uses `snap → dropback → interception → twoPointConversionFailed`. No possession-change Event is recorded.
 
-An offensive own-team recovery may advance under the shared rules, including after a second fumble. Success ends with `fumbleRecovered → twoPointConversionGood`, with the recoverer as scorer and no touchdown Event. Stopped endings append `twoPointConversionFailed`. Zero advance may retain a playerless tackle before failure. Opponent recovery still uses `fumble → fumbleLost → tackleInbounds → twoPointConversionFailed` without a return. No possession-change Event is recorded. Recovery Events retain pre-Event possession and record the recoverer as Related Player.
+An offensive own-team recovery may record signed movement under the shared rules, including after a second fumble. Success ends with `fumbleRecovered → twoPointConversionGood`, with the recoverer as scorer and no touchdown Event. Stopped endings append `twoPointConversionFailed`. Zero movement may retain a playerless tackle before failure. Opponent recovery still uses `fumble → fumbleLost → tackleInbounds → twoPointConversionFailed` without a return. No possession-change Event is recorded. Recovery Events retain pre-Event possession and record the recoverer as Related Player.
 
-Two Point Conversion belongs to the touchdown Drive when that Drive's Team scored. After a transition or defending-Team return touchdown it is a Transition Play. Play Yard Gain is null on success and failure. Movement Events retain their ordinary signed distances on run, completion, sack, and interception. Incompletion records signed intended depth or null and never contributes to movement. Own-recovery Event Yards is nonnegative advance. Setup, opponent-recovery, ending, and conversion-result Events have null Event Yards. Direct dropback fumbles record a loss from −10 through −2 as in Pass.
+Two Point Conversion belongs to the touchdown Drive when that Drive's Team scored. After a transition or defending-Team return touchdown it is a Transition Play. Play Yard Gain is null on success and failure. Movement Events retain their ordinary signed distances on run, completion, sack, and interception. Incompletion records signed intended depth or null and never contributes to movement. Own-recovery Event Yards is signed movement. Setup, opponent-recovery, ending, and conversion-result Events have null Event Yards. Direct dropback fumbles record a loss from −10 through −2 as in Pass.
 
 Every conversion fumble requires recovery. Unrecovered fumbles out of bounds or through an end zone are excluded.
 
@@ -517,7 +517,7 @@ Named roles are required unless marked optional. None means null.
 
 The prefixes below abbreviate complete openings. Each preserves its Play participant assignments through fumbles. H means `snap → handoff → run`; K means `snap → run`; R means `snap → dropback → run`; C means `snap → dropback → passComplete`; S means `snap → dropback → sack`; D means `snap → dropback`. F can be any of H, K, R, C, S, or D.
 
-For F, M is the original runner for H and QB otherwise. Q is the handoff QB for H, receiver for C, sacker for S, and None otherwise. Thus the two fumble rows below each represent all six opening expansions. The rows show zero-advance playerless recovery endings; shared own-recovery expansions also permit advance, named endings, another fumble, and success.
+For F, M is the original runner for H and QB otherwise. Q is the handoff QB for H, receiver for C, sacker for S, and None otherwise. Thus the two fumble rows below each represent all six opening expansions. The rows show zero-movement playerless recovery endings; shared own-recovery expansions also permit signed movement, named endings, another fumble, and success.
 
 | Branch | Play Main Player | Play Related Player |
 | --- | --- | --- |
@@ -600,6 +600,7 @@ The catalogue uses `rush` with kneel as a branch and includes `onsideKick`. Tran
 
 | Version | Date | Summary of changes |
 | --- | --- | --- |
+| 0.61 | 2026/12/01 | Allow signed movement after own-team fumble recovery while preserving ending and goal-line rules. |
 | 0.60 | 2026/12/01 | Accept K or P kicking specialists and require untimed Conversions, including at 0:00. |
 | 0.59 | 2026/12/01 | Separate Event Yards and add incomplete depth, Tackle Assist, kneel losses, and own-recovery advances across Play Types. |
 | 0.58 | 2026/11/30 | Allow any same-Team OL Player to snap Punt, Extra Point, and Field Goal Plays regardless of Player Unit. |

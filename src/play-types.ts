@@ -131,17 +131,17 @@ export function checkPlayType({
     const recoverer = participant(recovery, 'related', recoveringTeam);
     pair(recovery, null, recoverer);
     if (name === 'fumbleRecovered') {
-      if (recovery.eventYards === null || recovery.eventYards < 0)
-        fail('Own recovery requires nonnegative Event Yards');
+      if (recovery.eventYards === null) fail('Own recovery requires signed Event Yards');
       net += (possession === play.possessionTeamId ? 1 : -1) * recovery.eventYards;
       const scoring = peek() === (mode === 'conversion' ? 'twoPointConversionGood' : 'touchdown');
+      if (recovery.eventYards < 0 && scoring) fail('Backward recovery movement cannot score directly');
       if (situation) {
         const remaining =
           possession === play.possessionTeamId
             ? situation.initialYardsToGoal - net
             : 100 - situation.initialYardsToGoal + net;
         if (remaining <= 0 ? remaining !== 0 || !scoring : scoring)
-          fail('Recovery advance must end at the goal line exactly when scoring');
+          fail('Recovery movement must end at the goal line exactly when scoring');
         if (remaining >= 100) fail('Own-recovery safeties are excluded');
       }
       if (peek() === 'fumble') {

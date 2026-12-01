@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.20        | Draft  | 2026/12/01   |
+| 0.21        | Draft  | 2026/12/01   |
 
 This initial model describes the record of a football game. It uses the language in the [Clash glossary](../../GLOSSARY.md). Play Type scripts and Rulebook behavior are outside this model.
 
@@ -56,9 +56,9 @@ A Play or Event has zero, one, or two associated Players. The Main Player belong
 
 For an interception Event, possession still identifies the passing Team, the Main Player is the QB, and the Related Player is the interceptor. In Pass, a possession-change Event precedes the return, which identifies the intercepting Team as possessing and the interceptor as Main Player. Two Point Conversion instead ends with its failed-result Event and no possession change or return. Participant assignments are defined in the Play Type tables; the process for selecting Players remains deferred.
 
-Play Yard Gain and Event Yards describe distinct concepts. Event Yards measures distance attributed to an action in its Possession Team's direction; on an incomplete pass it instead measures intended throw depth. Rush and Pass Play Yard Gain records net movement in the starting Possession Team's direction, including direct dropback fumble loss and own-team recovery advance. Kneels lose one or two yards. A good Field Goal records NFL kick distance; other Field Goal outcomes and other Play Types have null Play Yard Gain. See the [Play Type design](./PLAY-TYPES.md) for distances, participants, and permitted sequences.
+Play Yard Gain and Event Yards describe distinct concepts. Event Yards measures distance attributed to an action in its Possession Team's direction; on an incomplete pass it instead measures intended throw depth. Rush and Pass Play Yard Gain records net movement in the starting Possession Team's direction, including direct dropback fumble loss and signed own-team recovery movement. Kneels lose one or two yards. A good Field Goal records NFL kick distance; other Field Goal outcomes and other Play Types have null Play Yard Gain. See the [Play Type design](./PLAY-TYPES.md) for distances, participants, and permitted sequences.
 
-A Tackle Assist records one additional opposing tackler immediately before a named tackle. Own-team recovery refers to the Team that committed the immediately preceding fumble and may include an advance, even after a second fumble. Two Point Conversion can succeed after offensive recovery; its scoring outcome remains distinct from touchdown.
+A Tackle Assist records one additional opposing tackler immediately before a named tackle. Own-team recovery refers to the Team that committed the immediately preceding fumble and may include forward or backward movement after securing the ball, even after a second fumble. Two Point Conversion can succeed after offensive recovery; its scoring outcome remains distinct from touchdown.
 
 The Rulebook determines resulting Game State, including awarded field position. Recorded Play movement is not constrained to equal the change in Game State field position; penalties can affect the award.
 
@@ -91,6 +91,7 @@ The Rulebook decides whether the Game ends after the touchdown or a Conversion i
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.21 | 2026/12/01 | Allow signed movement after own-team fumble recovery while preserving ending and goal-line rules. |
 | 0.20 | 2026/12/01 | Allow both kicking specialists and represent untimed Conversions at Period expiry. |
 | 0.19 | 2026/12/01 | Separate Event Yards, add Tackle Assist, and record incomplete depth, kneel losses, and own-recovery advances. |
 | 0.18    | 2026/11/30 | Confirm defensive-score conversions outside Drives and reconcile all eight Play Types, Yard Gain conventions, and participant rules. |

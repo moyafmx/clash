@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.18        | Draft  | 2026/12/01   |
+| 0.19        | Draft  | 2026/12/01   |
 
 Clash is an American football simulation engine that generates game events through weighted random rolls.
 
@@ -173,7 +173,7 @@ A kick that begins a kickoff Play, recorded as its own Event before the receivin
 An outcome that awards a Team possession at the field position specified by the Rulebook, including after a kick or a fumble into or through the opponent's end zone.
 
 **Tackle Inbounds**:
-An action ending ball-carrier movement inbounds, normally because an opponent brings the carrier down. It also marks specified recoveries without advance and can precede a scoring or conversion-result outcome.
+An action ending ball-carrier movement inbounds, normally because an opponent brings the carrier down. It also marks specified recoveries without subsequent movement and can precede a scoring or conversion-result outcome.
 
 **Tackle Assist**:
 An Event recording a second defender who shared a tackle. It immediately precedes the named tackle that records the other defender and never ends a Play.

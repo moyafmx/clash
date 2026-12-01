@@ -498,11 +498,11 @@ test('worked model adjustments preserve movement, scoring, and special-team summ
   }
 });
 
-test('recovery distance rejects missing, negative, excessive, and incorrectly scored advances', () => {
+test('recovery distance rejects missing, excessive, and incorrectly scored movement', () => {
   const fixture = makePlayCase('rush', ['snap', 'run', 'fumble', 'fumbleRecovered', 'tackleInbounds'], {
     namedRecoveryTackles: true,
   });
-  for (const yards of [null, -1, 52, 53]) {
+  for (const yards of [null, 52, 53]) {
     assert.throws(() =>
       checkEvents({
         ...fixture,
@@ -636,5 +636,104 @@ test('either specialist can perform every kicking action without changing snap r
           events: fixture.events.map(e => (e.eventName === 'snap' ? parseEvent({ ...e, mainPlayerId: 'pl1005' }) : e)),
         }),
       );
+  }
+});
+
+test('own recovery can lose yards after securing the ball without changing its participants', () => {
+  for (const ending of ['tackleInbounds', 'tackleOutbounds', 'playerOutbounds']) {
+    const fixture = makePlayCase('rush', ['snap', 'run', 'fumble', 'fumbleRecovered', ending], {
+      eventYards: { 3: -3 },
+      namedRecoveryTackles: true,
+    });
+    assert.equal(fixture.plays[0].yardGain, 5);
+    const recovery = fixture.events[3];
+    assert.equal(recovery.mainPlayerId, null);
+    assert.equal(recovery.relatedPlayerId, 'pl1001');
+    checkEvents(fixture);
+  }
+});
+
+test('backward recovery movement retains own-goal bounds for either Team', () => {
+  for (const type of ['rush', 'pass'] as const) {
+    const sequence =
+      type === 'rush'
+        ? ['snap', 'run', 'fumble', 'fumbleRecovered', 'tackleInbounds']
+        : [
+            'snap',
+            'dropback',
+            'interception',
+            'possessionChange',
+            'interceptionReturn',
+            'fumble',
+            'fumbleRecovered',
+            'tackleInbounds',
+          ];
+    const recoveryIndex = type === 'rush' ? 3 : 6;
+    const lossToOwnGoal = type === 'rush' ? -48 : -65;
+    for (const yards of [lossToOwnGoal + 1, lossToOwnGoal, lossToOwnGoal - 1]) {
+      const fixture = makePlayCase(type, sequence, {
+        eventYards: { [recoveryIndex]: yards },
+        namedRecoveryTackles: true,
+      });
+      const check = () =>
+        checkEvents({
+          ...fixture,
+          situations: [{ gameId: game.gameId, playId: fixture.plays[0].playId, initialYardsToGoal: 60 }],
+        });
+      if (yards > lossToOwnGoal) check();
+      else assert.throws(check, /safeties/);
+    }
+  }
+});
+
+test('signed recovery movement still requires a distance, named negative ending, and at most two fumbles', () => {
+  const sequence = ['snap', 'run', 'fumble', 'fumbleRecovered', 'tackleInbounds'];
+  const fixture = makePlayCase('rush', sequence, { eventYards: { 3: -3 }, namedRecoveryTackles: true });
+  assert.throws(() => parseEvent({ ...fixture.events[3], eventYards: -1.5 }), TypeError);
+  assert.throws(() =>
+    checkEvents({
+      ...fixture,
+      events: fixture.events.map(e => (e.eventName === 'fumbleRecovered' ? parseEvent({ ...e, eventYards: null }) : e)),
+    }),
+  );
+  assert.throws(() => checkEvents(makePlayCase('rush', sequence, { eventYards: { 3: -3 } })));
+  assert.throws(() =>
+    checkEvents(makePlayCase('rush', [...sequence, 'safety'], { eventYards: { 3: -3 }, namedRecoveryTackles: true })),
+  );
+  const third = makePlayCase(
+    'rush',
+    [
+      'snap',
+      'run',
+      'fumble',
+      'fumbleRecovered',
+      'fumble',
+      'fumbleRecovered',
+      'fumble',
+      'fumbleRecovered',
+      'tackleInbounds',
+    ],
+    { eventYards: { 3: -1, 5: -1, 7: -1 }, namedRecoveryTackles: true },
+  );
+  assert.throws(() => checkEvents(third), /two fumbles/);
+});
+
+test('backward own-recovery movement cannot directly score by cancelling an earlier overshoot', () => {
+  for (const type of ['rush', 'twoPointConversion'] as const) {
+    const initialYardsToGoal = type === 'rush' ? 60 : 2;
+    const fixture = makePlayCase(
+      type,
+      ['snap', 'run', 'fumble', 'fumbleRecovered', type === 'rush' ? 'touchdown' : 'twoPointConversionGood'],
+      { eventYards: { 1: initialYardsToGoal + 3, 3: -3 } },
+    );
+    assert.throws(() => checkEvents(fixture), /Backward recovery movement/);
+    assert.throws(
+      () =>
+        checkEvents({
+          ...fixture,
+          situations: [{ gameId: game.gameId, playId: fixture.plays[0].playId, initialYardsToGoal }],
+        }),
+      /Backward recovery movement/,
+    );
   }
 });

@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.27        | Draft  | 2026/12/01   |
+| 0.28        | Draft  | 2026/12/01   |
 
 This model defines Teams, Games, Players, Plays, Game States, and Events, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). The [Play Type design](./PLAY-TYPES.md) defines the confirmed sequence, participant, and Yard Gain rules; completed-batch validation and stored-database auditing enforce those rules. Remaining details of Teams and Players are deferred. Drive is an optional grouping property of Play, not an entity.
 
@@ -225,11 +225,11 @@ All keys are present. The permitted Player combinations are:
 
 Player IDs reference existing Players. The Main Player belongs to the Possession Team; the Related Player belongs to `relatedPlayerTeamId`. The Related Player may belong to either Game Team and does not require a Main Player. When both Players are present, their IDs differ. Membership is checked against the current roster. Play participant-selection rules remain deferred.
 
-`yardGain` on Play and `eventYards` on Event are distinct required properties whose values may be null. Both accept signed whole numbers in the SQL integer range, −2147483648 through 2147483647. Event Yards is measured in its Possession Team's direction. Rush and Pass Play Yard Gain records net movement in the starting Team's direction, including direct dropback fumble loss and own-recovery advance. Kneel Event Yards and Play Yard Gain match and are exactly −1 or −2; kneels reaching the offense's own goal line are excluded. A good Field Goal records NFL kick distance on the Play. Other Field Goal outcomes and all other Play Types record null Play Yard Gain.
+`yardGain` on Play and `eventYards` on Event are distinct required properties whose values may be null. Both accept signed whole numbers in the SQL integer range, −2147483648 through 2147483647. Event Yards is measured in its Possession Team's direction. Rush and Pass Play Yard Gain records net movement in the starting Team's direction, including direct dropback fumble loss and signed own-recovery movement. Kneel Event Yards and Play Yard Gain match and are exactly −1 or −2; kneels reaching the offense's own goal line are excluded. A good Field Goal records NFL kick distance on the Play. Other Field Goal outcomes and all other Play Types record null Play Yard Gain.
 
 An incomplete pass records intended depth in Event Yards, including negative, zero, or null for unknown. No field-position cap applies. Depth never contributes to net movement. A direct dropback fumble records a loss from −10 through −2 inclusive on the fumble Event in Pass and Two Point Conversion. Sack-fumbles retain the sack's loss without counting it twice.
 
-Every `fumbleRecovered` records nonnegative Event Yards for advance from the recovery spot, with zero for no advance, while retaining the recoverer as Related Player and no Main Player. This applies in Rush, Pass, Two Point Conversion, Punt, and Field Goal, including second-fumble recoveries and defending-Team own recoveries. Positive advance permits ordinary named endings or scoring, and may lead to another fumble within the two-fumble limit. Zero may also use a playerless inbounds tackle. Recovery advance is bounded by the opposing goal line; reaching it requires scoring. Recovery safeties are excluded. `fumbleLost` rules remain unchanged. Conversion success uses `twoPointConversionGood` instead of touchdown; opponent recovery fails without return. These changes do not alter other Play Types' Play Yard Gain rules.
+Every `fumbleRecovered` records required signed whole-number Event Yards for movement after securing the ball, measured from the recovery spot. Positive means forward, negative means backward, and zero means no movement. Null is invalid; separate loose-ball movement before recovery remains omitted. The recoverer remains Related Player, with no Main Player. This applies in Rush, Pass, Two Point Conversion, Punt, and Field Goal, including second-fumble recoveries and defending-Team own recoveries. Nonzero movement uses ordinary named endings, and tackles may have an assist. Backward recovery movement cannot score directly. Playerless inbounds tackles are permitted only for zero movement; named zero-movement endings remain valid. A recoverer may fumble again after backward movement within the two-fumble limit. A second own recovery may move but cannot lead to a third fumble. With field-position context, movement cannot reach or cross the recovering Team's own goal line because recovery safeties remain excluded. The opposing goal-line bound and scoring rules remain unchanged. `fumbleLost` rules remain unchanged. Conversion success uses `twoPointConversionGood` instead of touchdown; opponent recovery fails without return. These changes do not alter other Play Types' Play Yard Gain rules.
 
 An optional `tackleAssist` immediately precedes a named inbounds or outbounds tackle, repeating its carrier and possession and naming a distinct opposing tackler. It has null Event Yards and neither boundary marker. At most one assist is allowed per tackle; playerless tackles never allow it. The [Play Type tables](./PLAY-TYPES.md) own the complete branch rules.
 
@@ -1025,10 +1025,123 @@ The touchdown consumes the Period's remaining seconds. Its Extra Point stays in 
 ]
 ```
 
+## Signed own-recovery JSON example
+
+These records come from the validated DuckDB export. An eight-yard run followed by three yards backward after own recovery gives five Play Yard Gain. The recovery keeps its recovering Player as Related Player; the following assisted tackle names that Player as carrier. Loose-ball travel remains omitted.
+
+<!-- model-example: Play -->
+```json
+{
+  "game_id": "gm0057",
+  "play_id": 1,
+  "drive_number": 1,
+  "play_order": 1,
+  "play_type": "rush",
+  "play_duration_seconds": 30,
+  "clock_run_stop_after_play": "expired",
+  "possession_team_id": "CLE",
+  "main_player_id": "pl1000",
+  "related_player_id": null,
+  "related_player_team_id": null,
+  "yard_gain": 5
+}
+```
+
+<!-- model-example: Event -->
+```json
+[
+  {
+    "game_id": "gm0057",
+    "play_id": 1,
+    "event_id": 100,
+    "event_order": 1,
+    "event_name": "snap",
+    "is_play_start": true,
+    "is_play_end": false,
+    "possession_team_id": "CLE",
+    "main_player_id": "pl1000",
+    "related_player_id": "pl1002",
+    "related_player_team_id": "CLE",
+    "event_yards": null
+  },
+  {
+    "game_id": "gm0057",
+    "play_id": 1,
+    "event_id": 98,
+    "event_order": 2,
+    "event_name": "run",
+    "is_play_start": false,
+    "is_play_end": false,
+    "possession_team_id": "CLE",
+    "main_player_id": "pl1000",
+    "related_player_id": null,
+    "related_player_team_id": null,
+    "event_yards": 8
+  },
+  {
+    "game_id": "gm0057",
+    "play_id": 1,
+    "event_id": 96,
+    "event_order": 3,
+    "event_name": "fumble",
+    "is_play_start": false,
+    "is_play_end": false,
+    "possession_team_id": "CLE",
+    "main_player_id": "pl1000",
+    "related_player_id": null,
+    "related_player_team_id": null,
+    "event_yards": null
+  },
+  {
+    "game_id": "gm0057",
+    "play_id": 1,
+    "event_id": 94,
+    "event_order": 4,
+    "event_name": "fumbleRecovered",
+    "is_play_start": false,
+    "is_play_end": false,
+    "possession_team_id": "CLE",
+    "main_player_id": null,
+    "related_player_id": "pl1001",
+    "related_player_team_id": "CLE",
+    "event_yards": -3
+  },
+  {
+    "game_id": "gm0057",
+    "play_id": 1,
+    "event_id": 92,
+    "event_order": 5,
+    "event_name": "tackleAssist",
+    "is_play_start": false,
+    "is_play_end": false,
+    "possession_team_id": "CLE",
+    "main_player_id": "pl1001",
+    "related_player_id": "pl1100",
+    "related_player_team_id": "NE",
+    "event_yards": null
+  },
+  {
+    "game_id": "gm0057",
+    "play_id": 1,
+    "event_id": 90,
+    "event_order": 6,
+    "event_name": "tackleInbounds",
+    "is_play_start": false,
+    "is_play_end": true,
+    "possession_team_id": "CLE",
+    "main_player_id": "pl1001",
+    "related_player_id": "pl1106",
+    "related_player_team_id": "NE",
+    "event_yards": null
+  }
+]
+```
+
 ## Appendix: Revision History
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.28 | 2026/12/01 | Allow signed movement after own-team fumble recovery while preserving ending and goal-line rules. |
 | 0.27 | 2026/12/01 | Allow specialist substitutions and zero-clock Conversions with complete-record eligibility checks. |
 | 0.26 | 2026/12/01 | Separate Event distance storage and define incomplete depth, assists, kneel losses, and recovery advances. |
 | 0.25    | 2026/11/30 | Allow any same-Team OL to snap Punt, Extra Point, and Field Goal Plays regardless of Player Unit. |
