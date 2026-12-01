@@ -164,7 +164,10 @@ CREATE TABLE fact_events (
     main_player_id varchar(6),
     related_player_id varchar(6),
     related_player_team_id varchar(3),
-    yard_gain integer,
+    -- Event distance is distinct from Play yard_gain. Incomplete depth may be signed or NULL.
+    -- Completed-batch validation enforces kneel loss, direct dropback loss, recovery advance,
+    -- and NULL on tackleAssist and other non-distance Events.
+    event_yards integer,
     FOREIGN KEY (main_player_id, possession_team_id) REFERENCES dim_players (player_id, team_id),
     FOREIGN KEY (related_player_id, related_player_team_id) REFERENCES dim_players (player_id, team_id),
     CHECK ((related_player_id IS NULL AND related_player_team_id IS NULL) OR

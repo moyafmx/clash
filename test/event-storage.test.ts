@@ -29,7 +29,7 @@ const row = {
   main_player_id: null,
   related_player_id: null,
   related_player_team_id: null,
-  yard_gain: null,
+  event_yards: null,
   is_play_start: true,
   is_play_end: true,
   game_id: 'gm0001',
@@ -84,7 +84,7 @@ test('SQL enforces nonnull fields, positive numbers, full camelCase names, and n
     await addPlays(connection);
     for (const patch of [
       ...Object.keys(row)
-        .filter(key => !['main_player_id', 'related_player_id', 'related_player_team_id', 'yard_gain'].includes(key))
+        .filter(key => !['main_player_id', 'related_player_id', 'related_player_team_id', 'event_yards'].includes(key))
         .map(key => ({ [key]: null })),
       { event_id: 0 },
       { event_id: -1 },
@@ -222,7 +222,7 @@ test('Event row mapping preserves all fields and reuses input validation', () =>
         mainPlayerId: null,
         relatedPlayerId: null,
         relatedPlayerTeamId: null,
-        yardGain: null,
+        eventYards: null,
         isPlayStart: true,
         isPlayEnd: true,
         gameId: 'gm0001',
@@ -240,7 +240,7 @@ test('Event row mapping preserves all fields and reuses input validation', () =>
         'main_player_id',
         'related_player_id',
         'related_player_team_id',
-        'yard_gain',
+        'event_yards',
         'is_play_start',
         'is_play_end',
       ].includes(key),

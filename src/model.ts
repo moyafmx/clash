@@ -252,16 +252,13 @@ export type PlayerInvolvement = { mainPlayerId: PlayerId | null } & (
 
 export type ActionDetails = PlayerInvolvement & {
   possessionTeamId: TeamId;
-  yardGain: number | null;
 };
 
 function parseActionDetails(value: Record<string, unknown>): ActionDetails {
-  if (!isTeamId(value.possessionTeamId) || (value.yardGain !== null && !isInteger(value.yardGain, -2147483648)))
-    throw new TypeError('Invalid possession or Yard Gain');
+  if (!isTeamId(value.possessionTeamId)) throw new TypeError('Invalid possession');
   if (value.mainPlayerId !== null && !isPlayerId(value.mainPlayerId)) throw new TypeError('Invalid Main Player');
   const common = {
     possessionTeamId: value.possessionTeamId,
-    yardGain: value.yardGain,
     mainPlayerId: value.mainPlayerId,
   };
   if (value.relatedPlayerId === null && value.relatedPlayerTeamId === null)
@@ -311,6 +308,7 @@ export type Play = ActionDetails &
   DriveGrouping & {
     gameId: GameId;
     playId: PlayId;
+    yardGain: number | null;
     playType: PlayType;
     playDurationSeconds: number;
     clockRunStopAfterPlay: 'running' | 'stopped' | 'expired';
@@ -318,6 +316,10 @@ export type Play = ActionDetails &
 
 function isInteger(value: unknown, min: number, max = 2147483647): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
+}
+function parseDistance(value: unknown): number | null {
+  if (value === null || isInteger(value, -2147483648)) return value;
+  throw new TypeError('Invalid distance');
 }
 function isPlayId(value: unknown): value is PlayId {
   return isInteger(value, 1, 998);
@@ -360,6 +362,7 @@ export function parsePlay(value: unknown): Play {
     playDurationSeconds: value.playDurationSeconds,
     clockRunStopAfterPlay: value.clockRunStopAfterPlay,
     ...parseActionDetails(value),
+    yardGain: parseDistance(value.yardGain),
   };
 }
 
@@ -580,6 +583,7 @@ export function checkGameStates({
 export type EventId = number & { readonly __brand: 'EventId' };
 export type EventName = string & { readonly __brand: 'EventName' };
 export type Event = ActionDetails & {
+  eventYards: number | null;
   gameId: GameId;
   playId: PlayId;
   eventId: EventId;
@@ -617,6 +621,7 @@ export function parseEvent(value: unknown): Event {
     isPlayStart: value.isPlayStart,
     isPlayEnd: value.isPlayEnd,
     ...parseActionDetails(value),
+    eventYards: parseDistance(value.eventYards),
   };
 }
 

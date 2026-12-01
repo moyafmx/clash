@@ -287,8 +287,8 @@ test('worked Yard Gain values and optional fumble forcer survive the public boun
     'tackleInbounds',
   ]);
   assert.equal(fixture.plays[0].yardGain, -12);
-  assert.equal(fixture.events.find(e => e.eventName === 'run')?.yardGain, 8);
-  assert.equal(fixture.events.find(e => e.eventName === 'fumbleReturn')?.yardGain, 20);
+  assert.equal(fixture.events.find(e => e.eventName === 'run')?.eventYards, 8);
+  assert.equal(fixture.events.find(e => e.eventName === 'fumbleReturn')?.eventYards, 20);
   checkEvents(fixture);
   checkEvents({
     ...fixture,
@@ -323,7 +323,7 @@ test('supplied field position caps interception and punt touchback distance at t
       ...fixture,
       situations: [{ gameId: game.gameId, playId: fixture.plays[0].playId, initialYardsToGoal: 60 }],
       plays: [parsePlay({ ...fixture.plays[0], yardGain: 50 })],
-      events: fixture.events.map(e => (e.eventName === 'interception' ? parseEvent({ ...e, yardGain: 70 }) : e)),
+      events: fixture.events.map(e => (e.eventName === 'interception' ? parseEvent({ ...e, eventYards: 70 }) : e)),
     }),
   );
   const punt = makePlayCase('punt', ['snap', 'punt', 'possessionChange', 'touchback']);
@@ -331,7 +331,260 @@ test('supplied field position caps interception and punt touchback distance at t
     checkEvents({
       ...punt,
       situations: [{ gameId: game.gameId, playId: punt.plays[0].playId, initialYardsToGoal: 60 }],
-      events: punt.events.map(e => (e.eventName === 'punt' ? parseEvent({ ...e, yardGain: 61 }) : e)),
+      events: punt.events.map(e => (e.eventName === 'punt' ? parseEvent({ ...e, eventYards: 61 }) : e)),
     }),
   );
+});
+
+test('incomplete depth is optional signed Event Yards, never net Play movement', () => {
+  for (const type of ['pass', 'twoPointConversion'] as const) {
+    const fixture = makePlayCase(type, [
+      'snap',
+      'dropback',
+      'passIncomplete',
+      ...(type === 'twoPointConversion' ? ['twoPointConversionFailed'] : []),
+    ]);
+    for (const depth of [22, -3, 0, 75, null]) {
+      checkEvents({
+        ...fixture,
+        events: fixture.events.map(e =>
+          e.eventName === 'passIncomplete' ? parseEvent({ ...e, eventYards: depth }) : e,
+        ),
+      });
+    }
+    assert.throws(() => parseEvent({ ...fixture.events[2], eventYards: 1.5 }), TypeError);
+  }
+});
+
+test('an optional assist precedes any named tackle, including sacks, returns, and conversions', () => {
+  for (const type of ['kickoff', 'rush', 'pass', 'punt', 'fieldGoal', 'twoPointConversion', 'onsideKick'] as const) {
+    for (const branch of documentedBranches(type)) {
+      const fixture = makePlayCase(type, branch);
+      const tackleIndex = fixture.events.findIndex(
+        e => ['tackleInbounds', 'tackleOutbounds'].includes(e.eventName) && e.mainPlayerId !== null,
+      );
+      if (tackleIndex < 0) continue;
+      const tackle = fixture.events[tackleIndex];
+      const assistant = fixture.players.find(
+        p => p.teamId === tackle.relatedPlayerTeamId && p.playerId !== tackle.relatedPlayerId,
+      );
+      assert.ok(assistant);
+      const assist = parseEvent({
+        ...tackle,
+        eventId: 500,
+        eventName: 'tackleAssist',
+        relatedPlayerId: assistant.playerId,
+        isPlayStart: false,
+        isPlayEnd: false,
+      });
+      const events = [...fixture.events.slice(0, tackleIndex), assist, ...fixture.events.slice(tackleIndex)].map(
+        (e, i) => parseEvent({ ...e, eventOrder: i + 1 }),
+      );
+      checkEvents({ ...fixture, events });
+      for (const patch of [{ relatedPlayerId: tackle.relatedPlayerId }, { mainPlayerId: null }, { eventYards: 0 }]) {
+        assert.throws(() =>
+          checkEvents({
+            ...fixture,
+            events: events.map(e => (e.eventId === 500 ? parseEvent({ ...e, ...patch }) : e)),
+          }),
+        );
+      }
+      assert.throws(() =>
+        checkEvents({
+          ...fixture,
+          events: [
+            ...events.slice(0, tackleIndex),
+            parseEvent({ ...assist, eventId: 501 }),
+            ...events.slice(tackleIndex),
+          ].map((e, i) => parseEvent({ ...e, eventOrder: i + 1 })),
+        }),
+      );
+    }
+  }
+});
+
+test('assists cannot precede playerless recovery tackles or non-tackle endings', () => {
+  for (const branch of [
+    ['snap', 'run', 'fumble', 'fumbleRecovered', 'tackleInbounds'],
+    ['snap', 'run', 'playerOutbounds'],
+  ]) {
+    const fixture = makePlayCase('rush', branch);
+    const last = fixture.events.at(-1);
+    assert.ok(last);
+    const assist = parseEvent({ ...last, eventId: 500, eventName: 'tackleAssist', isPlayEnd: false });
+    assert.throws(() =>
+      checkEvents({
+        ...fixture,
+        events: [...fixture.events.slice(0, -1), assist, last].map((e, i) => parseEvent({ ...e, eventOrder: i + 1 })),
+      }),
+    );
+  }
+});
+
+test('kneel loses exactly one or two yards and cannot reach the offense own goal line', () => {
+  const fixture = makePlayCase('rush', ['snap', 'kneel']);
+  for (const loss of [-1, -2]) {
+    const changed = {
+      ...fixture,
+      plays: [parsePlay({ ...fixture.plays[0], yardGain: loss })],
+      events: fixture.events.map(e => (e.eventName === 'kneel' ? parseEvent({ ...e, eventYards: loss }) : e)),
+    };
+    checkEvents(changed);
+    assert.throws(() =>
+      checkEvents({
+        ...changed,
+        situations: [{ gameId: game.gameId, playId: changed.plays[0].playId, initialYardsToGoal: 100 + loss }],
+      }),
+    );
+  }
+  for (const loss of [0, -3, 1, null]) {
+    assert.throws(() =>
+      checkEvents({
+        ...fixture,
+        events: fixture.events.map(e => (e.eventName === 'kneel' ? parseEvent({ ...e, eventYards: loss }) : e)),
+      }),
+    );
+  }
+});
+
+test('direct dropback fumble loss and own recovery advance contribute once to Play movement', () => {
+  const fixture = makePlayCase('pass', ['snap', 'dropback', 'fumble', 'fumbleRecovered', 'tackleInbounds']);
+  const changed = {
+    ...fixture,
+    plays: [parsePlay({ ...fixture.plays[0], yardGain: 1 })],
+    events: fixture.events.map(e => {
+      if (e.eventName === 'fumble') return parseEvent({ ...e, eventYards: -8 });
+      if (e.eventName === 'fumbleRecovered') return parseEvent({ ...e, eventYards: 9 });
+      if (e.eventName === 'tackleInbounds')
+        return parseEvent({ ...e, mainPlayerId: 'pl1001', relatedPlayerId: 'pl1106', relatedPlayerTeamId: 'NE' });
+      return e;
+    }),
+  };
+  checkEvents(changed);
+  for (const loss of [-10, -2])
+    checkEvents({
+      ...changed,
+      plays: [parsePlay({ ...changed.plays[0], yardGain: loss + 9 })],
+      events: changed.events.map(e => (e.eventName === 'fumble' ? parseEvent({ ...e, eventYards: loss }) : e)),
+    });
+  for (const loss of [-11, -1, 0, null])
+    assert.throws(() =>
+      checkEvents({
+        ...changed,
+        events: changed.events.map(e => (e.eventName === 'fumble' ? parseEvent({ ...e, eventYards: loss }) : e)),
+      }),
+    );
+});
+
+test('worked recovery advances support second fumbles, either Team, scoring, and unchanged special-team summaries', async () => {
+  const { modelAdjustmentCases } = await import('./support/model-adjustment-cases.ts');
+  for (const example of modelAdjustmentCases) {
+    const fixture = makePlayCase(example.playType, example.branch, example.caseOptions);
+    assert.equal(fixture.plays[0].yardGain, example.expectedGain);
+    checkEvents({
+      ...fixture,
+      situations: [
+        {
+          gameId: game.gameId,
+          playId: fixture.plays[0].playId,
+          initialYardsToGoal: example.playType === 'twoPointConversion' ? 2 : 60,
+        },
+      ],
+    });
+  }
+});
+
+test('recovery distance rejects missing, negative, excessive, and incorrectly scored advances', () => {
+  const fixture = makePlayCase('rush', ['snap', 'run', 'fumble', 'fumbleRecovered', 'tackleInbounds'], {
+    namedRecoveryTackles: true,
+  });
+  for (const yards of [null, -1, 52, 53]) {
+    assert.throws(() =>
+      checkEvents({
+        ...fixture,
+        plays: [parsePlay({ ...fixture.plays[0], yardGain: 8 + (yards ?? 0) })],
+        events: fixture.events.map(e =>
+          e.eventName === 'fumbleRecovered' ? parseEvent({ ...e, eventYards: yards }) : e,
+        ),
+        situations: [{ gameId: game.gameId, playId: fixture.plays[0].playId, initialYardsToGoal: 60 }],
+      }),
+    );
+  }
+  for (const yards of [0, 51, 53]) {
+    const scored = makePlayCase('rush', ['snap', 'run', 'fumble', 'fumbleRecovered', 'touchdown'], {
+      eventYards: { 3: yards },
+    });
+    assert.throws(() =>
+      checkEvents({
+        ...scored,
+        situations: [{ gameId: game.gameId, playId: scored.plays[0].playId, initialYardsToGoal: 60 }],
+      }),
+    );
+  }
+});
+
+test('recovery advances retain excluded safety, third-fumble, and opponent-return branches', () => {
+  const invalid = [
+    makePlayCase('rush', ['snap', 'run', 'fumble', 'fumbleRecovered', 'tackleInbounds', 'safety'], {
+      namedRecoveryTackles: true,
+    }),
+    makePlayCase('rush', [
+      'snap',
+      'run',
+      'fumble',
+      'fumbleRecovered',
+      'fumble',
+      'fumbleRecovered',
+      'fumble',
+      'fumbleRecovered',
+      'tackleInbounds',
+    ]),
+    makePlayCase('rush', [
+      'snap',
+      'run',
+      'fumble',
+      'fumbleLost',
+      'possessionChange',
+      'fumbleReturn',
+      'fumble',
+      'fumbleLost',
+      'possessionChange',
+      'fumbleReturn',
+      'tackleInbounds',
+    ]),
+    makePlayCase('punt', [
+      'snap',
+      'punt',
+      'possessionChange',
+      'puntReturn',
+      'fumble',
+      'fumbleLost',
+      'possessionChange',
+      'fumbleReturn',
+      'tackleInbounds',
+    ]),
+    makePlayCase('twoPointConversion', [
+      'snap',
+      'run',
+      'fumble',
+      'fumbleLost',
+      'fumbleReturn',
+      'twoPointConversionGood',
+    ]),
+  ];
+  for (const fixture of invalid) assert.throws(() => checkEvents(fixture));
+});
+
+test('Rulebook field-position awards need not equal recorded recovery movement', async () => {
+  const { buildPlayTypeGameFixture, checkClosingGameFixture } = await import('./support/game-fixtures.ts');
+  const fixture = buildPlayTypeGameFixture({
+    game,
+    playType: 'pass',
+    branch: ['snap', 'dropback', 'fumble', 'fumbleRecovered', 'tackleInbounds'],
+    caseOptions: { eventYards: { 2: -8, 3: 9 }, namedRecoveryTackles: true },
+  });
+  assert.equal(fixture.plays[0].yardGain, 1);
+  // The provided final position differs from a one-yard gain. Adjudication owns this award.
+  assert.equal(fixture.states.at(-1)?.yardsToGoal, 80);
+  checkClosingGameFixture(fixture);
 });

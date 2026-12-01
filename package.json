@@ -14,7 +14,8 @@
     "check:sources": "node scripts/check-sources.ts",
     "lint": "biome check",
     "format": "biome check --write",
-    "db:validate": "node scripts/check-db.ts"
+    "db:validate": "node scripts/check-db.ts",
+    "examples:export": "node --test test/play-types-storage.test.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",

@@ -84,7 +84,14 @@ export function documentedBranches(type: PlayType): string[][] {
     });
 }
 
-export function makePlayCase(type: PlayType, sequence: readonly string[]) {
+export function makePlayCase(
+  type: PlayType,
+  sequence: readonly string[],
+  options: {
+    eventYards?: Readonly<Record<number, number | null>>;
+    namedRecoveryTackles?: boolean;
+  } = {},
+) {
   let team = home;
   let carrier = id('qb');
   let recoverer = carrier;
@@ -117,17 +124,27 @@ export function makePlayCase(type: PlayType, sequence: readonly string[]) {
       related = qb;
     } else if (name === 'run') {
       m = carrier;
-      gain = type === 'twoPointConversion' ? 2 : 8;
+      gain =
+        type === 'twoPointConversion'
+          ? sequence.includes('twoPointConversionGood') && !sequence.includes('fumble')
+            ? 2
+            : 1
+          : 8;
     } else if (name === 'kneel') {
       m = qb;
-      gain = 0;
+      gain = -1;
     } else if (name === 'passComplete') {
       m = qb;
       r = id('runner');
       carrier = r;
       main = qb;
       related = r;
-      gain = type === 'twoPointConversion' ? 2 : 8;
+      gain =
+        type === 'twoPointConversion'
+          ? sequence.includes('twoPointConversionGood') && !sequence.includes('fumble')
+            ? 2
+            : 1
+          : 8;
     } else if (name === 'passIncomplete') {
       m = qb;
       r = id('runner');
@@ -144,7 +161,7 @@ export function makePlayCase(type: PlayType, sequence: readonly string[]) {
       recoverer = r;
       carrier = r;
       related = r;
-      gain = touchback ? 60 : 15;
+      gain = type === 'twoPointConversion' ? 1 : touchback ? 60 : 15;
     } else if (name === 'kickoff' || name === 'onsideKick') {
       r = kicker;
       gain = name === 'kickoff' ? -65 : 12;
@@ -157,6 +174,7 @@ export function makePlayCase(type: PlayType, sequence: readonly string[]) {
       related = r;
     } else if (name === 'fumble') {
       m = carrier;
+      if (sequence[index - 1] === 'dropback') gain = -5;
     } else if (
       [
         'fumbleRecovered',
@@ -183,7 +201,8 @@ export function makePlayCase(type: PlayType, sequence: readonly string[]) {
       r = id('runner', owner);
       recoverer = r;
       carrier = r;
-      terminalRecovery = true;
+      terminalRecovery = !options.namedRecoveryTackles;
+      if (name === 'fumbleRecovered') gain = 0;
       if (type === 'onsideKick') related = r;
     } else if (name === 'possessionChange') {
       const unrecovered =
@@ -215,6 +234,9 @@ export function makePlayCase(type: PlayType, sequence: readonly string[]) {
     else if (name === 'puntDowned') {
       r = id('tackler');
       related = r;
+    } else if (name === 'tackleAssist') {
+      m = carrier;
+      r = id('qb', opposite(team));
     } else if (name === 'tackleInbounds' || name === 'tackleOutbounds') {
       if (!terminalRecovery) {
         m = carrier;
@@ -229,6 +251,7 @@ export function makePlayCase(type: PlayType, sequence: readonly string[]) {
       m = carrier;
     else if (['extraPointGood', 'extraPointMissed', 'fieldGoalGood', 'fieldGoalMissed'].includes(name)) m = kicker;
     else if (name !== 'twoPointConversionFailed') throw new Error(`Unsupported test Event ${name}`);
+    if (options.eventYards && index in options.eventYards) gain = options.eventYards[index];
     const event = parseEvent({
       gameId: caseGame.gameId,
       playId: 1,
@@ -239,11 +262,11 @@ export function makePlayCase(type: PlayType, sequence: readonly string[]) {
       mainPlayerId: m,
       relatedPlayerId: r,
       relatedPlayerTeamId: r === null ? null : casePlayers.find(p => p.playerId === r)?.teamId,
-      yardGain: gain,
+      eventYards: gain,
       isPlayStart: index === 0,
       isPlayEnd: index === sequence.length - 1,
     });
-    net += (team === home ? 1 : -1) * (gain ?? 0);
+    if (name !== 'passIncomplete') net += (team === home ? 1 : -1) * (gain ?? 0);
     if (name === 'possessionChange') team = opposite(team);
     return event;
   });

@@ -12,7 +12,7 @@ const input = {
   mainPlayerId: null,
   relatedPlayerId: null,
   relatedPlayerTeamId: null,
-  yardGain: null,
+  eventYards: null,
   isPlayStart: true,
   isPlayEnd: true,
   gameId: 'gm0001',
@@ -108,4 +108,9 @@ test('rejects missing Play partners, empty Plays, duplicate identities/order, an
         checkEvents({ games, players: fixture.players, plays: [play], events: [parseEvent({ ...input, ...patch })] }),
       /Play/,
     );
+});
+
+test('Event Yards has its own name and rejects the former Event distance field', () => {
+  assert.equal(parseEvent({ ...input, eventYards: 22 }).eventYards, 22);
+  assert.throws(() => parseEvent({ ...input, eventYards: undefined, yardGain: 22 }), TypeError);
 });

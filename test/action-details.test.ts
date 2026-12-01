@@ -50,10 +50,10 @@ const details = {
   mainPlayerId: null,
   relatedPlayerId: null,
   relatedPlayerTeamId: null,
-  yardGain: null,
 };
 const playInput = {
   ...details,
+  yardGain: null,
   gameId: game.gameId,
   playId: 1,
   driveNumber: 1,
@@ -64,6 +64,7 @@ const playInput = {
 };
 const eventInput = {
   ...details,
+  eventYards: null,
   gameId: game.gameId,
   playId: 1,
   eventId: 1,
@@ -73,15 +74,15 @@ const eventInput = {
   isPlayEnd: true,
 };
 
-test('Play and Event accept optional signed Yard Gain and exactly the valid Player combinations', () => {
-  for (const [parse, input] of [
-    [parsePlay, playInput],
-    [parseEvent, eventInput],
+test('Play Yard Gain and Event Yards accept optional signed distances and valid Player combinations', () => {
+  for (const [parse, input, field] of [
+    [parsePlay, playInput, 'yardGain'],
+    [parseEvent, eventInput, 'eventYards'],
   ] as const) {
     for (const yardGain of [null, 0, -2, 12, -2147483648, 2147483647])
-      assert.equal(parse({ ...input, yardGain }).yardGain, yardGain);
+      assert.equal(Reflect.get(parse({ ...input, [field]: yardGain }), field), yardGain);
     for (const yardGain of [undefined, '2', true, 1.5, NaN, Infinity, -2147483649, 2147483648])
-      assert.throws(() => parse({ ...input, yardGain }), TypeError);
+      assert.throws(() => parse({ ...input, [field]: yardGain }), TypeError);
     for (const patch of [
       {},
       { mainPlayerId: 'pl1000' },
@@ -165,7 +166,7 @@ test('interception and return preserve possession before each Event and validate
   assert.throws(() => validate([parseEvent(eventInput)]));
 });
 
-test('real DuckDB and JSON preserve Players, negative Yard Gain, and Booleans and reject invalid relationships', async () => {
+test('real DuckDB and JSON preserve Players, signed distances, and Booleans and reject invalid relationships', async () => {
   const instance = await DuckDBInstance.create(':memory:');
   const connection = await instance.connect();
   const insert = async (table: string, row: Record<string, string | number | boolean | null>) => {
@@ -195,7 +196,7 @@ test('real DuckDB and JSON preserve Players, negative Yard Gain, and Booleans an
       mainPlayerId: 'pl1000',
       relatedPlayerId: 'pl1002',
       relatedPlayerTeamId: 'NE',
-      yardGain: -2,
+      eventYards: -2,
     });
     for (const [table, valid] of [
       ['fact_plays', playToRow(play)],

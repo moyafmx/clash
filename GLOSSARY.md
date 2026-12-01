@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.16        | Draft  | 2026/11/30   |
+| 0.17        | Draft  | 2026/12/01   |
 
 Clash is an American football simulation engine that generates game events through weighted random rolls.
 
@@ -152,7 +152,10 @@ An optional Player associated with a Play or Event who belongs to its Possession
 An optional Player associated with a Play or Event who can belong to either participating Team, independently of whether a Main Player is recorded. When both Players are recorded, they are distinct.
 
 **Yard Gain**:
-The signed distance attributed to a Play or Event, with negative values for a loss and zero for no gain. Event movement is measured in its Possession Team's direction; Rush and Pass net movement is measured in the starting Team's direction, while a good Field Goal records kick distance.
+The signed net result of a Play, measured for Rush and Pass in the starting Possession Team's direction; a good Field Goal records kick distance. Yard Gain is not the sum of the Play's Event Yards.
+
+**Event Yards**:
+The signed distance attributed to an Event's action, measured toward its Possession Team's opposing goal line. On an incomplete pass it records intended throw depth from the line of scrimmage rather than ball-carrier movement.
 
 **Play Start**:
 The first Event of a Play.
@@ -168,6 +171,9 @@ An outcome that awards a Team possession at the field position specified by the 
 
 **Tackle Inbounds**:
 An action ending ball-carrier movement inbounds, normally because an opponent brings the carrier down. It also marks specified recoveries without advance and can precede a scoring or conversion-result outcome.
+
+**Tackle Assist**:
+An Event recording a second defender who shared a tackle. It immediately precedes the named tackle that records the other defender and never ends a Play.
 
 **Tackle Outbounds**:
 An action ending ball-carrier movement when an opponent forces the carrier out of bounds.

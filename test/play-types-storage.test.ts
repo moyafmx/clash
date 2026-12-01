@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { DuckDBInstance } from '@duckdb/node-api';
 import { checkStoredDatabase } from '../src/db-validation.ts';
@@ -15,7 +16,9 @@ import {
   playerToRow,
   playToRow,
 } from '../src/rows.ts';
+import { exportPlayTypeExamples } from './support/export-play-examples.ts';
 import { buildImplicitTurnoverFixture, buildPlayTypeGameFixture } from './support/game-fixtures.ts';
+import { modelAdjustmentCases } from './support/model-adjustment-cases.ts';
 import { caseGame, casePlayers, documentedBranches } from './support/play-cases.ts';
 
 test('every confirmed branch survives real DuckDB and JSON and the stored audit enforces football rules', async () => {
@@ -49,13 +52,16 @@ test('every confirmed branch survives real DuckDB and JSON and the stored audit 
       'onsideKick',
     ];
     for (const type of types)
-      for (const branch of documentedBranches(type)) {
+      for (const { branch, caseOptions } of [
+        ...documentedBranches(type).map(branch => ({ branch, caseOptions: undefined })),
+        ...modelAdjustmentCases.filter(example => example.playType === type),
+      ]) {
         const game = parseGame({
           ...caseGame,
           gameId: `gm${String(++count).padStart(4, '0')}`,
           seasonId: `CASE${count}`,
         });
-        const fixture = buildPlayTypeGameFixture({ game, playType: type, branch });
+        const fixture = buildPlayTypeGameFixture({ game, playType: type, branch, caseOptions });
         await insert('dim_games', { ...gameToRow(game) });
         for (const play of fixture.plays) {
           await insert('fact_plays', { ...playToRow(play) });
@@ -67,7 +73,7 @@ test('every confirmed branch survives real DuckDB and JSON and the stored audit 
         }
         for (const state of fixture.states) await insert('fact_game_states', { ...gameStateToRow(state) });
       }
-    assert.equal(count, 160);
+    assert.equal(count, 160 + modelAdjustmentCases.length);
     const rows = (await db.runAndReadAll('SELECT * FROM fact_plays ORDER BY game_id,play_id')).getRowObjectsJson();
     const eventRows = (
       await db.runAndReadAll('SELECT * FROM fact_events ORDER BY game_id,play_id,event_order')
@@ -77,36 +83,106 @@ test('every confirmed branch survives real DuckDB and JSON and the stored audit 
     assert.deepEqual(decodedPlays.map(parsePlayRow), expectedPlays);
     assert.deepEqual(decodedEvents.map(parseEventRow), expectedEvents);
     await checkStoredDatabase(db);
+    const directory = 'tmp/play-type-examples';
+    await exportPlayTypeExamples({ connection: db, directory });
+    const exportedPlays = [];
+    const exportedEvents = [];
+    const exportedStates = [];
+    let exampleCount = 0;
+    for (const type of types) {
+      const document: unknown = JSON.parse(readFileSync(join(directory, 'json', `${type}.json`), 'utf8'));
+      assert.ok(document && typeof document === 'object' && 'examples' in document && 'playType' in document);
+      assert.equal(document.playType, type);
+      assert.ok(Array.isArray(document.examples));
+      const examples: unknown[] = document.examples;
+      for (const example of examples) {
+        assert.ok(
+          example &&
+            typeof example === 'object' &&
+            'plays' in example &&
+            'events' in example &&
+            'gameStates' in example &&
+            'targetPlayId' in example &&
+            'branch' in example,
+        );
+        exampleCount++;
+        assert.ok(Array.isArray(example.plays) && Array.isArray(example.events) && Array.isArray(example.gameStates));
+        const playRows: unknown[] = example.plays;
+        const eventRows: unknown[] = example.events;
+        const gameStateRows: unknown[] = example.gameStates;
+        exportedPlays.push(...playRows.map(parsePlayRow));
+        exportedEvents.push(...eventRows.map(parseEventRow));
+        exportedStates.push(...gameStateRows.map(parseGameStateRow));
+        const target = playRows.map(parsePlayRow).find(play => play.playId === example.targetPlayId);
+        assert.equal(target?.playType, type);
+        assert.deepEqual(
+          example.branch,
+          eventRows
+            .map(parseEventRow)
+            .filter(event => event.playId === example.targetPlayId)
+            .map(event => event.eventName),
+        );
+      }
+    }
+    assert.equal(exampleCount, count);
+    assert.deepEqual(exportedPlays, expectedPlays);
+    assert.deepEqual(exportedEvents, expectedEvents);
+    const stateRows = (
+      await db.runAndReadAll('SELECT * FROM fact_game_states ORDER BY game_id,play_id')
+    ).getRowObjectsJson();
+    assert.deepEqual(exportedStates, stateRows.map(parseGameStateRow));
+    for (const table of ['fact_plays', 'fact_events', 'fact_game_states']) {
+      const order = table === 'fact_events' ? 'game_id, play_id, event_order' : 'game_id, play_id';
+      const columns = (await db.runAndReadAll(`DESCRIBE ${table}`)).getRowObjectsJson();
+      const textColumns = columns
+        .map(column => `CAST(${column.column_name} AS VARCHAR) AS ${column.column_name}`)
+        .join(',');
+      const expected = (
+        await db.runAndReadAll(
+          `SELECT ${textColumns} FROM ${table} ORDER BY ${order
+            .split(',')
+            .map(column => `${table}.${column.trim()}`)
+            .join(',')}`,
+        )
+      ).getRowObjectsJson();
+      const restored = (
+        await db.runAndReadAll('SELECT * FROM read_csv(?, header=true, all_varchar=true)', [
+          join(directory, 'csv', `${table}.csv`),
+        ])
+      ).getRowObjectsJson();
+      assert.deepEqual(restored, expected, `${table} CSV must preserve every value, including NULL and zero`);
+    }
+    console.log(`Exported ${count} validated branches to ${directory}/ (JSON and CSV)`);
     await db.run("UPDATE fact_game_states SET possession_team_id='NE' WHERE game_id='gm0001' AND play_id=999");
     await assert.rejects(checkStoredDatabase(db), /final.*possession/i);
     await db.run("UPDATE fact_game_states SET possession_team_id='CLE' WHERE game_id='gm0001' AND play_id=999");
     await db.run('BEGIN TRANSACTION');
-    await db.run("INSERT INTO dim_games VALUES ('gm0162','CLOCK',1,'CLE','NE')");
+    await db.run("INSERT INTO dim_games VALUES ('gm0998','CLOCK',1,'CLE','NE')");
     await insert('fact_plays', {
       ...playToRow(expectedPlays[0]),
-      game_id: 'gm0162',
+      game_id: 'gm0998',
       play_duration_seconds: 25,
       clock_run_stop_after_play: 'stopped',
     });
     for (const e of expectedEvents.filter(e => e.gameId === 'gm0001'))
-      await insert('fact_events', { ...eventToRow(e), game_id: 'gm0162' });
+      await insert('fact_events', { ...eventToRow(e), game_id: 'gm0998' });
     for (const state of (
       await db.runAndReadAll("SELECT * FROM fact_game_states WHERE game_id='gm0001'")
     ).getRowObjectsJson())
-      await insert('fact_game_states', { ...gameStateToRow(parseGameStateRow(state)), game_id: 'gm0162' });
+      await insert('fact_game_states', { ...gameStateToRow(parseGameStateRow(state)), game_id: 'gm0998' });
     await assert.rejects(checkStoredDatabase(db), /final.*Clock/i);
     await db.run('ROLLBACK');
     await db.run("UPDATE fact_events SET event_name='notAFootballEvent' WHERE game_id='gm0001' AND event_order=1");
     await assert.rejects(checkStoredDatabase(db), /kickoff|Expected/);
     await db.run("UPDATE fact_events SET event_name='kickoff' WHERE game_id='gm0001' AND event_order=1");
-    await db.run("INSERT INTO dim_games VALUES ('gm0161','BAD',1,'CLE','NE')");
-    await insert('fact_plays', { ...playToRow(expectedPlays[0]), game_id: 'gm0161', yard_gain: 0 });
+    await db.run("INSERT INTO dim_games VALUES ('gm0997','BAD',1,'CLE','NE')");
+    await insert('fact_plays', { ...playToRow(expectedPlays[0]), game_id: 'gm0997', yard_gain: 0 });
     for (const event of expectedEvents.filter(e => e.gameId === 'gm0001'))
-      await insert('fact_events', { ...eventToRow(event), game_id: 'gm0161' });
+      await insert('fact_events', { ...eventToRow(event), game_id: 'gm0997' });
     for (const state of (
       await db.runAndReadAll("SELECT * FROM fact_game_states WHERE game_id='gm0001'")
     ).getRowObjectsJson())
-      await insert('fact_game_states', { ...gameStateToRow(parseGameStateRow(state)), game_id: 'gm0161' });
+      await insert('fact_game_states', { ...gameStateToRow(parseGameStateRow(state)), game_id: 'gm0997' });
     await assert.rejects(checkStoredDatabase(db), /Yard Gain/);
     await assert.rejects(db.run("UPDATE fact_plays SET drive_number=1 WHERE game_id='gm0001'"), /Constraint/);
   } finally {

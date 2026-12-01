@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.25        | Draft  | 2026/11/30   |
+| 0.26        | Draft  | 2026/12/01   |
 
 This model defines Teams, Games, Players, Plays, Game States, and Events, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). The [Play Type design](./PLAY-TYPES.md) defines the confirmed sequence, participant, and Yard Gain rules; completed-batch validation and stored-database auditing enforce those rules. Remaining details of Teams and Players are deferred. Drive is an optional grouping property of Play, not an entity.
 
@@ -10,7 +10,7 @@ This model defines Teams, Games, Players, Plays, Game States, and Events, follow
 
 The database engine can be switched between database management systems. The initial implementation uses DuckDB 2.0. Use ANSI SQL as the default. If an implementation requires a specific SQL dialect, prefer PostgreSQL over other dialects.
 
-Properties that express the same domain concept use the same name across entities, including references and repeated attributes such as `yardGain`. Different concepts use distinct names. SQL and JSON use snake-case equivalents of the TypeScript property names.
+Properties that express the same domain concept use the same name across entities, including references and repeated attributes such as `possessionTeamId`. Different concepts use distinct names. SQL and JSON use snake-case equivalents of the TypeScript property names.
 
 ## Naming and mapping
 
@@ -184,7 +184,6 @@ type PlayerInvolvement = { mainPlayerId: PlayerId | null } & (
 
 type ActionDetails = PlayerInvolvement & {
   possessionTeamId: TeamId;
-  yardGain: number | null;
 };
 
 type DriveGrouping =
@@ -192,6 +191,7 @@ type DriveGrouping =
   | { driveNumber: null; playOrder: null };
 
 type Play = ActionDetails & DriveGrouping & {
+  yardGain: number | null;
   gameId: GameId;
   playId: PlayId;
   playType: PlayType;
@@ -221,7 +221,15 @@ All keys are present. The permitted Player combinations are:
 
 Player IDs reference existing Players. The Main Player belongs to the Possession Team; the Related Player belongs to `relatedPlayerTeamId`. The Related Player may belong to either Game Team and does not require a Main Player. When both Players are present, their IDs differ. Membership is checked against the current roster. Play participant-selection rules remain deferred.
 
-`yardGain` is an optional signed whole number, represented by explicit null when unspecified or inapplicable. Zero records no gain, and negative movement represents a loss. Values fit the SQL `integer` range, −2147483648 through 2147483647. Event Yard Gain is measured toward the Possession Team's opposing goal line. Rush and Pass Play Yard Gain record net field movement in the starting Possession Team's direction, using awarded field position for touchbacks. Kneel Event and Play Yard Gain are zero. A good Field Goal records NFL kick distance on the Play; missed and blocked Field Goals have null Play Yard Gain. Kickoff, Punt, Extra Point, Two Point Conversion, and Onside Kick have null Play Yard Gain. Event-specific distances and nulls are defined by the [Play Type tables](./PLAY-TYPES.md). Completed-batch validation enforces these conventions; Play Yard Gain is not a universal sum of Event values. Touchback net distance uses supplied initial and awarded field position; stored auditing obtains it from the next Game State. A supplied actual Field Goal distance can validate the recorded successful kick length without assuming a fixed holder offset.
+`yardGain` on Play and `eventYards` on Event are distinct required properties whose values may be null. Both accept signed whole numbers in the SQL integer range, −2147483648 through 2147483647. Event Yards is measured in its Possession Team's direction. Rush and Pass Play Yard Gain records net movement in the starting Team's direction, including direct dropback fumble loss and own-recovery advance. Kneel Event Yards and Play Yard Gain match and are exactly −1 or −2; kneels reaching the offense's own goal line are excluded. A good Field Goal records NFL kick distance on the Play. Other Field Goal outcomes and all other Play Types record null Play Yard Gain.
+
+An incomplete pass records intended depth in Event Yards, including negative, zero, or null for unknown. No field-position cap applies. Depth never contributes to net movement. A direct dropback fumble records a loss from −10 through −2 inclusive on the fumble Event in Pass and Two Point Conversion. Sack-fumbles retain the sack's loss without counting it twice.
+
+Every `fumbleRecovered` records nonnegative Event Yards for advance from the recovery spot, with zero for no advance, while retaining the recoverer as Related Player and no Main Player. This applies in Rush, Pass, Two Point Conversion, Punt, and Field Goal, including second-fumble recoveries and defending-Team own recoveries. Positive advance permits ordinary named endings or scoring, and may lead to another fumble within the two-fumble limit. Zero may also use a playerless inbounds tackle. Recovery advance is bounded by the opposing goal line; reaching it requires scoring. Recovery safeties are excluded. `fumbleLost` rules remain unchanged. Conversion success uses `twoPointConversionGood` instead of touchdown; opponent recovery fails without return. These changes do not alter other Play Types' Play Yard Gain rules.
+
+An optional `tackleAssist` immediately precedes a named inbounds or outbounds tackle, repeating its carrier and possession and naming a distinct opposing tackler. It has null Event Yards and neither boundary marker. At most one assist is allowed per tackle; playerless tackles never allow it. The [Play Type tables](./PLAY-TYPES.md) own the complete branch rules.
+
+Play Yard Gain is not a universal sum of Event values. Touchback net distance uses supplied initial and awarded field position; stored auditing obtains the award from the next Game State. A supplied actual Field Goal distance can validate successful kick length without assuming a fixed holder offset. Do not require ordinary Play movement to equal next-Game-State field position: the Rulebook adjudicates the award, including future penalties.
 
 Boundary parsers validate formats, integer values, null combinations, and distinct Player IDs. `checkActionDetails` validates Game participation and current Player membership. `checkEvents` applies those checks to the complete Play and Event batch using supplied Games and Players. `checkPlays` and `checkGameStates` also enforce that Play possession matches its Initial Game State. `checkEvents` returns possession after the recorded Events and the touchdown-scoring Team. Post-Play contexts separately carry Rulebook-adjudicated possession: the database audit uses the next Game State for implicit fourth-down or unblocked missed-Field-Goal outcomes, without inventing possession-change Events. It also checks final possession and Clock against the last Play and same-Period Clock continuity. Formations and Play participant selection remain deferred.
 
@@ -232,6 +240,7 @@ type EventId = number & { readonly __brand: "EventId" };
 type EventName = string & { readonly __brand: "EventName" };
 
 type Event = ActionDetails & {
+  eventYards: number | null;
   gameId: GameId;
   playId: PlayId;
   eventId: EventId;
@@ -242,7 +251,7 @@ type Event = ActionDetails & {
 };
 ```
 
-All twelve keys are required; only the three Player-related fields and `yardGain` allow null. An Event has composite identity `(gameId, playId, eventId)` and belongs to exactly one existing Play. Events remain separate records; the Play object does not embed them. The final Game State marker 999 does not identify a Play and cannot own Events.
+All twelve keys are required; only the three Player-related fields and `eventYards` allow null. An Event has composite identity `(gameId, playId, eventId)` and belongs to exactly one existing Play. Events remain separate records; the Play object does not embed them. The final Game State marker 999 does not identify a Play and cannot own Events.
 
 `EventId` is a positive integer without a fixed-width format. It remains stable when ordering changes and may have gaps. `eventOrder` is a positive integer, unique and consecutive from 1 within each Play. Numeric values must fit the chosen SQL integer type.
 
@@ -449,7 +458,8 @@ CREATE TABLE fact_events (
     main_player_id varchar(6),
     related_player_id varchar(6),
     related_player_team_id varchar(3),
-    yard_gain integer,
+    -- Event-specific distances and sequences are enforced by completed-batch validation.
+    event_yards integer,
     FOREIGN KEY (main_player_id, possession_team_id) REFERENCES dim_players (player_id, team_id),
     FOREIGN KEY (related_player_id, related_player_team_id) REFERENCES dim_players (player_id, team_id),
     CHECK ((related_player_id IS NULL AND related_player_team_id IS NULL) OR
@@ -647,7 +657,7 @@ An Event serializes as one flat SQL-row object. Names remain camelCase values wh
     "main_player_id": "pl1000",
     "related_player_id": "pl1001",
     "related_player_team_id": "CLE",
-    "yard_gain": null,
+    "event_yards": null,
     "event_id": 2,
     "event_order": 1,
     "event_name": "snap",
@@ -661,7 +671,7 @@ An Event serializes as one flat SQL-row object. Names remain camelCase values wh
     "main_player_id": "pl1000",
     "related_player_id": null,
     "related_player_team_id": null,
-    "yard_gain": -2,
+    "event_yards": -2,
     "event_id": 7,
     "event_order": 2,
     "event_name": "run",
@@ -675,7 +685,7 @@ An Event serializes as one flat SQL-row object. Names remain camelCase values wh
     "main_player_id": "pl1000",
     "related_player_id": "pl1003",
     "related_player_team_id": "NE",
-    "yard_gain": null,
+    "event_yards": null,
     "event_id": 9,
     "event_order": 3,
     "event_name": "tackleInbounds",
@@ -685,7 +695,7 @@ An Event serializes as one flat SQL-row object. Names remain camelCase values wh
 ]
 ```
 
-Every object has all twelve keys. Absent Player references, related Team, and Yard Gain use explicit nulls. Flags are JSON Booleans. Interpret sequence through `event_order`, not Event ID or database row-return order.
+Every object has all twelve keys. Absent Player references, related Team, and Event Yards use explicit nulls. Flags are JSON Booleans. Interpret sequence through `event_order`, not Event ID or database row-return order.
 
 ### Kickoff followed by a touchback
 
@@ -721,7 +731,7 @@ The recorded Play uses zero game-clock seconds and leaves the Clock stopped. The
     "main_player_id": null,
     "related_player_id": "pl1002",
     "related_player_team_id": "NE",
-    "yard_gain": -65,
+    "event_yards": -65,
     "game_id": "gm0001",
     "play_id": 1,
     "event_id": 20,
@@ -735,7 +745,7 @@ The recorded Play uses zero game-clock seconds and leaves the Clock stopped. The
     "main_player_id": null,
     "related_player_id": "pl1002",
     "related_player_team_id": "NE",
-    "yard_gain": null,
+    "event_yards": null,
     "game_id": "gm0001",
     "play_id": 1,
     "event_id": 3,
@@ -749,10 +759,173 @@ The recorded Play uses zero game-clock seconds and leaves the Clock stopped. The
 
 `kickoff` and `touchback` illustrate the agreed sequence. This bound example has null Drive grouping and is checked against the shared fixture. The complete Event Name catalogue and sequences are defined in [Play Types](./PLAY-TYPES.md); completed-batch and stored-database validation enforce them.
 
+## Model-adjustment JSON examples
+
+These records come from the validated DuckDB export in `tmp/play-type-examples`. The Pass loses eight yards before the fumble and gains nine after own recovery. The Play records +1, while the assist and tackle have null Event Yards.
+
+<!-- model-example: Play -->
+```json
+{
+  "game_id": "gm0102",
+  "play_id": 1,
+  "drive_number": 1,
+  "play_order": 1,
+  "play_type": "pass",
+  "play_duration_seconds": 30,
+  "clock_run_stop_after_play": "expired",
+  "possession_team_id": "CLE",
+  "main_player_id": "pl1000",
+  "related_player_id": null,
+  "related_player_team_id": null,
+  "yard_gain": 1
+}
+```
+
+<!-- model-example: Event -->
+```json
+[
+  {
+    "game_id": "gm0102",
+    "play_id": 1,
+    "event_id": 100,
+    "event_order": 1,
+    "event_name": "snap",
+    "is_play_start": true,
+    "is_play_end": false,
+    "possession_team_id": "CLE",
+    "main_player_id": "pl1000",
+    "related_player_id": "pl1002",
+    "related_player_team_id": "CLE",
+    "event_yards": null
+  },
+  {
+    "game_id": "gm0102",
+    "play_id": 1,
+    "event_id": 98,
+    "event_order": 2,
+    "event_name": "dropback",
+    "is_play_start": false,
+    "is_play_end": false,
+    "possession_team_id": "CLE",
+    "main_player_id": "pl1000",
+    "related_player_id": null,
+    "related_player_team_id": null,
+    "event_yards": null
+  },
+  {
+    "game_id": "gm0102",
+    "play_id": 1,
+    "event_id": 96,
+    "event_order": 3,
+    "event_name": "fumble",
+    "is_play_start": false,
+    "is_play_end": false,
+    "possession_team_id": "CLE",
+    "main_player_id": "pl1000",
+    "related_player_id": null,
+    "related_player_team_id": null,
+    "event_yards": -8
+  },
+  {
+    "game_id": "gm0102",
+    "play_id": 1,
+    "event_id": 94,
+    "event_order": 4,
+    "event_name": "fumbleRecovered",
+    "is_play_start": false,
+    "is_play_end": false,
+    "possession_team_id": "CLE",
+    "main_player_id": null,
+    "related_player_id": "pl1001",
+    "related_player_team_id": "CLE",
+    "event_yards": 9
+  },
+  {
+    "game_id": "gm0102",
+    "play_id": 1,
+    "event_id": 92,
+    "event_order": 5,
+    "event_name": "tackleAssist",
+    "is_play_start": false,
+    "is_play_end": false,
+    "possession_team_id": "CLE",
+    "main_player_id": "pl1001",
+    "related_player_id": "pl1100",
+    "related_player_team_id": "NE",
+    "event_yards": null
+  },
+  {
+    "game_id": "gm0102",
+    "play_id": 1,
+    "event_id": 90,
+    "event_order": 6,
+    "event_name": "tackleInbounds",
+    "is_play_start": false,
+    "is_play_end": true,
+    "possession_team_id": "CLE",
+    "main_player_id": "pl1001",
+    "related_player_id": "pl1106",
+    "related_player_team_id": "NE",
+    "event_yards": null
+  }
+]
+```
+
+The following incomplete-pass Events belong to separate example Plays. They illustrate positive depth, negative depth, and unknown depth, all with zero Play Yard Gain.
+
+<!-- model-example: Event -->
+```json
+[
+  {
+    "game_id": "gm0099",
+    "play_id": 1,
+    "event_id": 96,
+    "event_order": 3,
+    "event_name": "passIncomplete",
+    "is_play_start": false,
+    "is_play_end": true,
+    "possession_team_id": "CLE",
+    "main_player_id": "pl1000",
+    "related_player_id": "pl1001",
+    "related_player_team_id": "CLE",
+    "event_yards": 22
+  },
+  {
+    "game_id": "gm0100",
+    "play_id": 1,
+    "event_id": 96,
+    "event_order": 3,
+    "event_name": "passIncomplete",
+    "is_play_start": false,
+    "is_play_end": true,
+    "possession_team_id": "CLE",
+    "main_player_id": "pl1000",
+    "related_player_id": "pl1001",
+    "related_player_team_id": "CLE",
+    "event_yards": -3
+  },
+  {
+    "game_id": "gm0101",
+    "play_id": 1,
+    "event_id": 96,
+    "event_order": 3,
+    "event_name": "passIncomplete",
+    "is_play_start": false,
+    "is_play_end": true,
+    "possession_team_id": "CLE",
+    "main_player_id": "pl1000",
+    "related_player_id": "pl1001",
+    "related_player_team_id": "CLE",
+    "event_yards": null
+  }
+]
+```
+
 ## Appendix: Revision History
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.26 | 2026/12/01 | Separate Event distance storage and define incomplete depth, assists, kneel losses, and recovery advances. |
 | 0.25    | 2026/11/30 | Allow any same-Team OL to snap Punt, Extra Point, and Field Goal Plays regardless of Player Unit. |
 | 0.24    | 2026/11/30 | Implement the eight-type catalogue, transition grouping, sequence validation, and current executable examples. |
 | 0.23    | 2026/11/30 | Record the confirmed eight-type catalogue, conversion transition grouping, Yard Gain rules, and implementation migration boundary. |

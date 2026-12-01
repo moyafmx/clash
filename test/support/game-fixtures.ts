@@ -88,7 +88,7 @@ export function buildClosingGameFixture({
         ...e,
         ...action(e, i >= 3),
         playId: i + 1,
-        yardGain: i === 1 && e.eventName === 'run' ? 80 : e.yardGain,
+        eventYards: i === 1 && e.eventName === 'run' ? 80 : e.eventYards,
       }),
     ),
   );
@@ -216,13 +216,15 @@ export function buildPlayTypeGameFixture({
   game,
   playType,
   branch,
+  caseOptions,
 }: {
   game: Game;
   playType: PlayType;
   branch: readonly string[];
+  caseOptions?: Parameters<typeof makePlayCase>[2];
 }): ClosingGameFixture {
   const conversion = playType === 'extraPoint' || playType === 'twoPointConversion';
-  const target = makePlayCase(playType, branch);
+  const target = makePlayCase(playType, branch, caseOptions);
   const cases = conversion ? [makePlayCase('rush', ['snap', 'run', 'touchdown']), target] : [target];
   const plays: Play[] = [];
   const events: Event[] = [];
@@ -254,7 +256,7 @@ export function buildPlayTypeGameFixture({
       awayTimeouts: 3,
       down: ['kickoff', 'onsideKick', 'extraPoint', 'twoPointConversion'].includes(play.playType) ? null : 1,
       yardsToDown: ['kickoff', 'onsideKick', 'extraPoint', 'twoPointConversion'].includes(play.playType) ? null : 10,
-      yardsToGoal: 60,
+      yardsToGoal: conversion && last ? 2 : 60,
       period: 'Q1',
       clockSecondsRemaining: 30,
       clockRunStopStatus: 'stopped',
@@ -406,14 +408,22 @@ export function buildKickoffTouchbackFixture() {
   const events = [
     parseEvent({
       ...play,
-      yardGain: -65,
+      eventYards: -65,
       eventId: 20,
       eventOrder: 1,
       eventName: 'kickoff',
       isPlayStart: true,
       isPlayEnd: false,
     }),
-    parseEvent({ ...play, eventId: 3, eventOrder: 2, eventName: 'touchback', isPlayStart: false, isPlayEnd: true }),
+    parseEvent({
+      ...play,
+      eventYards: null,
+      eventId: 3,
+      eventOrder: 2,
+      eventName: 'touchback',
+      isPlayStart: false,
+      isPlayEnd: true,
+    }),
   ];
   const fixture = {
     game,

@@ -39,6 +39,7 @@ export function checkPlayType({
   let awardedTouchback = false;
   let goodFieldGoal = false;
   let fumbles = 0;
+  let conversionGood = false;
   const other = (team: TeamId) => (team === game.homeTeamId ? game.awayTeamId : game.homeTeamId);
   function fail(message: string): never {
     throw new RangeError(`${play.gameId}:${play.playId} ${play.playType}: ${message}`);
@@ -63,7 +64,7 @@ export function checkPlayType({
     if (e.mainPlayerId !== main || e.relatedPlayerId !== related) fail('Incorrect Main/Related Player assignment');
   }
   function distance(e: Event, value: number | null) {
-    if (e.yardGain !== value) fail(`${e.eventName} has incorrect Yard Gain`);
+    if (e.eventYards !== value) fail(`${e.eventName} has incorrect Event Yards`);
   }
   function setup(name: string, main: PlayerId | null, related: PlayerId | null) {
     const e = take(name);
@@ -74,11 +75,12 @@ export function checkPlayType({
   function movement(name: string, main: PlayerId | null, related: PlayerId | null) {
     const e = take(name);
     pair(e, main, related);
-    if (e.yardGain === null) fail(`${name} requires movement Yard Gain`);
-    net += (possession === play.possessionTeamId ? 1 : -1) * e.yardGain;
+    if (e.eventYards === null) fail(`${name} requires movement Event Yards`);
+    net += (possession === play.possessionTeamId ? 1 : -1) * e.eventYards;
     return e;
   }
   function ending({ carrier, allowTouchdown = true }: { carrier: PlayerId; allowTouchdown?: boolean }) {
+    const assist = peek() === 'tackleAssist' ? take('tackleAssist') : null;
     const name = peek();
     if (!['tackleInbounds', 'tackleOutbounds', 'playerOutbounds', 'touchdown'].some(n => n === name))
       fail('Expected an action ending');
@@ -87,6 +89,13 @@ export function checkPlayType({
     const tackler =
       name === 'tackleInbounds' || name === 'tackleOutbounds' ? participant(e, 'related', other(possession)) : null;
     pair(e, carrier, tackler);
+    if (assist) {
+      if (tackler === null) fail('Assist requires a named tackle');
+      const assistant = participant(assist, 'related', other(possession));
+      if (assistant === tackler) fail('Assisting tackler must be distinct');
+      pair(assist, carrier, assistant);
+      distance(assist, null);
+    }
     distance(e, null);
     if (name === 'touchdown') touchdownTeamId = possession;
     return name;
@@ -104,7 +113,11 @@ export function checkPlayType({
     const loss = take('fumble');
     const forcer = loss.relatedPlayerId === null ? null : participant(loss, 'related', other(possession));
     pair(loss, carrier, forcer);
-    distance(loss, null);
+    if (events[index - 2]?.eventName === 'dropback') {
+      if (loss.eventYards === null || loss.eventYards < -10 || loss.eventYards > -2)
+        fail('Direct dropback fumble requires a loss of two through ten yards');
+      net += (possession === play.possessionTeamId ? 1 : -1) * loss.eventYards;
+    } else distance(loss, null);
     if (peek() === 'possessionChange' && mode === 'original') {
       change(null);
       setup('touchback', null, null);
@@ -117,6 +130,30 @@ export function checkPlayType({
     const recoveringTeam = name === 'fumbleRecovered' ? possession : other(possession);
     const recoverer = participant(recovery, 'related', recoveringTeam);
     pair(recovery, null, recoverer);
+    if (name === 'fumbleRecovered') {
+      if (recovery.eventYards === null || recovery.eventYards < 0)
+        fail('Own recovery requires nonnegative Event Yards');
+      net += (possession === play.possessionTeamId ? 1 : -1) * recovery.eventYards;
+      const scoring = peek() === (mode === 'conversion' ? 'twoPointConversionGood' : 'touchdown');
+      if (situation) {
+        const remaining =
+          possession === play.possessionTeamId
+            ? situation.initialYardsToGoal - net
+            : 100 - situation.initialYardsToGoal + net;
+        if (remaining <= 0 ? remaining !== 0 || !scoring : scoring)
+          fail('Recovery advance must end at the goal line exactly when scoring');
+        if (remaining >= 100) fail('Own-recovery safeties are excluded');
+      }
+      if (peek() === 'fumble') {
+        recoverFumble({ carrier: recoverer, mode: mode === 'conversion' ? 'conversion' : 'return' });
+      } else if (mode === 'conversion' && peek() === 'twoPointConversionGood') {
+        setup('twoPointConversionGood', recoverer, null);
+        conversionGood = true;
+      } else if (recovery.eventYards === 0 && peek() === 'tackleInbounds' && events[index]?.mainPlayerId === null) {
+        setup('tackleInbounds', null, null);
+      } else ending({ carrier: recoverer, allowTouchdown: mode !== 'conversion' });
+      return;
+    }
     distance(recovery, null);
     if (recoveringTeam !== possession && mode !== 'conversion') change(recoverer);
     if (peek() === 'touchback' && mode === 'original' && name === 'fumbleLost') {
@@ -161,13 +198,13 @@ export function checkPlayType({
   function incompletion(qb: PlayerId) {
     const e = events[index];
     summaryRelated = e.relatedPlayerId === null ? null : participant(e, 'related');
-    distance(movement('passIncomplete', qb, summaryRelated), 0);
+    pair(take('passIncomplete'), qb, summaryRelated);
   }
   function sack(qb: PlayerId) {
     const sacker = participant(events[index], 'related', other(possession));
     summaryRelated = sacker;
     const e = movement('sack', qb, sacker);
-    if (e.yardGain !== null && e.yardGain > 0) fail('Sack cannot gain yards');
+    if (e.eventYards !== null && e.eventYards > 0) fail('Sack cannot gain yards');
   }
   function kickSnap(detail: 'P' | 'K') {
     const e = events[index];
@@ -236,7 +273,9 @@ export function checkPlayType({
     summaryMain = qb;
     if (peek() === 'kneel') {
       const kneel = movement('kneel', qb, null);
-      distance(kneel, 0);
+      if (kneel.eventYards !== -1 && kneel.eventYards !== -2) fail('Kneel must lose one or two yards');
+      if (situation && situation.initialYardsToGoal - kneel.eventYards >= 100)
+        fail('Kneel cannot reach the offense own goal line');
     } else {
       if (peek() === 'dropback') setup('dropback', qb, null);
       else if (peek() === 'handoff') {
@@ -371,7 +410,7 @@ export function checkPlayType({
         failed = true;
       }
     }
-    if (failed) setup('twoPointConversionFailed', null, null);
+    if (failed && !conversionGood) setup('twoPointConversionFailed', null, null);
   } else if (play.playType === 'onsideKick') {
     const kick = events[index];
     if (!kick) fail('Missing onside kick');
@@ -397,13 +436,13 @@ export function checkPlayType({
   }
   if (situation) {
     for (const e of events) {
-      if (e.eventName === 'interception' && e.yardGain !== null && e.yardGain > situation.initialYardsToGoal)
+      if (e.eventName === 'interception' && e.eventYards !== null && e.eventYards > situation.initialYardsToGoal)
         fail('Interception distance cannot exceed the goal line');
       if (
         play.playType === 'punt' &&
         e.eventName === 'punt' &&
         events.some(item => item.eventName === 'touchback') &&
-        e.yardGain !== situation.initialYardsToGoal
+        e.eventYards !== situation.initialYardsToGoal
       )
         fail('Punt touchback distance must end at the goal line');
     }

@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.18        | Draft  | 2026/11/30   |
+| 0.19        | Draft  | 2026/12/01   |
 
 This initial model describes the record of a football game. It uses the language in the [Clash glossary](../../GLOSSARY.md). Play Type scripts and Rulebook behavior are outside this model.
 
@@ -16,12 +16,12 @@ Each Team, Player, Game, Play, Event, and Game State has its own identity. Corre
 | **Player** | `playerId`; `playerName`; `teamId` of the current Team; Detailed Position, which determines Player Position and Player Unit; age; injury status; Base Ratings. |
 | **Game** | `gameId`; `seasonId` of its Season; `week` in that Season; `homeTeamId` and `awayTeamId` for the two participating Teams. |
 | **Play** | Composite identity `(gameId, playId)`; optional `driveNumber` grouping and `playOrder` within the group; `playType`; `playDurationSeconds`; `clockRunStopAfterPlay` (running, stopped, or expired); Possession Team; optional Main Player, Related Player and its Team, and Yard Gain. |
-| **Event** | Composite identity `(gameId, playId, eventId)`; `eventName`; `eventOrder` in its Play. Possession Team; optional Main Player, Related Player and its Team, and Yard Gain; Play Start and Play End markers. |
+| **Event** | Composite identity `(gameId, playId, eventId)`; `eventName`; `eventOrder` in its Play. Possession Team; optional Main Player, Related Player and its Team, and Event Yards; Play Start and Play End markers. |
 | **Game State** | Composite identity: its Game and Play (or the reserved final-state marker); state sequence matching the Play number; home and away Teams, scores, possession, down, Yards To Down, Yards To Goal, Period, remaining Clock seconds and running/stopped/expired status, and timeouts. |
 
 Game State repeats its Game's home and away Team references to be self-contained. Its identity is `(gameId, playId)`; ordinary Play numbers are 1–998, and 999 identifies the final state without an associated Play. Its separate sequence matches the Play number, including the final marker.
 
-Properties that express the same domain concept use the same name across entities, including references and repeated attributes such as `yardGain`. Different concepts use distinct names.
+Properties that express the same domain concept use the same name across entities, including references and repeated attributes such as `possessionTeamId`. Different concepts use distinct names.
 
 A Team has two identifiers, `teamId` and `teamCode`; each is unique and never changes, including when its NFL Franchise relocates. Other entities refer to a Team by its `teamId`.
 
@@ -48,7 +48,7 @@ The final Game State retains possession and field position, has an expired Clock
 
 A Play and its Initial Game State are separate records matched by `(gameId, playId)`. Duration cannot exceed the initial Clock; consuming all remaining seconds gives expired status, otherwise status is running or stopped.
 
-## Possession, Players, and Yard Gain
+## Possession, Players, and distances
 
 A Play records the Team with possession at its start, matching its Initial Game State. An Event records possession immediately before that Event. Both possession references identify one of the Game's Teams. Game State, Play, and Event use the shared name `possessionTeamId`.
 
@@ -56,7 +56,11 @@ A Play or Event has zero, one, or two associated Players. The Main Player belong
 
 For an interception Event, possession still identifies the passing Team, the Main Player is the QB, and the Related Player is the interceptor. In Pass, a possession-change Event precedes the return, which identifies the intercepting Team as possessing and the interceptor as Main Player. Two Point Conversion instead ends with its failed-result Event and no possession change or return. Participant assignments are defined in the Play Type tables; the process for selecting Players remains deferred.
 
-Yard Gain is optional for both Plays and Events. Negative movement represents a loss. Event Yard Gain is measured toward the Possession Team's opposing goal line. Rush and Pass Play Yard Gain record net field movement in the starting Possession Team's direction; kneels record zero for simplicity. A good Field Goal records NFL kick distance, while a missed or blocked Field Goal has no Play Yard Gain. Other Play Types have no Play Yard Gain. See the [Play Type design](./PLAY-TYPES.md) for all eight confirmed branch and participant tables.
+Play Yard Gain and Event Yards describe distinct concepts. Event Yards measures distance attributed to an action in its Possession Team's direction; on an incomplete pass it instead measures intended throw depth. Rush and Pass Play Yard Gain records net movement in the starting Possession Team's direction, including direct dropback fumble loss and own-team recovery advance. Kneels lose one or two yards. A good Field Goal records NFL kick distance; other Field Goal outcomes and other Play Types have null Play Yard Gain. See the [Play Type design](./PLAY-TYPES.md) for distances, participants, and permitted sequences.
+
+A Tackle Assist records one additional opposing tackler immediately before a named tackle. Own-team recovery refers to the Team that committed the immediately preceding fumble and may include an advance, even after a second fumble. Two Point Conversion can succeed after offensive recovery; its scoring outcome remains distinct from touchdown.
+
+The Rulebook determines resulting Game State, including awarded field position. Recorded Play movement is not constrained to equal the change in Game State field position; penalties can affect the award.
 
 Every Play has exactly one Play Start marker on its first Event and exactly one Play End marker on its last Event. A single-Event Play has both markers. The first Event's Possession Team matches the Play's. All bookkeeping Events continue to belong to a Play.
 
@@ -76,6 +80,7 @@ Clock means the Game Clock, never the Play Clock or a real-life clock. Play Dura
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.19 | 2026/12/01 | Separate Event Yards, add Tackle Assist, and record incomplete depth, kneel losses, and own-recovery advances. |
 | 0.18    | 2026/11/30 | Confirm defensive-score conversions outside Drives and reconcile all eight Play Types, Yard Gain conventions, and participant rules. |
 | 0.17    | 2026/11/30 | Place conversions after transition-play touchdowns outside Drives and identify defensive-score conversion grouping as open. |
 | 0.16    | 2026/11/30 | Place Kickoff and Onside Kick outside Drives as Transition Plays and start Drives on subsequent scrimmage Plays. |
