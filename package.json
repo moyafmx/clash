@@ -15,6 +15,7 @@
     "lint": "biome check",
     "format": "biome check --write",
     "db:validate": "node scripts/check-db.ts",
+    "git:record": "node scripts/log-git.ts",
     "examples:export": "node --test test/play-types-storage.test.ts"
   },
   "devDependencies": {

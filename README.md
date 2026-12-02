@@ -24,7 +24,17 @@ The methodology separates record design from the behavior that generates records
 
 The first milestone, initial data structure design, is complete. It establishes Team, Player, Game, Play, Event, and Game State models across TypeScript, SQL, and JSON, with validation and persistence tests. Seed data and database tooling support the model. The glossary and model documents retain Draft status as the domain evolves.
 
-Simulation execution remains deferred, including Play Type generation, probability-based selection, Play Sheet selection, and Rulebook behavior. The complete Event Name catalogue and Event sequence rules by Play Type also remain to be defined. Recorded gameplay examples validate data representations without running a simulation.
+Simulation execution remains deferred, including Play Type generation, probability-based selection, Play Sheet selection, and Rulebook behavior. Eleven Play Types have recorded Event sequence rules and validated examples. These examples validate data representations without running a simulation.
+
+## Browse gameplay examples
+
+Run `npm run examples:export` to validate and export the documented branch examples and model-adjustment cases. The generated guide reports the current example count. The full test suite (`npm test`) also refreshes these files under `tmp/play-type-examples/`:
+
+- `json/`: one JSON file per exported Play Type, containing its branch examples, Teams, Players, Plays, Events, and Game States. Each example identifies its target Play and Event sequence. Conversion examples include the preceding touchdown.
+- `csv/`: `fact_plays.csv`, `fact_events.csv`, and `fact_game_states.csv`, with the database column names and all example rows. Empty cells represent NULL; zero remains `0`.
+- [Generated guide](tmp/play-type-examples/README.md): links to the exports and notes on reading them.
+
+The exports come from the validated test database before rejection tests deliberately corrupt records. They are synthetic examples, not simulated full games. They do not modify the persistent local database. Generated files use the existing temporary-output directory and are recreated by the command.
 
 ## Repository structure
 

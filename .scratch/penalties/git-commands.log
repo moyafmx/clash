@@ -27,3 +27,6 @@
 {"at":"2026-12-02T15:23:45.788Z","argv":["git","diff","--cached","--name-only"]}
 {"at":"2026-12-02T15:23:45.991Z","argv":["git","commit","-m","feat(model): support penalties and turnover play types"]}
 {"at":"2026-12-02T15:23:46.144Z","argv":["git","add",".scratch/penalties/git-commands.log"]}
+{"at":"2026-12-02T15:24:31.390Z","argv":["git","push","-u","origin","penalties-integration"]}
+{"at":"2026-12-02T15:25:02.305Z","argv":["git","status","--short"]}
+{"at":"2026-12-02T15:25:02.474Z","argv":["git","diff","--","AGENTS.md","README.md","docs/agents/domain.md","package.json","scripts/check-docs.ts","scripts/check-sources.ts"]}

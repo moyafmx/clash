@@ -12,6 +12,10 @@ No automation closes local tickets. When your work completes a ticket or spec, r
 
 Default five-role vocabulary (needs-triage, needs-info, ready-for-agent, ready-for-human, wontfix). See `docs/agents/triage-labels.md`.
 
+### Git command history
+
+For Git operations, record commands and execute Git directly as described in `docs/agents/git.md`.
+
 ### Domain docs
 
 Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.

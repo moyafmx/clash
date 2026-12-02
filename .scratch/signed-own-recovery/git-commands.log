@@ -1,0 +1,6 @@
+{"at":"2026-12-01T23:21:07.181Z","argv":["git","status","--short"]}
+{"at":"2026-12-01T23:23:32.334Z","argv":["git","rev-parse","HEAD"]}
+{"at":"2026-12-01T23:25:34.376Z","argv":["git","add","--","GLOSSARY.md","database/schema.sql","docs/design/CONCEPTUAL-MODEL.md","docs/design/LOGICAL-DATA-MODEL.md","docs/design/PLAY-TYPES.md","src/play-types.ts","test/play-types.test.ts","test/model-examples.test.ts","test/support/model-adjustment-cases.ts",".scratch/signed-own-recovery/spec.md",".scratch/signed-own-recovery/requests.md"]}
+{"at":"2026-12-01T23:30:37.285Z","argv":["git","diff","--cached","--check"]}
+{"at":"2026-12-01T23:30:37.442Z","argv":["git","diff","--cached","--stat"]}
+{"at":"2026-12-01T23:30:47.803Z","argv":["git","commit","-m","fix(model): allow signed own-recovery movement"]}

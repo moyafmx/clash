@@ -28,11 +28,17 @@ The domain is described in layers. Each layer owns one kind of fact and links to
 
 When you change one layer, apply the change to every layer above it that it affects, top-down and in the same commit, and bump each edited document's version line. Only changes of **meaning** (a new or renamed concept, a changed relationship or rule) propagate upward. Attribute, type, and constraint details stay in the logical model; the glossary stays free of implementation details.
 
-`npm run check:docs` checks glossary terminology, design document versions, and marked JSON examples in the logical model. It parses examples through the real row parsers and compares the bound kickoff examples with the shared test fixture.
+`npm run check:docs` checks glossary terminology, design document versions, and marked JSON examples in the logical model. Versioned documents require a valid revision-history table; heading capitalization is ignored. It parses examples through the real row parsers and compares the bound kickoff examples with the shared test fixture.
 
 Mark each logical-model JSON example with `<!-- model-example: TYPE -->` immediately before its JSON code block. TYPE is Team, Player, Game, GameState, Play, or Event. Objects represent single rows; arrays represent several rows. The kickoff Play and Event examples also use `fixture=kickoff-touchback` in the marker to require equality with their tested records.
 
 After changing `database/schema.sql` or the seed files in `data/`, rebuild the local database with `npm run db:rebuild`. One-off scripts that rewrite seed data for a model change are throwaway: run them from outside the repo and do not commit them.
+
+## Validation boundaries
+
+`src/game-records.ts` validates a Game’s Plays, Events, Game States, adjudicated outcomes, and Clock continuity together. Fixture builders and `checkStoredDatabase` use this same boundary. The database adapter supplies `periodSeconds: null` because stored records do not include Rulebook Period lengths; callers with Rulebook configuration supply actual lengths. Only that length bound is skipped when it is unknown.
+
+`npm run check:sources` rejects positional parameters with explicit Boolean types or Boolean literal defaults on production function declarations, assigned functions, methods, and constructors. Use named options. Inline callbacks are excluded because their signature belongs to the calling API. This syntax check does not resolve type aliases or contextual parameter types.
 
 ## Completion evidence
 
