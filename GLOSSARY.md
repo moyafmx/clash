@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.20        | Draft  | 2026/12/01   |
+| 0.21        | Draft  | 2026/12/02   |
 
 Clash is an American football simulation engine that generates game events through weighted random rolls.
 
@@ -64,7 +64,7 @@ The specific Players participating in a Play as determined by their teams' Forma
 ### Game and play
 
 **Clock**:
-The Game Clock in a Game, never the Play Clock or a real-life clock. An expired Clock has no time remaining, although a required Conversion may still follow.
+The Game Clock in a Game, never the Play Clock or a real-life clock. An expired Clock has no time remaining, although a required Conversion may still follow; a completed overtime Game may instead retain a stopped Clock with time remaining.
 
 **NFL Game**:
 A scheduled contest between two NFL Teams, with an identity that continues before, during, and after play.
@@ -76,7 +76,7 @@ The final score and outcome of an NFL Game.
 The points an NFL Team has accumulated in an NFL Game.
 
 **Game**:
-A contest between two Teams. It does not require a corresponding NFL Game.
+A contest between two Teams, with at most one overtime Period. It does not require a corresponding NFL Game.
 _Avoid_: SimGame, Simulated Game
 
 **NFL Season**:

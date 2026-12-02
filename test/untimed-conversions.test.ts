@@ -124,7 +124,7 @@ test('DuckDB round trips zero-clock conversions and audits their eligibility in 
           /Constraint/,
         );
         await db.run('UPDATE fact_game_states SET period=? WHERE play_id=2', [period === 'Q1' ? 'Q2' : 'Q1']);
-        await assert.rejects(checkStoredDatabase(db), /same Period/);
+        await assert.rejects(checkStoredDatabase(db), /same Period|final_clock_mismatch|second_overtime_period/);
         await db.run('UPDATE fact_game_states SET period=? WHERE play_id=2', [period]);
         async function replacePlays(values: typeof fixture.plays) {
           await db.run('DELETE FROM fact_events');

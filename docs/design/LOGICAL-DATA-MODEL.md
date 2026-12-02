@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.30        | Draft  | 2026/12/02   |
+| 0.31        | Draft  | 2026/12/02   |
 
 This model defines Teams, Games, Players, Plays, Game States, and Events, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). The [Play Type design](./PLAY-TYPES.md) defines the confirmed sequence, participant, and Yard Gain rules; completed-batch validation and stored-database auditing enforce those rules. Remaining details of Teams and Players are deferred. Drive is an optional grouping property of Play, not an entity.
 
@@ -162,7 +162,7 @@ All fields are required; `down` and `yardsToDown` alone allow null. Numeric valu
 - `yardsToGoal` is 0–100, measured from the ball to the defending Team's goal line. When present, `yardsToDown` is positive and no greater than `yardsToGoal`.
 - Down and yards to down are either both null or both present. They are null for Kickoff, Onside Kick, Extra Point, and Two Point Conversion Plays, and the final state.
 - Clock is nonnegative seconds remaining in the Period. `expired` means zero; `running` and `stopped` require positive seconds. The Rulebook supplies the upper bound for each Period's length.
-- Every Play-associated state is initial. Non-conversions require positive Clock seconds; Conversions start with stopped positive time or expired zero time. The final state has zero seconds and expired status, retains the final possession and field position, and has no down or yards to down. Completion is indicated by 999; there is no completion Boolean.
+- Every Play-associated state is initial. Non-conversions require positive Clock seconds; Conversions start with stopped positive time or expired zero time. The final state has zero seconds and expired status, or positive seconds and stopped status when its Period is OT. It retains the final possession and field position and has no down or yards to down. Its Period, Clock seconds, and Clock status equal the last Play’s ending values; ending seconds are the effective Initial Game State Clock minus Play duration, including elapsed time in copied continuation Plays. Completion is indicated by 999; there is no completion Boolean.
 
 An incomplete Game has no final state; a completed Game has exactly one. Intermediate end-of-Play states are calculated by the Rulebook and are not stored here. The state before a Kickoff assigns possession to the receiving Team; Onside Kick assigns it to the kicking Team.
 
@@ -211,7 +211,7 @@ For copied continuation states, the effective starting Clock is the preceding Pl
 
 A zero-clock Conversion immediately follows its Team's touchdown that consumed the Period's remaining time. It remains in the touchdown's Period, including OT, before the Rulebook advances the Period or completes the Game. A Conversion cannot be deferred into the next Period. If play continues after an expiring touchdown, the next recorded Play must be its Conversion; omitting it is permitted when the touchdown is the last Play. Every other Play Type requires positive initial Clock time.
 
-The Rulebook decides whether the Game ends after the touchdown or a Conversion is required. It omits a final try whenever the try cannot affect the outcome, including an already-determined win or a deficit of at least three. Record validation does not infer complete overtime outcomes from scores alone. Multiple overtime Periods and final Game States with positive Clock time remain deferred.
+The Rulebook decides whether the Game ends after the touchdown or a Conversion is required. It omits a final try whenever the try cannot affect the outcome, including an already-determined win or a deficit of at least three. Record validation does not infer complete overtime outcomes from scores alone. A Game has at most one OT Period: once OT starts, subsequent Game States remain in OT and its Clock cannot reset. A final OT Game State may retain positive Clock time with stopped status, matching the last Play’s ending Clock. Other Periods retain zero/expired final Clocks.
 
 ### Shared Play and Event attributes
 
@@ -479,8 +479,9 @@ CREATE TABLE fact_game_states (
          AND yards_to_down <= yards_to_goal)
     ),
     CHECK (
-        (play_id = 999 AND clock_seconds_remaining = 0
-         AND clock_run_stop_status = 'expired'
+        (play_id = 999
+         AND ((clock_seconds_remaining = 0 AND clock_run_stop_status = 'expired') OR
+              (period = 'OT' AND clock_seconds_remaining > 0 AND clock_run_stop_status = 'stopped'))
          AND down IS NULL AND yards_to_down IS NULL) OR
         (play_id BETWEEN 1 AND 998 AND
          ((clock_seconds_remaining > 0 AND clock_run_stop_status IN ('running', 'stopped')) OR
@@ -494,7 +495,7 @@ For an implementation that cannot add a unique constraint with `ALTER TABLE`, de
 
 Application validation checks that states numbered 1–998 reference existing Plays in the same Game; 999 is exempt. It also checks null down/distance for Kickoff, Onside Kick, and conversion Play Types, the Rulebook's Period-length limit, and that final-state existence agrees with completion. Standalone parsing and SQL row checks admit 0/expired because Game State has no Play Type or predecessor. Complete-record validation checks conversion eligibility, matching Period, and the expiring touchdown; PlayContext includes the existing Period and Clock status. The stored database audit applies those checks too. No new Game State field or type is needed. The primary key allows at most one final state per Game. SQL enforces the remaining value and relationship rules above.
 
-The one-to-one Play/Initial Game State relationship uses the full `(game_id, play_id)` key. Primary keys enforce at most one record per side. The [SQL relationship validation query](../../database/validate-play-states.sql) detects missing partners in either direction and invalid possession mismatches, exempting final Game State 999 and the explicitly permitted copied continuation state. Run `npm run db:validate` after writing a complete batch; database rebuilds run it before replacing the database. This is a validation step, not an immediate cross-table insertion constraint: inserting the two separate records can temporarily leave one side unmatched. TypeScript's `checkGameStates` rejects duplicate identities and missing partners before accepting a complete Game's records.
+The one-to-one Play/Initial Game State relationship uses the full `(game_id, play_id)` key. Primary keys enforce at most one record per side. The [SQL relationship validation query](../../database/validate-play-states.sql) detects missing partners in either direction and invalid possession mismatches, exempting final Game State 999 and the explicitly permitted copied continuation state. The [SQL Clock validation query](../../database/validate-game-clocks.sql) checks final Clock continuity, including copied continuation Plays, and rejects leaving or restarting OT. Run `npm run db:validate` after writing a complete batch; database rebuilds run it before replacing the database. This is a validation step, not an immediate cross-table insertion constraint: inserting the two separate records can temporarily leave one side unmatched. TypeScript's `checkGameStates` rejects duplicate identities and missing partners before accepting a complete Game's records.
 
 ### Plays
 
@@ -705,6 +706,30 @@ Each flat JSON object contains all 16 fields using the SQL column names. Missing
   "period": "Q2",
   "clock_seconds_remaining": 420,
   "clock_run_stop_status": "running"
+}
+```
+
+Example OT final state after a six-second Play starting at 6:47 (407 seconds): the final Clock is 6:41 (401 seconds), with no invented elapsed time.
+
+<!-- model-example: GameState -->
+```json
+{
+  "game_id": "gm0001",
+  "play_id": 999,
+  "game_state_sequence": 999,
+  "home_team_id": "CLE",
+  "away_team_id": "NE",
+  "possession_team_id": "CLE",
+  "home_score": 3,
+  "away_score": 0,
+  "home_timeouts": 3,
+  "away_timeouts": 3,
+  "down": null,
+  "yards_to_down": null,
+  "yards_to_goal": 80,
+  "period": "OT",
+  "clock_seconds_remaining": 401,
+  "clock_run_stop_status": "stopped"
 }
 ```
 
@@ -1399,6 +1424,7 @@ This independent example assumes a CLE QB `pl1000`, CLE lineman `pl1001`, and NE
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.31 | 2026/12/02 | Allow accurate stopped OT completion Clocks and constrain Games to one OT Period. |
 | 0.30 | 2026/12/02 | Encode Event variants in the domain type and clarify Clock validation for copied continuation states. |
 | 0.29 | 2026/12/01 | Add required Event details/recorded status, penalty catalogue, turnover classifications, split continuations, and matching storage examples. |
 | 0.28 | 2026/12/01 | Allow signed movement after own-team fumble recovery while preserving ending and goal-line rules. |

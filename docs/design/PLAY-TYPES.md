@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.62        | Draft  | 2026/12/01   |
+| 0.63        | Draft  | 2026/12/02   |
 
 This design follows the [glossary](../../GLOSSARY.md), [conceptual model](./CONCEPTUAL-MODEL.md), and [data-first approach](./01-A-data-first-approach-to-domain-modeling.md). It defines the confirmed Event sequences, participant assignments, Yard Gain conventions, and Drive grouping for eleven Play Types. Generation algorithms and probabilities remain deferred.
 
@@ -26,7 +26,7 @@ Every Conversion is untimed and records zero game-clock seconds. With positive t
 
 A zero-clock Conversion immediately follows its Team's touchdown that consumed the Period's remaining time. It remains in the touchdown's Period, including OT, before the Rulebook advances the Period or completes the Game. A Conversion cannot be deferred into the next Period. If play continues after an expiring touchdown, the next recorded Play must be its Conversion; omitting it is permitted when the touchdown is the last Play. Every other Play Type requires positive initial Clock time.
 
-The Rulebook decides whether the Game ends after the touchdown or a Conversion is required. It omits a final try whenever the try cannot affect the outcome, including an already-determined win or a deficit of at least three. Record validation does not infer complete overtime outcomes from scores alone. Multiple overtime Periods and final Game States with positive Clock time remain deferred.
+The Rulebook decides whether the Game ends after the touchdown or a Conversion is required. It omits a final try whenever the try cannot affect the outcome, including an already-determined win or a deficit of at least three. Record validation does not infer complete overtime outcomes from scores alone. A Game has at most one OT Period: once OT starts, subsequent Game States remain in OT and its Clock cannot reset. A final OT Game State may retain positive Clock time with stopped status, matching the last Play’s ending Clock. Other Periods retain zero/expired final Clocks.
 
 For Punt, Extra Point, and Field Goal snaps, any Player with Position OL may snap: LT, LG, C, RG, RT, or LS. The snapper must belong to the kicking Team, but may belong to either the offense or kicking/punting Player Unit. This eligibility does not change the Player’s Detailed Position or Player Unit. The snapper remains the Related Player; the punter or holder remains the Main Player on the snap.
 
@@ -656,6 +656,7 @@ The catalogue uses `rush` with kneel as a branch and includes `onsideKick`. Tran
 
 | Version | Date | Summary of changes |
 | --- | --- | --- |
+| 0.63 | 2026/12/02 | Allow accurate stopped OT completion Clocks and constrain Games to one OT Period. |
 | 0.62 | 2026/12/01 | Represent penalties, Interception/Fumble outcomes, split returns, reduced foul categories, and continuation grouping. |
 | 0.61 | 2026/12/01 | Allow signed movement after own-team fumble recovery while preserving ending and goal-line rules. |
 | 0.60 | 2026/12/01 | Accept K or P kicking specialists and require untimed Conversions, including at 0:00. |

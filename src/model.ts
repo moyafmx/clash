@@ -563,7 +563,10 @@ export function parseGameState(value: unknown): GameState {
     throw new TypeError('Invalid Game State');
   if (
     value.playId === 999
-      ? value.clockSecondsRemaining !== 0 || value.clockRunStopStatus !== 'expired' || value.down !== null
+      ? value.down !== null ||
+        (value.clockSecondsRemaining === 0
+          ? value.clockRunStopStatus !== 'expired'
+          : value.period !== 'OT' || value.clockRunStopStatus !== 'stopped')
       : (value.clockSecondsRemaining === 0) !== (value.clockRunStopStatus === 'expired')
   )
     throw new TypeError('Invalid Game State Clock or final state');
@@ -614,6 +617,10 @@ export function checkGameStates({
     if (byPlay.has(play.playId)) throw new RangeError('Duplicate Play');
     byPlay.set(play.playId, play);
   }
+  const ordered = [...states].sort((a, b) => a.playId - b.playId);
+  const overtimeIndex = ordered.findIndex(state => state.period === 'OT');
+  if (overtimeIndex !== -1 && ordered.slice(overtimeIndex).some(state => state.period !== 'OT'))
+    throw new RangeError('Game has at most one OT Period and cannot leave OT');
   const seen = new Set<number>();
   for (const state of states) {
     if (state.gameId !== game.gameId) throw new RangeError('Game State belongs to another Game');

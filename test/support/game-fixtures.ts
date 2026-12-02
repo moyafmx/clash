@@ -680,3 +680,27 @@ export function buildPenaltyGameFixture({
   checkClosingGameFixture(fixture);
   return fixture;
 }
+
+/** A six-second scoring Play ends the Game at OT 6:41 without consuming unplayed time. */
+export function buildOvertimeFinishFixture(): ClosingGameFixture {
+  const game = makePlayCase('fieldGoal', ['snap', 'fieldGoalKick', 'fieldGoalGood']).games[0];
+  const fixture = buildPlayTypeGameFixture({
+    game,
+    playType: 'fieldGoal',
+    branch: ['snap', 'fieldGoalKick', 'fieldGoalGood'],
+  });
+  fixture.plays = fixture.plays.map(play =>
+    parsePlay({ ...play, playDurationSeconds: 6, clockRunStopAfterPlay: 'stopped' }),
+  );
+  fixture.states = fixture.states.map(state =>
+    parseGameState({
+      ...state,
+      period: 'OT',
+      clockSecondsRemaining: state.playId === 999 ? 401 : 407,
+      clockRunStopStatus: 'stopped',
+      homeScore: state.playId === 999 ? 3 : 0,
+    }),
+  );
+  checkClosingGameFixture(fixture);
+  return fixture;
+}

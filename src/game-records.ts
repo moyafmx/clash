@@ -103,7 +103,11 @@ export function checkGameRecords(input: GameRecords): void {
       );
       if (next.possessionTeamId !== context?.possessionTeamIdAfterPlay)
         throw new RangeError('Final possession disagrees with last Play outcome');
-      if (next.period !== initial.period || next.clockSecondsRemaining !== endClock)
+      if (
+        next.period !== initial.period ||
+        next.clockSecondsRemaining !== endClock ||
+        next.clockRunStopStatus !== play.clockRunStopAfterPlay
+      )
         throw new RangeError('Final Clock disagrees with last Play outcome');
     } else if (next.period === initial.period) {
       if (

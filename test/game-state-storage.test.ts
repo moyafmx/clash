@@ -285,3 +285,22 @@ test('SQL validates both directions of the one-to-one relationship using the ful
     await assert.rejects(checkStoredPlayStates(connection), /missing_initial_game_state/);
   });
 });
+
+test('SQL accepts positive stopped OT completion and rejects Q4, OT2, running, and Down', async () => {
+  await withDb(async connection => {
+    const overtime = { ...final, period: 'OT', clock_seconds_remaining: 401, clock_run_stop_status: 'stopped' };
+    for (const patch of [
+      { period: 'Q4' },
+      { period: 'OT2' },
+      { clock_run_stop_status: 'running' },
+      { clock_run_stop_status: 'expired' },
+      { down: 1, yards_to_down: 10 },
+      { clock_seconds_remaining: 0 },
+    ])
+      await assert.rejects(insert(connection, { ...overtime, ...patch }), /Constraint Error/);
+    await insert(connection, overtime);
+    const stored = (await connection.runAndReadAll('SELECT * FROM fact_game_states')).getRowObjectsJson();
+    assert.deepEqual(stored, [overtime]);
+    assert.deepEqual(parseGameStateRow(JSON.parse(JSON.stringify(stored[0]))), parseGameStateRow(overtime));
+  });
+});

@@ -20,6 +20,7 @@ export async function checkStoredEvents(connection: DuckDBConnection): Promise<v
 export async function checkStoredDatabase(connection: DuckDBConnection): Promise<void> {
   await checkStoredPlayStates(connection);
   await checkStoredEvents(connection);
+  await checkRelationship(connection, 'validate-game-clocks.sql', 'Game Clock');
   async function rows<T>(table: string, parse: (value: unknown) => T): Promise<T[]> {
     return (await connection.runAndReadAll(`SELECT * FROM ${table}`)).getRowObjectsJson().map(parse);
   }

@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.23        | Draft  | 2026/12/02   |
+| 0.24        | Draft  | 2026/12/02   |
 
 This initial model describes the record of a football game. It uses the language in the [Clash glossary](../../GLOSSARY.md). Play Type scripts and Rulebook behavior are outside this model.
 
@@ -44,7 +44,7 @@ A Play's type classifies its action, effective turnover, penalty, or scoring con
 - Each Play has exactly one Initial Game State, and each Initial Game State is associated with exactly one Play. It belongs to the same Game as the Play.
 - Every Game State belongs to exactly one Game. An incomplete Game has no final Game State; a completed Game has exactly one final Game State. The final Game State has no associated Play.
 
-The final Game State retains possession and field position, has an expired Clock with zero seconds remaining, and has no Down or Yards To Down. Down and Yards To Down are also absent for Kickoff, Onside Kick, and conversion Plays. Initial Game States have positive Clock time except eligible zero-clock Conversions following an expiring touchdown.
+The final Game State retains possession and field position, has no Down or Yards To Down, and has an expired Clock with zero seconds remaining except that OT may end with a stopped Clock and time remaining. Its Clock equals the last Play’s ending Clock; completion consumes no additional time. Down and Yards To Down are also absent for Kickoff, Onside Kick, and conversion Plays. Initial Game States have positive Clock time except eligible zero-clock Conversions following an expiring touchdown.
 
 A Play and its Initial Game State are separate records matched by `(gameId, playId)`. Duration cannot exceed the effective starting Clock; consuming all remaining seconds gives expired status, otherwise status is running or stopped. For a copied continuation state, the effective starting Clock is the preceding Play's ending Clock, so copying the snapshot does not restore elapsed time.
 
@@ -95,12 +95,13 @@ Every Conversion is untimed and records zero game-clock seconds. With positive t
 
 A zero-clock Conversion immediately follows its Team's touchdown that consumed the Period's remaining time. It remains in the touchdown's Period, including OT, before the Rulebook advances the Period or completes the Game. A Conversion cannot be deferred into the next Period. If play continues after an expiring touchdown, the next recorded Play must be its Conversion; omitting it is permitted when the touchdown is the last Play. Every other Play Type requires positive initial Clock time.
 
-The Rulebook decides whether the Game ends after the touchdown or a Conversion is required. It omits a final try whenever the try cannot affect the outcome, including an already-determined win or a deficit of at least three. Record validation does not infer complete overtime outcomes from scores alone. Multiple overtime Periods and final Game States with positive Clock time remain deferred.
+The Rulebook decides whether the Game ends after the touchdown or a Conversion is required. It omits a final try whenever the try cannot affect the outcome, including an already-determined win or a deficit of at least three. Record validation does not infer complete overtime outcomes from scores alone. A Game has at most one OT Period: once OT starts, subsequent Game States remain in OT and its Clock cannot reset. A final OT Game State may retain positive Clock time with stopped status, matching the last Play’s ending Clock. Other Periods retain zero/expired final Clocks.
 
 ## Appendix: Revision History
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.24 | 2026/12/02 | Allow accurate stopped OT completion Clocks and constrain Games to one OT Period. |
 | 0.23 | 2026/12/02 | Clarify continuous elapsed Clock time across copied continuation snapshots. |
 | 0.22 | 2026/12/01 | Add penalty and turnover Play representation, cancellation, split continuations, and copied-state/Drive rules. |
 | 0.21 | 2026/12/01 | Allow signed movement after own-team fumble recovery while preserving ending and goal-line rules. |

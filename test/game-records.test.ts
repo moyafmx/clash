@@ -9,6 +9,7 @@ import { eventToRow, gameStateToRow, gameToRow, playerToRow, playToRow } from '.
 import {
   buildClosingGameFixture,
   buildImplicitTurnoverFixture,
+  buildOvertimeFinishFixture,
   checkClosingGameFixture,
 } from './support/game-fixtures.ts';
 
@@ -35,6 +36,8 @@ async function checkPersisted(fixture: Fixture) {
     for (const s of fixture.states) await insert('fact_game_states', { ...gameStateToRow(s) });
     for (const e of fixture.events) await insert('fact_events', { ...eventToRow(e) });
     await checkStoredDatabase(db);
+    const stored = (await db.runAndReadAll('SELECT * FROM fact_game_states ORDER BY play_id')).getRowObjectsJson();
+    assert.deepEqual(JSON.parse(JSON.stringify(stored)), fixture.states.map(gameStateToRow));
   } finally {
     db.closeSync();
     instance.closeSync();
@@ -43,6 +46,7 @@ async function checkPersisted(fixture: Fixture) {
 
 test('fixtures and stored Games share the same complete-record acceptance contract', async () => {
   for (const fixture of [
+    buildOvertimeFinishFixture(),
     buildClosingGameFixture(),
     buildClosingGameFixture({ conversion: 'twoPointConversion' }),
     buildImplicitTurnoverFixture(),
@@ -92,4 +96,35 @@ test('fixtures and stored Games share the same complete-record acceptance contra
     assert.throws(() => checkClosingGameFixture(fixture));
     await assert.rejects(checkPersisted(fixture));
   }
+});
+
+test('OT completion preserves six elapsed seconds and rejects invented time or a running ending', async () => {
+  const fixture = buildOvertimeFinishFixture();
+  assert.equal(fixture.plays[0].playDurationSeconds, 6);
+  assert.equal(fixture.states[0].clockSecondsRemaining, 407);
+  assert.equal(fixture.states[1].clockSecondsRemaining, 401);
+  await checkPersisted(fixture);
+  for (const remaining of [400, 402, 407]) {
+    const bad = buildOvertimeFinishFixture();
+    bad.states[1] = parseGameState({ ...bad.states[1], clockSecondsRemaining: remaining });
+    assert.throws(() => checkGameRecords(bad), /Final Clock/);
+    await assert.rejects(checkPersisted(bad), /final_clock_mismatch/);
+  }
+  const running = buildOvertimeFinishFixture();
+  running.plays[0] = parsePlay({ ...running.plays[0], clockRunStopAfterPlay: 'running' });
+  assert.throws(() => checkGameRecords(running), /Final Clock/);
+  await assert.rejects(checkPersisted(running), /final_clock_mismatch/);
+});
+
+test('single OT rejects reentry and resetting its Clock in TypeScript and SQL', async () => {
+  const reentry = buildClosingGameFixture();
+  reentry.states = reentry.states.map(s => parseGameState({ ...s, period: s.playId === 2 ? 'Q4' : 'OT' }));
+  assert.throws(() => checkGameRecords(reentry), /one OT/);
+  await assert.rejects(checkPersisted(reentry), /second_overtime_period/);
+  const reset = buildClosingGameFixture();
+  reset.states = reset.states.map(s =>
+    parseGameState({ ...s, period: 'OT', ...(s.playId === 4 ? { clockSecondsRemaining: 600 } : {}) }),
+  );
+  assert.throws(() => checkGameRecords(reset), /Clock continuity/);
+  await assert.rejects(checkPersisted(reset), /overtime_clock_reset/);
 });

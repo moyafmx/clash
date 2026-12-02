@@ -187,3 +187,17 @@ test('Play and Initial Game State form a one-to-one relationship except the fina
   verify([final], { plays: [], isComplete: true });
   assert.throws(() => verify([initial, final, final], { isComplete: true }), /Duplicate Game State/);
 });
+
+test('only OT final states can retain positive stopped time, with null Down and distance', () => {
+  const final = { ...finalInput, period: 'OT', clockSecondsRemaining: 401, clockRunStopStatus: 'stopped' };
+  assert.deepEqual(parseGameState(JSON.parse(JSON.stringify(final))), final);
+  for (const patch of [
+    { period: 'Q4' },
+    { period: 'OT2' },
+    { clockRunStopStatus: 'running' },
+    { clockRunStopStatus: 'expired' },
+    { down: 1, yardsToDown: 10 },
+    { clockSecondsRemaining: 0 },
+  ])
+    assert.throws(() => parseGameState({ ...final, ...patch }), TypeError);
+});

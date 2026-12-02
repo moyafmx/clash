@@ -144,8 +144,9 @@ CREATE TABLE fact_game_states (
          AND yards_to_down <= yards_to_goal)
     ),
     CHECK (
-        (play_id = 999 AND clock_seconds_remaining = 0
-         AND clock_run_stop_status = 'expired'
+        (play_id = 999
+         AND ((clock_seconds_remaining = 0 AND clock_run_stop_status = 'expired') OR
+              (period = 'OT' AND clock_seconds_remaining > 0 AND clock_run_stop_status = 'stopped'))
          AND down IS NULL AND yards_to_down IS NULL) OR
         (play_id BETWEEN 1 AND 998 AND
          ((clock_seconds_remaining > 0 AND clock_run_stop_status IN ('running', 'stopped')) OR

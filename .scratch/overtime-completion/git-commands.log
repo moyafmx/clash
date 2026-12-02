@@ -1,0 +1,13 @@
+{"at":"2026-12-02T16:21:35.622Z","argv":["git","diff","--stat"]}
+{"at":"2026-12-02T16:23:40.908Z","argv":["git","diff","--check"]}
+{"at":"2026-12-02T16:23:41.032Z","argv":["git","diff","--","GLOSSARY.md","docs/design/CONCEPTUAL-MODEL.md","docs/design/LOGICAL-DATA-MODEL.md","docs/design/PLAY-TYPES.md","src/model.ts","src/game-records.ts","src/db-validation.ts"]}
+{"at":"2026-12-02T16:24:48.128Z","argv":["git","status","--short"]}
+{"at":"2026-12-02T16:24:48.258Z","argv":["git","branch","--show-current"]}
+{"at":"2026-12-02T16:24:48.382Z","argv":["git","remote","-v"]}
+{"at":"2026-12-02T16:25:27.247Z","argv":["git","diff","--check"]}
+{"at":"2026-12-02T16:25:27.362Z","argv":["git","add","GLOSSARY.md","database/schema.sql","database/validate-game-clocks.sql","docs/design/CONCEPTUAL-MODEL.md","docs/design/LOGICAL-DATA-MODEL.md","docs/design/PLAY-TYPES.md","src/db-validation.ts","src/game-records.ts","src/model.ts","test/game-records.test.ts","test/game-state-storage.test.ts","test/game-state.test.ts","test/model-examples.test.ts","test/support/game-fixtures.ts","test/untimed-conversions.test.ts",".scratch/overtime-completion/git-commands.log"]}
+{"at":"2026-12-02T16:25:27.480Z","argv":["git","diff","--cached","--stat"]}
+{"at":"2026-12-02T16:25:27.602Z","argv":["git","diff","--cached","--check"]}
+{"at":"2026-12-02T16:25:27.723Z","argv":["git","commit","-m","fix: allow completed games to retain stopped overtime clocks"]}
+{"at":"2026-12-02T16:25:27.838Z","argv":["git","status","--short"]}
+{"at":"2026-12-02T16:25:42.481Z","argv":["git","push","origin","penalties-integration"]}
