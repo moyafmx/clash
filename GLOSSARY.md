@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.19        | Draft  | 2026/12/01   |
+| 0.20        | Draft  | 2026/12/01   |
 
 Clash is an American football simulation engine that generates game events through weighted random rolls.
 
@@ -95,12 +95,12 @@ The situation in a Game at a point in time, including the teams, score, possessi
 Plays start before the Clock runs out, except an Extra Point or Two Point Conversion immediately following a touchdown that consumed the Period's remaining time. Such a conversion remains in the touchdown's Period.
 
 **Rulebook**:
-The entity that interprets and can judge or qualify a completed Play's Events, in order and in the context of the pre-Play Game State and information such as Play Duration. It determines the resulting field position, Down, and score, uses the `possessionChange` Event to identify a change of possession, determines the Clock value at the end of the Play and whether it is running or stopped, and determines whether the Period has ended. It deterministically produces the next Game State and the set of valid Play Types for the next Play, without adding Events to the Play; the Game State contains the end-of-Play Clock value, and when the Clock is running, the Rulebook does not determine its value at the start of the next Play. It also determines valid Play Types for the initial Game State; a completed Game has no valid next Play Types.
+The entity that interprets and can judge or qualify a completed Play's Events, in order and in the context of the pre-Play Game State and information such as Play Duration. It determines the resulting field position, Down, and score, uses recorded possession-change Events to identify effective changes of possession, determines the Clock value at the end of the Play and whether it is running or stopped, and determines whether the Period has ended. It deterministically produces the next Game State and the set of valid Play Types for the next Play, without adding Events to the Play; the Game State contains the end-of-Play Clock value, and when the Clock is running, the Rulebook does not determine its value at the start of the next Play. It also determines valid Play Types for the initial Game State; a completed Game has no valid next Play Types.
 
 Future versions may handle more complex scenarios, while the Rulebook's main responsibility remains interpreting Plays to determine the resulting Game State and valid next Play Types.
 
 **Play Sheet**:
-The entity both Teams use to select the setup for the next Play, using the same selection logic for each Team. For each Play, it selects a valid Play Type as the intended starting action from the perspective of the Team with possession, then chooses each Team's Formation for that action and its Players on Field; the recorded Play Type describes the action that occurs. Selection uses weighted randomness influenced by the Down, Yards To Down, Yards To Goal, both Teams' scores, Period, Clock and its status, and both Teams' remaining timeouts. Formation selection depends only on the selected action; Player selection depends only on the Formation and Players' attributes and roles. Both selections can use weighted randomness, and injury status can make a Player unavailable.
+The entity both Teams use to select the setup for the next Play, using the same selection logic for each Team. For each Play, it selects a valid Play Type as the intended starting action from the perspective of the Team with possession, then chooses each Team's Formation for that action and its Players on Field; the recorded Play Type describes the action or outcome that occurs. Penalty, Interception, and Fumble arise from the action rather than being selected starting actions. Selection uses weighted randomness influenced by the Down, Yards To Down, Yards To Goal, both Teams' scores, Period, Clock and its status, and both Teams' remaining timeouts. Formation selection depends only on the selected action; Player selection depends only on the Formation and Players' attributes and roles. Both selections can use weighted randomness, and injury status can make a Player unavailable.
 
 **Yards To Down**:
 The distance the offense must gain for a first down.
@@ -117,15 +117,15 @@ The points a Team has accumulated in a Game.
 _Avoid_: Simulated Team Score
 
 **Drive**:
-A numbered grouping of Plays within a Game assigned to one Team, rather than an entity with its own identity. Kickoff and Onside Kick Plays belong to no Drive; the following scrimmage Play starts a new Drive for the Team with possession.
+A numbered grouping of Plays within a Game assigned to one Team, rather than an entity with its own identity. Kickoff, Onside Kick, continuation Fumble, and post-turnover enforcement Plays belong to no Drive. The next offensive series starts a new Drive; a separate tack-on Penalty without a turnover stays in the existing Drive.
 
 **Transition Play**:
-A Play that belongs to no Drive: a Kickoff, an Onside Kick, or a conversion after a transition-play touchdown or defending-Team return touchdown.
+A Play that belongs to no Drive, including Kickoff, Onside Kick, a continuation Fumble during a return, post-turnover penalty enforcement, or a conversion after a transition-play or defending-Team return touchdown.
 
 **Play Type**:
-A classification of a Play by its original action and scoring context, rather than the action intended. Later turnovers and returns do not change that classification; Two Point Conversion retains its conversion classification regardless of the action used.
+A classification of a Play by its action, turnover, penalty, or scoring context. An effective interception or lost fumble changes the classification; Two Point Conversion retains its conversion classification regardless of the action used.
 
-The initial Play Types are Kickoff, Rush, Pass, Punt, Extra Point, Field Goal, Two Point Conversion, and Onside Kick.
+The Play Types are Kickoff, Rush, Pass, Punt, Extra Point, Field Goal, Two Point Conversion, Onside Kick, Interception, Fumble, and Penalty.
 
 **Conversion**:
 An Extra Point or Two Point Conversion attempted by the scoring Team after a touchdown, consuming no game-clock time.
@@ -155,7 +155,7 @@ An optional Player associated with a Play or Event who belongs to its Possession
 An optional Player associated with a Play or Event who can belong to either participating Team, independently of whether a Main Player is recorded. When both Players are recorded, they are distinct.
 
 **Yard Gain**:
-The signed net result of a Play, measured for Rush and Pass in the starting Possession Team's direction; a good Field Goal records kick distance. Yard Gain is not the sum of the Play's Event Yards.
+The signed net result of a Play, measured for Rush, Pass, Interception, and Fumble in the starting Possession Team's direction. A Penalty records enforced yards, offsetting records zero, and a good Field Goal records kick distance. Yard Gain is not the sum of the Play's Event Yards.
 
 **Event Yards**:
 The signed distance attributed to an Event's action, measured toward its Possession Team's opposing goal line. On an incomplete pass it records intended throw depth from the line of scrimmage rather than ball-carrier movement.
@@ -197,5 +197,20 @@ A scoring outcome that awards points to the opposing Team when the ball carrier 
 The name of the action, outcome, or milestone recorded by an Event.
 
 **Snap**:
-The Event that starts a Play. Every Play except a Kickoff or Onside Kick starts with a Snap as its first Event.
+The action that starts a scrimmage attempt. A stored continuation or Penalty Play can begin after the snap and therefore has no Snap Event.
 
+
+**Flag**:
+An Event recording a called foul, attributed to a Player or Team at its position in the action sequence.
+
+**Penalty**:
+A Play Type recording enforced foul yardage or an offsetting outcome, including action whose result the foul cancelled.
+
+**Interception**:
+A Play Type recording an opponent catching a forward pass and the resulting return, retaining the preceding passing action.
+
+**Fumble**:
+A Play Type recording a lost fumble and its resulting possession change or touchback. A lost fumble during a return starts a continuation Play; an own-Team recovery alone does not create a Fumble Play.
+
+**Recorded Event**:
+An Event whose result counts toward statistics, score, and effective possession. A cancelled Event remains in the action history but its result does not count, and cancellation alone does not undo elapsed time.

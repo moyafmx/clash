@@ -20,11 +20,13 @@ const input = {
   eventId: 7,
   eventOrder: 1,
   eventName: 'possessionChange',
+  eventDetails: null,
+  isRecorded: true,
 };
 
 test('parses all Event fields, trimming names and preserving camelCase', () => {
   assert.deepEqual(parseEvent({ ...input, eventName: '  possessionChange\n' }), input);
-  assert.equal(Object.keys(parseEvent(input)).length, 12);
+  assert.equal(Object.keys(parseEvent(input)).length, 14);
   for (const eventName of ['a', 'a'.repeat(60), 'passTD', 'event2'])
     assert.equal(parseEvent({ ...input, eventName }).eventName, eventName);
   assert.equal(parseEvent({ ...input, eventId: 2147483647, eventOrder: 2147483647 }).eventId, 2147483647);

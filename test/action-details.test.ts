@@ -70,6 +70,8 @@ const eventInput = {
   eventId: 1,
   eventOrder: 1,
   eventName: 'sampleEvent',
+  eventDetails: null,
+  isRecorded: true,
   isPlayStart: true,
   isPlayEnd: true,
 };
@@ -262,7 +264,7 @@ test('real DuckDB and JSON preserve Players, signed distances, and Booleans and 
     await assert.rejects(checkStoredPlayStates(connection), /possession_mismatch/);
     await connection.run("UPDATE fact_game_states SET possession_team_id='CLE'");
     await checkStoredPlayStates(connection);
-    await assert.rejects(checkStoredDatabase(connection), /requires|Expected/);
+    await assert.rejects(checkStoredDatabase(connection), RangeError);
   } finally {
     connection.closeSync();
     instance.closeSync();

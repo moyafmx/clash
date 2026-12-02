@@ -37,6 +37,8 @@ const row = {
   event_id: 20,
   event_order: 1,
   event_name: 'sampleEvent',
+  event_details: null,
+  is_recorded: true,
 };
 async function insert(
   connection: DuckDBConnection,
@@ -84,7 +86,12 @@ test('SQL enforces nonnull fields, positive numbers, full camelCase names, and n
     await addPlays(connection);
     for (const patch of [
       ...Object.keys(row)
-        .filter(key => !['main_player_id', 'related_player_id', 'related_player_team_id', 'event_yards'].includes(key))
+        .filter(
+          key =>
+            !['main_player_id', 'related_player_id', 'related_player_team_id', 'event_yards', 'event_details'].includes(
+              key,
+            ),
+        )
         .map(key => ({ [key]: null })),
       { event_id: 0 },
       { event_id: -1 },
@@ -230,6 +237,8 @@ test('Event row mapping preserves all fields and reuses input validation', () =>
         eventId: 20,
         eventOrder: 1,
         eventName: ' sampleEvent ',
+        eventDetails: null,
+        isRecorded: true,
       }),
     ),
     row,
@@ -241,6 +250,8 @@ test('Event row mapping preserves all fields and reuses input validation', () =>
         'related_player_id',
         'related_player_team_id',
         'event_yards',
+        'event_details',
+        'is_recorded',
         'is_play_start',
         'is_play_end',
       ].includes(key),

@@ -47,6 +47,9 @@ export function documentedBranches(type: PlayType): string[][] {
     fieldGoal: 'Field Goal',
     twoPointConversion: 'Two Point Conversion',
     onsideKick: 'Onside Kick',
+    interception: 'Interception',
+    fumble: 'Fumble',
+    penalty: 'Penalty',
   };
   const section = readFileSync('docs/design/PLAY-TYPES.md', 'utf8')
     .split(`## ${headings[type]}\n`)[1]
@@ -93,8 +96,11 @@ export function makePlayCase(
     kickingRole?: 'kicker' | 'punter';
   } = {},
 ) {
+  const originalType = type;
+  if (type === 'interception') type = 'pass';
+  else if (type === 'fumble' && sequence[0] !== 'fumble') type = sequence.includes('run') ? 'rush' : 'pass';
   let team = home;
-  let carrier = id('qb');
+  let carrier = sequence[0] === 'fumble' ? id('runner') : id('qb');
   let recoverer = carrier;
   let terminalRecovery = false;
   let net = 0;
@@ -210,7 +216,12 @@ export function makePlayCase(
         sequence[index - 1]?.replace(/\([AB]\)/, '') === 'fumble' || sequence[index - 1]?.endsWith('Outbounds');
       const noReturn = ['touchback', 'puntDowned', 'puntOutbounds'].includes(sequence[index + 1] ?? '');
       r = unrecovered || (type === 'punt' && !blocked && noReturn) ? null : recoverer;
-      if (type === 'punt' && !blocked && sequence[index - 1] === 'punt' && !noReturn) {
+      if (
+        !blocked &&
+        !noReturn &&
+        ((type === 'punt' && sequence[index - 1] === 'punt') ||
+          (type === 'fieldGoal' && sequence[index - 1] === 'fieldGoalMissed'))
+      ) {
         recoverer = id('runner', away);
         carrier = recoverer;
         r = recoverer;
@@ -254,6 +265,8 @@ export function makePlayCase(
     else if (name !== 'twoPointConversionFailed') throw new Error(`Unsupported test Event ${name}`);
     if (options.eventYards && index in options.eventYards) gain = options.eventYards[index];
     const event = parseEvent({
+      eventDetails: null,
+      isRecorded: true,
       gameId: caseGame.gameId,
       playId: 1,
       eventId: 100 - index * 2,
@@ -271,18 +284,45 @@ export function makePlayCase(
     if (name === 'possessionChange') team = opposite(team);
     return event;
   });
-  if (touchback && ['rush', 'pass'].includes(type)) net = 40;
+  if (touchback && ['rush', 'pass', 'interception', 'fumble'].includes(type)) net = 40;
+  const firstTurnover =
+    type === 'twoPointConversion'
+      ? undefined
+      : events.find(
+          e =>
+            e.eventName === 'interception' ||
+            e.eventName === 'fumbleLost' ||
+            (e.eventName === 'fumble' && events[e.eventOrder]?.eventName === 'possessionChange'),
+        );
+  const finalType =
+    (type === 'rush' || type === 'pass' || originalType === 'fumble') && firstTurnover
+      ? firstTurnover.eventName === 'interception'
+        ? 'interception'
+        : 'fumble'
+      : type;
+  if (finalType === 'interception' && firstTurnover) {
+    main = firstTurnover.mainPlayerId;
+    related = firstTurnover.relatedPlayerId;
+  }
+  if (finalType === 'fumble' && firstTurnover) {
+    const loss = events
+      .slice(0, firstTurnover.eventOrder)
+      .reverse()
+      .find(e => e.eventName === 'fumble');
+    main = loss?.mainPlayerId ?? null;
+    related = firstTurnover.eventName === 'fumbleLost' ? firstTurnover.relatedPlayerId : null;
+  }
   const play = parsePlay({
     gameId: caseGame.gameId,
     playId: 1,
-    playType: type,
+    playType: finalType,
     driveNumber: ['kickoff', 'onsideKick'].includes(type) ? null : 1,
     playOrder: ['kickoff', 'onsideKick'].includes(type) ? null : 1,
     possessionTeamId: home,
     mainPlayerId: main,
     relatedPlayerId: related,
     relatedPlayerTeamId: related === null ? null : casePlayers.find(p => p.playerId === related)?.teamId,
-    yardGain: ['rush', 'pass'].includes(type)
+    yardGain: ['rush', 'pass', 'interception', 'fumble'].includes(finalType)
       ? net
       : type === 'fieldGoal' && sequence.includes('fieldGoalGood')
         ? 47
@@ -296,7 +336,7 @@ export function makePlayCase(
     plays: [play],
     events,
     situations:
-      touchback && ['rush', 'pass'].includes(type)
+      touchback && ['rush', 'pass', 'interception', 'fumble'].includes(finalType)
         ? [{ gameId: caseGame.gameId, playId: play.playId, initialYardsToGoal: 60, endingYardsToGoal: 80 }]
         : [],
   };

@@ -17,7 +17,12 @@ import {
   playToRow,
 } from '../src/rows.ts';
 import { exportPlayTypeExamples } from './support/export-play-examples.ts';
-import { buildImplicitTurnoverFixture, buildPlayTypeGameFixture } from './support/game-fixtures.ts';
+import {
+  buildImplicitTurnoverFixture,
+  buildPenaltyGameFixture,
+  buildPlayTypeGameFixture,
+  buildTurnoverSplitFixture,
+} from './support/game-fixtures.ts';
 import { modelAdjustmentCases } from './support/model-adjustment-cases.ts';
 import { caseGame, casePlayers, documentedBranches } from './support/play-cases.ts';
 
@@ -50,6 +55,8 @@ test('every confirmed branch survives real DuckDB and JSON and the stored audit 
       'fieldGoal',
       'twoPointConversion',
       'onsideKick',
+      'interception',
+      'fumble',
     ];
     for (const type of types)
       for (const { branch, caseOptions } of [
@@ -73,7 +80,7 @@ test('every confirmed branch survives real DuckDB and JSON and the stored audit 
         }
         for (const state of fixture.states) await insert('fact_game_states', { ...gameStateToRow(state) });
       }
-    assert.equal(count, 160 + modelAdjustmentCases.length);
+    assert.equal(count, 113 + modelAdjustmentCases.length);
     const rows = (await db.runAndReadAll('SELECT * FROM fact_plays ORDER BY game_id,play_id')).getRowObjectsJson();
     const eventRows = (
       await db.runAndReadAll('SELECT * FROM fact_events ORDER BY game_id,play_id,event_order')
@@ -125,6 +132,11 @@ test('every confirmed branch survives real DuckDB and JSON and the stored audit 
       }
     }
     assert.equal(exampleCount, count);
+    const byPlay = (a: { gameId: string; playId: number }, b: { gameId: string; playId: number }) =>
+      a.gameId.localeCompare(b.gameId) || a.playId - b.playId;
+    exportedPlays.sort(byPlay);
+    exportedEvents.sort((a, b) => byPlay(a, b) || a.eventOrder - b.eventOrder);
+    exportedStates.sort(byPlay);
     assert.deepEqual(exportedPlays, expectedPlays);
     assert.deepEqual(exportedEvents, expectedEvents);
     const stateRows = (
@@ -173,7 +185,7 @@ test('every confirmed branch survives real DuckDB and JSON and the stored audit 
     await assert.rejects(checkStoredDatabase(db), /final.*Clock/i);
     await db.run('ROLLBACK');
     await db.run("UPDATE fact_events SET event_name='notAFootballEvent' WHERE game_id='gm0001' AND event_order=1");
-    await assert.rejects(checkStoredDatabase(db), /kickoff|Expected/);
+    await assert.rejects(checkStoredDatabase(db), RangeError);
     await db.run("UPDATE fact_events SET event_name='kickoff' WHERE game_id='gm0001' AND event_order=1");
     await db.run("INSERT INTO dim_games VALUES ('gm0997','BAD',1,'CLE','NE')");
     await insert('fact_plays', { ...playToRow(expectedPlays[0]), game_id: 'gm0997', yard_gain: 0 });
@@ -215,6 +227,72 @@ test('stored Rulebook outcomes permit turnover on downs and an unblocked missed 
       for (const e of fixture.events) await insert('fact_events', { ...eventToRow(e) });
       for (const s of fixture.states) await insert('fact_game_states', { ...gameStateToRow(s) });
       await checkStoredDatabase(db);
+    } finally {
+      db.closeSync();
+      instance.closeSync();
+    }
+  }
+});
+
+test('stored penalties and split turnovers retain cancellation, copied states, and effective possession', async () => {
+  const examples = [
+    buildPenaltyGameFixture(),
+    buildPenaltyGameFixture({ cancelTouchdown: true }),
+    buildPenaltyGameFixture({ offset: true }),
+    buildPenaltyGameFixture({ offset: true, unknownOffset: true }),
+    buildTurnoverSplitFixture(),
+  ];
+  for (const fixture of examples) {
+    const instance = await DuckDBInstance.create(':memory:');
+    const db = await instance.connect();
+    const insert = async (table: string, row: Record<string, string | number | boolean | null>) => {
+      await db.run(
+        `INSERT INTO ${table} (${Object.keys(row).join(',')}) VALUES (${Object.keys(row)
+          .map(() => '?')
+          .join(',')})`,
+        Object.values(row),
+      );
+    };
+    try {
+      await db.run(readFileSync('database/schema.sql', 'utf8'));
+      await db.run(
+        "INSERT INTO dim_teams VALUES ('CLE','tm01','Browns','Cleveland'),('NE','tm02','Patriots','New England')",
+      );
+      await insert('dim_games', { ...gameToRow(fixture.game) });
+      for (const p of fixture.players) await insert('dim_players', { ...playerToRow(p) });
+      for (const p of fixture.plays) await insert('fact_plays', { ...playToRow(p) });
+      for (const e of fixture.events) await insert('fact_events', { ...eventToRow(e) });
+      for (const s of fixture.states) await insert('fact_game_states', { ...gameStateToRow(s) });
+      await checkStoredDatabase(db);
+      const storedEvents = (await db.runAndReadAll('SELECT * FROM fact_events ORDER BY play_id,event_order'))
+        .getRowObjectsJson()
+        .map(parseEventRow);
+      assert.deepEqual(storedEvents, fixture.events);
+      const storedPlays = (await db.runAndReadAll('SELECT * FROM fact_plays ORDER BY play_id'))
+        .getRowObjectsJson()
+        .map(parsePlayRow);
+      assert.deepEqual(storedPlays, fixture.plays);
+      const cancelledScore = storedEvents.find(e => e.eventName === 'touchdown' && !e.isRecorded);
+      if (cancelledScore) {
+        const state = fixture.states.at(-1);
+        assert.ok(state);
+        assert.equal(state.homeScore, 0);
+        assert.equal(state.awayScore, 0);
+      }
+      if (storedPlays[0].playType === 'interception') {
+        assert.deepEqual(
+          storedPlays.map(p => p.yardGain),
+          [-5, -7],
+        );
+        assert.equal(storedPlays[1].driveNumber, null);
+        const [original, copied] = fixture.states;
+        assert.deepEqual(
+          { ...copied, playId: original.playId, gameStateSequence: original.gameStateSequence },
+          original,
+        );
+        await db.run('UPDATE fact_game_states SET yards_to_goal=yards_to_goal-1 WHERE play_id=2');
+        await assert.rejects(checkStoredDatabase(db), /copied|possession_mismatch/);
+      }
     } finally {
       db.closeSync();
       instance.closeSync();

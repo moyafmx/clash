@@ -85,7 +85,7 @@ test('every documented Kickoff branch validates its actual participants and endi
 
 test('Rush supports bounded recovery branches and rejects wrong net Yard Gain', () => {
   const branches = documentedBranches('rush');
-  assert.equal(branches.length, 43);
+  assert.equal(branches.length, 19);
   for (const branch of branches) {
     const fixture = makePlayCase('rush', branch);
     checkEvents(fixture);
@@ -95,7 +95,7 @@ test('Rush supports bounded recovery branches and rejects wrong net Yard Gain', 
 
 test('Pass validates all documented branches and preserves pre-Event possession', () => {
   const branches = documentedBranches('pass');
-  assert.equal(branches.length, 43);
+  assert.equal(branches.length, 11);
   for (const branch of branches) {
     const fixture = makePlayCase('pass', branch);
     checkEvents(fixture);
@@ -111,7 +111,7 @@ test('Pass validates all documented branches and preserves pre-Event possession'
 
 test('Punt validates all normal and blocked branches with no Play Yard Gain', () => {
   const branches = documentedBranches('punt');
-  assert.equal(branches.length, 19);
+  assert.equal(branches.length, 17);
   for (const branch of branches) {
     const fixture = makePlayCase('punt', branch);
     checkEvents(fixture);
@@ -183,7 +183,7 @@ test('Extra Point permits only its three immediately terminal kick results', () 
 
 test('Field Goal distinguishes scoring distance from blocked-kick field movement', () => {
   const branches = documentedBranches('fieldGoal');
-  assert.equal(branches.length, 10);
+  assert.equal(branches.length, 9);
   for (const branch of branches) {
     const fixture = makePlayCase('fieldGoal', branch);
     checkEvents(fixture);

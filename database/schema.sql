@@ -90,7 +90,7 @@ CREATE TABLE fact_plays (
     play_order integer CHECK (play_order > 0),
     play_type varchar(18) NOT NULL CHECK (play_type IN (
         'kickoff', 'pass', 'rush', 'punt', 'fieldGoal',
-        'extraPoint', 'twoPointConversion', 'onsideKick'
+        'extraPoint', 'twoPointConversion', 'onsideKick', 'penalty', 'interception', 'fumble'
     )),
     play_duration_seconds integer NOT NULL CHECK (play_duration_seconds >= 0),
     clock_run_stop_after_play varchar(7) NOT NULL
@@ -108,7 +108,7 @@ CREATE TABLE fact_plays (
     PRIMARY KEY (game_id, play_id),
     CHECK ((drive_number IS NULL AND play_order IS NULL) OR (drive_number IS NOT NULL AND play_order IS NOT NULL)),
     CHECK (CASE WHEN play_type IN ('kickoff', 'onsideKick') THEN drive_number IS NULL
-                WHEN play_type IN ('extraPoint', 'twoPointConversion') THEN TRUE
+                WHEN play_type IN ('extraPoint', 'twoPointConversion', 'penalty', 'fumble') THEN TRUE
                 ELSE drive_number IS NOT NULL END),
     UNIQUE (game_id, drive_number, play_order)
 );
@@ -170,6 +170,8 @@ CREATE TABLE fact_events (
     -- Completed-batch validation enforces kneel loss, direct dropback loss, signed recovery movement,
     -- and NULL on tackleAssist and other non-distance Events.
     event_yards integer,
+    event_details varchar,
+    is_recorded boolean NOT NULL,
     FOREIGN KEY (main_player_id, possession_team_id) REFERENCES dim_players (player_id, team_id),
     FOREIGN KEY (related_player_id, related_player_team_id) REFERENCES dim_players (player_id, team_id),
     CHECK ((related_player_id IS NULL AND related_player_team_id IS NULL) OR
@@ -179,5 +181,26 @@ CREATE TABLE fact_events (
     FOREIGN KEY (game_id, play_id) REFERENCES fact_plays (game_id, play_id),
     UNIQUE (game_id, play_id, event_order),
     CHECK (event_name SIMILAR TO '[a-z][A-Za-z0-9]*'),
-    CHECK (CHAR_LENGTH(event_name) <= 60)
+    CHECK (CHAR_LENGTH(event_name) <= 60),
+    CONSTRAINT fact_events_penalty_details CHECK (
+        CASE WHEN event_name = 'flag' THEN
+            event_details IS NOT NULL AND event_details IN ('holding', 'passInterference', 'unnecessaryRoughness', 'illegalBlockInTheBack', 'roughingThePasser', 'illegalUseOfHands', 'faceMask', 'illegalContact', 'falseStart', 'neutralZoneInfraction', 'offsides', 'illegalMotion', 'delayOfGame', 'tooManyMenOnField', 'illegalFormation', 'unsportsmanlikeConduct', 'ineligibleReceiverDownfield', 'ineligibleKickingPlayerDownfield', 'illegalBlock', 'illegalSubstitution', 'illegalTouching', 'offensiveDelayOfGame', 'defensiveDelayOfGame', 'offensiveTooManyMenOnField', 'defensiveTooManyMenOnField', 'offensiveIllegalFormation')
+            AND event_yards IS NULL AND is_recorded
+        WHEN event_name = 'penaltyAccepted' THEN
+            event_details IS NOT NULL AND event_details IN ('scrimmage', 'spotFoul', 'tackOn')
+            AND event_yards IS NOT NULL AND is_recorded
+            AND main_player_id IS NULL AND related_player_id IS NULL
+        WHEN event_name IN ('penaltyDeclined', 'penaltiesOffset') THEN
+            event_details IS NULL AND event_yards IS NULL AND is_recorded
+            AND main_player_id IS NULL AND related_player_id IS NULL
+        ELSE event_details IS NULL END
+    ),
+    CONSTRAINT fact_events_flag_players CHECK (
+        CASE WHEN event_name <> 'flag' THEN TRUE
+        WHEN event_details IN ('offensiveDelayOfGame', 'defensiveDelayOfGame', 'offensiveTooManyMenOnField', 'defensiveTooManyMenOnField', 'offensiveIllegalFormation') THEN
+            main_player_id IS NULL AND related_player_id IS NULL
+        ELSE (main_player_id IS NOT NULL AND related_player_id IS NULL)
+            OR (main_player_id IS NULL AND related_player_id IS NOT NULL
+                AND related_player_team_id <> possession_team_id) END
+    )
 );

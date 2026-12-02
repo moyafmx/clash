@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import type { ActionDetails, Event, Game, GameState, Play, PlayContext, Player, PlayType } from '../../src/model.ts';
+import { checkGameRecords, type GameOutcome } from '../../src/game-records.ts';
+import type { ActionDetails, Event, Game, GameState, Play, Player, PlayType } from '../../src/model.ts';
 import {
   checkEvents,
   checkGameStates,
@@ -13,7 +14,7 @@ import {
 } from '../../src/model.ts';
 import { casePlayers, makePlayCase } from './play-cases.ts';
 
-type PlayOutcome = Pick<Play, 'playId'> & Omit<PlayContext, 'initialState'>;
+type PlayOutcome = GameOutcome;
 type ClosingGameFixture = Omit<Parameters<typeof checkGameStates>[0], 'plays' | 'states'> & {
   plays: Play[];
   states: GameState[];
@@ -155,61 +156,7 @@ export function buildClosingGameFixture({
 
 /** Validate example data before using it as the expected value in a persistence test. */
 export function checkClosingGameFixture(fixture: ClosingGameFixture): void {
-  checkGameStates(fixture);
-  const states = new Map(fixture.states.map(state => [state.playId, state]));
-  const outcomes = new Map(fixture.outcomes.map(outcome => [outcome.playId, outcome]));
-  assert.equal(outcomes.size, fixture.plays.length, 'Fixture needs one outcome per Play');
-  const contexts = fixture.plays.map(play => {
-    const initialState = states.get(play.playId);
-    const outcome = outcomes.get(play.playId);
-    assert.ok(initialState, 'Fixture is missing an initial state');
-    assert.ok(outcome, 'Fixture is missing a Play outcome');
-    return {
-      initialState,
-      possessionTeamIdAfterPlay: outcome.possessionTeamIdAfterPlay,
-      touchdownTeamId: outcome.touchdownTeamId,
-    };
-  });
-  checkPlays({ plays: fixture.plays, contexts });
-  const ordered = [...fixture.states].sort((a, b) => a.playId - b.playId);
-  const situations = fixture.plays.map(play => {
-    const index = ordered.findIndex(state => state.playId === play.playId);
-    return {
-      gameId: play.gameId,
-      playId: play.playId,
-      initialYardsToGoal: ordered[index].yardsToGoal,
-      endingYardsToGoal: ordered[index + 1]?.yardsToGoal,
-    };
-  });
-  checkEvents({
-    games: [fixture.game],
-    players: fixture.players,
-    plays: fixture.plays,
-    events: fixture.events,
-    situations,
-  });
-  for (const [index, initial] of ordered.entries()) {
-    if (initial.playId === 999) continue;
-    const play = fixture.plays.find(item => item.playId === initial.playId);
-    const next = ordered[index + 1];
-    assert.ok(play);
-    assert.ok(next, 'Closing example requires a final state');
-    if (next.playId !== 999 && next.period !== initial.period) continue;
-    assert.equal(next.period, initial.period, 'Final state must stay in the last Play Period');
-    const endSeconds = initial.clockSecondsRemaining - play.playDurationSeconds;
-    if (next.playId === 999) {
-      assert.equal(next.clockSecondsRemaining, endSeconds, 'Fixture final Clock must match the last Play');
-      assert.equal(
-        next.possessionTeamId,
-        outcomes.get(play.playId)?.possessionTeamIdAfterPlay,
-        'Fixture final possession must match the last outcome',
-      );
-    } else if (play.clockRunStopAfterPlay === 'running') {
-      assert.ok(next.clockSecondsRemaining <= endSeconds, 'Fixture running Clock cannot gain time');
-    } else {
-      assert.equal(next.clockSecondsRemaining, endSeconds, 'Fixture stopped Clock cannot lose time');
-    }
-  }
+  checkGameRecords(fixture);
 }
 
 /** Complete branch examples validate records and Clock continuity before a test persists them. */
@@ -226,7 +173,37 @@ export function buildPlayTypeGameFixture({
 }): ClosingGameFixture {
   const conversion = playType === 'extraPoint' || playType === 'twoPointConversion';
   const target = makePlayCase(playType, branch, caseOptions);
-  const cases = conversion ? [makePlayCase('rush', ['snap', 'run', 'touchdown']), target] : [target];
+  const continuation = playType === 'fumble' && branch[0] === 'fumble';
+  let prefix = target;
+  if (continuation) {
+    const split = buildTurnoverSplitFixture();
+    prefix = { ...target, plays: [split.plays[0]], events: split.events.filter(e => e.playId === 1) };
+    const swapTeam = (team: Game['homeTeamId']) => (team === game.homeTeamId ? game.awayTeamId : game.homeTeamId);
+    const swapPlayer = (id: ActionDetails['mainPlayerId']) => {
+      if (id === null) return null;
+      const player = casePlayers.find(p => p.playerId === id);
+      assert.ok(player);
+      const other = casePlayers.find(
+        p => p.playerName === `${swapTeam(player.teamId)} ${player.playerName.split(' ')[1]}`,
+      );
+      assert.ok(other);
+      return other.playerId;
+    };
+    const swapAction = (a: ActionDetails) => ({
+      ...a,
+      possessionTeamId: swapTeam(a.possessionTeamId),
+      mainPlayerId: swapPlayer(a.mainPlayerId),
+      relatedPlayerId: swapPlayer(a.relatedPlayerId),
+      relatedPlayerTeamId: a.relatedPlayerTeamId === null ? null : swapTeam(a.relatedPlayerTeamId),
+    });
+    target.plays = target.plays.map(p => parsePlay({ ...p, ...swapAction(p), driveNumber: null, playOrder: null }));
+    target.events = target.events.map(e => parseEvent({ ...e, ...swapAction(e) }));
+  }
+  const cases = conversion
+    ? [makePlayCase('rush', ['snap', 'run', 'touchdown']), target]
+    : continuation
+      ? [prefix, target]
+      : [target];
   const plays: Play[] = [];
   const events: Event[] = [];
   const states: GameState[] = [];
@@ -239,29 +216,34 @@ export function buildPlayTypeGameFixture({
       playId: i + 1,
       playOrder: conversion ? i + 1 : c.plays[0].playOrder,
       playDurationSeconds: conversion ? (last ? 0 : 30) : last ? 30 : 0,
-      clockRunStopAfterPlay: 'expired',
+      clockRunStopAfterPlay: continuation && !last ? 'running' : 'expired',
     });
     const actions = c.events.map(e => parseEvent({ ...e, gameId: game.gameId, playId: play.playId }));
     plays.push(play);
     events.push(...actions);
-    const state = parseGameState({
-      gameId: game.gameId,
-      playId: play.playId,
-      gameStateSequence: play.playId,
-      homeTeamId: game.homeTeamId,
-      awayTeamId: game.awayTeamId,
-      possessionTeamId: play.possessionTeamId,
-      homeScore: conversion && last ? 6 : 0,
-      awayScore: 0,
-      homeTimeouts: 3,
-      awayTimeouts: 3,
-      down: ['kickoff', 'onsideKick', 'extraPoint', 'twoPointConversion'].includes(play.playType) ? null : 1,
-      yardsToDown: ['kickoff', 'onsideKick', 'extraPoint', 'twoPointConversion'].includes(play.playType) ? null : 10,
-      yardsToGoal: conversion && last ? 2 : 60,
-      period: 'Q1',
-      clockSecondsRemaining: conversion && last ? 0 : 30,
-      clockRunStopStatus: conversion && last ? 'expired' : 'stopped',
-    });
+    const state =
+      continuation && last
+        ? parseGameState({ ...states[0], playId: play.playId, gameStateSequence: play.playId })
+        : parseGameState({
+            gameId: game.gameId,
+            playId: play.playId,
+            gameStateSequence: play.playId,
+            homeTeamId: game.homeTeamId,
+            awayTeamId: game.awayTeamId,
+            possessionTeamId: play.possessionTeamId,
+            homeScore: conversion && last ? 6 : 0,
+            awayScore: 0,
+            homeTimeouts: 3,
+            awayTimeouts: 3,
+            down: ['kickoff', 'onsideKick', 'extraPoint', 'twoPointConversion'].includes(play.playType) ? null : 1,
+            yardsToDown: ['kickoff', 'onsideKick', 'extraPoint', 'twoPointConversion'].includes(play.playType)
+              ? null
+              : 10,
+            yardsToGoal: conversion && last ? 2 : 60,
+            period: 'Q1',
+            clockSecondsRemaining: conversion && last ? 0 : 30,
+            clockRunStopStatus: conversion && last ? 'expired' : 'stopped',
+          });
     states.push(state);
     const end = actions.at(-1);
     assert.ok(end);
@@ -271,7 +253,7 @@ export function buildPlayTypeGameFixture({
           ? game.awayTeamId
           : game.homeTeamId
         : end.possessionTeamId;
-    const touchdown = actions.find(e => e.eventName === 'touchdown');
+    const touchdown = actions.find(e => e.eventName === 'touchdown' && e.isRecorded);
     outcomes.push({
       playId: play.playId,
       possessionTeamIdAfterPlay: team,
@@ -409,6 +391,8 @@ export function buildKickoffTouchbackFixture() {
   const events = [
     parseEvent({
       ...play,
+      eventDetails: null,
+      isRecorded: true,
       eventYards: -65,
       eventId: 20,
       eventOrder: 1,
@@ -418,6 +402,8 @@ export function buildKickoffTouchbackFixture() {
     }),
     parseEvent({
       ...play,
+      eventDetails: null,
+      isRecorded: true,
       eventYards: null,
       eventId: 3,
       eventOrder: 2,
@@ -492,6 +478,205 @@ export function buildUntimedConversionFixture({
   ];
   fixture.kickoffReceivingTeamIds = new Map();
   fixture.finalSituation = { possessionTeamId: fixture.game.homeTeamId, yardsToGoal: final.yardsToGoal };
+  checkClosingGameFixture(fixture);
+  return fixture;
+}
+
+/** Worked 15-yard interception, 20-yard return, and lost fumble returned seven yards. */
+export function buildTurnoverSplitFixture({
+  firstType = 'interception',
+}: {
+  firstType?: 'interception' | 'fieldGoal';
+} = {}): ClosingGameFixture {
+  const first =
+    firstType === 'fieldGoal'
+      ? makePlayCase('fieldGoal', [
+          'snap',
+          'fieldGoalKick',
+          'fieldGoalMissed',
+          'possessionChange',
+          'fieldGoalReturn',
+          'tackleInbounds',
+        ])
+      : makePlayCase('pass', [
+          'snap',
+          'dropback',
+          'interception',
+          'possessionChange',
+          'interceptionReturn',
+          'tackleInbounds',
+        ]);
+  const recovered = makePlayCase(
+    'rush',
+    ['snap', 'handoff', 'run', 'fumble', 'fumbleLost', 'possessionChange', 'fumbleReturn', 'tackleInbounds'],
+    { eventYards: { 6: 7 } },
+  );
+  const game = first.games[0];
+  const swapTeam = (team: Game['homeTeamId']) => (team === game.homeTeamId ? game.awayTeamId : game.homeTeamId);
+  const swapPlayer = (id: ActionDetails['mainPlayerId']) => {
+    if (id === null) return null;
+    const player = casePlayers.find(p => p.playerId === id);
+    assert.ok(player);
+    const result = casePlayers.find(
+      p => p.playerName === `${swapTeam(player.teamId)} ${player.playerName.split(' ')[1]}`,
+    );
+    assert.ok(result);
+    return result.playerId;
+  };
+  const firstActions = first.events.slice(0, -1).map((e, i, a) => parseEvent({ ...e, isPlayEnd: i === a.length - 1 }));
+  const nextActions = recovered.events.slice(3).map((e, i, a) =>
+    parseEvent({
+      ...e,
+      playId: 2,
+      eventOrder: i + 1,
+      isPlayStart: i === 0,
+      isPlayEnd: i === a.length - 1,
+      possessionTeamId: swapTeam(e.possessionTeamId),
+      mainPlayerId: swapPlayer(e.mainPlayerId),
+      relatedPlayerId: swapPlayer(e.relatedPlayerId),
+      relatedPlayerTeamId: e.relatedPlayerTeamId === null ? null : swapTeam(e.relatedPlayerTeamId),
+    }),
+  );
+  const plays = [
+    parsePlay({ ...first.plays[0], playDurationSeconds: 5, clockRunStopAfterPlay: 'running' }),
+    parsePlay({
+      ...recovered.plays[0],
+      playId: 2,
+      driveNumber: null,
+      playOrder: null,
+      possessionTeamId: game.awayTeamId,
+      mainPlayerId: nextActions[0].mainPlayerId,
+      relatedPlayerId: nextActions[1].relatedPlayerId,
+      relatedPlayerTeamId: nextActions[1].relatedPlayerTeamId,
+      yardGain: -7,
+      playDurationSeconds: 3,
+      clockRunStopAfterPlay: 'expired',
+    }),
+  ];
+  const initial = parseGameState({
+    gameId: game.gameId,
+    playId: 1,
+    gameStateSequence: 1,
+    homeTeamId: game.homeTeamId,
+    awayTeamId: game.awayTeamId,
+    possessionTeamId: game.homeTeamId,
+    homeScore: 0,
+    awayScore: 0,
+    homeTimeouts: 3,
+    awayTimeouts: 3,
+    down: 1,
+    yardsToDown: 10,
+    yardsToGoal: 70,
+    period: 'Q1',
+    clockSecondsRemaining: 8,
+    clockRunStopStatus: 'stopped',
+  });
+  const states = [
+    initial,
+    parseGameState({ ...initial, playId: 2, gameStateSequence: 2 }),
+    parseGameState({
+      ...initial,
+      playId: 999,
+      gameStateSequence: 999,
+      down: null,
+      yardsToDown: null,
+      yardsToGoal: 68,
+      clockSecondsRemaining: 0,
+      clockRunStopStatus: 'expired',
+    }),
+  ];
+  const fixture: ClosingGameFixture = {
+    game,
+    plays,
+    states,
+    events: [...firstActions, ...nextActions],
+    players: structuredClone(casePlayers),
+    outcomes: [
+      { playId: plays[0].playId, possessionTeamIdAfterPlay: game.awayTeamId, touchdownTeamId: null },
+      { playId: plays[1].playId, possessionTeamIdAfterPlay: game.homeTeamId, touchdownTeamId: null },
+    ],
+    periodSeconds: { Q1: 900, Q2: 900, Q3: 900, Q4: 900, OT: 600 },
+    isComplete: true,
+    kickoffReceivingTeamIds: new Map(),
+    finalSituation: { possessionTeamId: game.homeTeamId, yardsToGoal: 68 },
+  };
+  checkClosingGameFixture(fixture);
+  return fixture;
+}
+
+/** Accepted or offsetting penalty examples pass the same complete-record seam as stored Games. */
+export function buildPenaltyGameFixture({
+  cancelTouchdown = false,
+  offset = false,
+  unknownOffset = false,
+}: {
+  cancelTouchdown?: boolean;
+  offset?: boolean;
+  unknownOffset?: boolean;
+} = {}): ClosingGameFixture {
+  const game = makePlayCase('rush', ['snap', 'run', 'tackleInbounds']).games[0];
+  const fixture = buildPlayTypeGameFixture({ game, playType: 'rush', branch: ['snap', 'run', 'tackleInbounds'] });
+  const first = fixture.plays[0];
+  const play = parsePlay({
+    ...first,
+    playType: 'penalty',
+    mainPlayerId: unknownOffset ? null : 'pl1002',
+    relatedPlayerId: offset && !unknownOffset ? 'pl1106' : null,
+    relatedPlayerTeamId: offset && !unknownOffset ? 'NE' : null,
+    yardGain: offset ? 0 : -10,
+  });
+  const actions = fixture.events.map((e, i) =>
+    parseEvent({
+      ...e,
+      isRecorded: false,
+      isPlayEnd: false,
+      ...(cancelTouchdown && i === fixture.events.length - 1
+        ? { eventName: 'touchdown', relatedPlayerId: null, relatedPlayerTeamId: null }
+        : {}),
+    }),
+  );
+  const flag = (defense: boolean) =>
+    parseEvent({
+      gameId: game.gameId,
+      playId: first.playId,
+      eventId: defense ? 501 : 500,
+      eventOrder: 1,
+      eventName: 'flag',
+      eventDetails: 'holding',
+      isRecorded: true,
+      possessionTeamId: game.homeTeamId,
+      mainPlayerId: defense ? null : 'pl1002',
+      relatedPlayerId: defense ? 'pl1106' : null,
+      relatedPlayerTeamId: defense ? 'NE' : null,
+      eventYards: null,
+      isPlayStart: false,
+      isPlayEnd: false,
+    });
+  const events = [
+    actions[0],
+    ...(!unknownOffset ? [flag(false)] : []),
+    actions[1],
+    ...(offset && !unknownOffset ? [flag(true)] : []),
+    ...actions.slice(2),
+    parseEvent({
+      gameId: game.gameId,
+      playId: first.playId,
+      eventId: 502,
+      eventOrder: 1,
+      eventName: offset ? 'penaltiesOffset' : 'penaltyAccepted',
+      eventDetails: offset ? null : 'scrimmage',
+      eventYards: offset ? null : -10,
+      isRecorded: true,
+      possessionTeamId: game.homeTeamId,
+      mainPlayerId: null,
+      relatedPlayerId: null,
+      relatedPlayerTeamId: null,
+      isPlayStart: false,
+      isPlayEnd: true,
+    }),
+  ].map((e, i, a) => parseEvent({ ...e, eventOrder: i + 1, isPlayStart: i === 0, isPlayEnd: i === a.length - 1 }));
+  fixture.plays = [play];
+  fixture.events = events;
   checkClosingGameFixture(fixture);
   return fixture;
 }

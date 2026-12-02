@@ -6,7 +6,7 @@ import { checkLogicalModelExamples } from '../scripts/model-examples.ts';
 const markdown = readFileSync('docs/design/LOGICAL-DATA-MODEL.md', 'utf8');
 
 test('all documented JSON rows parse and the kickoff example matches its tested fixture', () => {
-  assert.equal(checkLogicalModelExamples(markdown), 17);
+  assert.equal(checkLogicalModelExamples(markdown), 19);
 });
 
 test('documentation checks reject invalid JSON, invalid rows, and valid records that drift from the fixture', () => {

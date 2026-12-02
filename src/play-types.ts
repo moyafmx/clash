@@ -1,4 +1,5 @@
 import type { ActionDetails, Event, Game, Play, Player, PlayerId, TeamId } from './model.ts';
+import { foulTypes, isFoulType } from './penalties.ts';
 
 /** Facts adjudicated outside the record validator, not additional persisted Event fields. */
 export interface PlaySituation {
@@ -16,28 +17,30 @@ export interface PlayOutcome {
   touchdownTeamId: TeamId | null;
 }
 
+type ActionPlayType = Exclude<Play['playType'], 'penalty' | 'interception'>;
+type ActionPlay = Play & { playType: ActionPlayType };
+
 /** Interprets recorded branches; it never rolls, selects Players, or adjudicates a Rulebook. */
-export function checkPlayType({
+function checkActionType({
   play,
   events,
   game,
   players,
   situation,
+  allowOpenReturn = false,
 }: {
-  play: Play;
+  play: ActionPlay;
   events: readonly Event[];
   game: Game;
   players: readonly Player[];
   situation?: PlaySituation;
-}): PlayOutcome {
+  allowOpenReturn?: boolean;
+}): { summaryMain: PlayerId | null; summaryRelated: PlayerId | null } {
   let index = 0;
   let possession = play.possessionTeamId;
-  let touchdownTeamId: TeamId | null = null;
   let net = 0;
   let summaryMain: PlayerId | null = null;
   let summaryRelated: PlayerId | null = null;
-  let awardedTouchback = false;
-  let goodFieldGoal = false;
   let fumbles = 0;
   let conversionGood = false;
   const other = (team: TeamId) => (team === game.homeTeamId ? game.awayTeamId : game.homeTeamId);
@@ -80,6 +83,7 @@ export function checkPlayType({
     return e;
   }
   function ending({ carrier, allowTouchdown = true }: { carrier: PlayerId; allowTouchdown?: boolean }) {
+    if (allowOpenReturn && index === events.length) return 'continuation';
     const assist = peek() === 'tackleAssist' ? take('tackleAssist') : null;
     const name = peek();
     if (!['tackleInbounds', 'tackleOutbounds', 'playerOutbounds', 'touchdown'].some(n => n === name))
@@ -97,7 +101,6 @@ export function checkPlayType({
       distance(assist, null);
     }
     distance(e, null);
-    if (name === 'touchdown') touchdownTeamId = possession;
     return name;
   }
 
@@ -121,7 +124,6 @@ export function checkPlayType({
     if (peek() === 'possessionChange' && mode === 'original') {
       change(null);
       setup('touchback', null, null);
-      awardedTouchback = true;
       return;
     }
     const name = peek();
@@ -158,7 +160,6 @@ export function checkPlayType({
     if (recoveringTeam !== possession && mode !== 'conversion') change(recoverer);
     if (peek() === 'touchback' && mode === 'original' && name === 'fumbleLost') {
       setup('touchback', recoverer, null);
-      awardedTouchback = true;
       return;
     }
     if (mode !== 'original' || possession === play.possessionTeamId) {
@@ -253,7 +254,11 @@ export function checkPlayType({
     }
   }
 
-  if (play.playType === 'kickoff') {
+  if (play.playType === 'fumble') {
+    if (events[0]?.eventName !== 'fumble') fail('Continuation Fumble must start with fumble');
+    const carrier = participant(events[0], 'main');
+    recoverFumble({ carrier, mode: 'original' });
+  } else if (play.playType === 'kickoff') {
     const kick = events[index];
     if (!kick) fail('Missing kickoff');
     const kicker = participant(kick, 'related', other(possession));
@@ -270,7 +275,8 @@ export function checkPlayType({
       if (!returned) fail('Missing kickoff outcome');
       summaryMain = participant(returned, 'main');
       movement('kickoffReturn', summaryMain, null);
-      ending({ carrier: summaryMain });
+      if (peek() === 'fumble') recoverFumble({ carrier: summaryMain, mode: 'return' });
+      else ending({ carrier: summaryMain });
     }
   } else if (play.playType === 'rush') {
     const qb = snap();
@@ -312,13 +318,11 @@ export function checkPlayType({
       else if (peek() === 'touchback') {
         distance(returned, 0);
         setup('touchback', interceptor, null);
-        awardedTouchback = true;
       } else {
         const stop = ending({ carrier: interceptor });
         if (stop === 'tackleInbounds' && peek() === 'touchback') {
           distance(returned, 0);
           setup('touchback', interceptor, null);
-          awardedTouchback = true;
         }
       }
     } else if (peek() === 'fumble') recoverFumble({ carrier: qb, mode: 'original' });
@@ -367,8 +371,16 @@ export function checkPlayType({
       setup('fieldGoalKick', kicker, null);
       if (peek() === 'fieldGoalGood') {
         setup('fieldGoalGood', kicker, null);
-        goodFieldGoal = true;
-      } else setup('fieldGoalMissed', kicker, null);
+      } else {
+        setup('fieldGoalMissed', kicker, null);
+        if (peek() === 'possessionChange') {
+          const recoverer = participant(events[index], 'related', other(possession));
+          change(recoverer);
+          movement('fieldGoalReturn', recoverer, null);
+          if (peek() === 'fumble') recoverFumble({ carrier: recoverer, mode: 'return' });
+          else ending({ carrier: recoverer });
+        }
+      }
     }
   } else if (play.playType === 'twoPointConversion') {
     const qb = snap();
@@ -436,7 +448,7 @@ export function checkPlayType({
     }
   } else {
     const exhaustive: never = play.playType;
-    fail(`Unknown Play Type ${exhaustive}`);
+    fail(`Unknown action Play Type ${exhaustive}`);
   }
   if (situation) {
     for (const e of events) {
@@ -452,22 +464,366 @@ export function checkPlayType({
     }
   }
   if (index !== events.length) fail('Unexpected trailing Event');
-  pair(play, summaryMain, summaryRelated);
-  if (play.playType === 'rush' || play.playType === 'pass') {
-    if (awardedTouchback) {
-      if (!situation || situation.endingYardsToGoal === undefined) fail('Touchback requires awarded field position');
-      net =
-        situation.initialYardsToGoal -
-        (possession === play.possessionTeamId ? situation.endingYardsToGoal : 100 - situation.endingYardsToGoal);
+  return { summaryMain, summaryRelated };
+}
+
+const penaltyNames = new Set(['flag', 'penaltyAccepted', 'penaltyDeclined', 'penaltiesOffset']);
+
+function hasAttachedEnforcement({
+  action,
+  actionEvents,
+  enforcement,
+  enforcementEvents,
+}: {
+  action?: Play;
+  actionEvents: readonly Event[];
+  enforcement?: Play;
+  enforcementEvents: readonly Event[];
+}): boolean {
+  if (
+    !action ||
+    !enforcement ||
+    action.playType === 'penalty' ||
+    enforcement.playType !== 'penalty' ||
+    enforcement.gameId !== action.gameId ||
+    enforcement.playId !== action.playId + 1 ||
+    enforcementEvents.length === 0 ||
+    enforcementEvents.some(e => !penaltyNames.has(e.eventName))
+  )
+    return false;
+  const flags = actionEvents.filter(e => e.eventName === 'flag').length;
+  const outcomes = actionEvents.filter(
+    e => e.eventName === 'penaltyAccepted' || e.eventName === 'penaltyDeclined',
+  ).length;
+  const unresolved = flags > outcomes && !actionEvents.some(e => e.eventName === 'penaltiesOffset');
+  return (
+    unresolved ||
+    actionEvents.some(e => !e.isRecorded) ||
+    enforcementEvents.some(e => e.eventName === 'penaltyAccepted' && e.eventDetails === 'tackOn')
+  );
+}
+
+/** Validate one action and its optional following enforcement as one supported foul group. */
+export function checkPenaltyGroups({ plays, events }: { plays: readonly Play[]; events: readonly Event[] }): void {
+  const ordered = [...plays].sort((a, b) => a.gameId.localeCompare(b.gameId) || a.playId - b.playId);
+  const consumed = new Set<Play>();
+  for (const [index, play] of ordered.entries()) {
+    if (consumed.has(play)) continue;
+    const own = events
+      .filter(e => e.gameId === play.gameId && e.playId === play.playId)
+      .sort((a, b) => a.eventOrder - b.eventOrder);
+    const next = ordered[index + 1];
+    const nextEvents =
+      next?.gameId === play.gameId && next.playId === play.playId + 1
+        ? events
+            .filter(e => e.gameId === next.gameId && e.playId === next.playId)
+            .sort((a, b) => a.eventOrder - b.eventOrder)
+        : [];
+    const attached = hasAttachedEnforcement({
+      action: play,
+      actionEvents: own,
+      enforcement: next,
+      enforcementEvents: nextEvents,
+    });
+    const following = attached ? nextEvents : [];
+    if (attached) consumed.add(next);
+    const group = [...own, ...following];
+    const flags = group.filter(e => e.eventName === 'flag');
+    const outcomes = group.filter(e => penaltyNames.has(e.eventName) && e.eventName !== 'flag');
+    if (flags.length > 2) throw new RangeError('At most two flags are allowed across action and enforcement');
+    const sequence = outcomes.map(e => e.eventName).join(',');
+    const valid =
+      flags.length === 0
+        ? sequence === '' || sequence === 'penaltiesOffset'
+        : flags.length === 1
+          ? sequence === 'penaltyAccepted' || sequence === 'penaltyDeclined'
+          : ['penaltyDeclined,penaltyDeclined', 'penaltyDeclined,penaltyAccepted', 'penaltiesOffset'].includes(
+              sequence,
+            );
+    if (!valid) throw new RangeError('Invalid penalty outcome combination or order');
+    const accepts = group.filter(e => e.eventName === 'penaltyAccepted');
+    for (const accepted of accepts) {
+      if (accepted.eventDetails === 'tackOn' && group.some(e => !e.isRecorded))
+        throw new RangeError('Tack-on enforcement preserves action Events');
+      if (
+        accepted.eventYards !== null &&
+        accepted.eventYards !== 0 &&
+        flags.length &&
+        !flags.some(flag => {
+          const side = isFoulType(flag.eventDetails) ? foulTypes[flag.eventDetails] : undefined;
+          const team =
+            flag.mainPlayerId !== null
+              ? flag.possessionTeamId
+              : flag.relatedPlayerId !== null
+                ? flag.relatedPlayerTeamId
+                : side === 'offense'
+                  ? flag.possessionTeamId
+                  : undefined;
+          const foulerHasBall =
+            team === undefined
+              ? flag.possessionTeamId !== accepted.possessionTeamId
+              : team === accepted.possessionTeamId;
+          return foulerHasBall ? (accepted.eventYards ?? 0) < 0 : (accepted.eventYards ?? 0) > 0;
+        })
+      )
+        throw new RangeError('Enforcement yard direction disagrees with fouling Team');
     }
-    if (play.yardGain !== net) fail('Incorrect net Play Yard Gain');
-  } else if (goodFieldGoal) {
+    for (const e of group) {
+      if (penaltyNames.has(e.eventName) && !e.isRecorded)
+        throw new RangeError('Flags and penalty outcomes must be recorded');
+      if (!e.isRecorded && !accepts.length && !own.some(item => item.eventName === 'penaltiesOffset'))
+        throw new RangeError('Cancelled Event requires accepted or offsetting penalty');
+    }
+  }
+}
+
+/** Historical branches remain intact; only recorded Events contribute effective outcomes. */
+export function checkPlayType({
+  play,
+  events,
+  game,
+  players,
+  situation,
+  previousPlay,
+  previousEvents = [],
+  followingPlay,
+  followingEvents = [],
+}: {
+  play: Play;
+  events: readonly Event[];
+  game: Game;
+  players: readonly Player[];
+  situation?: PlaySituation;
+  previousPlay?: Play;
+  previousEvents?: readonly Event[];
+  followingPlay?: Play;
+  followingEvents?: readonly Event[];
+}): PlayOutcome {
+  const actions = events.filter(e => !penaltyNames.has(e.eventName));
+  const other = (team: TeamId) => (team === game.homeTeamId ? game.awayTeamId : game.homeTeamId);
+  const fail = (message: string): never => {
+    throw new RangeError(`${play.gameId}:${play.playId} ${play.playType}: ${message}`);
+  };
+  const hasFollowingFumble = followingPlay?.playType === 'fumble' && followingEvents[0]?.eventName === 'fumble';
+  const returnMovement = (name: string | undefined) =>
+    name !== undefined && (name.endsWith('Return') || name === 'fumbleRecovered');
+  const openReturn =
+    hasFollowingFumble ||
+    (hasAttachedEnforcement({
+      action: play,
+      actionEvents: events,
+      enforcement: followingPlay,
+      enforcementEvents: followingEvents,
+    }) &&
+      actions.at(-1)?.eventName.endsWith('Return') === true);
+  const conversion = play.playType === 'twoPointConversion';
+  const effective = actions.filter(e => e.isRecorded);
+  let possession = play.possessionTeamId;
+  let historicalPossession = possession;
+  let touchdownTeamId: TeamId | null = null;
+  for (const e of events) {
+    const expected =
+      e.eventName === 'penaltyAccepted' || e.eventName === 'penaltyDeclined' || e.eventName === 'penaltiesOffset'
+        ? possession
+        : historicalPossession;
+    if (e.possessionTeamId !== expected) fail(`${e.eventName} has incorrect pre-Event possession`);
+    if (e.eventName === 'possessionChange') {
+      historicalPossession = other(historicalPossession);
+      if (e.isRecorded) possession = other(possession);
+    }
+    if (e.isRecorded && e.eventName === 'touchdown') touchdownTeamId = possession;
+  }
+  if (
+    hasFollowingFumble &&
+    (followingPlay?.possessionTeamId !== possession || !returnMovement(actions.at(-1)?.eventName))
+  )
+    fail('Continuation Fumble must follow return movement by its Possession Team');
+  const inferred =
+    actions[0]?.eventName === 'fumble'
+      ? 'fumble'
+      : actions[0]?.eventName === 'kickoff'
+        ? 'kickoff'
+        : actions[0]?.eventName === 'onsideKick'
+          ? 'onsideKick'
+          : actions.some(e => e.eventName === 'punt')
+            ? 'punt'
+            : actions.some(e => e.eventName === 'fieldGoalKick')
+              ? 'fieldGoal'
+              : actions.some(e => e.eventName === 'extraPointKick')
+                ? 'extraPoint'
+                : actions.some(e => ['passComplete', 'passIncomplete', 'sack', 'interception'].includes(e.eventName)) ||
+                    (actions[1]?.eventName === 'dropback' && actions[2]?.eventName === 'fumble')
+                  ? 'pass'
+                  : 'rush';
+  let historical: ReturnType<typeof checkActionType> | undefined;
+  if (actions.length)
+    historical = checkActionType({
+      play: { ...play, playType: conversion ? 'twoPointConversion' : inferred },
+      events: actions,
+      game,
+      players,
+      situation: actions.some(e => !e.isRecorded) ? undefined : situation,
+      allowOpenReturn: openReturn,
+    });
+  const gains = new Set([
+    'run',
+    'kneel',
+    'passComplete',
+    'sack',
+    'interception',
+    'interceptionReturn',
+    'fumbleReturn',
+    'fumbleRecovered',
+  ]);
+  let net = effective.reduce(
+    (sum, e) =>
+      sum +
+      (gains.has(e.eventName) || (e.eventName === 'fumble' && e.eventYards !== null)
+        ? (e.possessionTeamId === play.possessionTeamId ? 1 : -1) * (e.eventYards ?? 0)
+        : 0),
+    0,
+  );
+  if (
+    effective.some(e => e.eventName === 'touchback') &&
+    ['rush', 'pass', 'interception', 'fumble'].includes(play.playType)
+  ) {
+    if (!situation || situation.endingYardsToGoal === undefined)
+      return fail('Touchback requires awarded field position');
+    net =
+      situation.initialYardsToGoal -
+      (possession === play.possessionTeamId ? situation.endingYardsToGoal : 100 - situation.endingYardsToGoal);
+  }
+  const finalOutcome = [...events].reverse().find(e => penaltyNames.has(e.eventName) && e.eventName !== 'flag');
+  if (finalOutcome && finalOutcome !== events.at(-1)) fail('Final penalty outcome must end its containing Play');
+  const accepted = events.find(e => e.eventName === 'penaltyAccepted');
+  const offset = events.some(e => e.eventName === 'penaltiesOffset');
+  const flags = [
+    ...(hasAttachedEnforcement({
+      action: previousPlay,
+      actionEvents: previousEvents,
+      enforcement: play,
+      enforcementEvents: events,
+    })
+      ? previousEvents.filter(e => e.eventName === 'flag')
+      : []),
+    ...events.filter(e => e.eventName === 'flag'),
+  ];
+  if (play.playType === 'penalty') {
+    if (!accepted && !offset) fail('Penalty Play requires accepted or offsetting outcome');
+    if (actions.length && effective.some(e => e.eventName === 'possessionChange'))
+      fail('Effective turnover must be split from Penalty Play');
+    if (play.yardGain !== (offset ? 0 : accepted?.eventYards))
+      fail('Penalty Play Yard Gain must equal actual enforcement');
+    const named = flags.flatMap(e => [e.mainPlayerId, e.relatedPlayerId]).filter(id => id !== null);
+    const expectedMain =
+      named.find(id => players.some(p => p.playerId === id && p.teamId === play.possessionTeamId)) ?? null;
+    const expectedRelated =
+      named.find(id => players.some(p => p.playerId === id && p.teamId === other(play.possessionTeamId))) ?? null;
+    if (offset) {
+      if (play.mainPlayerId !== expectedMain || play.relatedPlayerId !== expectedRelated)
+        fail('Offsetting Play must identify both named foulers');
+    } else {
+      const summary = [play.mainPlayerId, play.relatedPlayerId].filter(id => id !== null);
+      if (summary.length !== (named.length ? 1 : 0) || summary.some(id => !named.includes(id)))
+        fail('Penalty Play must identify its fouler');
+    }
+  } else {
+    if (!actions.length) fail('Action Play requires action Events');
+    if (accepted || offset) fail('Accepted or offsetting enforcement requires a Penalty Play');
+    const turnoverIndex = effective.findIndex(
+      e =>
+        e.eventName === 'interception' ||
+        e.eventName === 'fumbleLost' ||
+        (e.eventName === 'fumble' && effective[effective.indexOf(e) + 1]?.eventName === 'possessionChange'),
+    );
+    const turnover = effective[turnoverIndex];
+    const reclassified = !conversion && (inferred === 'rush' || inferred === 'pass' || inferred === 'fumble');
+    const expectedType =
+      reclassified && turnover
+        ? turnover.eventName === 'interception'
+          ? 'interception'
+          : 'fumble'
+        : conversion
+          ? 'twoPointConversion'
+          : inferred;
+    if (play.playType !== expectedType) fail(`Recorded Play Type must be ${expectedType}`);
+    const priorChange = effective.findIndex(e => e.eventName === 'possessionChange');
+    const laterLoss = effective.findIndex((e, i) => i > priorChange && e.eventName === 'fumbleLost');
     if (
-      play.yardGain === null ||
-      play.yardGain <= 0 ||
-      (situation?.fieldGoalDistance !== undefined && play.yardGain !== situation.fieldGoalDistance)
+      !conversion &&
+      ((priorChange >= 0 && laterLoss > priorChange) ||
+        (['kickoff', 'punt', 'fieldGoal', 'onsideKick'].includes(inferred) &&
+          effective.some(e => e.eventName === 'fumbleLost')))
     )
-      fail('Good Field Goal requires NFL kick distance');
-  } else if (play.yardGain !== null) fail('Play Yard Gain must be null');
+      fail('Lost fumble during return requires a separate Fumble Play');
+    let main = historical?.summaryMain ?? null;
+    let related = historical?.summaryRelated ?? null;
+    if (play.playType === 'interception') {
+      main = turnover?.mainPlayerId ?? null;
+      related = turnover?.relatedPlayerId ?? null;
+    } else if (play.playType === 'fumble') {
+      const fumble = effective
+        .slice(0, turnoverIndex + 1)
+        .reverse()
+        .find(e => e.eventName === 'fumble');
+      main = fumble?.mainPlayerId ?? null;
+      related = turnover?.eventName === 'fumbleLost' ? turnover.relatedPlayerId : null;
+      if (
+        actions[0]?.eventName === 'fumble' &&
+        (!previousPlay || !isContinuationFumble({ play, events, previousPlay, previousEvents }))
+      )
+        fail('Continuation Fumble requires a preceding return Play');
+    }
+    if (play.mainPlayerId !== main || play.relatedPlayerId !== related)
+      fail('Incorrect Main/Related Player assignment');
+    if (['rush', 'pass', 'interception', 'fumble'].includes(play.playType)) {
+      if (play.yardGain !== net) fail('Incorrect net Play Yard Gain');
+    } else if (effective.some(e => e.eventName === 'fieldGoalGood')) {
+      if (
+        play.yardGain === null ||
+        play.yardGain <= 0 ||
+        (situation?.fieldGoalDistance !== undefined && play.yardGain !== situation.fieldGoalDistance)
+      )
+        fail('Good Field Goal requires NFL kick distance');
+    } else if (play.yardGain !== null) fail('Play Yard Gain must be null');
+  }
   return { gameId: play.gameId, playId: play.playId, possessionTeamIdAfterEvents: possession, touchdownTeamId };
+}
+
+/** A continuation boundary is proved by adjacent recorded return movement, not by Play Type alone. */
+export function isContinuationFumble({
+  play,
+  events,
+  previousPlay,
+  previousEvents,
+}: {
+  play: Play;
+  events: readonly Event[];
+  previousPlay?: Play;
+  previousEvents: readonly Event[];
+}): boolean {
+  const first = [...events].sort((a, b) => a.eventOrder - b.eventOrder)[0];
+  const last = [...previousEvents]
+    .sort((a, b) => b.eventOrder - a.eventOrder)
+    .find(e => !penaltyNames.has(e.eventName));
+  return (
+    play.playType === 'fumble' &&
+    play.driveNumber === null &&
+    first?.eventName === 'fumble' &&
+    first.isRecorded &&
+    previousPlay?.gameId === play.gameId &&
+    previousPlay.playId === play.playId - 1 &&
+    ['interception', 'fumble', 'punt', 'kickoff', 'fieldGoal'].includes(previousPlay.playType) &&
+    last?.isRecorded === true &&
+    [
+      'interceptionReturn',
+      'fumbleReturn',
+      'puntReturn',
+      'kickoffReturn',
+      'fieldGoalReturn',
+      'fumbleRecovered',
+    ].includes(last.eventName) &&
+    last.possessionTeamId === play.possessionTeamId &&
+    (last.mainPlayerId ?? last.relatedPlayerId) === first.mainPlayerId
+  );
 }

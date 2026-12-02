@@ -1,5 +1,7 @@
+import type { EnforcementSpot, FoulType } from './penalties.ts';
+import { foulTypes, isEnforcementSpot, isFoulType } from './penalties.ts';
 import type { PlayOutcome, PlaySituation } from './play-types.ts';
-import { checkPlayType } from './play-types.ts';
+import { checkPenaltyGroups, checkPlayType, isContinuationFumble } from './play-types.ts';
 
 export type TeamId = string & { readonly __brand: 'TeamId' };
 export type TeamCode = string & { readonly __brand: 'TeamCode' };
@@ -244,7 +246,10 @@ export type PlayType =
   | 'fieldGoal'
   | 'extraPoint'
   | 'twoPointConversion'
-  | 'onsideKick';
+  | 'onsideKick'
+  | 'penalty'
+  | 'interception'
+  | 'fumble';
 export type PlayerInvolvement = { mainPlayerId: PlayerId | null } & (
   | { relatedPlayerId: null; relatedPlayerTeamId: null }
   | { relatedPlayerId: PlayerId; relatedPlayerTeamId: TeamId }
@@ -325,9 +330,19 @@ function isPlayId(value: unknown): value is PlayId {
   return isInteger(value, 1, 998);
 }
 function isPlayType(value: unknown): value is PlayType {
-  return ['kickoff', 'rush', 'pass', 'punt', 'extraPoint', 'fieldGoal', 'twoPointConversion', 'onsideKick'].some(
-    type => type === value,
-  );
+  return [
+    'kickoff',
+    'rush',
+    'pass',
+    'punt',
+    'extraPoint',
+    'fieldGoal',
+    'twoPointConversion',
+    'onsideKick',
+    'penalty',
+    'interception',
+    'fumble',
+  ].some(type => type === value);
 }
 function parseDriveGrouping(value: Record<string, unknown>): DriveGrouping {
   if (value.driveNumber === null && value.playOrder === null) return { driveNumber: null, playOrder: null };
@@ -351,7 +366,8 @@ export function parsePlay(value: unknown): Play {
   if (
     ['kickoff', 'onsideKick'].includes(value.playType)
       ? grouping.driveNumber !== null
-      : !['extraPoint', 'twoPointConversion'].includes(value.playType) && grouping.driveNumber === null
+      : !['extraPoint', 'twoPointConversion', 'penalty', 'fumble'].includes(value.playType) &&
+        grouping.driveNumber === null
   )
     throw new TypeError('Invalid Drive grouping for Play Type');
   return {
@@ -382,7 +398,15 @@ export interface PlayContext {
   touchdownTeamId: TeamId | null;
 }
 
-export function checkPlays({ plays, contexts }: { plays: readonly Play[]; contexts: readonly PlayContext[] }): void {
+export function checkPlays({
+  plays,
+  contexts,
+  events = [],
+}: {
+  plays: readonly Play[];
+  contexts: readonly PlayContext[];
+  events?: readonly Event[];
+}): void {
   const key = (gameId: GameId, playId: number) => `${gameId}:${playId}`;
   const byPlay = new Map<string, PlayContext>();
   for (const context of contexts) {
@@ -392,23 +416,37 @@ export function checkPlays({ plays, contexts }: { plays: readonly Play[]; contex
     if (byPlay.has(id)) throw new RangeError(`Duplicate Initial Game State: ${id}`);
     byPlay.set(id, context);
   }
-  const previous = new Map<GameId, { play: Play; context: PlayContext }>();
+  const previous = new Map<GameId, { play: Play; context: PlayContext; clockStart: number }>();
   const drives = new Map<GameId, { number: number; order: number; team: TeamId; closed: boolean }>();
   for (const play of [...plays].sort((a, b) => a.playId - b.playId)) {
     const context = byPlay.get(key(play.gameId, play.playId));
     if (!context) throw new RangeError('Missing matching Initial Game State');
     const state = context.initialState;
-    if (play.possessionTeamId !== state.possessionTeamId)
+    const prior = previous.get(play.gameId);
+    const continuation = isContinuationFumble({
+      play,
+      events: events.filter(e => e.gameId === play.gameId && e.playId === play.playId),
+      previousPlay: prior?.play,
+      previousEvents: events.filter(e => e.gameId === play.gameId && e.playId === play.playId - 1),
+    });
+    const copied =
+      continuation &&
+      prior !== undefined &&
+      state.possessionTeamId === prior.context.initialState.possessionTeamId &&
+      state.period === prior.context.initialState.period &&
+      state.clockSecondsRemaining === prior.context.initialState.clockSecondsRemaining &&
+      state.clockRunStopStatus === prior.context.initialState.clockRunStopStatus;
+    const clockStart = copied ? prior.clockStart - prior.play.playDurationSeconds : state.clockSecondsRemaining;
+    if (!copied && play.possessionTeamId !== state.possessionTeamId)
       throw new RangeError('Play possession disagrees with Initial Game State');
     if (state.gameStateSequence !== play.playId) throw new RangeError('Game State sequence must match Play number');
     const conversion = play.playType === 'extraPoint' || play.playType === 'twoPointConversion';
     if (
-      !isInteger(state.clockSecondsRemaining, conversion ? 0 : 1) ||
-      play.playDurationSeconds > state.clockSecondsRemaining ||
-      (play.playDurationSeconds === state.clockSecondsRemaining) !== (play.clockRunStopAfterPlay === 'expired')
+      !isInteger(clockStart, conversion ? 0 : 1) ||
+      play.playDurationSeconds > clockStart ||
+      (play.playDurationSeconds === clockStart) !== (play.clockRunStopAfterPlay === 'expired')
     )
       throw new RangeError('Play duration and Clock status disagree with Initial Game State Clock');
-    const prior = previous.get(play.gameId);
     if (play.playId !== (prior ? prior.play.playId + 1 : 1))
       throw new RangeError('Play numbers must be consecutive from 1');
     if (conversion && (!prior?.context.touchdownTeamId || prior.context.touchdownTeamId !== state.possessionTeamId))
@@ -425,14 +463,19 @@ export function checkPlays({ plays, contexts }: { plays: readonly Play[]; contex
       if (
         !prior ||
         state.period !== prior.context.initialState.period ||
-        state.clockSecondsRemaining !==
-          prior.context.initialState.clockSecondsRemaining - prior.play.playDurationSeconds
+        state.clockSecondsRemaining !== prior.clockStart - prior.play.playDurationSeconds
       )
         throw new RangeError('Conversion must follow the touchdown in the same Period at its ending Clock');
     }
     const transition =
       play.playType === 'kickoff' ||
       play.playType === 'onsideKick' ||
+      continuation ||
+      (play.playType === 'penalty' &&
+        play.driveNumber === null &&
+        prior !== undefined &&
+        prior.context.possessionTeamIdAfterPlay !== prior.play.possessionTeamId &&
+        play.possessionTeamId === prior.context.possessionTeamIdAfterPlay) ||
       (conversion && (prior?.play.driveNumber === null || prior?.play.possessionTeamId !== state.possessionTeamId));
     const drive = drives.get(play.gameId);
     if (transition) {
@@ -449,18 +492,18 @@ export function checkPlays({ plays, contexts }: { plays: readonly Play[]; contex
       if (
         play.driveNumber !== number ||
         play.playOrder !== order ||
-        (!newDrive && drive.team !== state.possessionTeamId)
+        (!newDrive && drive.team !== play.possessionTeamId)
       )
         throw new RangeError('Invalid drive number, Play order, or possession');
-      drives.set(play.gameId, { number, order, team: state.possessionTeamId, closed: false });
+      drives.set(play.gameId, { number, order, team: play.possessionTeamId, closed: false });
     }
     if (
       prior &&
       !['kickoff', 'onsideKick'].includes(play.playType) &&
-      state.possessionTeamId !== (conversion ? prior.context.touchdownTeamId : prior.context.possessionTeamIdAfterPlay)
+      play.possessionTeamId !== (conversion ? prior.context.touchdownTeamId : prior.context.possessionTeamIdAfterPlay)
     )
       throw new RangeError('Play possession disagrees with previous outcome');
-    previous.set(play.gameId, { play, context });
+    previous.set(play.gameId, { play, context, clockStart });
   }
   const playKeys = new Set(plays.map(play => key(play.gameId, play.playId)));
   for (const id of byPlay.keys())
@@ -553,14 +596,17 @@ export function checkGameStates({
   isComplete,
   kickoffReceivingTeamIds = new Map(),
   finalSituation,
+  events = [],
 }: {
   game: Game;
   plays: readonly Play[];
   states: readonly GameState[];
-  periodSeconds: Readonly<Record<GameState['period'], number>>;
+  /** null explicitly means the caller has no Rulebook Period lengths; other checks still run. */
+  periodSeconds: Readonly<Record<GameState['period'], number>> | null;
   isComplete: boolean;
   kickoffReceivingTeamIds?: ReadonlyMap<number, TeamId>;
   finalSituation?: Pick<GameState, 'possessionTeamId' | 'yardsToGoal'>;
+  events?: readonly Event[];
 }): void {
   const byPlay = new Map<number, Play>();
   for (const play of plays) {
@@ -575,9 +621,11 @@ export function checkGameStates({
     seen.add(state.playId);
     if (state.homeTeamId !== game.homeTeamId || state.awayTeamId !== game.awayTeamId)
       throw new RangeError('Game State Teams disagree with Game');
-    const limit = periodSeconds[state.period];
-    if (!isInteger(limit, 1)) throw new RangeError('Invalid supplied Period length');
-    if (state.clockSecondsRemaining > limit) throw new RangeError('Game State Clock exceeds Period length');
+    if (periodSeconds !== null) {
+      const limit = periodSeconds[state.period];
+      if (!isInteger(limit, 1)) throw new RangeError('Invalid supplied Period length');
+      if (state.clockSecondsRemaining > limit) throw new RangeError('Game State Clock exceeds Period length');
+    }
     if (state.playId === 999) {
       if (!isComplete) throw new RangeError('Incomplete Game has a final state');
       if (
@@ -589,7 +637,33 @@ export function checkGameStates({
     }
     const play = byPlay.get(state.playId);
     if (!play) throw new RangeError('Game State has no matching Play');
-    if (play.possessionTeamId !== state.possessionTeamId)
+    const previousPlay = byPlay.get(play.playId - 1);
+    const previousState = states.find(s => s.playId === play.playId - 1 && s.gameId === play.gameId);
+    const continuation = isContinuationFumble({
+      play,
+      events: events.filter(e => e.gameId === play.gameId && e.playId === play.playId),
+      previousPlay,
+      previousEvents: events.filter(e => e.gameId === play.gameId && e.playId === play.playId - 1),
+    });
+    const copiedFields: readonly (keyof GameState)[] = [
+      'homeTeamId',
+      'awayTeamId',
+      'possessionTeamId',
+      'homeScore',
+      'awayScore',
+      'homeTimeouts',
+      'awayTimeouts',
+      'down',
+      'yardsToDown',
+      'yardsToGoal',
+      'period',
+      'clockSecondsRemaining',
+      'clockRunStopStatus',
+    ];
+    const copied =
+      continuation && previousState !== undefined && copiedFields.every(field => state[field] === previousState[field]);
+    if (continuation && !copied) throw new RangeError('Continuation Fumble requires a copied Initial Game State');
+    if (!copied && play.possessionTeamId !== state.possessionTeamId)
       throw new RangeError('Play possession disagrees with Initial Game State');
     if (
       ['kickoff', 'onsideKick', 'extraPoint', 'twoPointConversion'].some(type => type === play.playType) &&
@@ -604,22 +678,46 @@ export function checkGameStates({
 }
 
 export type EventId = number & { readonly __brand: 'EventId' };
-export type EventName = string & { readonly __brand: 'EventName' };
-export type Event = ActionDetails & {
-  eventYards: number | null;
+export type ActionEventName = string & { readonly __brand: 'ActionEventName' };
+export type EventName = ActionEventName | 'flag' | 'penaltyAccepted' | 'penaltyDeclined' | 'penaltiesOffset';
+type EventIdentity = {
   gameId: GameId;
   playId: PlayId;
   eventId: EventId;
   eventOrder: number;
-  eventName: EventName;
   isPlayStart: boolean;
   isPlayEnd: boolean;
 };
+type NoEventPlayers = { mainPlayerId: null; relatedPlayerId: null; relatedPlayerTeamId: null };
+export type Event = ActionDetails &
+  EventIdentity &
+  (
+    | { eventName: ActionEventName; eventDetails: null; isRecorded: boolean; eventYards: number | null }
+    | { eventName: 'flag'; eventDetails: FoulType; isRecorded: true; eventYards: null }
+    | (NoEventPlayers & {
+        eventName: 'penaltyAccepted';
+        eventDetails: EnforcementSpot;
+        isRecorded: true;
+        eventYards: number;
+      })
+    | (NoEventPlayers & {
+        eventName: 'penaltyDeclined' | 'penaltiesOffset';
+        eventDetails: null;
+        isRecorded: true;
+        eventYards: null;
+      })
+  );
 function isEventId(value: unknown): value is EventId {
   return isInteger(value, 1);
 }
-function isEventName(value: unknown): value is EventName {
-  return typeof value === 'string' && value.length >= 1 && value.length <= 60 && /^[a-z][A-Za-z0-9]*$/.test(value);
+function isActionEventName(value: unknown): value is ActionEventName {
+  return (
+    typeof value === 'string' &&
+    value.length >= 1 &&
+    value.length <= 60 &&
+    /^[a-z][A-Za-z0-9]*$/.test(value) &&
+    !['flag', 'penaltyAccepted', 'penaltyDeclined', 'penaltiesOffset'].includes(value)
+  );
 }
 export function parseEvent(value: unknown): Event {
   if (
@@ -630,22 +728,74 @@ export function parseEvent(value: unknown): Event {
     !isInteger(value.eventOrder, 1) ||
     typeof value.isPlayStart !== 'boolean' ||
     typeof value.isPlayEnd !== 'boolean' ||
+    typeof value.isRecorded !== 'boolean' ||
+    (value.eventDetails !== null && typeof value.eventDetails !== 'string') ||
     typeof value.eventName !== 'string'
   )
     throw new TypeError('Invalid Event');
   const eventName = value.eventName.trim();
-  if (!isEventName(eventName)) throw new TypeError('Invalid Event Name');
-  return {
+  const players = parseActionDetails(value);
+  const eventYards = parseDistance(value.eventYards);
+  const common = {
     gameId: value.gameId,
     playId: value.playId,
     eventId: value.eventId,
     eventOrder: value.eventOrder,
-    eventName,
     isPlayStart: value.isPlayStart,
     isPlayEnd: value.isPlayEnd,
-    ...parseActionDetails(value),
-    eventYards: parseDistance(value.eventYards),
+    ...players,
   };
+  if (eventName === 'flag') {
+    if (!isFoulType(value.eventDetails) || eventYards !== null || !value.isRecorded)
+      throw new TypeError('Invalid flag');
+    if (foulTypes[value.eventDetails] === 'player') {
+      if (
+        (players.mainPlayerId === null) === (players.relatedPlayerId === null) ||
+        (players.relatedPlayerId !== null && players.relatedPlayerTeamId === players.possessionTeamId)
+      )
+        throw new TypeError('Player foul requires exactly one fouler on the appropriate Team');
+    } else if (players.mainPlayerId !== null || players.relatedPlayerId !== null) {
+      throw new TypeError('Team foul cannot name a Player');
+    }
+    return { ...common, eventName: 'flag', eventDetails: value.eventDetails, isRecorded: true, eventYards: null };
+  }
+  if (eventName === 'penaltyAccepted') {
+    if (
+      !isEnforcementSpot(value.eventDetails) ||
+      eventYards === null ||
+      !value.isRecorded ||
+      players.mainPlayerId !== null ||
+      players.relatedPlayerId !== null
+    )
+      throw new TypeError('Invalid accepted penalty');
+    return {
+      ...common,
+      mainPlayerId: null,
+      relatedPlayerId: null,
+      relatedPlayerTeamId: null,
+      eventName: 'penaltyAccepted',
+      eventDetails: value.eventDetails,
+      isRecorded: true,
+      eventYards,
+    };
+  }
+  if (value.eventDetails !== null) throw new TypeError('Event Details is not allowed on this Event');
+  if (eventName === 'penaltyDeclined' || eventName === 'penaltiesOffset') {
+    if (!value.isRecorded || eventYards !== null || players.mainPlayerId !== null || players.relatedPlayerId !== null)
+      throw new TypeError('Invalid penalty outcome');
+    return {
+      ...common,
+      mainPlayerId: null,
+      relatedPlayerId: null,
+      relatedPlayerTeamId: null,
+      eventName,
+      eventDetails: null,
+      isRecorded: true,
+      eventYards: null,
+    };
+  }
+  if (!isActionEventName(eventName)) throw new TypeError('Invalid Event Name');
+  return { ...common, eventName, eventDetails: null, isRecorded: value.isRecorded, eventYards };
 }
 
 /** Validates a complete Play/Event batch, including Plays whose Events have not been supplied. */
@@ -693,6 +843,7 @@ export function checkEvents({
     group.ids.add(event.eventId);
     group.orders.add(event.eventOrder);
   }
+  checkPenaltyGroups({ plays, events });
   for (const [id, group] of groups) {
     if (group.ids.size === 0) throw new RangeError(`Play requires at least one Event: ${id}`);
     for (let order = 1; order <= group.orders.size; order++)
@@ -714,6 +865,14 @@ export function checkEvents({
         events: [...group.events].sort((a, b) => a.eventOrder - b.eventOrder),
         game,
         players,
+        previousPlay: plays.find(p => p.gameId === group.play.gameId && p.playId === group.play.playId - 1),
+        previousEvents: events
+          .filter(e => e.gameId === group.play.gameId && e.playId === group.play.playId - 1)
+          .sort((a, b) => a.eventOrder - b.eventOrder),
+        followingPlay: plays.find(p => p.gameId === group.play.gameId && p.playId === group.play.playId + 1),
+        followingEvents: events
+          .filter(e => e.gameId === group.play.gameId && e.playId === group.play.playId + 1)
+          .sort((a, b) => a.eventOrder - b.eventOrder),
         situation: situations.find(s => s.gameId === group.play.gameId && s.playId === group.play.playId),
       }),
     );

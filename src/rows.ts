@@ -237,6 +237,8 @@ export interface EventRow {
   related_player_id: Event['relatedPlayerId'];
   related_player_team_id: Event['relatedPlayerTeamId'];
   event_yards: Event['eventYards'];
+  event_details: Event['eventDetails'];
+  is_recorded: Event['isRecorded'];
   game_id: Event['gameId'];
   play_id: Event['playId'];
   event_id: Event['eventId'];
@@ -253,6 +255,8 @@ export function parseEventRow(value: unknown): Event {
     relatedPlayerId: data.related_player_id,
     relatedPlayerTeamId: data.related_player_team_id,
     eventYards: data.event_yards,
+    eventDetails: data.event_details,
+    isRecorded: data.is_recorded,
     gameId: data.game_id,
     playId: data.play_id,
     eventId: data.event_id,
@@ -269,6 +273,8 @@ export function eventToRow(event: Event): EventRow {
     related_player_id: event.relatedPlayerId,
     related_player_team_id: event.relatedPlayerTeamId,
     event_yards: event.eventYards,
+    event_details: event.eventDetails,
+    is_recorded: event.isRecorded,
     game_id: event.gameId,
     play_id: event.playId,
     event_id: event.eventId,

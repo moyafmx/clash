@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.21        | Draft  | 2026/12/01   |
+| 0.23        | Draft  | 2026/12/02   |
 
 This initial model describes the record of a football game. It uses the language in the [Clash glossary](../../GLOSSARY.md). Play Type scripts and Rulebook behavior are outside this model.
 
@@ -16,7 +16,7 @@ Each Team, Player, Game, Play, Event, and Game State has its own identity. Corre
 | **Player** | `playerId`; `playerName`; `teamId` of the current Team; Detailed Position, which determines Player Position and Player Unit; age; injury status; Base Ratings. |
 | **Game** | `gameId`; `seasonId` of its Season; `week` in that Season; `homeTeamId` and `awayTeamId` for the two participating Teams. |
 | **Play** | Composite identity `(gameId, playId)`; optional `driveNumber` grouping and `playOrder` within the group; `playType`; `playDurationSeconds`; `clockRunStopAfterPlay` (running, stopped, or expired); Possession Team; optional Main Player, Related Player and its Team, and Yard Gain. |
-| **Event** | Composite identity `(gameId, playId, eventId)`; `eventName`; `eventOrder` in its Play. Possession Team; optional Main Player, Related Player and its Team, and Event Yards; Play Start and Play End markers. |
+| **Event** | Composite identity `(gameId, playId, eventId)`; `eventName`; `eventOrder` in its Play; optional `eventDetails` qualifier; `isRecorded` result status. Possession Team; optional Main Player, Related Player and its Team, and Event Yards; Play Start and Play End markers. |
 | **Game State** | Composite identity: its Game and Play (or the reserved final-state marker); state sequence matching the Play number; home and away Teams, scores, possession, down, Yards To Down, Yards To Goal, Period, remaining Clock seconds and running/stopped/expired status, and timeouts. |
 
 Game State repeats its Game's home and away Team references to be self-contained. Its identity is `(gameId, playId)`; ordinary Play numbers are 1–998, and 999 identifies the final state without an associated Play. Its separate sequence matches the Play number, including the final marker.
@@ -31,7 +31,7 @@ Season is not yet an entity: every Game records the name of its Season, and `sea
 
 Teams and Players do not yet depend on a Season. A Game in any Season uses the current Players of its Teams; Players are expected to gain a Season later.
 
-A Play's type classifies the original action that occurred and its scoring context, not its intended action. A QB scramble after a dropback is Rush; sacks and direct dropback fumbles remain Pass. Later turnover returns do not change the original-action classification. Two Point Conversion retains its conversion classification regardless of whether the action is a run, pass, sack, or turnover. Play Type is not an entity in this model; generation scripts are maintained and versioned in code.
+A Play's type classifies its action, effective turnover, penalty, or scoring context. A QB scramble after a dropback is Rush; sacks and own-recovered dropback fumbles remain Pass. An effective interception or lost fumble reclassifies the original action as Interception or Fumble. A subsequent lost fumble during a return starts a separate continuation Fumble Play at the fumble Event. Two Point Conversion retains its conversion classification and terminates opponent turnovers as failed attempts without a defensive return. Play Type is not an entity in this model; generation scripts are maintained and versioned in code.
 
 ## Relationships and cardinalities
 
@@ -39,26 +39,26 @@ A Play's type classifies the original action that occurred and its scoring conte
 - A Game has exactly two Teams; each Drive is assigned to one of those teams.
 - Every Game belongs to exactly one Season and one Week of that Season. Within a Season, a Team plays at most one Game per Week; a Week without a Game is that Team's bye.
 - A Game has zero or more ordered Plays; each Play belongs to exactly one Game.
-- Drive is an optional grouping property of Play, not an entity. Plays in the same Game can share a drive number to form a Drive. Transition Plays belong to no Drive and have no order within a Drive. Play numbers include all Plays and are consecutive from 1 within a Game; Drive numbers count only actual Drives, and Play order is consecutive from 1 within each Drive. All Plays in a Drive have the same possessing Team in their Initial Game States.
+- Drive is an optional grouping property of Play, not an entity. Plays in the same Game can share a drive number to form a Drive. Transition Plays belong to no Drive and have no order within a Drive. Play numbers include all Plays and are consecutive from 1 within a Game; Drive numbers count only actual Drives, and Play order is consecutive from 1 within each Drive. All Plays in a Drive have the same starting Possession Team. Continuation Fumble and post-turnover enforcement Plays belong to no Drive; a tack-on Penalty without a turnover stays in the existing Drive and takes the next order.
 - A Play has one or more ordered Events; each Event belongs to exactly one Play. Event identity stays stable independently of ordering; IDs may have gaps, while Event order is unique and consecutive from 1 within a Play. Plays and their Events are normally recorded together and cardinality is validated over the complete batch.
 - Each Play has exactly one Initial Game State, and each Initial Game State is associated with exactly one Play. It belongs to the same Game as the Play.
 - Every Game State belongs to exactly one Game. An incomplete Game has no final Game State; a completed Game has exactly one final Game State. The final Game State has no associated Play.
 
 The final Game State retains possession and field position, has an expired Clock with zero seconds remaining, and has no Down or Yards To Down. Down and Yards To Down are also absent for Kickoff, Onside Kick, and conversion Plays. Initial Game States have positive Clock time except eligible zero-clock Conversions following an expiring touchdown.
 
-A Play and its Initial Game State are separate records matched by `(gameId, playId)`. Duration cannot exceed the initial Clock; consuming all remaining seconds gives expired status, otherwise status is running or stopped.
+A Play and its Initial Game State are separate records matched by `(gameId, playId)`. Duration cannot exceed the effective starting Clock; consuming all remaining seconds gives expired status, otherwise status is running or stopped. For a copied continuation state, the effective starting Clock is the preceding Play's ending Clock, so copying the snapshot does not restore elapsed time.
 
 ## Possession, Players, and distances
 
-A Play records the Team with possession at its start, matching its Initial Game State. An Event records possession immediately before that Event. Both possession references identify one of the Game's Teams. Game State, Play, and Event use the shared name `possessionTeamId`.
+A Play records the Team with possession at its start, normally matching its Initial Game State. A continuation Fumble after an Interception has its own Initial Game State identity but copies the Interception's state values. Its Play possession still identifies the returning Team; the copied state is not a mid-action snapshot. An Event records possession immediately before that Event. Both possession references identify one of the Game's Teams. Game State, Play, and Event use the shared name `possessionTeamId`.
 
 A Play or Event has zero, one, or two associated Players. The Main Player belongs to its Possession Team. A Related Player can be recorded independently of a Main Player and belongs to either participating Team. When both Players are recorded, they are distinct. Its Team is recorded with the reference. Player membership uses the current Team Roster, as elsewhere in this model.
 
-For an interception Event, possession still identifies the passing Team, the Main Player is the QB, and the Related Player is the interceptor. In Pass, a possession-change Event precedes the return, which identifies the intercepting Team as possessing and the interceptor as Main Player. Two Point Conversion instead ends with its failed-result Event and no possession change or return. Participant assignments are defined in the Play Type tables; the process for selecting Players remains deferred.
+For an interception Event, possession still identifies the passing Team, the Main Player is the QB, and the Related Player is the interceptor. In Interception, a possession-change Event precedes the return, which identifies the intercepting Team as possessing and the interceptor as Main Player. Two Point Conversion instead ends with its failed-result Event and no possession change or return. Participant assignments are defined in the Play Type tables; the process for selecting Players remains deferred.
 
-Play Yard Gain and Event Yards describe distinct concepts. Event Yards measures distance attributed to an action in its Possession Team's direction; on an incomplete pass it instead measures intended throw depth. Rush and Pass Play Yard Gain records net movement in the starting Possession Team's direction, including direct dropback fumble loss and signed own-team recovery movement. Kneels lose one or two yards. A good Field Goal records NFL kick distance; other Field Goal outcomes and other Play Types have null Play Yard Gain. See the [Play Type design](./PLAY-TYPES.md) for distances, participants, and permitted sequences.
+Play Yard Gain and Event Yards describe distinct concepts. Event Yards measures distance attributed to an action in its Possession Team's direction; on an incomplete pass it instead measures intended throw depth. Rush, Pass, Interception, and Fumble Play Yard Gain records net movement in the starting Possession Team's direction, including direct dropback fumble loss and signed own-team recovery movement. Kneels lose one or two yards. A good Field Goal records NFL kick distance; Penalty Play Yard Gain records actual enforced yards, or zero for offsetting. Other Field Goal outcomes and kick or conversion Play Types have null Play Yard Gain. See the [Play Type design](./PLAY-TYPES.md) for distances, participants, and permitted sequences.
 
-A Tackle Assist records one additional opposing tackler immediately before a named tackle. Own-team recovery refers to the Team that committed the immediately preceding fumble and may include forward or backward movement after securing the ball, even after a second fumble. Two Point Conversion can succeed after offensive recovery; its scoring outcome remains distinct from touchdown.
+A Tackle Assist records one additional opposing tackler immediately before a named tackle. Own-team recovery refers to the Team that committed the immediately preceding fumble and may include forward or backward movement after securing the ball, even after a second fumble. All movement after fumble recovery counts as rushing yards for the recovering Player, including opponent returns; preceding rushing or receiving credit remains. Two Point Conversion can succeed after offensive recovery; its scoring outcome remains distinct from touchdown.
 
 The Rulebook determines resulting Game State, including awarded field position. Recorded Play movement is not constrained to equal the change in Game State field position; penalties can affect the award.
 
@@ -70,7 +70,17 @@ Kickoff and Onside Kick are Transition Plays outside all Drives. A Kickoff start
 
 The kick is a separate Event that can record the kicker as Related Player with no Main Player. For a Kickoff followed by a touchback, the kickoff Event starts the Play and the touchback Event ends it; both can record the kicker as Related Player with no Main Player. Both Events retain receiving-team possession.
 
-For a Drive Play that changes possession, the Play belongs to the Drive of the Team that possessed the ball when it began; the next scrimmage Play starts the new Possession Team's Drive. A conversion after a touchdown by that Drive's Team stays with the touchdown group. A conversion after a transition-play touchdown or defending-Team return touchdown is a Transition Play outside Drives. The return touchdown itself remains in the original Play's Drive. [ADR-0003](../adr/0003-transition-plays-outside-drives.md) records the grouping decision.
+For a Drive Play that changes possession, the Play belongs to the Drive of the Team that possessed the ball when it began; continuation Fumble and post-turnover Penalty Plays remain outside Drives, and the next offensive series starts a new Drive. A conversion after a touchdown by that Drive's Team stays with the touchdown group. A conversion after a transition-play touchdown or defending-Team return touchdown is a Transition Play outside Drives. The return touchdown itself remains in the original Play's Drive. [ADR-0003](../adr/0003-transition-plays-outside-drives.md) records the grouping decision.
+
+## Penalties and effective outcomes
+
+A flag records the foul at its actual position, including around historical possession changes. A named fouler identifies the Team; an unnamed Team foul uses an explicit offensive or defensive foul type. Main Player always belongs to the Event or Play Possession Team. Offsetting Plays identify both foulers when known, one on each Team; unknown legacy offsetting outcomes need not invent flags or Players.
+
+Acceptance records its enforcement basis and actual yards; decline and offsetting record the outcome without yards. Individual outcomes do not link to flags. At most two flags and one acceptance apply across an original action and its following enforcement Play together; decline precedes acceptance when both occur.
+
+Recorded status separates action history from results that count. A cancelled scoring or possession-change Event stays in history without awarding points or effective possession. Accepted enforcement can cancel selected Events in its own Play or the immediately preceding action Play; offsetting can cancel Events in its own Play. Flags and outcomes always count. Cancellation alone does not undo elapsed time.
+
+A penalty cancelling an interception or lost fumble leaves one Penalty Play because no effective possession change remains. A turnover that stands has separate penalty enforcement. A run that stands followed by tack-on enforcement also has two Plays. When the flag occurred during the preserved action, it stays there; enforcement may therefore begin a following Penalty Play without another flag. The last outcome is Play End of its containing Play.
 
 ## Kicking eligibility
 
@@ -78,7 +88,7 @@ For Punt, Field Goal, Extra Point, Kickoff, and Onside Kick, the kicking Player 
 
 ## Clock between Plays
 
-Clock means the Game Clock, never the Play Clock or a real-life clock. Play Duration excludes time between Plays. The Rulebook determines the end-of-Play Clock and Clock Status from the Initial Game State, Duration, and Events. The next Play has its own Initial Game State; a separate end-of-Play Game State is not recorded. The game-clock time that runs between Plays can be derived from the calculated end clock and the next initial clock, accounting for period changes. This does not measure real-world elapsed time.
+Clock means the Game Clock, never the Play Clock or a real-life clock. Play Duration excludes time between Plays. The Rulebook determines the end-of-Play Clock and Clock Status from the Initial Game State, Duration, and Events. The next Play has its own Initial Game State; a separate end-of-Play Game State is not recorded. A continuation Fumble after Interception copies the original Initial Game State under its separate identity, so ordinary between-Play Clock and possession equality cannot be inferred at that copied boundary. The game-clock time that runs between Plays can be derived from the calculated end clock and the next initial clock, accounting for period changes. This does not measure real-world elapsed time.
 
 
 Every Conversion is untimed and records zero game-clock seconds. With positive time remaining, its Initial Game State and after-Play Clock status are stopped, preserving the same time. At zero, both are expired. An expired Clock has no time remaining but may still permit a required Conversion.
@@ -91,6 +101,8 @@ The Rulebook decides whether the Game ends after the touchdown or a Conversion i
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.23 | 2026/12/02 | Clarify continuous elapsed Clock time across copied continuation snapshots. |
+| 0.22 | 2026/12/01 | Add penalty and turnover Play representation, cancellation, split continuations, and copied-state/Drive rules. |
 | 0.21 | 2026/12/01 | Allow signed movement after own-team fumble recovery while preserving ending and goal-line rules. |
 | 0.20 | 2026/12/01 | Allow both kicking specialists and represent untimed Conversions at Period expiry. |
 | 0.19 | 2026/12/01 | Separate Event Yards, add Tackle Assist, and record incomplete depth, kneel losses, and own-recovery advances. |
