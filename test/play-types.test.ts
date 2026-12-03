@@ -194,12 +194,37 @@ test('Field Goal distinguishes scoring distance from blocked-kick field movement
 
 test('Two Point Conversion validates all offensive branches without possession changes', () => {
   const branches = documentedBranches('twoPointConversion');
-  assert.equal(branches.length, 31);
+  assert.equal(branches.length, 19);
   for (const branch of branches) {
     const fixture = makePlayCase('twoPointConversion', branch);
     checkEvents(fixture);
     assert.throws(() => checkEvents({ ...fixture, plays: [parsePlay({ ...fixture.plays[0], yardGain: 0 })] }));
   }
+});
+
+test('Two Point Conversion rejects every fumble, whoever recovers it and however the attempt ends', () => {
+  const openings = [
+    ['snap', 'handoff', 'run'],
+    ['snap', 'run'],
+    ['snap', 'dropback', 'run'],
+    ['snap', 'dropback', 'passComplete'],
+    ['snap', 'dropback', 'sack'],
+    ['snap', 'dropback'],
+  ];
+  const outcomes = [
+    ['fumbleRecovered', 'tackleInbounds', 'twoPointConversionFailed'],
+    ['fumbleLost', 'tackleInbounds', 'twoPointConversionFailed'],
+    ['fumbleRecovered', 'twoPointConversionGood'],
+  ];
+  for (const opening of openings)
+    for (const outcome of outcomes) {
+      const fixture = makePlayCase('twoPointConversion', [...opening, 'fumble', ...outcome]);
+      assert.throws(
+        () => checkEvents(fixture),
+        /cannot record a fumble/,
+        [...opening, 'fumble', ...outcome].join(' → '),
+      );
+    }
 });
 
 test('Onside Kick has its own possession and terminal recovery conventions', () => {
@@ -719,21 +744,17 @@ test('signed recovery movement still requires a distance, named negative ending,
 });
 
 test('backward own-recovery movement cannot directly score by cancelling an earlier overshoot', () => {
-  for (const type of ['rush', 'twoPointConversion'] as const) {
-    const initialYardsToGoal = type === 'rush' ? 60 : 2;
-    const fixture = makePlayCase(
-      type,
-      ['snap', 'run', 'fumble', 'fumbleRecovered', type === 'rush' ? 'touchdown' : 'twoPointConversionGood'],
-      { eventYards: { 1: initialYardsToGoal + 3, 3: -3 } },
-    );
-    assert.throws(() => checkEvents(fixture), /Backward recovery movement/);
-    assert.throws(
-      () =>
-        checkEvents({
-          ...fixture,
-          situations: [{ gameId: game.gameId, playId: fixture.plays[0].playId, initialYardsToGoal }],
-        }),
-      /Backward recovery movement/,
-    );
-  }
+  const initialYardsToGoal = 60;
+  const fixture = makePlayCase('rush', ['snap', 'run', 'fumble', 'fumbleRecovered', 'touchdown'], {
+    eventYards: { 1: initialYardsToGoal + 3, 3: -3 },
+  });
+  assert.throws(() => checkEvents(fixture), /Backward recovery movement/);
+  assert.throws(
+    () =>
+      checkEvents({
+        ...fixture,
+        situations: [{ gameId: game.gameId, playId: fixture.plays[0].playId, initialYardsToGoal }],
+      }),
+    /Backward recovery movement/,
+  );
 });

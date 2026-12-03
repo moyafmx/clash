@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.26        | Draft  | 2026/12/02   |
+| 0.27        | Draft  | 2026/12/03   |
 
 This initial model describes the record of a football game. It uses the language in the [Clash glossary](../../GLOSSARY.md). Play Type scripts and Rulebook behavior are outside this model.
 
@@ -33,7 +33,7 @@ Season is not yet an entity: every Game records the name of its Season, and `sea
 
 Teams and Players do not yet depend on a Season. A Game in any Season uses the current Players of its Teams; Players are expected to gain a Season later.
 
-A Play's type classifies its action, effective turnover, penalty, or scoring context. A QB scramble after a dropback is Rush; sacks and own-recovered dropback fumbles remain Pass. An effective interception or lost fumble reclassifies the original action as Interception or Fumble. A subsequent lost fumble during a return starts a separate continuation Fumble Play at the fumble Event. Two Point Conversion retains its conversion classification and terminates opponent turnovers as failed attempts without a defensive return. Play Type is not an entity in this model; generation scripts are maintained and versioned in code.
+A Play's type classifies its action, effective turnover, penalty, or scoring context. A QB scramble after a dropback is Rush; sacks and own-recovered dropback fumbles remain Pass. An effective interception or lost fumble reclassifies the original action as Interception or Fumble. A subsequent lost fumble during a return starts a separate continuation Fumble Play at the fumble Event. Two Point Conversion retains its conversion classification, terminates an interception as a failed attempt without a defensive return, and excludes fumbles. Play Type is not an entity in this model; generation scripts are maintained and versioned in code.
 
 ## Relationships and cardinalities
 
@@ -62,7 +62,7 @@ For an interception Event, possession still identifies the passing Team, the Mai
 
 Play Yard Gain and Event Yards describe distinct concepts. Event Yards measures distance attributed to an action in its Possession Team's direction; on an incomplete pass it instead measures intended throw depth. Rush, Pass, Interception, and Fumble Play Yard Gain records net movement in the starting Possession Team's direction, including direct dropback fumble loss and signed own-team recovery movement. Kneels lose one or two yards. A good Field Goal records NFL kick distance; Penalty Play Yard Gain records actual enforced yards, or zero for offsetting. Other Field Goal outcomes and kick or conversion Play Types have null Play Yard Gain. See the [Play Type design](./PLAY-TYPES.md) for distances, participants, and permitted sequences.
 
-A Tackle Assist records one additional opposing tackler immediately before a named tackle. Own-team recovery refers to the Team that committed the immediately preceding fumble and may include forward or backward movement after securing the ball, even after a second fumble. Statistical movement after own-Team recovery retains the continuing offensive or return family; opponent recovery movement belongs to returns. The [Metric Reference](METRIC-REFERENCE.md) defines credit, including recovery after sacks and blocked kicks. Two Point Conversion can succeed after offensive recovery; its scoring outcome remains distinct from touchdown.
+A Tackle Assist records one additional opposing tackler immediately before a named tackle. Own-team recovery refers to the Team that committed the immediately preceding fumble and may include forward or backward movement after securing the ball, even after a second fumble. Statistical movement after own-Team recovery retains the continuing offensive or return family; opponent recovery movement belongs to returns. The [Metric Reference](METRIC-REFERENCE.md) defines credit, including recovery after sacks and blocked kicks. Two Point Conversion has no fumbles, so own-team recovery never applies to it.
 
 The Rulebook determines resulting Game State, including awarded field position. Recorded Play movement is not constrained to equal the change in Game State field position; penalties can affect the award.
 
@@ -105,6 +105,7 @@ The Rulebook decides whether the Game ends after the touchdown or a Conversion i
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.27 | 2026/12/03 | Exclude fumbles from Two Point Conversion. |
 | 0.26 | 2026/12/02 | Classify recovery statistics by continuing action family and link offensive summary rules. |
 | 0.25 | 2026/12/02 | Add completed-Game Player and Team statistical summary identity, roster coverage, and the separate Metric Reference. |
 | 0.24 | 2026/12/02 | Allow accurate stopped OT completion Clocks and constrain Games to one OT Period. |

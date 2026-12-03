@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.64        | Draft  | 2026/12/02   |
+| 0.65        | Draft  | 2026/12/03   |
 
 This design follows the [glossary](../../GLOSSARY.md), [conceptual model](./CONCEPTUAL-MODEL.md), and [data-first approach](./01-A-data-first-approach-to-domain-modeling.md). It defines the confirmed Event sequences, participant assignments, Yard Gain conventions, and Drive grouping for eleven Play Types. Generation algorithms and probabilities remain deferred.
 
@@ -30,7 +30,7 @@ The Rulebook decides whether the Game ends after the touchdown or a Conversion i
 
 For Punt, Extra Point, and Field Goal snaps, any Player with Position OL may snap: LT, LG, C, RG, RT, or LS. The snapper must belong to the kicking Team, but may belong to either the offense or kicking/punting Player Unit. This eligibility does not change the Player’s Detailed Position or Player Unit. The snapper remains the Related Player; the punter or holder remains the Main Player on the snap.
 
-The Play Sheet selects the starting action. The recorded type changes to Interception or Fumble for an effective interception or lost fumble, retaining the opening Events. A QB scramble is Rush; sacks and own-recovered dropback fumbles remain Pass. A returner losing a later fumble starts a separate Fumble Play at the fumble Event. Two Point Conversion retains its scoring context and stops opponent turnovers as failed attempts.
+The Play Sheet selects the starting action. The recorded type changes to Interception or Fumble for an effective interception or lost fumble, retaining the opening Events. A QB scramble is Rush; sacks and own-recovered dropback fumbles remain Pass. A returner losing a later fumble starts a separate Fumble Play at the fumble Event. Two Point Conversion retains its scoring context, records an interception as a failed attempt, and excludes fumbles.
 
 Every Event records possession immediately before that Event. Main Player belongs to that Possession Team. Related Player can belong to either participating Team; when both Players are present, they are distinct. Named roles in the tables are required unless marked optional. None means an explicitly null reference.
 
@@ -47,9 +47,9 @@ Every named `tackleInbounds` or `tackleOutbounds` in any branch may be immediate
 
 ### Own-team recovery movement
 
-Every `fumbleRecovered` in Rush, Pass, Two Point Conversion, Punt, and Field Goal records required signed whole-number Event Yards. It measures the recovering Player's movement after securing the ball, relative to the recovery spot. Positive means forward, negative means backward, and zero means no movement; null is invalid. Own-team refers to the Team that committed the immediately preceding fumble, including a defending Team during a return. The Event retains no Main Player and names the recoverer as Related Player. Separate loose-ball travel remains omitted.
+Every `fumbleRecovered` in Rush, Pass, Punt, and Field Goal records required signed whole-number Event Yards. It measures the recovering Player's movement after securing the ball, relative to the recovery spot. Positive means forward, negative means backward, and zero means no movement; null is invalid. Own-team refers to the Team that committed the immediately preceding fumble, including a defending Team during a return. The Event retains no Main Player and names the recoverer as Related Player. Separate loose-ball travel remains omitted.
 
-Nonzero recovery movement uses a named `tackleInbounds`, `tackleOutbounds`, or `playerOutbounds` ending. Only forward recovery movement may end directly in a scoring outcome; backward movement cannot score directly. Endings use the recoverer as carrier, and tackles name an opposing tackler and may have an assist. Playerless `tackleInbounds` is permitted only for exactly zero movement; named zero-movement endings remain valid. Safeties after own recovery remain excluded: with field-position context, reject movement reaching or crossing the recovering Team's own goal line. Keep the opposing goal-line bound, requiring a scoring outcome when that line is reached. Conversion scoring uses `twoPointConversionGood` instead of `touchdown`.
+Nonzero recovery movement uses a named `tackleInbounds`, `tackleOutbounds`, or `playerOutbounds` ending. Only forward recovery movement may end directly in a scoring outcome; backward movement cannot score directly. Endings use the recoverer as carrier, and tackles name an opposing tackler and may have an assist. Playerless `tackleInbounds` is permitted only for exactly zero movement; named zero-movement endings remain valid. Safeties after own recovery remain excluded: with field-position context, reject movement reaching or crossing the recovering Team's own goal line. Keep the opposing goal-line bound, requiring a scoring outcome when that line is reached. Two Point Conversion has no fumbles, so these rules never apply to it.
 
 An own recoverer may fumble again, including after backward movement, with at most two fumbles per Play. Recovery of a second own-team fumble may record signed movement but cannot lead to a third fumble. Effective lost-fumble branches use Fumble Play classification and split later lost return fumbles into continuation Plays. Expand each existing `fumbleRecovered → tackleInbounds` suffix using these rules, retaining the original Play participant assignments. This shared expansion and the optional assist rule supplement the base branch tables below. They also apply recursively to the second permitted fumble.
 
@@ -444,7 +444,7 @@ A is the kicking Team; B is the defending Team. BR is `snap → fieldGoalKick �
 | `BR → fumble → fumbleRecovered(B) → tackleInbounds` | Kicker | Blocker |
 ## Two Point Conversion
 
-Plays retain Type Two Point Conversion whether the action is a run, pass, scramble, sack, or turnover. The conversion context determines classification.
+Plays retain Type Two Point Conversion whether the action is a run, pass, scramble, sack, or interception. The conversion context determines classification.
 
 Reuse Rush and Pass openings without a separate `twoPointConversion` setup Event. Examples include `snap → handoff → run`, `snap → run`, and `snap → dropback → passComplete`.
 
@@ -454,11 +454,9 @@ Defensive returns and safety branches are excluded. Unsuccessful attempts append
 
 An interception uses `snap → dropback → interception → twoPointConversionFailed`. No possession-change Event is recorded.
 
-An offensive own-team recovery may record signed movement under the shared rules, including after a second fumble. Success ends with `fumbleRecovered → twoPointConversionGood`, with the recoverer as scorer and no touchdown Event. Stopped endings append `twoPointConversionFailed`. Zero movement may retain a playerless tackle before failure. Opponent recovery still uses `fumble → fumbleLost → tackleInbounds → twoPointConversionFailed` without a return. No possession-change Event is recorded. Recovery Events retain pre-Event possession and record the recoverer as Related Player.
+Fumbles are excluded. A conversion containing `fumble`, `fumbleRecovered`, or `fumbleLost` is an unsupported sequence, so the shared own-team recovery and fumble-limit rules never apply to it.
 
-Two Point Conversion belongs to the touchdown Drive when that Drive's Team scored. After a transition or defending-Team return touchdown it is a Transition Play. Play Yard Gain is null on success and failure. Movement Events retain their ordinary signed distances on run, completion, sack, and interception. Incompletion records signed intended depth or null and never contributes to movement. Own-recovery Event Yards is signed movement. Setup, opponent-recovery, ending, and conversion-result Events have null Event Yards. Direct dropback fumbles record a loss from −10 through −2 as in Pass.
-
-Every conversion fumble requires recovery. Unrecovered fumbles out of bounds or through an end zone are excluded.
+Two Point Conversion belongs to the touchdown Drive when that Drive's Team scored. After a transition or defending-Team return touchdown it is a Transition Play. Play Yard Gain is null on success and failure. Movement Events retain their ordinary signed distances on run, completion, sack, and interception. Incompletion records signed intended depth or null and never contributes to movement. Setup, ending, and conversion-result Events have null Event Yards.
 
 ### Event participants
 
@@ -474,11 +472,7 @@ Named roles are required unless marked optional. None means null.
 | `passIncomplete` | QB | Intended receiver, optional |
 | `sack` | QB | Sacker |
 | `interception` | QB | Interceptor |
-| `fumble` | Fumbling Player | Opponent forcing it, optional |
-| `fumbleRecovered` | None | Recoverer |
-| `fumbleLost` | None | Recoverer |
-| `tackleInbounds`, ordinary | Ball carrier | Tackler |
-| `tackleInbounds`, after recovery | None | None |
+| `tackleInbounds` | Ball carrier | Tackler |
 | `tackleOutbounds` | Ball carrier | Opponent forcing them out |
 | `playerOutbounds` | Ball carrier | None |
 | `twoPointConversionGood` | Scorer | None |
@@ -486,9 +480,7 @@ Named roles are required unless marked optional. None means null.
 
 ### Branch participants
 
-The prefixes below abbreviate complete openings. Each preserves its Play participant assignments through fumbles. H means `snap → handoff → run`; K means `snap → run`; R means `snap → dropback → run`; C means `snap → dropback → passComplete`; S means `snap → dropback → sack`; D means `snap → dropback`. F can be any of H, K, R, C, S, or D.
-
-For F, M is the original runner for H and QB otherwise. Q is the handoff QB for H, receiver for C, sacker for S, and None otherwise. Thus the two fumble rows below each represent all six opening expansions. The rows show zero-movement playerless recovery endings; shared own-recovery expansions also permit signed movement, named endings, another fumble, and success.
+The prefixes below abbreviate complete openings. H means `snap → handoff → run`; K means `snap → run`; R means `snap → dropback → run`; C means `snap → dropback → passComplete`; S means `snap → dropback → sack`; D means `snap → dropback`.
 
 | Branch | Play Main Player | Play Related Player |
 | --- | --- | --- |
@@ -511,8 +503,6 @@ For F, M is the original runner for H and QB otherwise. Q is the handoff QB for 
 | `S → tackleInbounds → twoPointConversionFailed` | QB | Sacker |
 | `D → passIncomplete → twoPointConversionFailed` | QB | Intended receiver, optional |
 | `D → interception → twoPointConversionFailed` | QB | Interceptor |
-| `F → fumble → fumbleRecovered → tackleInbounds → twoPointConversionFailed` | M | Q |
-| `F → fumble → fumbleLost → tackleInbounds → twoPointConversionFailed` | M | Q |
 
 ## Onside Kick
 
@@ -656,6 +646,7 @@ The catalogue uses `rush` with kneel as a branch and includes `onsideKick`. Tran
 
 | Version | Date | Summary of changes |
 | --- | --- | --- |
+| 0.65 | 2026/12/03 | Exclude fumbles from Two Point Conversion; conversion actions end directly in a tackle, boundary, incompletion, interception, or result Event. |
 | 0.64 | 2026/12/02 | Defer recovery statistical allocation to the four-family Metric Reference while retaining recorded movement semantics. |
 | 0.63 | 2026/12/02 | Allow accurate stopped OT completion Clocks and constrain Games to one OT Period. |
 | 0.62 | 2026/12/01 | Represent penalties, Interception/Fumble outcomes, split returns, reduced foul categories, and continuation grouping. |

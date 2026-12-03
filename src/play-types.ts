@@ -42,7 +42,6 @@ function checkActionType({
   let summaryMain: PlayerId | null = null;
   let summaryRelated: PlayerId | null = null;
   let fumbles = 0;
-  let conversionGood = false;
   const other = (team: TeamId) => (team === game.homeTeamId ? game.awayTeamId : game.homeTeamId);
   function fail(message: string): never {
     throw new RangeError(`${play.gameId}:${play.playId} ${play.playType}: ${message}`);
@@ -111,7 +110,7 @@ function checkActionType({
     setup('possessionChange', null, recoverer);
     possession = other(possession);
   }
-  function recoverFumble({ carrier, mode }: { carrier: PlayerId; mode: 'original' | 'return' | 'conversion' }) {
+  function recoverFumble({ carrier, mode }: { carrier: PlayerId; mode: 'original' | 'return' }) {
     if (++fumbles > 2) fail('At most two fumbles are allowed');
     const loss = take('fumble');
     const forcer = loss.relatedPlayerId === null ? null : participant(loss, 'related', other(possession));
@@ -135,7 +134,7 @@ function checkActionType({
     if (name === 'fumbleRecovered') {
       if (recovery.eventYards === null) fail('Own recovery requires signed Event Yards');
       net += (possession === play.possessionTeamId ? 1 : -1) * recovery.eventYards;
-      const scoring = peek() === (mode === 'conversion' ? 'twoPointConversionGood' : 'touchdown');
+      const scoring = peek() === 'touchdown';
       if (recovery.eventYards < 0 && scoring) fail('Backward recovery movement cannot score directly');
       if (situation) {
         const remaining =
@@ -147,17 +146,14 @@ function checkActionType({
         if (remaining >= 100) fail('Own-recovery safeties are excluded');
       }
       if (peek() === 'fumble') {
-        recoverFumble({ carrier: recoverer, mode: mode === 'conversion' ? 'conversion' : 'return' });
-      } else if (mode === 'conversion' && peek() === 'twoPointConversionGood') {
-        setup('twoPointConversionGood', recoverer, null);
-        conversionGood = true;
+        recoverFumble({ carrier: recoverer, mode: 'return' });
       } else if (recovery.eventYards === 0 && peek() === 'tackleInbounds' && events[index]?.mainPlayerId === null) {
         setup('tackleInbounds', null, null);
-      } else ending({ carrier: recoverer, allowTouchdown: mode !== 'conversion' });
+      } else ending({ carrier: recoverer });
       return;
     }
     distance(recovery, null);
-    if (recoveringTeam !== possession && mode !== 'conversion') change(recoverer);
+    if (recoveringTeam !== possession) change(recoverer);
     if (peek() === 'touchback' && mode === 'original' && name === 'fumbleLost') {
       setup('touchback', recoverer, null);
       return;
@@ -383,6 +379,7 @@ function checkActionType({
       }
     }
   } else if (play.playType === 'twoPointConversion') {
+    if (events.some(e => e.eventName === 'fumble')) fail('Two Point Conversion cannot record a fumble');
     const qb = snap();
     summaryMain = qb;
     let carrier = qb;
@@ -402,9 +399,6 @@ function checkActionType({
       } else if (peek() === 'sack') {
         sack(qb);
         canScore = false;
-      } else if (peek() === 'fumble') {
-        recoverFumble({ carrier: qb, mode: 'conversion' });
-        failed = true;
       } else movement('run', qb, null);
     } else {
       if (peek() === 'handoff') {
@@ -418,15 +412,12 @@ function checkActionType({
     if (!failed) {
       if (canScore && peek() === 'twoPointConversionGood') setup('twoPointConversionGood', carrier, null);
       else {
-        if (peek() === 'fumble') recoverFumble({ carrier: carrier, mode: 'conversion' });
-        else {
-          const stopped = ending({ carrier: carrier, allowTouchdown: false });
-          if (!canScore && stopped !== 'tackleInbounds') fail('Sack requires inbounds tackle');
-        }
+        const stopped = ending({ carrier: carrier, allowTouchdown: false });
+        if (!canScore && stopped !== 'tackleInbounds') fail('Sack requires inbounds tackle');
         failed = true;
       }
     }
-    if (failed && !conversionGood) setup('twoPointConversionFailed', null, null);
+    if (failed) setup('twoPointConversionFailed', null, null);
   } else if (play.playType === 'onsideKick') {
     const kick = events[index];
     if (!kick) fail('Missing onside kick');
@@ -750,10 +741,9 @@ export function checkPlayType({
     const priorChange = effective.findIndex(e => e.eventName === 'possessionChange');
     const laterLoss = effective.findIndex((e, i) => i > priorChange && e.eventName === 'fumbleLost');
     if (
-      !conversion &&
-      ((priorChange >= 0 && laterLoss > priorChange) ||
-        (['kickoff', 'punt', 'fieldGoal', 'onsideKick'].includes(inferred) &&
-          effective.some(e => e.eventName === 'fumbleLost')))
+      (priorChange >= 0 && laterLoss > priorChange) ||
+      (['kickoff', 'punt', 'fieldGoal', 'onsideKick'].includes(inferred) &&
+        effective.some(e => e.eventName === 'fumbleLost'))
     )
       fail('Lost fumble during return requires a separate Fumble Play');
     let main = historical?.summaryMain ?? null;

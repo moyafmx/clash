@@ -131,24 +131,6 @@ export const modelAdjustmentCases: Example[] = [
     expectedGain: null,
   },
   {
-    playType: 'twoPointConversion',
-    branch: ['snap', 'dropback', 'fumble', 'fumbleRecovered', 'twoPointConversionGood'],
-    caseOptions: { eventYards: { 2: -5, 3: 7 } },
-    expectedGain: null,
-  },
-  {
-    playType: 'twoPointConversion',
-    branch: ['snap', 'run', 'fumble', 'fumbleRecovered', 'tackleAssist', 'tackleInbounds', 'twoPointConversionFailed'],
-    caseOptions: { eventYards: { 1: 0, 3: 1 }, namedRecoveryTackles: true },
-    expectedGain: null,
-  },
-  {
-    playType: 'twoPointConversion',
-    branch: ['snap', 'run', 'fumble', 'fumbleRecovered', 'fumble', 'fumbleRecovered', 'twoPointConversionGood'],
-    caseOptions: { eventYards: { 1: 0, 3: 1, 5: 1 } },
-    expectedGain: null,
-  },
-  {
     playType: 'rush',
     branch: ['snap', 'run', 'fumble', 'fumbleRecovered', 'touchdown'],
     caseOptions: { eventYards: { 3: 52 } },
@@ -235,18 +217,6 @@ export const modelAdjustmentCases: Example[] = [
       'playerOutbounds',
     ],
     caseOptions: { eventYards: { 7: -3 } },
-    expectedGain: null,
-  },
-  {
-    playType: 'twoPointConversion',
-    branch: ['snap', 'run', 'fumble', 'fumbleRecovered', 'tackleInbounds', 'twoPointConversionFailed'],
-    caseOptions: { eventYards: { 3: -3 }, namedRecoveryTackles: true },
-    expectedGain: null,
-  },
-  {
-    playType: 'twoPointConversion',
-    branch: ['snap', 'run', 'fumble', 'fumbleRecovered', 'fumble', 'fumbleRecovered', 'twoPointConversionGood'],
-    caseOptions: { eventYards: { 1: 0, 3: -1, 5: 3 } },
     expectedGain: null,
   },
 ];

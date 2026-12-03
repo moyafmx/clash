@@ -68,11 +68,7 @@ export function documentedBranches(type: PlayType): string[][] {
     BReturn: ['snap → punt → puntBlocked → puntLost → possessionChange → puntReturn'],
     BR: ['snap → fieldGoalKick → fieldGoalBlocked → fieldGoalLost → possessionChange → fieldGoalReturn'],
     F:
-      type === 'onsideKick'
-        ? ['onsideKick → onsideKickFailed → possessionChange → onsideKickReturn']
-        : type === 'twoPointConversion'
-          ? ['H', 'K', 'R', 'C', 'S', 'D']
-          : ['C', 'K', 'D'],
+      type === 'onsideKick' ? ['onsideKick → onsideKickFailed → possessionChange → onsideKickReturn'] : ['C', 'K', 'D'],
   };
   function expand(tokens: string[]): string[][] {
     const [first, ...rest] = tokens;
@@ -131,12 +127,7 @@ export function makePlayCase(
       related = qb;
     } else if (name === 'run') {
       m = carrier;
-      gain =
-        type === 'twoPointConversion'
-          ? sequence.includes('twoPointConversionGood') && !sequence.includes('fumble')
-            ? 2
-            : 1
-          : 8;
+      gain = type === 'twoPointConversion' ? (sequence.includes('twoPointConversionGood') ? 2 : 1) : 8;
     } else if (name === 'kneel') {
       m = qb;
       gain = -1;
@@ -146,12 +137,7 @@ export function makePlayCase(
       carrier = r;
       main = qb;
       related = r;
-      gain =
-        type === 'twoPointConversion'
-          ? sequence.includes('twoPointConversionGood') && !sequence.includes('fumble')
-            ? 2
-            : 1
-          : 8;
+      gain = type === 'twoPointConversion' ? (sequence.includes('twoPointConversionGood') ? 2 : 1) : 8;
     } else if (name === 'passIncomplete') {
       m = qb;
       r = id('runner');
