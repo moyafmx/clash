@@ -146,74 +146,8 @@ export interface TeamMetrics {
   forcedFumbles: number;
   fumbleRecoveries: number;
   safeties: number;
-  unassignedPassAttempts: number;
-  unassignedPassCompletions: number;
-  unassignedPassYards: number;
-  unassignedPassTouchdowns: number;
-  unassignedInterceptionsThrown: number;
-  unassignedPassLong: number | null;
-  unassignedSacked: number;
-  unassignedSackedYards: number;
-  unassignedRushAttempts: number;
-  unassignedRushYards: number;
-  unassignedRushTouchdowns: number;
-  unassignedRushLong: number | null;
-  unassignedFumbles: number;
-  unassignedFumblesLost: number;
-  unassignedKickReturns: number;
-  unassignedKickReturnYards: number;
-  unassignedKickReturnTouchdowns: number;
-  unassignedKickReturnLong: number | null;
-  unassignedPuntReturns: number;
-  unassignedPuntReturnYards: number;
-  unassignedPuntReturnTouchdowns: number;
-  unassignedPuntReturnLong: number | null;
-  unassignedInterceptionReturnYards: number;
-  unassignedInterceptionReturnTouchdowns: number;
-  unassignedInterceptionReturnLong: number | null;
-  unassignedFumbleReturns: number;
-  unassignedFumbleReturnYards: number;
-  unassignedFumbleReturnTouchdowns: number;
-  unassignedFumbleReturnLong: number | null;
-  unassignedFieldGoalReturns: number;
-  unassignedFieldGoalReturnYards: number;
-  unassignedFieldGoalReturnTouchdowns: number;
-  unassignedFieldGoalReturnLong: number | null;
-  unassignedFgAttempts0To19: number;
-  unassignedFgMade0To19: number;
-  unassignedFgAttempts20To29: number;
-  unassignedFgMade20To29: number;
-  unassignedFgAttempts30To39: number;
-  unassignedFgMade30To39: number;
-  unassignedFgAttempts40To49: number;
-  unassignedFgMade40To49: number;
-  unassignedFgAttempts50Plus: number;
-  unassignedFgMade50Plus: number;
-  unassignedFgBlocked: number;
-  unassignedFgLong: number | null;
-  unassignedXpAttempts: number;
-  unassignedXpMade: number;
-  unassignedKickoffs: number;
-  unassignedKickoffYards: number;
-  unassignedKickoffTouchbacks: number;
-  unassignedOnsideKicks: number;
-  unassignedOnsideKicksRecovered: number;
-  unassignedPunts: number;
-  unassignedPuntYards: number;
-  unassignedPuntLong: number | null;
-  unassignedPuntsInside20: number;
-  unassignedPuntTouchbacks: number;
-  unassignedPuntsBlocked: number;
-  unassignedFairCatches: number;
   unassignedPenalties: number;
   unassignedPenaltyYards: number;
-  unassignedTacklesSolo: number;
-  unassignedTacklesAssisted: number;
-  unassignedTacklesForLoss: number;
-  unassignedSacks: number;
-  unassignedInterceptions: number;
-  unassignedForcedFumbles: number;
-  unassignedFumbleRecoveries: number;
   unassignedSafeties: number;
   netPassYards: number;
   totalYards: number;
@@ -378,74 +312,8 @@ export interface TeamMetricRow {
   forced_fumbles: number;
   fumble_recoveries: number;
   safeties: number;
-  unassigned_pass_attempts: number;
-  unassigned_pass_completions: number;
-  unassigned_pass_yards: number;
-  unassigned_pass_touchdowns: number;
-  unassigned_interceptions_thrown: number;
-  unassigned_pass_long: number | null;
-  unassigned_sacked: number;
-  unassigned_sacked_yards: number;
-  unassigned_rush_attempts: number;
-  unassigned_rush_yards: number;
-  unassigned_rush_touchdowns: number;
-  unassigned_rush_long: number | null;
-  unassigned_fumbles: number;
-  unassigned_fumbles_lost: number;
-  unassigned_kick_returns: number;
-  unassigned_kick_return_yards: number;
-  unassigned_kick_return_touchdowns: number;
-  unassigned_kick_return_long: number | null;
-  unassigned_punt_returns: number;
-  unassigned_punt_return_yards: number;
-  unassigned_punt_return_touchdowns: number;
-  unassigned_punt_return_long: number | null;
-  unassigned_interception_return_yards: number;
-  unassigned_interception_return_touchdowns: number;
-  unassigned_interception_return_long: number | null;
-  unassigned_fumble_returns: number;
-  unassigned_fumble_return_yards: number;
-  unassigned_fumble_return_touchdowns: number;
-  unassigned_fumble_return_long: number | null;
-  unassigned_field_goal_returns: number;
-  unassigned_field_goal_return_yards: number;
-  unassigned_field_goal_return_touchdowns: number;
-  unassigned_field_goal_return_long: number | null;
-  unassigned_fg_attempts_0_19: number;
-  unassigned_fg_made_0_19: number;
-  unassigned_fg_attempts_20_29: number;
-  unassigned_fg_made_20_29: number;
-  unassigned_fg_attempts_30_39: number;
-  unassigned_fg_made_30_39: number;
-  unassigned_fg_attempts_40_49: number;
-  unassigned_fg_made_40_49: number;
-  unassigned_fg_attempts_50_plus: number;
-  unassigned_fg_made_50_plus: number;
-  unassigned_fg_blocked: number;
-  unassigned_fg_long: number | null;
-  unassigned_xp_attempts: number;
-  unassigned_xp_made: number;
-  unassigned_kickoffs: number;
-  unassigned_kickoff_yards: number;
-  unassigned_kickoff_touchbacks: number;
-  unassigned_onside_kicks: number;
-  unassigned_onside_kicks_recovered: number;
-  unassigned_punts: number;
-  unassigned_punt_yards: number;
-  unassigned_punt_long: number | null;
-  unassigned_punts_inside_20: number;
-  unassigned_punt_touchbacks: number;
-  unassigned_punts_blocked: number;
-  unassigned_fair_catches: number;
   unassigned_penalties: number;
   unassigned_penalty_yards: number;
-  unassigned_tackles_solo: number;
-  unassigned_tackles_assisted: number;
-  unassigned_tackles_for_loss: number;
-  unassigned_sacks: number;
-  unassigned_interceptions: number;
-  unassigned_forced_fumbles: number;
-  unassigned_fumble_recoveries: number;
   unassigned_safeties: number;
   net_pass_yards: number;
   total_yards: number;
@@ -703,74 +571,8 @@ export function teamMetricsToRow(stats: TeamMetrics): TeamMetricRow {
     forced_fumbles: stats.forcedFumbles,
     fumble_recoveries: stats.fumbleRecoveries,
     safeties: stats.safeties,
-    unassigned_pass_attempts: stats.unassignedPassAttempts,
-    unassigned_pass_completions: stats.unassignedPassCompletions,
-    unassigned_pass_yards: stats.unassignedPassYards,
-    unassigned_pass_touchdowns: stats.unassignedPassTouchdowns,
-    unassigned_interceptions_thrown: stats.unassignedInterceptionsThrown,
-    unassigned_pass_long: stats.unassignedPassLong,
-    unassigned_sacked: stats.unassignedSacked,
-    unassigned_sacked_yards: stats.unassignedSackedYards,
-    unassigned_rush_attempts: stats.unassignedRushAttempts,
-    unassigned_rush_yards: stats.unassignedRushYards,
-    unassigned_rush_touchdowns: stats.unassignedRushTouchdowns,
-    unassigned_rush_long: stats.unassignedRushLong,
-    unassigned_fumbles: stats.unassignedFumbles,
-    unassigned_fumbles_lost: stats.unassignedFumblesLost,
-    unassigned_kick_returns: stats.unassignedKickReturns,
-    unassigned_kick_return_yards: stats.unassignedKickReturnYards,
-    unassigned_kick_return_touchdowns: stats.unassignedKickReturnTouchdowns,
-    unassigned_kick_return_long: stats.unassignedKickReturnLong,
-    unassigned_punt_returns: stats.unassignedPuntReturns,
-    unassigned_punt_return_yards: stats.unassignedPuntReturnYards,
-    unassigned_punt_return_touchdowns: stats.unassignedPuntReturnTouchdowns,
-    unassigned_punt_return_long: stats.unassignedPuntReturnLong,
-    unassigned_interception_return_yards: stats.unassignedInterceptionReturnYards,
-    unassigned_interception_return_touchdowns: stats.unassignedInterceptionReturnTouchdowns,
-    unassigned_interception_return_long: stats.unassignedInterceptionReturnLong,
-    unassigned_fumble_returns: stats.unassignedFumbleReturns,
-    unassigned_fumble_return_yards: stats.unassignedFumbleReturnYards,
-    unassigned_fumble_return_touchdowns: stats.unassignedFumbleReturnTouchdowns,
-    unassigned_fumble_return_long: stats.unassignedFumbleReturnLong,
-    unassigned_field_goal_returns: stats.unassignedFieldGoalReturns,
-    unassigned_field_goal_return_yards: stats.unassignedFieldGoalReturnYards,
-    unassigned_field_goal_return_touchdowns: stats.unassignedFieldGoalReturnTouchdowns,
-    unassigned_field_goal_return_long: stats.unassignedFieldGoalReturnLong,
-    unassigned_fg_attempts_0_19: stats.unassignedFgAttempts0To19,
-    unassigned_fg_made_0_19: stats.unassignedFgMade0To19,
-    unassigned_fg_attempts_20_29: stats.unassignedFgAttempts20To29,
-    unassigned_fg_made_20_29: stats.unassignedFgMade20To29,
-    unassigned_fg_attempts_30_39: stats.unassignedFgAttempts30To39,
-    unassigned_fg_made_30_39: stats.unassignedFgMade30To39,
-    unassigned_fg_attempts_40_49: stats.unassignedFgAttempts40To49,
-    unassigned_fg_made_40_49: stats.unassignedFgMade40To49,
-    unassigned_fg_attempts_50_plus: stats.unassignedFgAttempts50Plus,
-    unassigned_fg_made_50_plus: stats.unassignedFgMade50Plus,
-    unassigned_fg_blocked: stats.unassignedFgBlocked,
-    unassigned_fg_long: stats.unassignedFgLong,
-    unassigned_xp_attempts: stats.unassignedXpAttempts,
-    unassigned_xp_made: stats.unassignedXpMade,
-    unassigned_kickoffs: stats.unassignedKickoffs,
-    unassigned_kickoff_yards: stats.unassignedKickoffYards,
-    unassigned_kickoff_touchbacks: stats.unassignedKickoffTouchbacks,
-    unassigned_onside_kicks: stats.unassignedOnsideKicks,
-    unassigned_onside_kicks_recovered: stats.unassignedOnsideKicksRecovered,
-    unassigned_punts: stats.unassignedPunts,
-    unassigned_punt_yards: stats.unassignedPuntYards,
-    unassigned_punt_long: stats.unassignedPuntLong,
-    unassigned_punts_inside_20: stats.unassignedPuntsInside20,
-    unassigned_punt_touchbacks: stats.unassignedPuntTouchbacks,
-    unassigned_punts_blocked: stats.unassignedPuntsBlocked,
-    unassigned_fair_catches: stats.unassignedFairCatches,
     unassigned_penalties: stats.unassignedPenalties,
     unassigned_penalty_yards: stats.unassignedPenaltyYards,
-    unassigned_tackles_solo: stats.unassignedTacklesSolo,
-    unassigned_tackles_assisted: stats.unassignedTacklesAssisted,
-    unassigned_tackles_for_loss: stats.unassignedTacklesForLoss,
-    unassigned_sacks: stats.unassignedSacks,
-    unassigned_interceptions: stats.unassignedInterceptions,
-    unassigned_forced_fumbles: stats.unassignedForcedFumbles,
-    unassigned_fumble_recoveries: stats.unassignedFumbleRecoveries,
     unassigned_safeties: stats.unassignedSafeties,
     net_pass_yards: stats.netPassYards,
     total_yards: stats.totalYards,
@@ -939,74 +741,8 @@ export function teamMetricsFromRow(data: Record<string, unknown>): Record<string
     forcedFumbles: data.forced_fumbles,
     fumbleRecoveries: data.fumble_recoveries,
     safeties: data.safeties,
-    unassignedPassAttempts: data.unassigned_pass_attempts,
-    unassignedPassCompletions: data.unassigned_pass_completions,
-    unassignedPassYards: data.unassigned_pass_yards,
-    unassignedPassTouchdowns: data.unassigned_pass_touchdowns,
-    unassignedInterceptionsThrown: data.unassigned_interceptions_thrown,
-    unassignedPassLong: data.unassigned_pass_long,
-    unassignedSacked: data.unassigned_sacked,
-    unassignedSackedYards: data.unassigned_sacked_yards,
-    unassignedRushAttempts: data.unassigned_rush_attempts,
-    unassignedRushYards: data.unassigned_rush_yards,
-    unassignedRushTouchdowns: data.unassigned_rush_touchdowns,
-    unassignedRushLong: data.unassigned_rush_long,
-    unassignedFumbles: data.unassigned_fumbles,
-    unassignedFumblesLost: data.unassigned_fumbles_lost,
-    unassignedKickReturns: data.unassigned_kick_returns,
-    unassignedKickReturnYards: data.unassigned_kick_return_yards,
-    unassignedKickReturnTouchdowns: data.unassigned_kick_return_touchdowns,
-    unassignedKickReturnLong: data.unassigned_kick_return_long,
-    unassignedPuntReturns: data.unassigned_punt_returns,
-    unassignedPuntReturnYards: data.unassigned_punt_return_yards,
-    unassignedPuntReturnTouchdowns: data.unassigned_punt_return_touchdowns,
-    unassignedPuntReturnLong: data.unassigned_punt_return_long,
-    unassignedInterceptionReturnYards: data.unassigned_interception_return_yards,
-    unassignedInterceptionReturnTouchdowns: data.unassigned_interception_return_touchdowns,
-    unassignedInterceptionReturnLong: data.unassigned_interception_return_long,
-    unassignedFumbleReturns: data.unassigned_fumble_returns,
-    unassignedFumbleReturnYards: data.unassigned_fumble_return_yards,
-    unassignedFumbleReturnTouchdowns: data.unassigned_fumble_return_touchdowns,
-    unassignedFumbleReturnLong: data.unassigned_fumble_return_long,
-    unassignedFieldGoalReturns: data.unassigned_field_goal_returns,
-    unassignedFieldGoalReturnYards: data.unassigned_field_goal_return_yards,
-    unassignedFieldGoalReturnTouchdowns: data.unassigned_field_goal_return_touchdowns,
-    unassignedFieldGoalReturnLong: data.unassigned_field_goal_return_long,
-    unassignedFgAttempts0To19: data.unassigned_fg_attempts_0_19,
-    unassignedFgMade0To19: data.unassigned_fg_made_0_19,
-    unassignedFgAttempts20To29: data.unassigned_fg_attempts_20_29,
-    unassignedFgMade20To29: data.unassigned_fg_made_20_29,
-    unassignedFgAttempts30To39: data.unassigned_fg_attempts_30_39,
-    unassignedFgMade30To39: data.unassigned_fg_made_30_39,
-    unassignedFgAttempts40To49: data.unassigned_fg_attempts_40_49,
-    unassignedFgMade40To49: data.unassigned_fg_made_40_49,
-    unassignedFgAttempts50Plus: data.unassigned_fg_attempts_50_plus,
-    unassignedFgMade50Plus: data.unassigned_fg_made_50_plus,
-    unassignedFgBlocked: data.unassigned_fg_blocked,
-    unassignedFgLong: data.unassigned_fg_long,
-    unassignedXpAttempts: data.unassigned_xp_attempts,
-    unassignedXpMade: data.unassigned_xp_made,
-    unassignedKickoffs: data.unassigned_kickoffs,
-    unassignedKickoffYards: data.unassigned_kickoff_yards,
-    unassignedKickoffTouchbacks: data.unassigned_kickoff_touchbacks,
-    unassignedOnsideKicks: data.unassigned_onside_kicks,
-    unassignedOnsideKicksRecovered: data.unassigned_onside_kicks_recovered,
-    unassignedPunts: data.unassigned_punts,
-    unassignedPuntYards: data.unassigned_punt_yards,
-    unassignedPuntLong: data.unassigned_punt_long,
-    unassignedPuntsInside20: data.unassigned_punts_inside_20,
-    unassignedPuntTouchbacks: data.unassigned_punt_touchbacks,
-    unassignedPuntsBlocked: data.unassigned_punts_blocked,
-    unassignedFairCatches: data.unassigned_fair_catches,
     unassignedPenalties: data.unassigned_penalties,
     unassignedPenaltyYards: data.unassigned_penalty_yards,
-    unassignedTacklesSolo: data.unassigned_tackles_solo,
-    unassignedTacklesAssisted: data.unassigned_tackles_assisted,
-    unassignedTacklesForLoss: data.unassigned_tackles_for_loss,
-    unassignedSacks: data.unassigned_sacks,
-    unassignedInterceptions: data.unassigned_interceptions,
-    unassignedForcedFumbles: data.unassigned_forced_fumbles,
-    unassignedFumbleRecoveries: data.unassigned_fumble_recoveries,
     unassignedSafeties: data.unassigned_safeties,
     netPassYards: data.net_pass_yards,
     totalYards: data.total_yards,
@@ -1398,163 +1134,10 @@ export function parseTeamMetrics(data: Record<string, unknown>): TeamMetrics {
   if (!integer(fumbleRecoveries, 0)) throw new TypeError('Invalid game metric: fumbleRecoveries');
   const safeties = data.safeties;
   if (!integer(safeties, 0)) throw new TypeError('Invalid game metric: safeties');
-  const unassignedPassAttempts = data.unassignedPassAttempts;
-  if (!integer(unassignedPassAttempts, 0)) throw new TypeError('Invalid game metric: unassignedPassAttempts');
-  const unassignedPassCompletions = data.unassignedPassCompletions;
-  if (!integer(unassignedPassCompletions, 0)) throw new TypeError('Invalid game metric: unassignedPassCompletions');
-  const unassignedPassYards = data.unassignedPassYards;
-  if (!integer(unassignedPassYards, -2147483648)) throw new TypeError('Invalid game metric: unassignedPassYards');
-  const unassignedPassTouchdowns = data.unassignedPassTouchdowns;
-  if (!integer(unassignedPassTouchdowns, 0)) throw new TypeError('Invalid game metric: unassignedPassTouchdowns');
-  const unassignedInterceptionsThrown = data.unassignedInterceptionsThrown;
-  if (!integer(unassignedInterceptionsThrown, 0))
-    throw new TypeError('Invalid game metric: unassignedInterceptionsThrown');
-  const unassignedPassLong = data.unassignedPassLong;
-  if (unassignedPassLong !== null && !integer(unassignedPassLong, -2147483648))
-    throw new TypeError('Invalid game metric: unassignedPassLong');
-  const unassignedSacked = data.unassignedSacked;
-  if (!integer(unassignedSacked, 0)) throw new TypeError('Invalid game metric: unassignedSacked');
-  const unassignedSackedYards = data.unassignedSackedYards;
-  if (!integer(unassignedSackedYards, 0)) throw new TypeError('Invalid game metric: unassignedSackedYards');
-  const unassignedRushAttempts = data.unassignedRushAttempts;
-  if (!integer(unassignedRushAttempts, 0)) throw new TypeError('Invalid game metric: unassignedRushAttempts');
-  const unassignedRushYards = data.unassignedRushYards;
-  if (!integer(unassignedRushYards, -2147483648)) throw new TypeError('Invalid game metric: unassignedRushYards');
-  const unassignedRushTouchdowns = data.unassignedRushTouchdowns;
-  if (!integer(unassignedRushTouchdowns, 0)) throw new TypeError('Invalid game metric: unassignedRushTouchdowns');
-  const unassignedRushLong = data.unassignedRushLong;
-  if (unassignedRushLong !== null && !integer(unassignedRushLong, -2147483648))
-    throw new TypeError('Invalid game metric: unassignedRushLong');
-  const unassignedFumbles = data.unassignedFumbles;
-  if (!integer(unassignedFumbles, 0)) throw new TypeError('Invalid game metric: unassignedFumbles');
-  const unassignedFumblesLost = data.unassignedFumblesLost;
-  if (!integer(unassignedFumblesLost, 0)) throw new TypeError('Invalid game metric: unassignedFumblesLost');
-  const unassignedKickReturns = data.unassignedKickReturns;
-  if (!integer(unassignedKickReturns, 0)) throw new TypeError('Invalid game metric: unassignedKickReturns');
-  const unassignedKickReturnYards = data.unassignedKickReturnYards;
-  if (!integer(unassignedKickReturnYards, -2147483648))
-    throw new TypeError('Invalid game metric: unassignedKickReturnYards');
-  const unassignedKickReturnTouchdowns = data.unassignedKickReturnTouchdowns;
-  if (!integer(unassignedKickReturnTouchdowns, 0))
-    throw new TypeError('Invalid game metric: unassignedKickReturnTouchdowns');
-  const unassignedKickReturnLong = data.unassignedKickReturnLong;
-  if (unassignedKickReturnLong !== null && !integer(unassignedKickReturnLong, -2147483648))
-    throw new TypeError('Invalid game metric: unassignedKickReturnLong');
-  const unassignedPuntReturns = data.unassignedPuntReturns;
-  if (!integer(unassignedPuntReturns, 0)) throw new TypeError('Invalid game metric: unassignedPuntReturns');
-  const unassignedPuntReturnYards = data.unassignedPuntReturnYards;
-  if (!integer(unassignedPuntReturnYards, -2147483648))
-    throw new TypeError('Invalid game metric: unassignedPuntReturnYards');
-  const unassignedPuntReturnTouchdowns = data.unassignedPuntReturnTouchdowns;
-  if (!integer(unassignedPuntReturnTouchdowns, 0))
-    throw new TypeError('Invalid game metric: unassignedPuntReturnTouchdowns');
-  const unassignedPuntReturnLong = data.unassignedPuntReturnLong;
-  if (unassignedPuntReturnLong !== null && !integer(unassignedPuntReturnLong, -2147483648))
-    throw new TypeError('Invalid game metric: unassignedPuntReturnLong');
-  const unassignedInterceptionReturnYards = data.unassignedInterceptionReturnYards;
-  if (!integer(unassignedInterceptionReturnYards, -2147483648))
-    throw new TypeError('Invalid game metric: unassignedInterceptionReturnYards');
-  const unassignedInterceptionReturnTouchdowns = data.unassignedInterceptionReturnTouchdowns;
-  if (!integer(unassignedInterceptionReturnTouchdowns, 0))
-    throw new TypeError('Invalid game metric: unassignedInterceptionReturnTouchdowns');
-  const unassignedInterceptionReturnLong = data.unassignedInterceptionReturnLong;
-  if (unassignedInterceptionReturnLong !== null && !integer(unassignedInterceptionReturnLong, -2147483648))
-    throw new TypeError('Invalid game metric: unassignedInterceptionReturnLong');
-  const unassignedFumbleReturns = data.unassignedFumbleReturns;
-  if (!integer(unassignedFumbleReturns, 0)) throw new TypeError('Invalid game metric: unassignedFumbleReturns');
-  const unassignedFumbleReturnYards = data.unassignedFumbleReturnYards;
-  if (!integer(unassignedFumbleReturnYards, -2147483648))
-    throw new TypeError('Invalid game metric: unassignedFumbleReturnYards');
-  const unassignedFumbleReturnTouchdowns = data.unassignedFumbleReturnTouchdowns;
-  if (!integer(unassignedFumbleReturnTouchdowns, 0))
-    throw new TypeError('Invalid game metric: unassignedFumbleReturnTouchdowns');
-  const unassignedFumbleReturnLong = data.unassignedFumbleReturnLong;
-  if (unassignedFumbleReturnLong !== null && !integer(unassignedFumbleReturnLong, -2147483648))
-    throw new TypeError('Invalid game metric: unassignedFumbleReturnLong');
-  const unassignedFieldGoalReturns = data.unassignedFieldGoalReturns;
-  if (!integer(unassignedFieldGoalReturns, 0)) throw new TypeError('Invalid game metric: unassignedFieldGoalReturns');
-  const unassignedFieldGoalReturnYards = data.unassignedFieldGoalReturnYards;
-  if (!integer(unassignedFieldGoalReturnYards, -2147483648))
-    throw new TypeError('Invalid game metric: unassignedFieldGoalReturnYards');
-  const unassignedFieldGoalReturnTouchdowns = data.unassignedFieldGoalReturnTouchdowns;
-  if (!integer(unassignedFieldGoalReturnTouchdowns, 0))
-    throw new TypeError('Invalid game metric: unassignedFieldGoalReturnTouchdowns');
-  const unassignedFieldGoalReturnLong = data.unassignedFieldGoalReturnLong;
-  if (unassignedFieldGoalReturnLong !== null && !integer(unassignedFieldGoalReturnLong, -2147483648))
-    throw new TypeError('Invalid game metric: unassignedFieldGoalReturnLong');
-  const unassignedFgAttempts0To19 = data.unassignedFgAttempts0To19;
-  if (!integer(unassignedFgAttempts0To19, 0)) throw new TypeError('Invalid game metric: unassignedFgAttempts0To19');
-  const unassignedFgMade0To19 = data.unassignedFgMade0To19;
-  if (!integer(unassignedFgMade0To19, 0)) throw new TypeError('Invalid game metric: unassignedFgMade0To19');
-  const unassignedFgAttempts20To29 = data.unassignedFgAttempts20To29;
-  if (!integer(unassignedFgAttempts20To29, 0)) throw new TypeError('Invalid game metric: unassignedFgAttempts20To29');
-  const unassignedFgMade20To29 = data.unassignedFgMade20To29;
-  if (!integer(unassignedFgMade20To29, 0)) throw new TypeError('Invalid game metric: unassignedFgMade20To29');
-  const unassignedFgAttempts30To39 = data.unassignedFgAttempts30To39;
-  if (!integer(unassignedFgAttempts30To39, 0)) throw new TypeError('Invalid game metric: unassignedFgAttempts30To39');
-  const unassignedFgMade30To39 = data.unassignedFgMade30To39;
-  if (!integer(unassignedFgMade30To39, 0)) throw new TypeError('Invalid game metric: unassignedFgMade30To39');
-  const unassignedFgAttempts40To49 = data.unassignedFgAttempts40To49;
-  if (!integer(unassignedFgAttempts40To49, 0)) throw new TypeError('Invalid game metric: unassignedFgAttempts40To49');
-  const unassignedFgMade40To49 = data.unassignedFgMade40To49;
-  if (!integer(unassignedFgMade40To49, 0)) throw new TypeError('Invalid game metric: unassignedFgMade40To49');
-  const unassignedFgAttempts50Plus = data.unassignedFgAttempts50Plus;
-  if (!integer(unassignedFgAttempts50Plus, 0)) throw new TypeError('Invalid game metric: unassignedFgAttempts50Plus');
-  const unassignedFgMade50Plus = data.unassignedFgMade50Plus;
-  if (!integer(unassignedFgMade50Plus, 0)) throw new TypeError('Invalid game metric: unassignedFgMade50Plus');
-  const unassignedFgBlocked = data.unassignedFgBlocked;
-  if (!integer(unassignedFgBlocked, 0)) throw new TypeError('Invalid game metric: unassignedFgBlocked');
-  const unassignedFgLong = data.unassignedFgLong;
-  if (unassignedFgLong !== null && !integer(unassignedFgLong, -2147483648))
-    throw new TypeError('Invalid game metric: unassignedFgLong');
-  const unassignedXpAttempts = data.unassignedXpAttempts;
-  if (!integer(unassignedXpAttempts, 0)) throw new TypeError('Invalid game metric: unassignedXpAttempts');
-  const unassignedXpMade = data.unassignedXpMade;
-  if (!integer(unassignedXpMade, 0)) throw new TypeError('Invalid game metric: unassignedXpMade');
-  const unassignedKickoffs = data.unassignedKickoffs;
-  if (!integer(unassignedKickoffs, 0)) throw new TypeError('Invalid game metric: unassignedKickoffs');
-  const unassignedKickoffYards = data.unassignedKickoffYards;
-  if (!integer(unassignedKickoffYards, -2147483648)) throw new TypeError('Invalid game metric: unassignedKickoffYards');
-  const unassignedKickoffTouchbacks = data.unassignedKickoffTouchbacks;
-  if (!integer(unassignedKickoffTouchbacks, 0)) throw new TypeError('Invalid game metric: unassignedKickoffTouchbacks');
-  const unassignedOnsideKicks = data.unassignedOnsideKicks;
-  if (!integer(unassignedOnsideKicks, 0)) throw new TypeError('Invalid game metric: unassignedOnsideKicks');
-  const unassignedOnsideKicksRecovered = data.unassignedOnsideKicksRecovered;
-  if (!integer(unassignedOnsideKicksRecovered, 0))
-    throw new TypeError('Invalid game metric: unassignedOnsideKicksRecovered');
-  const unassignedPunts = data.unassignedPunts;
-  if (!integer(unassignedPunts, 0)) throw new TypeError('Invalid game metric: unassignedPunts');
-  const unassignedPuntYards = data.unassignedPuntYards;
-  if (!integer(unassignedPuntYards, -2147483648)) throw new TypeError('Invalid game metric: unassignedPuntYards');
-  const unassignedPuntLong = data.unassignedPuntLong;
-  if (unassignedPuntLong !== null && !integer(unassignedPuntLong, -2147483648))
-    throw new TypeError('Invalid game metric: unassignedPuntLong');
-  const unassignedPuntsInside20 = data.unassignedPuntsInside20;
-  if (!integer(unassignedPuntsInside20, 0)) throw new TypeError('Invalid game metric: unassignedPuntsInside20');
-  const unassignedPuntTouchbacks = data.unassignedPuntTouchbacks;
-  if (!integer(unassignedPuntTouchbacks, 0)) throw new TypeError('Invalid game metric: unassignedPuntTouchbacks');
-  const unassignedPuntsBlocked = data.unassignedPuntsBlocked;
-  if (!integer(unassignedPuntsBlocked, 0)) throw new TypeError('Invalid game metric: unassignedPuntsBlocked');
-  const unassignedFairCatches = data.unassignedFairCatches;
-  if (!integer(unassignedFairCatches, 0)) throw new TypeError('Invalid game metric: unassignedFairCatches');
   const unassignedPenalties = data.unassignedPenalties;
   if (!integer(unassignedPenalties, 0)) throw new TypeError('Invalid game metric: unassignedPenalties');
   const unassignedPenaltyYards = data.unassignedPenaltyYards;
   if (!integer(unassignedPenaltyYards, 0)) throw new TypeError('Invalid game metric: unassignedPenaltyYards');
-  const unassignedTacklesSolo = data.unassignedTacklesSolo;
-  if (!integer(unassignedTacklesSolo, 0)) throw new TypeError('Invalid game metric: unassignedTacklesSolo');
-  const unassignedTacklesAssisted = data.unassignedTacklesAssisted;
-  if (!integer(unassignedTacklesAssisted, 0)) throw new TypeError('Invalid game metric: unassignedTacklesAssisted');
-  const unassignedTacklesForLoss = data.unassignedTacklesForLoss;
-  if (!integer(unassignedTacklesForLoss, 0)) throw new TypeError('Invalid game metric: unassignedTacklesForLoss');
-  const unassignedSacks = data.unassignedSacks;
-  if (!integer(unassignedSacks, 0)) throw new TypeError('Invalid game metric: unassignedSacks');
-  const unassignedInterceptions = data.unassignedInterceptions;
-  if (!integer(unassignedInterceptions, 0)) throw new TypeError('Invalid game metric: unassignedInterceptions');
-  const unassignedForcedFumbles = data.unassignedForcedFumbles;
-  if (!integer(unassignedForcedFumbles, 0)) throw new TypeError('Invalid game metric: unassignedForcedFumbles');
-  const unassignedFumbleRecoveries = data.unassignedFumbleRecoveries;
-  if (!integer(unassignedFumbleRecoveries, 0)) throw new TypeError('Invalid game metric: unassignedFumbleRecoveries');
   const unassignedSafeties = data.unassignedSafeties;
   if (!integer(unassignedSafeties, 0)) throw new TypeError('Invalid game metric: unassignedSafeties');
   const netPassYards = data.netPassYards;
@@ -1659,74 +1242,8 @@ export function parseTeamMetrics(data: Record<string, unknown>): TeamMetrics {
     forcedFumbles,
     fumbleRecoveries,
     safeties,
-    unassignedPassAttempts,
-    unassignedPassCompletions,
-    unassignedPassYards,
-    unassignedPassTouchdowns,
-    unassignedInterceptionsThrown,
-    unassignedPassLong,
-    unassignedSacked,
-    unassignedSackedYards,
-    unassignedRushAttempts,
-    unassignedRushYards,
-    unassignedRushTouchdowns,
-    unassignedRushLong,
-    unassignedFumbles,
-    unassignedFumblesLost,
-    unassignedKickReturns,
-    unassignedKickReturnYards,
-    unassignedKickReturnTouchdowns,
-    unassignedKickReturnLong,
-    unassignedPuntReturns,
-    unassignedPuntReturnYards,
-    unassignedPuntReturnTouchdowns,
-    unassignedPuntReturnLong,
-    unassignedInterceptionReturnYards,
-    unassignedInterceptionReturnTouchdowns,
-    unassignedInterceptionReturnLong,
-    unassignedFumbleReturns,
-    unassignedFumbleReturnYards,
-    unassignedFumbleReturnTouchdowns,
-    unassignedFumbleReturnLong,
-    unassignedFieldGoalReturns,
-    unassignedFieldGoalReturnYards,
-    unassignedFieldGoalReturnTouchdowns,
-    unassignedFieldGoalReturnLong,
-    unassignedFgAttempts0To19,
-    unassignedFgMade0To19,
-    unassignedFgAttempts20To29,
-    unassignedFgMade20To29,
-    unassignedFgAttempts30To39,
-    unassignedFgMade30To39,
-    unassignedFgAttempts40To49,
-    unassignedFgMade40To49,
-    unassignedFgAttempts50Plus,
-    unassignedFgMade50Plus,
-    unassignedFgBlocked,
-    unassignedFgLong,
-    unassignedXpAttempts,
-    unassignedXpMade,
-    unassignedKickoffs,
-    unassignedKickoffYards,
-    unassignedKickoffTouchbacks,
-    unassignedOnsideKicks,
-    unassignedOnsideKicksRecovered,
-    unassignedPunts,
-    unassignedPuntYards,
-    unassignedPuntLong,
-    unassignedPuntsInside20,
-    unassignedPuntTouchbacks,
-    unassignedPuntsBlocked,
-    unassignedFairCatches,
     unassignedPenalties,
     unassignedPenaltyYards,
-    unassignedTacklesSolo,
-    unassignedTacklesAssisted,
-    unassignedTacklesForLoss,
-    unassignedSacks,
-    unassignedInterceptions,
-    unassignedForcedFumbles,
-    unassignedFumbleRecoveries,
     unassignedSafeties,
     netPassYards,
     totalYards,
@@ -1749,7 +1266,6 @@ export function parseTeamMetrics(data: Record<string, unknown>): TeamMetrics {
 export function teamMetricTotals(
   total: PlayerMetrics,
   unassigned: PlayerMetrics,
-  unassignedLongs: ReadonlySet<keyof PlayerMetrics>,
 ): Omit<
   TeamMetrics,
   | 'firstDowns'
@@ -1836,76 +1352,8 @@ export function teamMetricTotals(
     forcedFumbles: total.forcedFumbles,
     fumbleRecoveries: total.fumbleRecoveries,
     safeties: total.safeties,
-    unassignedPassAttempts: unassigned.passAttempts,
-    unassignedPassCompletions: unassigned.passCompletions,
-    unassignedPassYards: unassigned.passYards,
-    unassignedPassTouchdowns: unassigned.passTouchdowns,
-    unassignedInterceptionsThrown: unassigned.interceptionsThrown,
-    unassignedPassLong: unassignedLongs.has('passLong') ? unassigned.passLong : null,
-    unassignedSacked: unassigned.sacked,
-    unassignedSackedYards: unassigned.sackedYards,
-    unassignedRushAttempts: unassigned.rushAttempts,
-    unassignedRushYards: unassigned.rushYards,
-    unassignedRushTouchdowns: unassigned.rushTouchdowns,
-    unassignedRushLong: unassignedLongs.has('rushLong') ? unassigned.rushLong : null,
-    unassignedFumbles: unassigned.fumbles,
-    unassignedFumblesLost: unassigned.fumblesLost,
-    unassignedKickReturns: unassigned.kickReturns,
-    unassignedKickReturnYards: unassigned.kickReturnYards,
-    unassignedKickReturnTouchdowns: unassigned.kickReturnTouchdowns,
-    unassignedKickReturnLong: unassignedLongs.has('kickReturnLong') ? unassigned.kickReturnLong : null,
-    unassignedPuntReturns: unassigned.puntReturns,
-    unassignedPuntReturnYards: unassigned.puntReturnYards,
-    unassignedPuntReturnTouchdowns: unassigned.puntReturnTouchdowns,
-    unassignedPuntReturnLong: unassignedLongs.has('puntReturnLong') ? unassigned.puntReturnLong : null,
-    unassignedInterceptionReturnYards: unassigned.interceptionReturnYards,
-    unassignedInterceptionReturnTouchdowns: unassigned.interceptionReturnTouchdowns,
-    unassignedInterceptionReturnLong: unassignedLongs.has('interceptionReturnLong')
-      ? unassigned.interceptionReturnLong
-      : null,
-    unassignedFumbleReturns: unassigned.fumbleReturns,
-    unassignedFumbleReturnYards: unassigned.fumbleReturnYards,
-    unassignedFumbleReturnTouchdowns: unassigned.fumbleReturnTouchdowns,
-    unassignedFumbleReturnLong: unassignedLongs.has('fumbleReturnLong') ? unassigned.fumbleReturnLong : null,
-    unassignedFieldGoalReturns: unassigned.fieldGoalReturns,
-    unassignedFieldGoalReturnYards: unassigned.fieldGoalReturnYards,
-    unassignedFieldGoalReturnTouchdowns: unassigned.fieldGoalReturnTouchdowns,
-    unassignedFieldGoalReturnLong: unassignedLongs.has('fieldGoalReturnLong') ? unassigned.fieldGoalReturnLong : null,
-    unassignedFgAttempts0To19: unassigned.fgAttempts0To19,
-    unassignedFgMade0To19: unassigned.fgMade0To19,
-    unassignedFgAttempts20To29: unassigned.fgAttempts20To29,
-    unassignedFgMade20To29: unassigned.fgMade20To29,
-    unassignedFgAttempts30To39: unassigned.fgAttempts30To39,
-    unassignedFgMade30To39: unassigned.fgMade30To39,
-    unassignedFgAttempts40To49: unassigned.fgAttempts40To49,
-    unassignedFgMade40To49: unassigned.fgMade40To49,
-    unassignedFgAttempts50Plus: unassigned.fgAttempts50Plus,
-    unassignedFgMade50Plus: unassigned.fgMade50Plus,
-    unassignedFgBlocked: unassigned.fgBlocked,
-    unassignedFgLong: unassignedLongs.has('fgLong') ? unassigned.fgLong : null,
-    unassignedXpAttempts: unassigned.xpAttempts,
-    unassignedXpMade: unassigned.xpMade,
-    unassignedKickoffs: unassigned.kickoffs,
-    unassignedKickoffYards: unassigned.kickoffYards,
-    unassignedKickoffTouchbacks: unassigned.kickoffTouchbacks,
-    unassignedOnsideKicks: unassigned.onsideKicks,
-    unassignedOnsideKicksRecovered: unassigned.onsideKicksRecovered,
-    unassignedPunts: unassigned.punts,
-    unassignedPuntYards: unassigned.puntYards,
-    unassignedPuntLong: unassignedLongs.has('puntLong') ? unassigned.puntLong : null,
-    unassignedPuntsInside20: unassigned.puntsInside20,
-    unassignedPuntTouchbacks: unassigned.puntTouchbacks,
-    unassignedPuntsBlocked: unassigned.puntsBlocked,
-    unassignedFairCatches: unassigned.fairCatches,
     unassignedPenalties: unassigned.penalties,
     unassignedPenaltyYards: unassigned.penaltyYards,
-    unassignedTacklesSolo: unassigned.tacklesSolo,
-    unassignedTacklesAssisted: unassigned.tacklesAssisted,
-    unassignedTacklesForLoss: unassigned.tacklesForLoss,
-    unassignedSacks: unassigned.sacks,
-    unassignedInterceptions: unassigned.interceptions,
-    unassignedForcedFumbles: unassigned.forcedFumbles,
-    unassignedFumbleRecoveries: unassigned.fumbleRecoveries,
     unassignedSafeties: unassigned.safeties,
     netPassYards: total.passYards - total.sackedYards,
     totalYards: total.passYards - total.sackedYards + total.rushYards,

@@ -103,32 +103,28 @@ test('mixed Game rows reconcile every shared additive metric with explicit unass
     const stats = calculateGameStats(fixture);
     const players = stats.players.map(playerGameStatsToRow);
     for (const team of stats.teams.map(teamGameStatsToRow)) {
-      for (const [name, unassigned] of Object.entries(team)) {
-        if (!name.startsWith('unassigned_')) continue;
-        const metric = name.slice('unassigned_'.length);
-        if (metric.endsWith('_long')) {
-          assert.ok(unassigned === null || typeof unassigned === 'number');
-          continue;
-        }
-        assert.equal(typeof unassigned, 'number', name);
+      for (const [metric, total] of Object.entries(team)) {
+        if (metric.startsWith('unassigned_') || metric.endsWith('_long')) continue;
         const assigned = players
           .filter(p => p.team_id === team.team_id)
-          .reduce((sum, p) => {
-            const value = p[metric as keyof typeof p];
-            assert.equal(typeof value, 'number', metric);
-            return sum + Number(value);
-          }, 0);
-        assert.equal(team[metric as keyof typeof team], assigned + Number(unassigned), `${team.team_id} ${metric}`);
+          .map(p => Object.entries(p).find(([key]) => key === metric)?.[1]);
+        if (!assigned.length || !assigned.every(value => typeof value === 'number')) continue;
+        if (['week'].includes(metric)) continue;
+        const unassigned = Object.entries(team).find(([key]) => key === `unassigned_${metric}`)?.[1] ?? 0;
+        assert.equal(typeof unassigned, 'number', metric);
+        assert.equal(
+          total,
+          assigned.reduce((sum, value) => sum + value, 0) + Number(unassigned),
+          `${team.team_id} ${metric}`,
+        );
       }
       assert.equal(
         team.pass_yards,
-        players.filter(p => p.team_id === team.team_id).reduce((sum, p) => sum + p.receiving_yards, 0) +
-          team.unassigned_pass_yards,
+        players.filter(p => p.team_id === team.team_id).reduce((sum, p) => sum + p.receiving_yards, 0),
       );
       assert.equal(
         team.pass_completions,
-        players.filter(p => p.team_id === team.team_id).reduce((sum, p) => sum + p.receptions, 0) +
-          team.unassigned_pass_completions,
+        players.filter(p => p.team_id === team.team_id).reduce((sum, p) => sum + p.receptions, 0),
       );
     }
     assert.deepEqual(calculateGameStats(fixture), stats);

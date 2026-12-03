@@ -43,8 +43,6 @@ test('completed passing action credits the passer and receiver and reconciles Te
   assert.equal(stats.teams[0].passYards, 8);
   assert.equal(stats.teams[0].netPassYards, 8);
   assert.equal(stats.teams[0].totalYards, 8);
-  assert.equal(stats.teams[0].unassignedPassYards, 0);
-  assert.equal(stats.teams[0].unassignedPassLong, null);
 });
 
 test('SQL independently calculates offensive passing rows', async () => {
@@ -401,24 +399,24 @@ test('a later lost fumble belongs to its actual carrier while earlier passing cr
   await checkStatsRoundTrip(negative);
 });
 
-test('offensive properties preserve signed values and explicit unassigned credit through public row parsers', async () => {
+test('offensive properties preserve signed values through public row parsers', async () => {
   const fixture = buildTwoRushFixture();
   const stats = calculateGameStats(fixture);
-  const team = parseTeamGameStats({ ...stats.teams[0], unassignedPassYards: -3, unassignedPassLong: -3 });
+  const team = parseTeamGameStats({ ...stats.teams[0], rushYards: -3, rushLong: -3 });
   const row = teamGameStatsToRow(team);
-  assert.equal(row.unassigned_pass_yards, -3);
-  assert.equal(row.unassigned_pass_long, -3);
+  assert.equal(row.rush_yards, -3);
+  assert.equal(row.rush_long, -3);
   assert.deepEqual(parseTeamGameStatsRow(JSON.parse(JSON.stringify(row))), team);
   const player = stats.players[0];
   for (const change of [{ passAttempts: -1 }, { rushYards: 0.5 }, { receivingYards: null }, { passLong: null }])
     assert.throws(() => parsePlayerGameStats({ ...player, ...change }), /Invalid game metric/);
-  for (const change of [{ unassignedPassAttempts: -1 }, { unassignedRushLong: 0.5 }, { unassignedPassYards: null }])
+  for (const change of [{ unassignedPenalties: -1 }, { unassignedSafeties: 0.5 }, { unassignedPenaltyYards: null }])
     assert.throws(() => parseTeamGameStats({ ...team, ...change }), /Invalid game metric/);
   await withStoredGame(fixture, async db => {
     await insertRow(db, 'fact_team_game_stats', { ...row });
     await assert.rejects(checkStoredDatabase(db), /Game Stats/);
     await db.run('DELETE FROM fact_team_game_stats');
-    await assert.rejects(insertRow(db, 'fact_team_game_stats', { ...row, unassigned_pass_attempts: -1 }), /Constraint/);
+    await assert.rejects(insertRow(db, 'fact_team_game_stats', { ...row, unassigned_penalties: -1 }), /Constraint/);
     await assert.rejects(
       insertRow(db, 'fact_player_game_stats', { ...playerGameStatsToRow(player), pass_attempts: -1 }),
       /Constraint/,

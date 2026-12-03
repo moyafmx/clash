@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.36        | Draft  | 2026/12/02   |
+| 0.37        | Draft  | 2026/12/02   |
 
 This model defines Teams, Games, Players, Plays, Game States, Events, Player Game Stats, and Team Game Stats, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). The [Play Type design](./PLAY-TYPES.md) defines the confirmed sequence, participant, and Yard Gain rules; completed-batch validation and stored-database auditing enforce those rules. Remaining details of Teams and Players are deferred. Drive is an optional grouping property of Play, not an entity.
 
@@ -357,7 +357,7 @@ Statistical definitions and formulas are owned by the [Metric Reference](METRIC-
 | Entity | Key | Properties in addition to its key |
 | --- | --- | --- |
 | PlayerGameStats | Game and Player | Week, Team, opponent Team, provisional games played, pending snaps, offensive production, ball-security, return, kicking, punting, and fair-catch metrics |
-| TeamGameStats | Game and Team | Week, opponent Team, final points, Q1–Q4 and OT points, shared production metrics and explicit unassigned properties, net passing yards, total yards, turnovers |
+| TeamGameStats | Game and Team | Week, opponent Team, final points, Q1–Q4 and OT points, shared production metrics and three explicit unassigned properties (penalties, penalty yards, safeties), net passing yards, total yards, turnovers |
 
 ```ts
 interface GameStatsIdentity {
@@ -1459,84 +1459,84 @@ This independent example assumes a CLE QB `pl1000`, CLE lineman `pl1001`, and NE
 
 ### Metric property and query structure
 
-`PlayerMetrics` contains the Player passing, receiving, rushing, ball-security, return, kicking, punting, fair-catch, penalty, and defensive metric properties listed in the Metric Reference. Counts and sack yards are nonnegative integers; movement yardage and longest values are signed integers. Team metric properties include all of those except receiving and target properties, plus explicit `unassigned` counterparts for every shared metric and derived net passing yards, total yards, and turnovers. Team-only advancement, down efficiency, two-point conversions, Drives, Drive start yards, and possession time have separate properties without Player or unassigned counterparts. Unassigned longest properties are nullable; all other unassigned properties are nonnull integers. For example, `unassignedPassYards` maps to `unassigned_pass_yards`, and `unassignedRushLong` maps to `unassigned_rush_long`.
+`PlayerMetrics` contains the Player passing, receiving, rushing, ball-security, return, kicking, punting, fair-catch, penalty, and defensive metric properties listed in the Metric Reference. Counts and sack yards are nonnegative integers; movement yardage and longest values are signed integers. Team metric properties include all of those except receiving and target properties, plus explicit unassigned penalties, penalty yards, and safeties, and derived net passing yards, total yards, and turnovers. Team-only advancement, down efficiency, two-point conversions, Drives, Drive start yards, and possession time have separate properties without Player or unassigned counterparts. The only unassigned properties are `unassignedPenalties` (`unassigned_penalties`), `unassignedPenaltyYards` (`unassigned_penalty_yards`), and `unassignedSafeties` (`unassigned_safeties`), each a nonnegative nonnull integer. They remain on Team Game Stats. No unassigned longest properties or separate unassigned table exist; other shared metrics have mandatory named actors or award no credit without attribution.
 
 <!-- BEGIN metric-property-table -->
 | Property | SQL and JSON | Value | Team representation |
 | --- | --- | --- | --- |
-| passAttempts | pass_attempts | Nonnegative integer | Full total and explicit unassigned property |
-| passCompletions | pass_completions | Nonnegative integer | Full total and explicit unassigned property |
-| passYards | pass_yards | Signed integer | Full total and explicit unassigned property |
-| passTouchdowns | pass_touchdowns | Nonnegative integer | Full total and explicit unassigned property |
-| interceptionsThrown | interceptions_thrown | Nonnegative integer | Full total and explicit unassigned property |
-| passLong | pass_long | Signed integer | Full total and explicit unassigned property |
-| sacked | sacked | Nonnegative integer | Full total and explicit unassigned property |
-| sackedYards | sacked_yards | Nonnegative integer | Full total and explicit unassigned property |
+| passAttempts | pass_attempts | Nonnegative integer | Full total; assigned Player credit only |
+| passCompletions | pass_completions | Nonnegative integer | Full total; assigned Player credit only |
+| passYards | pass_yards | Signed integer | Full total; assigned Player credit only |
+| passTouchdowns | pass_touchdowns | Nonnegative integer | Full total; assigned Player credit only |
+| interceptionsThrown | interceptions_thrown | Nonnegative integer | Full total; assigned Player credit only |
+| passLong | pass_long | Signed integer | Full total; assigned Player credit only |
+| sacked | sacked | Nonnegative integer | Full total; assigned Player credit only |
+| sackedYards | sacked_yards | Nonnegative integer | Full total; assigned Player credit only |
 | targets | targets | Nonnegative integer | Player only |
 | receptions | receptions | Nonnegative integer | Player only |
 | receivingYards | receiving_yards | Signed integer | Player only |
 | receivingTouchdowns | receiving_touchdowns | Nonnegative integer | Player only |
 | receivingLong | receiving_long | Signed integer | Player only |
-| rushAttempts | rush_attempts | Nonnegative integer | Full total and explicit unassigned property |
-| rushYards | rush_yards | Signed integer | Full total and explicit unassigned property |
-| rushTouchdowns | rush_touchdowns | Nonnegative integer | Full total and explicit unassigned property |
-| rushLong | rush_long | Signed integer | Full total and explicit unassigned property |
-| fumbles | fumbles | Nonnegative integer | Full total and explicit unassigned property |
-| fumblesLost | fumbles_lost | Nonnegative integer | Full total and explicit unassigned property |
-| kickReturns | kick_returns | Nonnegative integer | Full total and explicit unassigned property |
-| kickReturnYards | kick_return_yards | Signed integer | Full total and explicit unassigned property |
-| kickReturnTouchdowns | kick_return_touchdowns | Nonnegative integer | Full total and explicit unassigned property |
-| kickReturnLong | kick_return_long | Signed integer | Full total and explicit unassigned property |
-| puntReturns | punt_returns | Nonnegative integer | Full total and explicit unassigned property |
-| puntReturnYards | punt_return_yards | Signed integer | Full total and explicit unassigned property |
-| puntReturnTouchdowns | punt_return_touchdowns | Nonnegative integer | Full total and explicit unassigned property |
-| puntReturnLong | punt_return_long | Signed integer | Full total and explicit unassigned property |
-| interceptionReturnYards | interception_return_yards | Signed integer | Full total and explicit unassigned property |
-| interceptionReturnTouchdowns | interception_return_touchdowns | Nonnegative integer | Full total and explicit unassigned property |
-| interceptionReturnLong | interception_return_long | Signed integer | Full total and explicit unassigned property |
-| fumbleReturns | fumble_returns | Nonnegative integer | Full total and explicit unassigned property |
-| fumbleReturnYards | fumble_return_yards | Signed integer | Full total and explicit unassigned property |
-| fumbleReturnTouchdowns | fumble_return_touchdowns | Nonnegative integer | Full total and explicit unassigned property |
-| fumbleReturnLong | fumble_return_long | Signed integer | Full total and explicit unassigned property |
-| fieldGoalReturns | field_goal_returns | Nonnegative integer | Full total and explicit unassigned property |
-| fieldGoalReturnYards | field_goal_return_yards | Signed integer | Full total and explicit unassigned property |
-| fieldGoalReturnTouchdowns | field_goal_return_touchdowns | Nonnegative integer | Full total and explicit unassigned property |
-| fieldGoalReturnLong | field_goal_return_long | Signed integer | Full total and explicit unassigned property |
-| fgAttempts0To19 | fg_attempts_0_19 | Nonnegative integer | Full total and explicit unassigned property |
-| fgMade0To19 | fg_made_0_19 | Nonnegative integer | Full total and explicit unassigned property |
-| fgAttempts20To29 | fg_attempts_20_29 | Nonnegative integer | Full total and explicit unassigned property |
-| fgMade20To29 | fg_made_20_29 | Nonnegative integer | Full total and explicit unassigned property |
-| fgAttempts30To39 | fg_attempts_30_39 | Nonnegative integer | Full total and explicit unassigned property |
-| fgMade30To39 | fg_made_30_39 | Nonnegative integer | Full total and explicit unassigned property |
-| fgAttempts40To49 | fg_attempts_40_49 | Nonnegative integer | Full total and explicit unassigned property |
-| fgMade40To49 | fg_made_40_49 | Nonnegative integer | Full total and explicit unassigned property |
-| fgAttempts50Plus | fg_attempts_50_plus | Nonnegative integer | Full total and explicit unassigned property |
-| fgMade50Plus | fg_made_50_plus | Nonnegative integer | Full total and explicit unassigned property |
-| fgBlocked | fg_blocked | Nonnegative integer | Full total and explicit unassigned property |
-| fgLong | fg_long | Signed integer | Full total and explicit unassigned property |
-| xpAttempts | xp_attempts | Nonnegative integer | Full total and explicit unassigned property |
-| xpMade | xp_made | Nonnegative integer | Full total and explicit unassigned property |
-| kickoffs | kickoffs | Nonnegative integer | Full total and explicit unassigned property |
-| kickoffYards | kickoff_yards | Signed integer | Full total and explicit unassigned property |
-| kickoffTouchbacks | kickoff_touchbacks | Nonnegative integer | Full total and explicit unassigned property |
-| onsideKicks | onside_kicks | Nonnegative integer | Full total and explicit unassigned property |
-| onsideKicksRecovered | onside_kicks_recovered | Nonnegative integer | Full total and explicit unassigned property |
-| punts | punts | Nonnegative integer | Full total and explicit unassigned property |
-| puntYards | punt_yards | Signed integer | Full total and explicit unassigned property |
-| puntLong | punt_long | Signed integer | Full total and explicit unassigned property |
-| puntsInside20 | punts_inside_20 | Nonnegative integer | Full total and explicit unassigned property |
-| puntTouchbacks | punt_touchbacks | Nonnegative integer | Full total and explicit unassigned property |
-| puntsBlocked | punts_blocked | Nonnegative integer | Full total and explicit unassigned property |
-| fairCatches | fair_catches | Nonnegative integer | Full total and explicit unassigned property |
+| rushAttempts | rush_attempts | Nonnegative integer | Full total; assigned Player credit only |
+| rushYards | rush_yards | Signed integer | Full total; assigned Player credit only |
+| rushTouchdowns | rush_touchdowns | Nonnegative integer | Full total; assigned Player credit only |
+| rushLong | rush_long | Signed integer | Full total; assigned Player credit only |
+| fumbles | fumbles | Nonnegative integer | Full total; assigned Player credit only |
+| fumblesLost | fumbles_lost | Nonnegative integer | Full total; assigned Player credit only |
+| kickReturns | kick_returns | Nonnegative integer | Full total; assigned Player credit only |
+| kickReturnYards | kick_return_yards | Signed integer | Full total; assigned Player credit only |
+| kickReturnTouchdowns | kick_return_touchdowns | Nonnegative integer | Full total; assigned Player credit only |
+| kickReturnLong | kick_return_long | Signed integer | Full total; assigned Player credit only |
+| puntReturns | punt_returns | Nonnegative integer | Full total; assigned Player credit only |
+| puntReturnYards | punt_return_yards | Signed integer | Full total; assigned Player credit only |
+| puntReturnTouchdowns | punt_return_touchdowns | Nonnegative integer | Full total; assigned Player credit only |
+| puntReturnLong | punt_return_long | Signed integer | Full total; assigned Player credit only |
+| interceptionReturnYards | interception_return_yards | Signed integer | Full total; assigned Player credit only |
+| interceptionReturnTouchdowns | interception_return_touchdowns | Nonnegative integer | Full total; assigned Player credit only |
+| interceptionReturnLong | interception_return_long | Signed integer | Full total; assigned Player credit only |
+| fumbleReturns | fumble_returns | Nonnegative integer | Full total; assigned Player credit only |
+| fumbleReturnYards | fumble_return_yards | Signed integer | Full total; assigned Player credit only |
+| fumbleReturnTouchdowns | fumble_return_touchdowns | Nonnegative integer | Full total; assigned Player credit only |
+| fumbleReturnLong | fumble_return_long | Signed integer | Full total; assigned Player credit only |
+| fieldGoalReturns | field_goal_returns | Nonnegative integer | Full total; assigned Player credit only |
+| fieldGoalReturnYards | field_goal_return_yards | Signed integer | Full total; assigned Player credit only |
+| fieldGoalReturnTouchdowns | field_goal_return_touchdowns | Nonnegative integer | Full total; assigned Player credit only |
+| fieldGoalReturnLong | field_goal_return_long | Signed integer | Full total; assigned Player credit only |
+| fgAttempts0To19 | fg_attempts_0_19 | Nonnegative integer | Full total; assigned Player credit only |
+| fgMade0To19 | fg_made_0_19 | Nonnegative integer | Full total; assigned Player credit only |
+| fgAttempts20To29 | fg_attempts_20_29 | Nonnegative integer | Full total; assigned Player credit only |
+| fgMade20To29 | fg_made_20_29 | Nonnegative integer | Full total; assigned Player credit only |
+| fgAttempts30To39 | fg_attempts_30_39 | Nonnegative integer | Full total; assigned Player credit only |
+| fgMade30To39 | fg_made_30_39 | Nonnegative integer | Full total; assigned Player credit only |
+| fgAttempts40To49 | fg_attempts_40_49 | Nonnegative integer | Full total; assigned Player credit only |
+| fgMade40To49 | fg_made_40_49 | Nonnegative integer | Full total; assigned Player credit only |
+| fgAttempts50Plus | fg_attempts_50_plus | Nonnegative integer | Full total; assigned Player credit only |
+| fgMade50Plus | fg_made_50_plus | Nonnegative integer | Full total; assigned Player credit only |
+| fgBlocked | fg_blocked | Nonnegative integer | Full total; assigned Player credit only |
+| fgLong | fg_long | Signed integer | Full total; assigned Player credit only |
+| xpAttempts | xp_attempts | Nonnegative integer | Full total; assigned Player credit only |
+| xpMade | xp_made | Nonnegative integer | Full total; assigned Player credit only |
+| kickoffs | kickoffs | Nonnegative integer | Full total; assigned Player credit only |
+| kickoffYards | kickoff_yards | Signed integer | Full total; assigned Player credit only |
+| kickoffTouchbacks | kickoff_touchbacks | Nonnegative integer | Full total; assigned Player credit only |
+| onsideKicks | onside_kicks | Nonnegative integer | Full total; assigned Player credit only |
+| onsideKicksRecovered | onside_kicks_recovered | Nonnegative integer | Full total; assigned Player credit only |
+| punts | punts | Nonnegative integer | Full total; assigned Player credit only |
+| puntYards | punt_yards | Signed integer | Full total; assigned Player credit only |
+| puntLong | punt_long | Signed integer | Full total; assigned Player credit only |
+| puntsInside20 | punts_inside_20 | Nonnegative integer | Full total; assigned Player credit only |
+| puntTouchbacks | punt_touchbacks | Nonnegative integer | Full total; assigned Player credit only |
+| puntsBlocked | punts_blocked | Nonnegative integer | Full total; assigned Player credit only |
+| fairCatches | fair_catches | Nonnegative integer | Full total; assigned Player credit only |
 | penalties | penalties | Nonnegative integer | Full total and explicit unassigned property |
 | penaltyYards | penalty_yards | Nonnegative integer | Full total and explicit unassigned property |
-| tacklesSolo | tackles_solo | Nonnegative integer | Full total and explicit unassigned property |
-| tacklesAssisted | tackles_assisted | Nonnegative integer | Full total and explicit unassigned property |
-| tacklesForLoss | tackles_for_loss | Nonnegative integer | Full total and explicit unassigned property |
-| sacks | sacks | Nonnegative integer | Full total and explicit unassigned property |
-| interceptions | interceptions | Nonnegative integer | Full total and explicit unassigned property |
-| forcedFumbles | forced_fumbles | Nonnegative integer | Full total and explicit unassigned property |
-| fumbleRecoveries | fumble_recoveries | Nonnegative integer | Full total and explicit unassigned property |
+| tacklesSolo | tackles_solo | Nonnegative integer | Full total; assigned Player credit only |
+| tacklesAssisted | tackles_assisted | Nonnegative integer | Full total; assigned Player credit only |
+| tacklesForLoss | tackles_for_loss | Nonnegative integer | Full total; assigned Player credit only |
+| sacks | sacks | Nonnegative integer | Full total; assigned Player credit only |
+| interceptions | interceptions | Nonnegative integer | Full total; assigned Player credit only |
+| forcedFumbles | forced_fumbles | Nonnegative integer | Full total; assigned Player credit only |
+| fumbleRecoveries | fumble_recoveries | Nonnegative integer | Full total; assigned Player credit only |
 | safeties | safeties | Nonnegative integer | Full total and explicit unassigned property |
 | netPassYards | net_pass_yards | Signed integer | Derived Team total only |
 | totalYards | total_yards | Signed integer | Derived Team total only |
@@ -1676,20 +1676,6 @@ The SQL schema installs `offensive_stat_credits`, `return_stat_credits`, `kickin
   "rush_long": 80,
   "fumbles": 0,
   "fumbles_lost": 0,
-  "unassigned_pass_attempts": 0,
-  "unassigned_pass_completions": 0,
-  "unassigned_pass_yards": 0,
-  "unassigned_pass_touchdowns": 0,
-  "unassigned_interceptions_thrown": 0,
-  "unassigned_pass_long": null,
-  "unassigned_sacked": 0,
-  "unassigned_sacked_yards": 0,
-  "unassigned_rush_attempts": 0,
-  "unassigned_rush_yards": 0,
-  "unassigned_rush_touchdowns": 0,
-  "unassigned_rush_long": null,
-  "unassigned_fumbles": 0,
-  "unassigned_fumbles_lost": 0,
   "net_pass_yards": 0,
   "total_yards": 80,
   "turnovers": 0,
@@ -1712,25 +1698,6 @@ The SQL schema installs `offensive_stat_credits`, `return_stat_credits`, `kickin
   "field_goal_return_yards": 0,
   "field_goal_return_touchdowns": 0,
   "field_goal_return_long": 0,
-  "unassigned_kick_returns": 0,
-  "unassigned_kick_return_yards": 0,
-  "unassigned_kick_return_touchdowns": 0,
-  "unassigned_kick_return_long": null,
-  "unassigned_punt_returns": 0,
-  "unassigned_punt_return_yards": 0,
-  "unassigned_punt_return_touchdowns": 0,
-  "unassigned_punt_return_long": null,
-  "unassigned_interception_return_yards": 0,
-  "unassigned_interception_return_touchdowns": 0,
-  "unassigned_interception_return_long": null,
-  "unassigned_fumble_returns": 0,
-  "unassigned_fumble_return_yards": 0,
-  "unassigned_fumble_return_touchdowns": 0,
-  "unassigned_fumble_return_long": null,
-  "unassigned_field_goal_returns": 0,
-  "unassigned_field_goal_return_yards": 0,
-  "unassigned_field_goal_return_touchdowns": 0,
-  "unassigned_field_goal_return_long": null,
   "fg_attempts_0_19": 0,
   "fg_made_0_19": 0,
   "fg_attempts_20_29": 0,
@@ -1757,32 +1724,6 @@ The SQL schema installs `offensive_stat_credits`, `return_stat_credits`, `kickin
   "punt_touchbacks": 0,
   "punts_blocked": 0,
   "fair_catches": 0,
-  "unassigned_fg_attempts_0_19": 0,
-  "unassigned_fg_made_0_19": 0,
-  "unassigned_fg_attempts_20_29": 0,
-  "unassigned_fg_made_20_29": 0,
-  "unassigned_fg_attempts_30_39": 0,
-  "unassigned_fg_made_30_39": 0,
-  "unassigned_fg_attempts_40_49": 0,
-  "unassigned_fg_made_40_49": 0,
-  "unassigned_fg_attempts_50_plus": 0,
-  "unassigned_fg_made_50_plus": 0,
-  "unassigned_fg_blocked": 0,
-  "unassigned_fg_long": null,
-  "unassigned_xp_attempts": 0,
-  "unassigned_xp_made": 0,
-  "unassigned_kickoffs": 0,
-  "unassigned_kickoff_yards": 0,
-  "unassigned_kickoff_touchbacks": 0,
-  "unassigned_onside_kicks": 0,
-  "unassigned_onside_kicks_recovered": 0,
-  "unassigned_punts": 0,
-  "unassigned_punt_yards": 0,
-  "unassigned_punt_long": null,
-  "unassigned_punts_inside_20": 0,
-  "unassigned_punt_touchbacks": 0,
-  "unassigned_punts_blocked": 0,
-  "unassigned_fair_catches": 0,
   "penalties": 0,
   "penalty_yards": 0,
   "tackles_solo": 2,
@@ -1795,13 +1736,6 @@ The SQL schema installs `offensive_stat_credits`, `return_stat_credits`, `kickin
   "safeties": 0,
   "unassigned_penalties": 0,
   "unassigned_penalty_yards": 0,
-  "unassigned_tackles_solo": 0,
-  "unassigned_tackles_assisted": 0,
-  "unassigned_tackles_for_loss": 0,
-  "unassigned_sacks": 0,
-  "unassigned_interceptions": 0,
-  "unassigned_forced_fumbles": 0,
-  "unassigned_fumble_recoveries": 0,
   "unassigned_safeties": 0,
   "first_downs": 1,
   "first_downs_rush": 1,
@@ -1823,6 +1757,7 @@ The SQL schema installs `offensive_stat_credits`, `return_stat_credits`, `kickin
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.37 | 2026/12/02 | Remove 66 unreachable unassigned Team properties from TypeScript, SQL, JSON examples, and the generated property catalog; retain three nonnegative unassigned metrics. |
 | 0.36 | 2026/12/02 | Complete penalty and defensive structures, Team-only advancement and possession properties, and independently executable SQL views. |
 | 0.35 | 2026/12/02 | Add 26 kicking/punting properties and explicit unassigned counterparts, independent SQL kicking credit, direct field-goal maximum, and final-award inside-20 grouping. |
 | 0.34 | 2026/12/02 | Add 19 return properties, their explicit unassigned Team counterparts, independent return SQL, and shared generated metric structures. |

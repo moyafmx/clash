@@ -1,0 +1,14 @@
+{"at":"2026-12-03T05:09:22.174Z","argv":["git","status","--short"]}
+{"at":"2026-12-03T05:09:22.299Z","argv":["git","rev-parse","HEAD"]}
+{"at":"2026-12-03T05:12:35.411Z","argv":["git","diff","--stat"]}
+{"at":"2026-12-03T05:12:47.167Z","argv":["git","show","dd5c279:src/game-stat-metrics.ts"]}
+{"at":"2026-12-03T05:12:47.289Z","argv":["git","show","dd5c279:src/game-stat-calculation.ts"]}
+{"at":"2026-12-03T05:13:51.790Z","argv":["git","diff","dd5c279","--",".scratch/game-stats/spec.md","database","docs/design/GAME-STATS-INVENTORY.md","docs/design/LOGICAL-DATA-MODEL.md","docs/design/METRIC-REFERENCE.md","scripts/generate-game-stat-metrics.ts","src","test"]}
+{"at":"2026-12-03T05:13:51.912Z","argv":["git","log","dd5c279..HEAD","--oneline"]}
+{"at":"2026-12-03T08:42:11.080Z","argv":["git","status","--short"]}
+{"at":"2026-12-03T08:42:11.198Z","argv":["git","diff","--check"]}
+{"at":"2026-12-03T08:43:25.536Z","argv":["git","status","--short"]}
+{"at":"2026-12-03T08:43:36.151Z","argv":["git","add",".scratch/game-stats-unassigned-pruning",".scratch/game-stats/spec.md","database/calculate-team-game-stats.sql","database/schema.sql","docs/design/GAME-STATS-INVENTORY.md","docs/design/LOGICAL-DATA-MODEL.md","docs/design/METRIC-REFERENCE.md","scripts/generate-game-stat-metrics.ts","src/game-stat-calculation.ts","src/game-stat-metrics.ts","test/defense-game-stats.test.ts","test/game-stats-integration.test.ts","test/kicking-game-stats.test.ts","test/offensive-game-stats.test.ts","test/return-game-stats.test.ts","test/unassigned-game-stats.test.ts"]}
+{"at":"2026-12-03T08:43:36.270Z","argv":["git","diff","--cached","--check"]}
+{"at":"2026-12-03T08:43:36.385Z","argv":["git","diff","--cached","--name-status"]}
+{"at":"2026-12-03T08:43:36.501Z","argv":["git","commit","-m","refactor(stats): retain only reachable unassigned team metrics"]}

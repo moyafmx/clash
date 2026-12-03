@@ -55,7 +55,7 @@ Add PlayerGameStats and TeamGameStats for completed Games. Include every Player 
 - Keep formulas and intentional exceptions in a separate Metric Reference. Domain documents link to it and retain their existing conceptual and structural responsibilities.
 - Use current Team membership, assumed unchanged throughout a Season. Do not add historical roster storage.
 - Derive continuing statistical actions across stored turnover, continuation, and enforcement boundaries. Respect the existing ADR separating those record boundaries from offensive Drives; do not invent mid-action Game States.
-- Apply every shared additive Team metric as Player totals plus explicit unassigned credit. Preserve nullable unassigned longest values and include unassigned qualifying actions in Team maximums.
+- Apply penalties, penalty yards, and safeties as Player totals plus explicit unassigned credit. Other shared additive Team metrics equal summed Player totals. Store explicit unassigned properties only for penalties, penalty yards, and safeties. Longest has no unassigned property under current participant rules.
 - Replace earlier blanket recovery-as-rushing interpretations with the agreed family-continuation rules. Preserve recorded Event meaning and do not infer movement from kick-travel yards.
 - Keep pending participation fields provisional until Players on Field is implemented.
 - Implement in complete, independently verifiable metric slices; each slice includes formulas, structures, both calculations, examples, and tests.
@@ -275,13 +275,13 @@ TeamGameStats sums field-goal-return counts, yards, and touchdowns and takes the
 
 ### Team totals and unassigned credit
 
-For each additive statistic shared by Players and Teams:
+For penalties, penalty yards, and safeties:
 
 `Team total = sum of Player totals for that Team + unassigned Team credit`
 
-Calculate Team credit from Recorded actions and outcomes, including those without a named Player. Assign Player credit where the records identify a Player under the agreed attribution rules. Unassigned credit is the portion attributable to the Team without Player attribution. It may include signed yardage and is not a fictional Player or an additional roster row. Store unassigned credit explicitly in TeamGameStats columns and corresponding properties across all representations. For every shared additive statistic `x` that supports unassigned credit, include `unassigned_x` alongside the full Team total `x`. Its value is 0 when there is no unassigned credit. Do not create a fictional Player row. Never discard a counted action solely because a Player is unnamed, and never add assigned credit twice.
+Store only `unassigned_penalties`, `unassigned_penalty_yards`, and `unassigned_safeties`, with corresponding properties across all representations. Each is a nonnegative nonnull integer and zero when no unassigned credit exists. Keep them in Team Game Stats; do not create a separate table or fictional Player. Other shared additive Team metrics equal summed Player totals under current participant validation and attribution rules.
 
-Longest columns use qualifying actions rather than addition. Take the maximum over credited Player action distances and unassigned qualifying action distances, ignoring Players with no qualifying action. Use 0 only if there is no qualifying Team action. Team-only statistics retain their own derivations. For each applicable longest statistic, store an `unassigned_*_long` column and property. Use null when there is no unassigned qualifying action; otherwise store its maximum credited distance, including zero or a negative value. The full Team longest includes both assigned and unassigned qualifying actions.
+Longest columns use qualifying Player actions rather than addition, ignoring Players with no qualifying action. Preserve negative maxima; use zero only if no qualifying action exists. No unassigned longest properties are stored. Team-only statistics retain their own derivations.
 
 The shared columns are:
 
@@ -330,7 +330,7 @@ An action-earned rushing or passing first down and a subsequent independently aw
 - Recomputing from the same Game and roster records always gives the same rows.
 - Each Team's `points` equals its score in the final Game State.
 - Team pass totals equal Team receiving totals.
-- Every shared additive Team statistic equals summed Player credit plus unassigned Team credit. For penalties and penalty yards, unassigned credit consists of accepted unnamed fouls. Ambiguous named fouls are attributed by the first-match rule.
+- Team penalties, penalty yards, and safeties equal summed Player credit plus explicit unassigned credit. Other shared additive Team statistics equal summed Player totals. For penalties and penalty yards, unassigned credit consists of accepted unnamed fouls. Ambiguous named fouls are attributed by the first-match rule.
 - Cancelled Events contribute no action statistics; their elapsed Clock time remains included in time of possession.
 - `snaps` is null in every row.
 - Every Player and Team metric has a formula in the separate Metric Reference, including applicable exceptions and exclusions.
@@ -351,3 +351,5 @@ The interview decisions are settled and incorporated here. The adjacent alignmen
 - 2026-12-02: Final integration alignment: an assisted safety credits only the final named tackler with a safety; the assistant retains assisted-tackle credit. This preserves one Team safety per scoring outcome and assigned-plus-unassigned reconciliation.
 
 - 2026-12-02: User approved penalty first downs based only on observable enforcement and down/distance resets. Ambiguous unchanged first-and-goal automatic awards remain uncredited; no new Event property is introduced. All 204 tests and required checks pass; user approved commit and push.
+
+- 2026-12-02: The [unassigned-property pruning specification](../game-stats-unassigned-pruning/spec.md) supersedes the blanket Q34/Q35 storage requirement. Retain only unassigned penalties, penalty yards, and safeties; remove 66 unreachable properties across all representations without changing full metric calculations. Historical interview decisions remain in the alignment history.

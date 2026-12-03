@@ -28,8 +28,7 @@ test('a recorded kickoff return credits its Player and Team without offensive ya
     kickReturns: 1,
     kickReturnYards: 20,
     kickReturnLong: 20,
-    unassignedKickReturnYards: 0,
-    unassignedKickReturnLong: null,
+
     totalYards: 0,
   });
 });
@@ -327,7 +326,6 @@ test('zero and negative returns retain their attempts and signed longest values'
       puntReturns: 1,
       puntReturnYards: yards,
       puntReturnLong: yards,
-      unassignedPuntReturnLong: null,
     });
     assert.partialDeepStrictEqual(
       stats.players.find(p => p.playerId === 'pl1101'),
@@ -425,15 +423,15 @@ test('return touchdowns never earn offensive touchdown credit', async () => {
   }
 });
 
-test('return row properties preserve explicit signed unassigned values and nullable longest', () => {
+test('return row properties preserve signed totals and longest', () => {
   const fixture = buildTurnoverSplitFixture();
   const team = calculateGameStats(fixture).teams[0];
-  const row = { ...teamGameStatsToRow(team), unassigned_fumble_return_yards: -3, unassigned_fumble_return_long: -3 };
+  const row = { ...teamGameStatsToRow(team), fumble_return_yards: -3, fumble_return_long: -3 };
   const restored = parseTeamGameStatsRow(JSON.parse(JSON.stringify(row)));
-  assert.equal(restored.unassignedFumbleReturnYards, -3);
-  assert.equal(restored.unassignedFumbleReturnLong, -3);
-  assert.equal(restored.unassignedPuntReturnLong, null);
+  assert.equal(restored.fumbleReturnYards, -3);
+  assert.equal(restored.fumbleReturnLong, -3);
+  assert.equal(restored.puntReturnLong, 0);
   assert.deepEqual(teamGameStatsToRow(restored), row);
-  assert.throws(() => parseTeamGameStatsRow({ ...row, unassigned_kick_returns: -1 }), /Invalid game metric/);
-  assert.throws(() => parseTeamGameStatsRow({ ...row, unassigned_punt_return_long: 0.5 }), /Invalid game metric/);
+  assert.throws(() => parseTeamGameStatsRow({ ...row, kick_returns: -1 }), /Invalid game metric/);
+  assert.throws(() => parseTeamGameStatsRow({ ...row, punt_return_long: 0.5 }), /Invalid game metric/);
 });

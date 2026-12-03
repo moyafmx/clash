@@ -31,7 +31,6 @@ test('solo and assisted tackles credit the named defenders and reconcile Team to
     assert.partialDeepStrictEqual(stats.teams[1], {
       tacklesSolo: assisted ? 0 : 1,
       tacklesAssisted: assisted ? 2 : 0,
-      unassignedTacklesSolo: 0,
     });
     await checkStatsRoundTrip(fixture);
   }
@@ -81,7 +80,6 @@ test('sack fumbles synthesize the sacker tackle while recovery movement cannot i
     tacklesSolo: 2,
     tacklesForLoss: 1,
     forcedFumbles: 0,
-    unassignedForcedFumbles: 0,
   });
   await checkStatsRoundTrip(fixture);
 });
@@ -94,7 +92,7 @@ test('playerless recovery endings do not invent a tackle and recoveries belong t
   });
   const stats = calculateGameStats(fixture);
   assert.partialDeepStrictEqual(stats.teams[0], { fumbleRecoveries: 1 });
-  assert.partialDeepStrictEqual(stats.teams[1], { tacklesSolo: 0, unassignedTacklesSolo: 0, forcedFumbles: 0 });
+  assert.partialDeepStrictEqual(stats.teams[1], { tacklesSolo: 0, forcedFumbles: 0 });
   await checkStatsRoundTrip(fixture);
 });
 

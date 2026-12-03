@@ -258,13 +258,13 @@ export function calculateMetrics(input: Input) {
   credits.push(...calculatePenaltyCredits(input), ...calculateDefenseCredits(input));
   return {
     player(playerId: PlayerId) {
-      return summarize(credits.filter(c => c.playerId === playerId)).stats;
+      return summarize(credits.filter(c => c.playerId === playerId));
     },
     team(teamId: TeamId) {
       const teamCredits = credits.filter(c => c.teamId === teamId);
       const total = summarize(teamCredits);
       const unassigned = summarize(teamCredits.filter(c => c.playerId === null));
-      return teamMetricTotals(total.stats, unassigned.stats, unassigned.longSeen);
+      return teamMetricTotals(total, unassigned);
     },
   };
 }
@@ -291,5 +291,5 @@ function summarize(credits: readonly Credit[]) {
     stats[metric] = longSeen.has(metric) ? Math.max(stats[metric], value) : value;
     longSeen.add(metric);
   }
-  return { stats, longSeen };
+  return stats;
 }

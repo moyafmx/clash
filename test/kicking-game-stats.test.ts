@@ -24,7 +24,6 @@ test('a made field goal uses recorded kick distance for its band and longest', (
     fgAttempts40To49: 1,
     fgMade40To49: 1,
     fgLong: 47,
-    unassignedFgLong: null,
   });
   assert.partialDeepStrictEqual(
     stats.players.find(p => p.playerId === 'pl1003'),
@@ -165,7 +164,7 @@ test('inside-20 uses the final receiving-Team award and follows only linked enfo
   await checkStatsRoundTrip(split);
 });
 
-test('longest made field goal is the maximum across the Game and unassigned kicking values survive rows', async () => {
+test('longest made field goal is the maximum across the Game and survives rows', async () => {
   const fixture = buildTwoFieldGoalFixture();
   const stats = calculateGameStats(fixture);
   assert.partialDeepStrictEqual(stats.teams[0], {
@@ -176,12 +175,12 @@ test('longest made field goal is the maximum across the Game and unassigned kick
     fgLong: 47,
   });
   await checkStatsRoundTrip(fixture);
-  const row = { ...teamGameStatsToRow(stats.teams[0]), unassigned_fg_long: 47, unassigned_kickoff_yards: 65 };
+  const row = teamGameStatsToRow(stats.teams[0]);
   const restored = parseTeamGameStatsRow(JSON.parse(JSON.stringify(row)));
-  assert.equal(restored.unassignedFgLong, 47);
-  assert.equal(restored.unassignedPuntLong, null);
+  assert.equal(restored.fgLong, 47);
+  assert.equal(restored.puntLong, 0);
   assert.deepEqual(teamGameStatsToRow(restored), row);
-  assert.throws(() => parseTeamGameStatsRow({ ...row, unassigned_xp_attempts: -1 }), /Invalid game metric/);
+  assert.throws(() => parseTeamGameStatsRow({ ...row, xp_attempts: -1 }), /Invalid game metric/);
 });
 
 test('touchbacks and blocked punts remain excluded even when the awarded spot is inside the 20', async () => {
