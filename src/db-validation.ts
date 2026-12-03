@@ -1,8 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import type { DuckDBConnection } from '@duckdb/node-api';
-import { checkGameRecords } from './game-records.ts';
-import type { GameStatsCalculator, GameStatsInput, GameStatsResult } from './game-stat-contract.ts';
+import { checkGameRecords, type GameRecords, type GameStatsCalculator, type GameStatsResult } from './game-records.ts';
 import {
   parseEventRow,
   parseGameRow,
@@ -28,7 +27,7 @@ export async function checkStoredEvents(connection: DuckDBConnection): Promise<v
   await checkRelationship(connection, 'validate-action-teams.sql', 'Action/Game Teams');
 }
 export interface StoredGameStats {
-  records: GameStatsInput;
+  records: GameRecords;
   stats: GameStatsResult;
 }
 

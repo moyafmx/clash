@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { checkStoredDatabase, checkStoredDatabaseStructure } from '../../src/db-validation.ts';
-import type { GameStatsCalculator } from '../../src/game-stat-contract.ts';
+import type { GameStatsCalculator } from '../../src/game-records.ts';
 import {
   parsePlayerGameStatsRow,
   parseTeamGameStatsRow,

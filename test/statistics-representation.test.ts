@@ -58,11 +58,8 @@ test('representation generation, imports, and typechecking work with calculation
         recursive: true,
         filter: source =>
           !/\.duckdb(?:\.wal)?$/.test(source) &&
-          !/game-stat-(aggregation|chronology|movement|calculation|advancement|defense|penalties|possession|credit|reachability|sql)\.ts$/.test(
-            source,
-          ) &&
           !/game-stats\.ts$/.test(source) &&
-          !/generate-(game-stat-metrics|stat-calculations)\.ts$/.test(source),
+          !/generate-stat-calculations\.ts$/.test(source),
       });
     }
     cpSync('biome.json', join(directory, 'biome.json'));
@@ -97,8 +94,7 @@ test('representation generation, imports, and typechecking work with calculation
       'test/support/statistics-isolation-proof.ts',
     ]);
     // Restore only calculation tooling, leaving every TypeScript metric implementation absent.
-    for (const file of ['generate-stat-calculations.ts', 'game-stat-sql.ts', 'game-stat-reachability.ts'])
-      cpSync(`scripts/${file}`, join(directory, 'scripts', file));
+    cpSync('scripts/generate-stat-calculations.ts', join(directory, 'scripts/generate-stat-calculations.ts'));
     for (const file of readdirSync('test').filter(file => file.endsWith('.test.ts')))
       cpSync(`test/${file}`, join(directory, 'test', file));
     run(['scripts/generate-stat-calculations.ts', '--check']);

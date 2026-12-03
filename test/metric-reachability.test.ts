@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { unassignedMetricEvidence } from '../scripts/game-stat-reachability.ts';
+import { unassignedMetricEvidence } from '../scripts/generate-stat-representation.ts';
 import { buildPlayTypeGameFixture } from './support/game-fixtures.ts';
 import { checkStatsRoundTrip } from './support/game-stats-db.ts';
 import { buildPenaltyAttributionFixture } from './support/penalty-stat-fixtures.ts';

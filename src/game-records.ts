@@ -1,4 +1,4 @@
-import type { Event, GameStateRecords, Play, PlayContext, Player } from './model.ts';
+import type { Event, GameStateRecords, Play, PlayContext, Player, PlayerGameStats, TeamGameStats } from './model.ts';
 import { checkEvents, checkGameStates, checkPlays } from './model.ts';
 import { isContinuationFumble } from './play-types.ts';
 
@@ -8,6 +8,11 @@ export type GameRecords = GameStateRecords & {
   players: readonly Player[];
   outcomes?: readonly GameOutcome[];
 };
+export interface GameStatsResult {
+  players: PlayerGameStats[];
+  teams: TeamGameStats[];
+}
+export type GameStatsCalculator = (input: GameRecords) => GameStatsResult | Promise<GameStatsResult>;
 
 /** Validate records together; supplied outcomes describe Rulebook adjudication, not new Events. */
 export function checkGameRecords(input: GameRecords): void {
