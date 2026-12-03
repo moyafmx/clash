@@ -34,6 +34,14 @@ Mark each logical-model JSON example with `<!-- model-example: TYPE -->` immedia
 
 After changing `database/schema.sql` or the seed files in `data/`, rebuild the local database with `npm run db:rebuild`. One-off scripts that rewrite seed data for a model change are throwaway: run them from outside the repo and do not commit them.
 
+## Approved persistence and reachability
+
+Before changing the data model, state the proposed persistent objects and protected property groups in the spec or ticket. Distinguish tables, views, functions/macros, executable queries, and reference examples. Reviewers compare the implementation with the approved scope, including additions that a broad implementation spec might otherwise conceal.
+
+The independent approved inventory is `database/contracts/schema.json`. The real-DuckDB schema test compares the actual catalog and protected column families with it through `test/support/schema-contract.ts`. The manifest is maintained by explicit approved design changes, not generated from the implementation. Run the existing project check pipeline; it already includes this contract test and negative regressions for unwanted views, tables, macros, and unassigned columns.
+
+Exceptional or optional stored properties need a valid situation, the applicable validation/attribution rule, and an executable witness with independently expected results. For unassigned statistics, `scripts/game-stat-reachability.ts` declares this evidence and controls supported metric catalog entries. `test/metric-reachability.test.ts` resolves each witness to validated shared fixtures and verifies public TypeScript results, independent SQL, JSON/storage round trips, and reconciliation. The generator publishes the evidence in the Metric Reference. Add the witness and its expected result with the property; the existence of a generally nullable Player field does not establish reachability for a particular Event. Intentionally reserved future properties require explicit approval rather than automatic expansion of the current model.
+
 ## Validation boundaries
 
 `src/game-records.ts` validates a Game’s Plays, Events, Game States, adjudicated outcomes, and Clock continuity together. Fixture builders and `checkStoredDatabase` use this same boundary. The database adapter supplies `periodSeconds: null` because stored records do not include Rulebook Period lengths; callers with Rulebook configuration supply actual lengths. Only that length bound is skipped when it is unknown.

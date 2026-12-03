@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.9 | Draft | 2026/12/02 |
+| 0.11 | Draft | 2026/12/03 |
 
 This reference owns calculation formulas for Player Game Stats and Team Game Stats. Entity identity and relationships belong to the [conceptual model](CONCEPTUAL-MODEL.md); property names, storage, and constraints belong to the [logical model](LOGICAL-DATA-MODEL.md). Terms follow the [glossary](../../GLOSSARY.md).
 
@@ -31,6 +31,18 @@ Only Recorded Events contribute action statistics. Cancellation does not erase e
 Only penalties, penalty yards, and safeties have stored unassigned credit: `unassigned_penalties`, `unassigned_penalty_yards`, and `unassigned_safeties`. Each is a nonnegative nonnull integer, with zero when no unassigned credit exists. Their full Team totals equal summed Player totals plus the corresponding unassigned value. Other shared additive metrics equal summed Player totals under the current Event validation and attribution rules. Never create an artificial Player or count assigned credit twice. Unassigned properties remain in Team Game Stats; there is no separate unassigned entity or table.
 
 Team-only metrics such as points, advancement, Drives, and possession time have no Player or unassigned counterparts.
+
+### Reachability evidence
+
+Exceptional stored properties require a valid situation, a validation/attribution explanation, and an executable completed-Game witness with independently expected credit. The metric evidence catalog controls which shared metrics receive unassigned storage; the approved schema contract independently limits the persisted shape. Missing or mismatched witnesses fail the existing test pipeline. Reserved future behavior needs explicit approval rather than inferred storage.
+
+<!-- BEGIN metric-reachability -->
+| Unassigned property | Why it can occur | Validation and attribution | Executable witness |
+| --- | --- | --- | --- |
+| `unassigned_penalties` | An accepted Team foul counts even though it names no individual Player. | parseEvent requires Team-foul flags to omit Players; checkPenaltyGroups validates accepted enforcement. | [unnamed-accepted-foul](../../test/metric-reachability.test.ts) |
+| `unassigned_penalty_yards` | Enforcement yards for an accepted unnamed Team foul remain part of the full Team total. | penaltyAccepted requires numeric enforcement yards; attribution follows its unnamed Team-foul flag. | [unnamed-accepted-foul](../../test/metric-reachability.test.ts) |
+| `unassigned_safeties` | A blocked-punt recovery can end in a safety without a named responsible final tackler. | The blocked-kick branch permits a playerless recovery-ending tackle before safety; only a named final tackler receives Player safety credit. | [blocked-punt-safety](../../test/metric-reachability.test.ts) |
+<!-- END metric-reachability -->
 
 ### Longest statistics
 
@@ -307,12 +319,14 @@ Exception for valid closing-sequence examples: existing fixture builders can rep
 
 ## Execution and verification
 
-The TypeScript entry point is `calculateGameStats`. The [Player SQL query](../../database/calculate-player-game-stats.sql) and [Team SQL query](../../database/calculate-team-game-stats.sql) calculate rows from source tables, independently of stored summary rows. They do not call TypeScript. The [completed-Game tests](../../test/game-stats.test.ts), [offensive tests](../../test/offensive-game-stats.test.ts), [return tests](../../test/return-game-stats.test.ts), [kicking tests](../../test/kicking-game-stats.test.ts), [penalty tests](../../test/penalty-game-stats.test.ts), [defense tests](../../test/defense-game-stats.test.ts), [advancement tests](../../test/advancement-game-stats.test.ts), and [possession tests](../../test/possession-game-stats.test.ts) compare expected results, execute SQL against in-memory DuckDB, and verify JSON and stored-row round trips. The [generated inventory](GAME-STATS-INVENTORY.md) indexes every metric and its verification family; generation checks require a reference entry for each catalog metric. The stored-database audit permits Games without materialized summaries; if any summary exists for a Game, it requires both complete result sets to match their source Game and roster records.
+The TypeScript entry point is `calculateGameStats`. The [Player SQL query](../../database/calculate-player-game-stats.sql) and [Team SQL query](../../database/calculate-team-game-stats.sql) are complete standalone SELECTs that calculate rows from source tables, independently of stored summary rows. They embed their required intermediate calculations in WITH clauses and require no helper views or other installed calculation objects. They do not call TypeScript or automatically materialize statistics. The [SQL usage guide](../../database/README.md) links eight smaller runnable examples for offense, returns, kicking, accepted penalties, defense, scoring, advancement, and possession time, and explains execution and regeneration. The [completed-Game tests](../../test/game-stats.test.ts), [offensive tests](../../test/offensive-game-stats.test.ts), [return tests](../../test/return-game-stats.test.ts), [kicking tests](../../test/kicking-game-stats.test.ts), [penalty tests](../../test/penalty-game-stats.test.ts), [defense tests](../../test/defense-game-stats.test.ts), [advancement tests](../../test/advancement-game-stats.test.ts), and [possession tests](../../test/possession-game-stats.test.ts) compare expected results, execute SQL against in-memory DuckDB, and verify JSON and stored-row round trips. The [standalone SQL tests](../../test/standalone-sql-schema.test.ts) check the actual application schema and verify repeated query/example execution leaves source rows and database objects unchanged. The [generated inventory](GAME-STATS-INVENTORY.md) indexes every metric and its verification family; generation checks require a reference entry for each catalog metric. The stored-database audit permits Games without materialized summaries; if any summary exists for a Game, it requires both complete result sets to match their source Game and roster records.
 
 ## Appendix: Revision History
 
 | Version | Date | Summary of Changes |
 | --- | --- | --- |
+| 0.11 | 2026/12/03 | Generate unassigned metric reachability evidence from the catalog and verify it with validated completed-Game witnesses. |
+| 0.10 | 2026/12/03 | Document standalone WITH-based Player/Team calculations, eight runnable examples, and schema/source immutability verification without changing formulas. |
 | 0.9 | 2026/12/02 | Retain only unassigned penalties, penalty yards, and safeties; remove unreachable unassigned formulas and longest properties; require named recoverers. |
 | 0.8 | 2026/12/02 | Add accepted penalties, defense, advancement and efficiency, Drives, and observed Clock accounting; document first-match attribution and final-tackler safety credit. |
 | 0.4 | 2026/12/02 | Implement field-goal bands, extra points, kickoffs, onside kicks, punting, combined fair catches, and final-award inside-20 rules. |

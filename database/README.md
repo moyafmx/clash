@@ -1,0 +1,67 @@
+# Statistics SQL
+
+The SQL in this directory calculates statistics from validated Games, current Player records, Plays, Events, and Game States. It is independent of the TypeScript calculator. The [Metric Reference](../docs/design/METRIC-REFERENCE.md) owns the football formulas and intentional simplifications.
+
+## Complete Player calculation
+
+[calculate-player-game-stats.sql](calculate-player-game-stats.sql) is a complete generated SELECT. Open it directly in DuckDB, or run it from the repository root with the DuckDB CLI:
+
+```sh
+duckdb database/nonstop.duckdb < database/calculate-player-game-stats.sql
+```
+
+No generator invocation is needed before executing the committed query. It uses query-local WITH clauses and does not require helper views or populated statistics tables. It returns one row for every Player in either participating Team Roster for each completed Game, including zero-stat Players. Results are ordered by Game and Player. A completed Game has final Game State marker 999; incomplete Games return no summary rows.
+
+The SELECT returns rows; it does not insert them into `fact_player_game_stats`. Applications may explicitly materialize the returned rows after validation. Player statistics retain the current contribution-based games-played proxy and null snaps.
+
+The seed-only local rebuild loads Teams, Players, and Games, but no completed Plays, Events, or Game States. It therefore produces no Player statistics until validated completed-Game records have been inserted. Tests execute the SQL against real in-memory DuckDB databases containing validated shared fixtures.
+
+## Complete Team calculation
+
+[calculate-team-game-stats.sql](calculate-team-game-stats.sql) is the corresponding complete generated Team SELECT. Execute it directly in DuckDB, or run:
+
+```sh
+duckdb database/nonstop.duckdb < database/calculate-team-game-stats.sql
+```
+
+It embeds the same authoritative credit components as the Player calculation plus Team scoring, advancement, and possession calculations. It does not read `fact_player_game_stats`, `fact_team_game_stats`, or helper views. Each completed Game returns exactly two rows, ordered by Game and then home Team followed by away Team. The output includes identifiers, full and Period scores, shared production, derived totals, longest values, first downs, down efficiency, two-point conversions, Drives, and possession seconds.
+
+Only `unassigned_penalties`, `unassigned_penalty_yards`, and `unassigned_safeties` accompany full Team totals. All three remain nonnegative nonnull integers in the existing Team result and table. The query preserves the current Event-based attribution and intentional simplifications from the Metric Reference.
+
+The Team SELECT returns rows without inserting them into `fact_team_game_stats`. Materialization is a separate explicit application action. Both complete queries select completed Games using final Game State marker 999, and both return no summary for an incomplete Game.
+
+## Smaller runnable examples
+
+Each example below is a complete SELECT containing only its required query-local dependencies. Run it in the same way as the complete query, substituting the example filename. The files do not create views or tables, write source records, or require precomputed summaries.
+
+| Example | Output |
+| --- | --- |
+| [Offense](examples/offense.sql) | Passing, receiving, rushing, and ball security, including continuing own-Team recovery movement |
+| [Returns](examples/returns.sql) | Kick, punt, interception, fumble, and field-goal return counts where defined, movement, and touchdowns |
+| [Kicking and punting](examples/kicking.sql) | Field-goal bands and longest candidates, extra points, kickoffs, onside kicks, punts, and fair catches |
+| [Accepted penalties](examples/penalties.sql) | Accepted foul counts and absolute enforcement yards, with flag attribution included in the query |
+| [Defense](examples/defense.sql) | Tackles, assists, tackles for loss, sacks, interceptions, forced fumbles, recoveries, and safeties |
+| [Scoring](examples/scoring.sql) | One row per Game and Team with identity, final points, and Q1–Q4/OT points |
+| [Advancement](examples/advancement.sql) | One row per Game and Team with first-down categories, third/fourth-down attempts and conversions, and two-point attempts and makes |
+| [Possession](examples/possession.sql) | One row per Game and Team with Drives, summed starting field positions, and possession seconds |
+
+The first five examples return contribution rows: `game_id`, `action_id`, `team_id`, `player_id`, `metric`, and `value`. A Player may have multiple contributions to the same metric in one continuing action. For example, a completion followed by own-Team recovery movement credits the original passer twice; summing their passing-yard contributions gives the action's total. Longest values require per-action aggregation and the Game-level maximum performed by the complete calculation; do not sum longest candidates across a Game.
+
+A null `player_id` denotes a contribution without Player attribution. Only penalties, penalty yards, and safeties have stored unassigned Team properties. An incomplete pass without a named intended receiver can produce an internal unnamed target contribution; targets have no Team or unassigned storage. Negative movement retains its sign. The first five examples show raw Recorded contributions from supplied records, including incomplete Games. The scoring example requires a final Game State. The advancement and possession examples inspect all stored Games and can expose partial totals or zero rows before action is recorded; they are reference calculations, not a completed-Game summary contract. Use the two complete queries when completed-Game filtering is required.
+
+To study one contribution metric in the first five examples, add a `WHERE metric = 'pass_yards'` filter before the example's final ORDER BY, using the desired metric name. This changes which contributions are displayed, not the attribution formula. The three Team examples instead return named metric columns; select the desired columns or filter by `game_id` and `team_id`.
+
+## Sources and regeneration
+
+The smaller SQL source components in this directory are the authoritative, independently authored calculation rules. Some components reference another query-scoped component and are not complete standalone examples. The generated examples embed the required dependencies, so use the example files for direct execution.
+
+The generator composes those sources into the complete Player and Team queries and smaller examples. Formulas are not copied into a separate handwritten example implementation. To regenerate and check all committed statistics artifacts from the repository root:
+
+```sh
+node scripts/generate-game-stat-metrics.ts
+npm run check:stats-generated
+```
+
+The same check is part of `npm run check` and fails if any generated query or example is stale. Commit SQL source changes together with their generated outputs, documentation, and tests.
+
+Application database initialization installs only the six existing source tables and the two statistics fact tables, `fact_player_game_stats` and `fact_team_game_stats`. No statistics helper views, macros, functions, or replacement tables are installed. Intermediate names such as `game_stat_values` exist only inside each SELECT’s WITH clauses and disappear when that query finishes. Both complete queries and all eight examples leave source rows and the database object catalog unchanged. Rebuild an older local database with the project’s existing `npm run db:rebuild` workflow to obtain the revised schema; that rebuild is seed-only.

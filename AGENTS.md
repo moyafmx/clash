@@ -12,10 +12,6 @@ No automation closes local tickets. When your work completes a ticket or spec, r
 
 Default five-role vocabulary (needs-triage, needs-info, ready-for-agent, ready-for-human, wontfix). See `docs/agents/triage-labels.md`.
 
-### Git command history
-
-For Git operations, record commands and execute Git directly as described in `docs/agents/git.md`.
-
 ### Domain docs
 
 Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
@@ -23,3 +19,7 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/ag
 ### Gameplay test data
 
 For a completed Play/Game State/Event example, use `test/support/game-fixtures.ts`. Its closing-sequence builder validates the records and Clock continuity before a test uses them.
+
+### Feature checkpoints
+
+When starting or resuming feature work, or preparing a handoff, use `docs/agents/feature-checkpoints.md` and the feature's `.scratch/<feature-slug>/state.md`.

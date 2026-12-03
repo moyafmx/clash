@@ -1,6 +1,8 @@
 // Regenerate repeated Game metric structures; calculation rules are authored separately.
 import { spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { unassignedMetricEvidence } from './game-stat-reachability.ts';
+import { composeStatSql, type SqlComponent } from './game-stat-sql.ts';
 
 const fields = [
   ['passAttempts', 'pass_attempts', 'count', true],
@@ -79,7 +81,11 @@ const fields = [
   ['safeties', 'safeties', 'count', true],
 ] satisfies [string, string, 'count' | 'yards' | 'long', boolean][];
 const shared = fields.filter(([, , , team]) => team);
-const unassignedMetrics = shared.filter(([key]) => ['penalties', 'penaltyYards', 'safeties'].includes(key));
+const unassignedMetrics = shared.filter(([key]) => Object.hasOwn(unassignedMetricEvidence, key));
+for (const key of Object.keys(unassignedMetricEvidence)) {
+  if (!shared.some(([candidate]) => candidate === key))
+    throw new Error(`Reachability evidence requires a shared metric: ${key}`);
+}
 const unassigned = unassignedMetrics.map(
   ([key, column, kind]) =>
     [
@@ -165,17 +171,31 @@ const yardColumns = fields
   .filter(([key, , kind]) => kind === 'long' && key !== 'fgLong')
   .map(([, column]) => `'${column.replace(/_long$/, '_yards')}'`)
   .join(', ');
-const views = `CREATE VIEW offensive_stat_credits AS\n${sql('database/offensive-stat-credits.sql')};\n\nCREATE VIEW return_stat_credits AS\n${sql('database/return-stat-credits.sql')};\n\nCREATE VIEW kicking_stat_credits AS\n${sql('database/kicking-stat-credits.sql')};\n\nCREATE VIEW accepted_fouls AS\n${sql('database/accepted-fouls.sql')};\n\nCREATE VIEW penalty_stat_credits AS\n${sql('database/penalty-stat-credits.sql')};\n\nCREATE VIEW defense_stat_credits AS\n${sql('database/defense-stat-credits.sql')};\n\nCREATE VIEW team_possession_stats AS\n${sql('database/team-possession-stats.sql')};\n\nCREATE VIEW team_advancement_stats AS\n${sql('database/team-advancement-stats.sql')};\n\nCREATE VIEW game_stat_credits AS\nSELECT game_id, CAST(action_id AS VARCHAR) AS action_id, team_id, player_id, metric, value FROM offensive_stat_credits\nUNION ALL\nSELECT game_id, action_id, team_id, player_id, metric, value FROM return_stat_credits\nUNION ALL\nSELECT game_id, action_id, team_id, player_id, metric, value FROM kicking_stat_credits\nUNION ALL\nSELECT game_id, action_id, team_id, player_id, metric, value FROM penalty_stat_credits\nUNION ALL\nSELECT game_id, action_id, team_id, player_id, metric, value FROM defense_stat_credits;\n\nCREATE VIEW game_stat_values AS\nSELECT game_id, team_id, player_id, metric, CASE WHEN metric = 'fg_long' THEN MAX(value) ELSE SUM(value) END AS value\nFROM game_stat_credits\nGROUP BY game_id, team_id, player_id, metric\nUNION ALL\nSELECT game_id, team_id, player_id, CASE metric ${longestCases} END, MAX(value)\nFROM (\n    SELECT game_id, team_id, player_id, action_id, metric, SUM(value) AS value\n    FROM game_stat_credits\n    WHERE metric IN (${yardColumns})\n    GROUP BY game_id, team_id, player_id, action_id, metric\n) action_distances\nGROUP BY game_id, team_id, player_id, metric;\n\nCREATE VIEW game_score_stats AS\n${sql('database/team-game-score-stats.sql')};\n`;
-const viewStart = '-- BEGIN generated-game-stat-views\n';
-const viewEnd = '-- END generated-game-stat-views\n';
-const viewIndex = schema.indexOf(viewStart);
-const section = `${viewStart}${views}${viewEnd}`;
-if (viewIndex === -1) schema = `${schema}${section}`;
-else {
-  const end = schema.indexOf(viewEnd, viewIndex);
-  if (end === -1) throw new Error('Missing generated Game metric view terminator');
-  schema = `${schema.slice(0, viewIndex)}${section}${schema.slice(end + viewEnd.length)}`;
-}
+const components = {
+  offensive_stat_credits: { query: sql('database/offensive-stat-credits.sql'), dependencies: [] },
+  return_stat_credits: { query: sql('database/return-stat-credits.sql'), dependencies: [] },
+  kicking_stat_credits: { query: sql('database/kicking-stat-credits.sql'), dependencies: [] },
+  accepted_fouls: { query: sql('database/accepted-fouls.sql'), dependencies: [] },
+  penalty_stat_credits: { query: sql('database/penalty-stat-credits.sql'), dependencies: ['accepted_fouls'] },
+  defense_stat_credits: { query: sql('database/defense-stat-credits.sql'), dependencies: [] },
+  team_possession_stats: { query: sql('database/team-possession-stats.sql'), dependencies: [] },
+  team_advancement_stats: { query: sql('database/team-advancement-stats.sql'), dependencies: ['accepted_fouls'] },
+  game_stat_credits: {
+    query: `SELECT game_id, CAST(action_id AS VARCHAR) AS action_id, team_id, player_id, metric, value FROM offensive_stat_credits\nUNION ALL\nSELECT game_id, action_id, team_id, player_id, metric, value FROM return_stat_credits\nUNION ALL\nSELECT game_id, action_id, team_id, player_id, metric, value FROM kicking_stat_credits\nUNION ALL\nSELECT game_id, action_id, team_id, player_id, metric, value FROM penalty_stat_credits\nUNION ALL\nSELECT game_id, action_id, team_id, player_id, metric, value FROM defense_stat_credits`,
+    dependencies: [
+      'offensive_stat_credits',
+      'return_stat_credits',
+      'kicking_stat_credits',
+      'penalty_stat_credits',
+      'defense_stat_credits',
+    ],
+  },
+  game_stat_values: {
+    query: `SELECT game_id, team_id, player_id, metric, CASE WHEN metric = 'fg_long' THEN MAX(value) ELSE SUM(value) END AS value\nFROM game_stat_credits\nGROUP BY game_id, team_id, player_id, metric\nUNION ALL\nSELECT game_id, team_id, player_id, CASE metric ${longestCases} END, MAX(value)\nFROM (\n    SELECT game_id, team_id, player_id, action_id, metric, SUM(value) AS value\n    FROM game_stat_credits\n    WHERE metric IN (${yardColumns})\n    GROUP BY game_id, team_id, player_id, action_id, metric\n) action_distances\nGROUP BY game_id, team_id, player_id, metric`,
+    dependencies: ['game_stat_credits'],
+  },
+  game_score_stats: { query: sql('database/team-game-score-stats.sql'), dependencies: [] },
+} satisfies Record<string, SqlComponent>;
 generated('database/schema.sql', schema);
 const playerColumns = fields
   .map(
@@ -197,12 +217,68 @@ const teamColumns = shared
   .join(',\n');
 generated(
   'database/calculate-player-game-stats.sql',
-  `-- Generated structural projection; attribution is independently defined in the offensive and return credit queries.\nWITH metrics AS (\n    SELECT game_id, team_id, player_id,\n${playerColumns}\n    FROM game_stat_values\n    WHERE player_id IS NOT NULL\n    GROUP BY game_id, team_id, player_id\n)\nSELECT g.game_id, p.player_id, g.week, p.team_id,\n       CASE WHEN p.team_id = g.home_team_id THEN g.away_team_id ELSE g.home_team_id END AS opponent_team_id,\n       CASE WHEN ${fields.map(([, column]) => `COALESCE(m.${column}, 0) <> 0`).join(' OR ')} THEN 1 ELSE 0 END AS games_played,\n       CAST(NULL AS INTEGER) AS snaps,\n${fields.map(([, column]) => `       COALESCE(m.${column}, 0) AS ${column}`).join(',\n')}\nFROM dim_games g\nJOIN fact_game_states final ON final.game_id = g.game_id AND final.play_id = 999\nJOIN dim_players p ON p.team_id = g.home_team_id OR p.team_id = g.away_team_id\nLEFT JOIN metrics m ON m.game_id = g.game_id AND m.player_id = p.player_id AND m.team_id = p.team_id\nORDER BY g.game_id, p.player_id;\n`,
+  composeStatSql({
+    components,
+    dependencies: ['game_stat_values'],
+    query: `WITH metrics AS (\n    SELECT game_id, team_id, player_id,\n${playerColumns}\n    FROM game_stat_values\n    WHERE player_id IS NOT NULL\n    GROUP BY game_id, team_id, player_id\n)\nSELECT g.game_id, p.player_id, g.week, p.team_id,\n       CASE WHEN p.team_id = g.home_team_id THEN g.away_team_id ELSE g.home_team_id END AS opponent_team_id,\n       CASE WHEN ${fields.map(([, column]) => `COALESCE(m.${column}, 0) <> 0`).join(' OR ')} THEN 1 ELSE 0 END AS games_played,\n       CAST(NULL AS INTEGER) AS snaps,\n${fields.map(([, column]) => `       COALESCE(m.${column}, 0) AS ${column}`).join(',\n')}\nFROM dim_games g\nJOIN fact_game_states final ON final.game_id = g.game_id AND final.play_id = 999\nJOIN dim_players p ON p.team_id = g.home_team_id OR p.team_id = g.away_team_id\nLEFT JOIN metrics m ON m.game_id = g.game_id AND m.player_id = p.player_id AND m.team_id = p.team_id\nORDER BY g.game_id, p.player_id;\n`,
+  }),
 );
 generated(
   'database/calculate-team-game-stats.sql',
-  `-- Generated structural projection; attribution and score rules are independently authored SQL.\nWITH metrics AS (\n    SELECT game_id, team_id,\n${teamColumns}\n    FROM game_stat_values\n    GROUP BY game_id, team_id\n)\nSELECT s.*,\n${[...shared, ...unassigned].map(([, column]) => `       COALESCE(m.${column}, 0) AS ${column}`).join(',\n')},\n       COALESCE(m.pass_yards, 0) - COALESCE(m.sacked_yards, 0) AS net_pass_yards,\n       COALESCE(m.pass_yards, 0) - COALESCE(m.sacked_yards, 0) + COALESCE(m.rush_yards, 0) AS total_yards,\n       COALESCE(m.interceptions_thrown, 0) + COALESCE(m.fumbles_lost, 0) AS turnovers,\n${situational.map(([, column]) => `       CAST(COALESCE(${['drives', 'drive_start_yards', 'time_of_possession'].includes(column) ? 'p' : 'a'}.${column}, 0) AS INTEGER) AS ${column}`).join(',\n')}\nFROM game_score_stats s\nLEFT JOIN metrics m ON m.game_id = s.game_id AND m.team_id = s.team_id\nLEFT JOIN team_possession_stats p ON p.game_id = s.game_id AND p.team_id = s.team_id\nLEFT JOIN team_advancement_stats a ON a.game_id = s.game_id AND a.team_id = s.team_id\nJOIN dim_games g ON g.game_id = s.game_id\nORDER BY s.game_id, CASE WHEN s.team_id = g.home_team_id THEN 0 ELSE 1 END;\n`,
+  composeStatSql({
+    components,
+    dependencies: ['game_stat_values', 'game_score_stats', 'team_possession_stats', 'team_advancement_stats'],
+    query: `WITH metrics AS (\n    SELECT game_id, team_id,\n${teamColumns}\n    FROM game_stat_values\n    GROUP BY game_id, team_id\n)\nSELECT s.*,\n${[...shared, ...unassigned].map(([, column]) => `       COALESCE(m.${column}, 0) AS ${column}`).join(',\n')},\n       COALESCE(m.pass_yards, 0) - COALESCE(m.sacked_yards, 0) AS net_pass_yards,\n       COALESCE(m.pass_yards, 0) - COALESCE(m.sacked_yards, 0) + COALESCE(m.rush_yards, 0) AS total_yards,\n       COALESCE(m.interceptions_thrown, 0) + COALESCE(m.fumbles_lost, 0) AS turnovers,\n${situational.map(([, column]) => `       CAST(COALESCE(${['drives', 'drive_start_yards', 'time_of_possession'].includes(column) ? 'p' : 'a'}.${column}, 0) AS INTEGER) AS ${column}`).join(',\n')}\nFROM game_score_stats s\nLEFT JOIN metrics m ON m.game_id = s.game_id AND m.team_id = s.team_id\nLEFT JOIN team_possession_stats p ON p.game_id = s.game_id AND p.team_id = s.team_id\nLEFT JOIN team_advancement_stats a ON a.game_id = s.game_id AND a.team_id = s.team_id\nJOIN dim_games g ON g.game_id = s.game_id\nORDER BY s.game_id, CASE WHEN s.team_id = g.home_team_id THEN 0 ELSE 1 END;\n`,
+  }),
 );
+
+const playerExamples = [
+  ['offense', 'offensive_stat_credits'],
+  ['returns', 'return_stat_credits'],
+  ['kicking', 'kicking_stat_credits'],
+  ['penalties', 'penalty_stat_credits'],
+  ['defense', 'defense_stat_credits'],
+];
+if (!process.argv.includes('--check')) mkdirSync('database/examples', { recursive: true });
+for (const [family, component] of playerExamples) {
+  generated(
+    `database/examples/${family}.sql`,
+    composeStatSql({
+      components,
+      dependencies: [component],
+      query: `SELECT game_id, action_id, team_id, player_id, metric, value FROM ${component}
+ORDER BY game_id, action_id, team_id, player_id, metric, value;`,
+    }),
+  );
+}
+
+const possessionColumns = ['drives', 'drive_start_yards', 'time_of_possession'];
+const teamExamples = [
+  ['scoring', 'game_score_stats', 'SELECT * FROM game_score_stats'],
+  [
+    'advancement',
+    'team_advancement_stats',
+    `SELECT game_id, team_id, ${situational
+      .filter(([, column]) => !possessionColumns.includes(column))
+      .map(([, column]) => `CAST(${column} AS INTEGER) AS ${column}`)
+      .join(', ')} FROM team_advancement_stats`,
+  ],
+  [
+    'possession',
+    'team_possession_stats',
+    `SELECT game_id, team_id, ${possessionColumns.map(column => `CAST(${column} AS INTEGER) AS ${column}`).join(', ')} FROM team_possession_stats`,
+  ],
+];
+for (const [family, component, query] of teamExamples) {
+  generated(
+    `database/examples/${family}.sql`,
+    composeStatSql({
+      components,
+      dependencies: [component],
+      query: `${query} ORDER BY game_id, team_id;`,
+    }),
+  );
+}
 
 let logical = readFileSync('docs/design/LOGICAL-DATA-MODEL.md', 'utf8');
 for (const [type, properties] of [
@@ -264,7 +340,26 @@ logical = `${logical.slice(0, propertyIndex)}${propertyStart}${propertyTable}${p
 generated('docs/design/LOGICAL-DATA-MODEL.md', logical);
 
 // Require an explicit formula entry for every catalog metric.
-const reference = readFileSync('docs/design/METRIC-REFERENCE.md', 'utf8');
+let reference = readFileSync('docs/design/METRIC-REFERENCE.md', 'utf8');
+const evidenceStart = '<!-- BEGIN metric-reachability -->';
+const evidenceEnd = '<!-- END metric-reachability -->';
+const start = reference.indexOf(evidenceStart);
+const end = reference.indexOf(evidenceEnd, start);
+if (start === -1 || end === -1) throw new Error('Missing Metric Reference reachability markers');
+const evidenceTable =
+  '| Unassigned property | Why it can occur | Validation and attribution | Executable witness |\n| --- | --- | --- | --- |\n' +
+  Object.entries(unassignedMetricEvidence)
+    .map(([key, evidence]) => {
+      const metric = shared.find(([candidate]) => candidate === key);
+      if (!metric) throw new Error(`Unknown shared metric: ${key}`);
+      return `| \`unassigned_${metric[1]}\` | ${evidence.reason} | ${evidence.validation} | [${evidence.witness}](../../test/metric-reachability.test.ts) |`;
+    })
+    .join('\n');
+reference =
+  reference.slice(0, start) +
+  `${evidenceStart}\n${evidenceTable}\n${evidenceEnd}` +
+  reference.slice(end + evidenceEnd.length);
+generated('docs/design/METRIC-REFERENCE.md', reference);
 for (const [, column] of [...fields, ...derived]) {
   if (!reference.includes(`\`${column}\``)) throw new Error(`Missing Metric Reference formula: ${column}`);
 }
@@ -274,19 +369,19 @@ function evidence(column: string): [string, string] {
   if (['net_pass_yards', 'total_yards', 'turnovers'].includes(column))
     return ['calculate-team-game-stats', 'offensive-game-stats'];
   if (/^(first_down|third_down|fourth_down|two_point)/.test(column))
-    return ['team-advancement-stats', 'advancement-game-stats'];
+    return ['examples/advancement', 'advancement-game-stats'];
   if (/^(drives|drive_start_yards|time_of_possession)$/.test(column))
-    return ['team-possession-stats', 'possession-game-stats'];
-  if (/^(penalties|penalty_yards)$/.test(column)) return ['penalty-stat-credits', 'penalty-game-stats'];
+    return ['examples/possession', 'possession-game-stats'];
+  if (/^(penalties|penalty_yards)$/.test(column)) return ['examples/penalties', 'penalty-game-stats'];
   if (/^(tackles_|sacks$|interceptions$|forced_fumbles|fumble_recoveries|safeties)/.test(column))
-    return ['defense-stat-credits', 'defense-game-stats'];
+    return ['examples/defense', 'defense-game-stats'];
   if (
     /^(fg_|xp_|kickoffs|kickoff_|onside_|punts$|punt_yards|punt_long|punts_|punt_touchbacks|fair_catches)/.test(column)
   )
-    return ['kicking-stat-credits', 'kicking-game-stats'];
+    return ['examples/kicking', 'kicking-game-stats'];
   if (/^(kick_return|punt_return|interception_return|fumble_return|field_goal_return)/.test(column))
-    return ['return-stat-credits', 'return-game-stats'];
-  return ['offensive-stat-credits', 'offensive-game-stats'];
+    return ['examples/returns', 'return-game-stats'];
+  return ['examples/offense', 'offensive-game-stats'];
 }
 const inventory = [...fields, ...unassigned, ...derived]
   .map(([key, column, , team]) => {
@@ -297,5 +392,5 @@ const inventory = [...fields, ...unassigned, ...derived]
   .join('\n');
 generated(
   'docs/design/GAME-STATS-INVENTORY.md',
-  `# Game statistics delivery inventory\n\nGenerated by the metric catalog. Formula definitions and intentional exceptions are in the [Metric Reference](METRIC-REFERENCE.md); properties and complete JSON examples are in the [logical model](LOGICAL-DATA-MODEL.md). Every listed property is checked through generated TypeScript interfaces/parsers, row mappings, SQL schema/projections, and JSON round trips. The tests linked below include independent expected results and real DuckDB comparisons; the integration suite checks combined invariants.\n\nIdentities are gameId/game_id, week, teamId/team_id, opponentTeamId/opponent_team_id, and Player-only playerId/player_id. Participation adds Player-only gamesPlayed/games_played and nullable snaps. Team scores are points, pointsQ1/points_q1, pointsQ2/points_q2, pointsQ3/points_q3, pointsQ4/points_q4, pointsOt/points_ot. See [foundation tests](../../test/game-stats.test.ts) and [scoring SQL](../../database/team-game-score-stats.sql).\n\nOnly penalties, penalty yards, and safeties have explicit unassigned properties: unassignedPenalties/unassigned_penalties, unassignedPenaltyYards/unassigned_penalty_yards, and unassignedSafeties/unassigned_safeties. All three are nonnegative nonnull integers. Other shared metrics require named Players or award no credit when a responsible actor is absent. Longest metrics have no unassigned counterpart. Derived offensive totals use full Team inputs in the Team projection query.\n\n| TypeScript | SQL / JSON | Representation | Calculation and verification |\n| --- | --- | --- | --- |\n${inventory}\n`,
+  `# Game statistics delivery inventory\n\nGenerated by the metric catalog. Formula definitions and intentional exceptions are in the [Metric Reference](METRIC-REFERENCE.md); properties and complete JSON examples are in the [logical model](LOGICAL-DATA-MODEL.md). Every listed property is checked through generated TypeScript interfaces/parsers, row mappings, SQL schema/projections, and JSON round trips. The calculation links below open complete standalone SELECTs or smaller runnable examples with query-local WITH dependencies; they require no installed statistics helper views. The [SQL usage guide](../../database/README.md) explains source components, generated outputs, direct execution, and regeneration. The tests linked below include independent expected results and real DuckDB comparisons; the integration suite checks combined invariants.\n\nIdentities are gameId/game_id, week, teamId/team_id, opponentTeamId/opponent_team_id, and Player-only playerId/player_id. Participation adds Player-only gamesPlayed/games_played and nullable snaps. Team scores are points, pointsQ1/points_q1, pointsQ2/points_q2, pointsQ3/points_q3, pointsQ4/points_q4, pointsOt/points_ot. See [foundation tests](../../test/game-stats.test.ts) and [scoring SQL example](../../database/examples/scoring.sql).\n\nOnly penalties, penalty yards, and safeties have explicit unassigned properties: unassignedPenalties/unassigned_penalties, unassignedPenaltyYards/unassigned_penalty_yards, and unassignedSafeties/unassigned_safeties. All three are nonnegative nonnull integers. Other shared metrics require named Players or award no credit when a responsible actor is absent. Longest metrics have no unassigned counterpart. Derived offensive totals use full Team inputs in the Team projection query.\n\n| TypeScript | SQL / JSON | Representation | Calculation and verification |\n| --- | --- | --- | --- |\n${inventory}\n`,
 );

@@ -1,0 +1,26 @@
+{
+  "schema": "main",
+  "tables": [
+    "dim_games",
+    "dim_players",
+    "dim_teams",
+    "fact_events",
+    "fact_game_states",
+    "fact_player_game_stats",
+    "fact_plays",
+    "fact_team_game_stats"
+  ],
+  "views": [],
+  "functions": [],
+  "columnFamilies": [
+    {
+      "table": "fact_team_game_stats",
+      "prefix": "unassigned_",
+      "columns": [
+        "unassigned_penalties",
+        "unassigned_penalty_yards",
+        "unassigned_safeties"
+      ]
+    }
+  ]
+}
