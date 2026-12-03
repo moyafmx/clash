@@ -3,15 +3,18 @@
 // Usage: npm run db:rebuild
 //
 // The database is built in a temporary file and only replaces the existing one if every
-// row loads, so a failed rebuild leaves the old database untouched. Close any open DuckDB
-// session on the file first.
-import { readFileSync, renameSync, rmSync } from 'node:fs';
+// row loads, so a failed rebuild leaves the old database untouched. Before the swap the old
+// database is copied to database/nonstop.backup.duckdb, overwriting the previous backup.
+// Close any open DuckDB session on the file first.
+import { readFileSync, rmSync } from 'node:fs';
 import { DuckDBInstance } from '@duckdb/node-api';
 import { checkStoredDatabase } from '../src/db-validation.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
+import { replaceDatabase } from './database-backup.ts';
 
 const DATABASE = 'database/nonstop.duckdb';
 const TEMP = 'database/nonstop.rebuild.duckdb';
+const BACKUP = 'database/nonstop.backup.duckdb';
 const SCHEMA = 'database/schema.sql';
 // Load order respects foreign keys: Teams before anything that references them.
 const SEEDS: [table: string, seed: string][] = [
@@ -44,6 +47,6 @@ try {
   connection.closeSync();
   instance.closeSync();
 }
-rmSync(`${DATABASE}.wal`, { force: true });
-renameSync(TEMP, DATABASE);
+const backup = replaceDatabase({ next: TEMP, target: DATABASE, backup: BACKUP });
 console.log(`rebuilt ${DATABASE}`);
+console.log(backup ? `previous database saved to ${backup}` : 'no previous database to back up');

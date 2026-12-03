@@ -32,7 +32,7 @@ When you change one layer, apply the change to every layer above it that it affe
 
 Mark each logical-model JSON example with `<!-- model-example: TYPE -->` immediately before its JSON code block. TYPE is Team, Player, Game, GameState, Play, or Event. Objects represent single rows; arrays represent several rows. The kickoff Play and Event examples also use `fixture=kickoff-touchback` in the marker to require equality with their tested records.
 
-After changing `database/schema.sql` or the seed files in `data/`, rebuild the local database with `npm run db:rebuild`. One-off scripts that rewrite seed data for a model change are throwaway: run them from outside the repo and do not commit them.
+After changing `database/schema.sql` or the seed files in `data/`, rebuild the local database with `npm run db:rebuild`. A rebuild loads only the seeds, so it empties any loaded games; it first copies the previous database to `database/nonstop.backup.duckdb`, replacing the last backup. To undo a rebuild, copy that file back over `database/nonstop.duckdb`. Do not run a rebuild as a routine check; `npm run db:validate` checks the database without changing it. One-off scripts that rewrite seed data for a model change are throwaway: run them from outside the repo and do not commit them.
 
 ## Approved persistence and reachability
 
