@@ -1,13 +1,13 @@
 import { checkGameRecords } from './game-records.ts';
 import { calculateAdvancementStats } from './game-stat-advancement.ts';
 import { calculateMetrics } from './game-stat-calculation.ts';
+import { gameStatChronology } from './game-stat-chronology.ts';
+import type { GameStatsInput, GameStatsResult } from './game-stat-contract.ts';
 import { calculatePossessionStats } from './game-stat-possession.ts';
-import type { GameState, PlayerGameStats, TeamGameStats } from './model.ts';
-
-type GameStatsInput = Parameters<typeof checkGameRecords>[0];
+import type { GameState, PlayerGameStats } from './model.ts';
 
 /** Calculate Player and Team metrics from one validated, completed Game and current rosters. */
-export function calculateGameStats(input: GameStatsInput): { players: PlayerGameStats[]; teams: TeamGameStats[] } {
+export function calculateGameStats(input: GameStatsInput): GameStatsResult {
   checkGameRecords({ ...input, isComplete: true });
   const { game } = input;
   if (new Set(input.players.map(player => player.playerId)).size !== input.players.length)
@@ -15,9 +15,10 @@ export function calculateGameStats(input: GameStatsInput): { players: PlayerGame
   const states = [...input.states].sort((a, b) => a.playId - b.playId);
   const final = states.find(state => state.playId === 999);
   if (!final) throw new RangeError('Completed Game requires a final Game State');
-  const metrics = calculateMetrics(input);
-  const advancement = calculateAdvancementStats(input);
-  const possession = calculatePossessionStats(input);
+  const chronology = gameStatChronology(input);
+  const metrics = calculateMetrics(input, chronology);
+  const advancement = calculateAdvancementStats(input, chronology);
+  const possession = calculatePossessionStats(input, chronology);
   const periods: readonly GameState['period'][] = ['Q1', 'Q2', 'Q3', 'Q4', 'OT'];
   const teams = [game.homeTeamId, game.awayTeamId].map((teamId, index) => {
     const score = (state: GameState) => (teamId === game.homeTeamId ? state.homeScore : state.awayScore);

@@ -55,13 +55,40 @@ To study one contribution metric in the first five examples, add a `WHERE metric
 
 The smaller SQL source components in this directory are the authoritative, independently authored calculation rules. Some components reference another query-scoped component and are not complete standalone examples. The generated examples embed the required dependencies, so use the example files for direct execution.
 
-The generator composes those sources into the complete Player and Team queries and smaller examples. Formulas are not copied into a separate handwritten example implementation. To regenerate and check all committed statistics artifacts from the repository root:
+The calculation generator composes those sources into the complete Player and Team queries and smaller examples. Readable SQL templates hold aggregation and final projections; the TypeScript generator supplies catalog-driven column lists. Formulas are not copied into a separate handwritten example implementation. To regenerate and check all committed statistics artifacts from the repository root:
 
 ```sh
-node scripts/generate-game-stat-metrics.ts
+npm run stats:generate:representation
+npm run stats:generate:calculations
 npm run check:stats-generated
 ```
 
 The same check is part of `npm run check` and fails if any generated query or example is stale. Commit SQL source changes together with their generated outputs, documentation, and tests.
 
 Application database initialization installs only the six existing source tables and the two statistics fact tables, `fact_player_game_stats` and `fact_team_game_stats`. No statistics helper views, macros, functions, or replacement tables are installed. Intermediate names such as `game_stat_values` exist only inside each SELECT’s WITH clauses and disappear when that query finishes. Both complete queries and all eight examples leave source rows and the database object catalog unchanged. Rebuild an older local database with the project’s existing `npm run db:rebuild` workflow to obtain the revised schema; that rebuild is seed-only.
+
+## Representation ownership
+
+Player Game Stats and Team Game Stats types, parsers, JSON properties, row mappings, and stored columns belong to the representation contract. Calculators consume that contract. Longest aggregation, credit allocation, and derived formulas belong to calculation implementations.
+
+The stored field catalog explicitly identifies supported unassigned fields. Reachability evidence verifies that selection; it does not add or remove storage properties. Representation generation runs independently with `npm run stats:generate:representation`; `npm run check:stats-representation` verifies its outputs. A neutral zero-valued record constructor supplies the existing metric shape without interpreting Game records.
+
+## Structural validation and formula auditing
+
+`checkStoredDatabaseStructure` validates source Game records and statistics structure, identities, completion, and full roster/Team coverage. It needs no calculator and accepts Games without materialized summaries. Successful structural validation does not establish formula correctness.
+
+`checkStoredDatabase` composes structural validation with formula comparison and requires a calculator argument. The validation and rebuild commands explicitly select `calculateGameStats`. A different implementation can supply the same completed-Game result contract, including asynchronously calculated SQL results, without changing the data model or storage code. The existing TypeScript entry point remains synchronous.
+
+The calculator-unavailable isolation test loads representation, checks its generation, typechecks consumers, and runs real DuckDB calculations and storage audits without the TypeScript metric implementation. It also changes a calculation formula in an isolated copy and verifies that stale calculation outputs are rejected while representation artifacts remain unchanged.
+
+## How TypeScript interprets Game records
+
+The TypeScript calculator builds a chronology after validating the completed Game. Punt placement follows continuation Fumbles and linked penalty enforcement to the awarded Game State. Possession time uses the same links and carries the effective Clock through copied continuation snapshots.
+
+Each Play's Recorded Events supply shared movement facts, including blocked-kick recovery, a fumble after a dropback, and the movement preceding a tackle. Offensive, defensive, and advancement calculations apply their own credit rules to those facts.
+
+## Checking statistics changes
+
+Run `npm run check:stats-representation` to check the generated types, parsers, row mappings, schema, and representation examples. Run `npm run check:stats-calculations` to check the standalone SQL and calculation examples. `npm run check` runs both checks and the behavioral tests.
+
+The shared round trip compares the TypeScript and SQL results, checks JSON conversion, and audits both sets of stored summaries. Dedicated tests check incomplete-Game filtering, independent expected values for the SQL examples, and repeated execution without database changes. The isolation proof exercises structural validation and SQL formula auditing with the TypeScript calculator absent.

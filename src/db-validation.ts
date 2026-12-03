@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import type { DuckDBConnection } from '@duckdb/node-api';
 import { checkGameRecords } from './game-records.ts';
-import { calculateGameStats } from './game-stats.ts';
+import type { GameStatsCalculator, GameStatsInput, GameStatsResult } from './game-stat-contract.ts';
 import {
   parseEventRow,
   parseGameRow,
@@ -27,7 +27,13 @@ export async function checkStoredEvents(connection: DuckDBConnection): Promise<v
   await checkRelationship(connection, 'validate-events.sql', 'Play/Event');
   await checkRelationship(connection, 'validate-action-teams.sql', 'Action/Game Teams');
 }
-export async function checkStoredDatabase(connection: DuckDBConnection): Promise<void> {
+export interface StoredGameStats {
+  records: GameStatsInput;
+  stats: GameStatsResult;
+}
+
+/** Validate source records and summary structure without calculating any metrics. */
+export async function checkStoredDatabaseStructure(connection: DuckDBConnection): Promise<StoredGameStats[]> {
   await checkStoredPlayStates(connection);
   await checkStoredEvents(connection);
   await checkRelationship(connection, 'validate-game-clocks.sql', 'Game Clock');
@@ -41,6 +47,7 @@ export async function checkStoredDatabase(connection: DuckDBConnection): Promise
   const states = await rows('fact_game_states', parseGameStateRow);
   const playerStats = await rows('fact_player_game_stats', parsePlayerGameStatsRow);
   const teamStats = await rows('fact_team_game_stats', parseTeamGameStatsRow);
+  const summaries: StoredGameStats[] = [];
   for (const game of games) {
     const gamePlays = plays.filter(play => play.gameId === game.gameId);
     const gameStates = states.filter(state => state.gameId === game.gameId);
@@ -64,10 +71,47 @@ export async function checkStoredDatabase(connection: DuckDBConnection): Promise
       .filter(s => s.gameId === game.gameId)
       .sort((a, b) => a.teamId.localeCompare(b.teamId));
     if (storedPlayers.length || storedTeams.length) {
-      const expected = calculateGameStats(records);
-      expected.teams.sort((a, b) => a.teamId.localeCompare(b.teamId));
-      if (!isDeepStrictEqual(storedPlayers, expected.players) || !isDeepStrictEqual(storedTeams, expected.teams))
-        throw new RangeError(`Game Stats disagree with completed Game ${game.gameId}`);
+      if (!records.isComplete) throw new RangeError('Game Stats require a final Game State');
+      const roster = players
+        .filter(player => player.teamId === game.homeTeamId || player.teamId === game.awayTeamId)
+        .sort((a, b) => a.playerId.localeCompare(b.playerId));
+      const identity = (teamId: GameStatsResult['teams'][number]['teamId']) => ({
+        gameId: game.gameId,
+        week: game.week,
+        teamId,
+        opponentTeamId: teamId === game.homeTeamId ? game.awayTeamId : game.homeTeamId,
+      });
+      const expectedPlayers = roster.map(player => ({ ...identity(player.teamId), playerId: player.playerId }));
+      const expectedTeams = [game.homeTeamId, game.awayTeamId].sort().map(identity);
+      const identities = storedPlayers.map(({ gameId, week, teamId, opponentTeamId, playerId }) => ({
+        gameId,
+        week,
+        teamId,
+        opponentTeamId,
+        playerId,
+      }));
+      const teamIdentities = storedTeams.map(({ gameId, week, teamId, opponentTeamId }) => ({
+        gameId,
+        week,
+        teamId,
+        opponentTeamId,
+      }));
+      if (!isDeepStrictEqual(identities, expectedPlayers) || !isDeepStrictEqual(teamIdentities, expectedTeams))
+        throw new RangeError(`Game Stats structure disagrees with completed Game ${game.gameId}`);
+      summaries.push({ records, stats: { players: storedPlayers, teams: storedTeams } });
     }
+  }
+  return summaries;
+}
+
+/** Formula auditing is explicit: callers select the calculation implementation. */
+export async function checkStoredDatabase(connection: DuckDBConnection, calculate: GameStatsCalculator): Promise<void> {
+  const summaries = await checkStoredDatabaseStructure(connection);
+  for (const { records, stats } of summaries) {
+    const expected = await calculate(records);
+    const players = [...expected.players].sort((a, b) => a.playerId.localeCompare(b.playerId));
+    const teams = [...expected.teams].sort((a, b) => a.teamId.localeCompare(b.teamId));
+    if (!isDeepStrictEqual(stats.players, players) || !isDeepStrictEqual(stats.teams, teams))
+      throw new RangeError(`Game Stats disagree with completed Game ${records.game.gameId}`);
   }
 }

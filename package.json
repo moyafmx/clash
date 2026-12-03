@@ -17,7 +17,11 @@
     "db:validate": "node scripts/check-db.ts",
     "git:record": "node scripts/log-git.ts",
     "examples:export": "node --test test/play-types-storage.test.ts",
-    "check:stats-generated": "node scripts/generate-game-stat-metrics.ts --check"
+    "check:stats-generated": "npm run -s check:stats-representation && npm run -s check:stats-calculations",
+    "stats:generate:representation": "node scripts/generate-stat-representation.ts",
+    "check:stats-representation": "node scripts/generate-stat-representation.ts --check",
+    "stats:generate:calculations": "node scripts/generate-stat-calculations.ts",
+    "check:stats-calculations": "node scripts/generate-stat-calculations.ts --check"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",

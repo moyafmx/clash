@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { DuckDBInstance } from '@duckdb/node-api';
 import { checkStoredDatabase } from '../src/db-validation.ts';
 import { checkGameRecords } from '../src/game-records.ts';
+import { calculateGameStats } from '../src/game-stats.ts';
 import { parseEvent, parseGameState, parsePlay } from '../src/model.ts';
 import { eventToRow, gameStateToRow, gameToRow, playerToRow, playToRow } from '../src/rows.ts';
 import {
@@ -35,7 +36,7 @@ async function checkPersisted(fixture: Fixture) {
     for (const p of fixture.plays) await insert('fact_plays', { ...playToRow(p) });
     for (const s of fixture.states) await insert('fact_game_states', { ...gameStateToRow(s) });
     for (const e of fixture.events) await insert('fact_events', { ...eventToRow(e) });
-    await checkStoredDatabase(db);
+    await checkStoredDatabase(db, calculateGameStats);
     const stored = (await db.runAndReadAll('SELECT * FROM fact_game_states ORDER BY play_id')).getRowObjectsJson();
     assert.deepEqual(JSON.parse(JSON.stringify(stored)), fixture.states.map(gameStateToRow));
   } finally {

@@ -414,7 +414,7 @@ test('offensive properties preserve signed values through public row parsers', a
     assert.throws(() => parseTeamGameStats({ ...team, ...change }), /Invalid game metric/);
   await withStoredGame(fixture, async db => {
     await insertRow(db, 'fact_team_game_stats', { ...row });
-    await assert.rejects(checkStoredDatabase(db), /Game Stats/);
+    await assert.rejects(checkStoredDatabase(db, calculateGameStats), /Game Stats/);
     await db.run('DELETE FROM fact_team_game_stats');
     await assert.rejects(insertRow(db, 'fact_team_game_stats', { ...row, unassigned_penalties: -1 }), /Constraint/);
     await assert.rejects(

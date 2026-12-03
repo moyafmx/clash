@@ -1,0 +1,18 @@
+WITH metrics AS (
+    SELECT game_id, team_id,
+{{TEAM_AGGREGATES}}
+    FROM game_stat_values
+    GROUP BY game_id, team_id
+)
+SELECT s.*,
+{{TEAM_PROJECTION}},
+       COALESCE(m.pass_yards, 0) - COALESCE(m.sacked_yards, 0) AS net_pass_yards,
+       COALESCE(m.pass_yards, 0) - COALESCE(m.sacked_yards, 0) + COALESCE(m.rush_yards, 0) AS total_yards,
+       COALESCE(m.interceptions_thrown, 0) + COALESCE(m.fumbles_lost, 0) AS turnovers,
+{{TEAM_SITUATIONAL}}
+FROM game_score_stats s
+LEFT JOIN metrics m ON m.game_id = s.game_id AND m.team_id = s.team_id
+LEFT JOIN team_possession_stats p ON p.game_id = s.game_id AND p.team_id = s.team_id
+LEFT JOIN team_advancement_stats a ON a.game_id = s.game_id AND a.team_id = s.team_id
+JOIN dim_games g ON g.game_id = s.game_id
+ORDER BY s.game_id, CASE WHEN s.team_id = g.home_team_id THEN 0 ELSE 1 END;

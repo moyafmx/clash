@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DuckDBConnection } from '@duckdb/node-api';
 import { checkStoredDatabase } from '../../src/db-validation.ts';
+import { calculateGameStats } from '../../src/game-stats.ts';
 import { parsePlayRow } from '../../src/rows.ts';
 
 /** Export the clean, validated storage-test corpus before rejection tests corrupt it. */
@@ -12,7 +13,7 @@ export async function exportPlayTypeExamples({
   connection: DuckDBConnection;
   directory: string;
 }): Promise<void> {
-  await checkStoredDatabase(connection);
+  await checkStoredDatabase(connection, calculateGameStats);
   const rows = async (query: string) => (await connection.runAndReadAll(query)).getRowObjectsJson();
   const teams = await rows('SELECT * FROM dim_teams ORDER BY team_id');
   const players = await rows('SELECT * FROM dim_players ORDER BY player_id');

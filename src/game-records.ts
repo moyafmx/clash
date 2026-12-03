@@ -1,9 +1,9 @@
-import type { Event, Play, PlayContext, Player } from './model.ts';
+import type { Event, GameStateRecords, Play, PlayContext, Player } from './model.ts';
 import { checkEvents, checkGameStates, checkPlays } from './model.ts';
 import { isContinuationFumble } from './play-types.ts';
 
 export type GameOutcome = Pick<Play, 'playId'> & Omit<PlayContext, 'initialState'>;
-type GameRecords = Parameters<typeof checkGameStates>[0] & {
+export type GameRecords = GameStateRecords & {
   events: readonly Event[];
   players: readonly Player[];
   outcomes?: readonly GameOutcome[];

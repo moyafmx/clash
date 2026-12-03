@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { DuckDBInstance } from '@duckdb/node-api';
 import { checkStoredDatabase, checkStoredEvents, checkStoredPlayStates } from '../src/db-validation.ts';
+import { calculateGameStats } from '../src/game-stats.ts';
 import {
   checkActionDetails,
   checkEvents,
@@ -264,7 +265,7 @@ test('real DuckDB and JSON preserve Players, signed distances, and Booleans and 
     await assert.rejects(checkStoredPlayStates(connection), /possession_mismatch/);
     await connection.run("UPDATE fact_game_states SET possession_team_id='CLE'");
     await checkStoredPlayStates(connection);
-    await assert.rejects(checkStoredDatabase(connection), RangeError);
+    await assert.rejects(checkStoredDatabase(connection, calculateGameStats), RangeError);
   } finally {
     connection.closeSync();
     instance.closeSync();
@@ -308,7 +309,7 @@ test('kickoff and touchback retain the kicker without a Main Player across TypeS
     }
     await insert('fact_events', { ...eventToRow(fixture.events[1]) });
     await insert('fact_game_states', { ...gameStateToRow(fixture.states[0]) });
-    await checkStoredDatabase(connection);
+    await checkStoredDatabase(connection, calculateGameStats);
     const restored = {
       ...fixture,
       plays: (await connection.runAndReadAll('SELECT * FROM fact_plays'))

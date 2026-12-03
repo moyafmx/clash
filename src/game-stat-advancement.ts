@@ -1,3 +1,4 @@
+import type { GameStatChronology } from './game-stat-chronology.ts';
 import type { GameStatInput } from './game-stat-credit.ts';
 import type { TeamMetrics } from './game-stat-metrics.ts';
 import { getAcceptedFouls } from './game-stat-penalties.ts';
@@ -30,62 +31,46 @@ const empty = (): AdvancementStats => ({
 });
 
 /** Credit observable awards; a resulting first down alone cannot establish two awards. */
-export function calculateAdvancementStats(input: GameStatInput) {
+export function calculateAdvancementStats(input: GameStatInput, chronology: GameStatChronology) {
   const home = empty();
   const away = empty();
   const team = (id: TeamId) => (id === input.game.homeTeamId ? home : away);
-  const plays = [...input.plays].sort((a, b) => a.playId - b.playId);
-  const states = [...input.states].sort((a, b) => a.playId - b.playId);
-  const initialState = (playId: number) => states.filter(state => state.playId === playId)[0];
-  const followingState = (playId: number) => states.filter(state => state.playId > playId)[0];
+  const initialState = (playId: number) => chronology.timeline.find(row => row.play.playId === playId)?.state;
+  const { followingState } = chronology;
   const fouls = getAcceptedFouls(input);
   const actionAwards = new Set<number>();
-  for (const play of plays) {
+  for (const [index, { play, state: initial, actions }] of chronology.timeline.entries()) {
     const stats = team(play.possessionTeamId);
-    const actions = input.events
-      .filter(
-        event =>
-          event.playId === play.playId &&
-          event.isRecorded &&
-          !['flag', 'penaltyAccepted', 'penaltyDeclined', 'penaltiesOffset'].includes(event.eventName),
-      )
-      .sort((a, b) => a.eventOrder - b.eventOrder);
     if (play.playType === 'twoPointConversion') {
       stats.twoPointAttempts++;
-      if (actions.some(event => event.eventName === 'twoPointConversionGood')) stats.twoPointMade++;
+      if (actions.some(({ event }) => event.eventName === 'twoPointConversionGood')) stats.twoPointMade++;
       continue;
     }
     if (play.playType === 'extraPoint') continue;
-    const initial = initialState(play.playId);
     const next = followingState(play.playId);
-    const nextPlay = plays.find(candidate => candidate.playId === next.playId);
-    const changes = actions.some(event => event.eventName === 'possessionChange');
+    if (!next) throw new RangeError('Missing following Game State');
+    const nextPlay = chronology.timeline[index + 1]?.play;
+    const changes = actions.some(({ event }) => event.eventName === 'possessionChange');
     let family: 'rush' | 'pass' | null = null;
     let gain = 0;
     let attempt = false;
-    let blocked = false;
     let touchdown = false;
-    for (const [index, event] of actions.entries()) {
+    for (const { event, run, blocked, dropbackFumble, recovery, blockedRecoveryAdvance } of actions) {
       if (event.eventName === 'possessionChange') break;
-      if (event.eventName === 'puntBlocked' || event.eventName === 'fieldGoalBlocked') blocked = true;
       if (['passIncomplete', 'interception', 'sack'].includes(event.eventName)) attempt = true;
       if (event.eventName === 'passComplete') {
         family = 'pass';
         attempt = true;
         gain += event.eventYards ?? 0;
-      } else if (
-        event.eventName === 'run' ||
-        event.eventName === 'kneel' ||
-        (event.eventName === 'fumble' && actions[index - 1]?.eventName === 'dropback')
-      ) {
+      } else if (run || dropbackFumble) {
         family = 'rush';
         if (!blocked) attempt = true;
         gain += event.eventYards ?? 0;
       } else if (event.eventName === 'sack') {
         family = 'rush';
         gain += event.eventYards ?? 0;
-      } else if (['fumbleRecovered', 'puntRecovered', 'fieldGoalRecovered'].includes(event.eventName)) {
-        if (blocked && event.eventYards !== null) family = 'rush';
+      } else if (recovery) {
+        if (blockedRecoveryAdvance) family = 'rush';
         if (family !== null) gain += event.eventYards ?? 0;
       } else if (event.eventName === 'touchdown' && family !== null) touchdown = true;
     }
@@ -94,7 +79,7 @@ export function calculateAdvancementStats(input: GameStatInput) {
       const award = followingState(foul.playId);
       return (
         foul.teamId === play.possessionTeamId &&
-        award.possessionTeamId === play.possessionTeamId &&
+        award?.possessionTeamId === play.possessionTeamId &&
         award.down === initial.down
       );
     });
@@ -131,6 +116,8 @@ export function calculateAdvancementStats(input: GameStatInput) {
     const initial = initialState(foul.playId);
     const next = followingState(foul.playId);
     if (
+      !initial ||
+      !next ||
       initial.down === null ||
       initial.yardsToDown === null ||
       foul.teamId === initial.possessionTeamId ||

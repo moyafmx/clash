@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { DuckDBInstance } from '@duckdb/node-api';
 import { checkStoredDatabase } from '../src/db-validation.ts';
+import { calculateGameStats } from '../src/game-stats.ts';
 import { parseGameState, parsePlay } from '../src/model.ts';
 import { eventToRow, gameStateToRow, gameToRow, parseGameStateRow, playerToRow, playToRow } from '../src/rows.ts';
 import {
@@ -115,7 +116,7 @@ test('DuckDB round trips zero-clock conversions and audits their eligibility in 
         for (const p of fixture.plays) await insert('fact_plays', { ...playToRow(p) });
         for (const s of fixture.states) await insert('fact_game_states', { ...gameStateToRow(s) });
         for (const e of fixture.events) await insert('fact_events', { ...eventToRow(e) });
-        await checkStoredDatabase(db);
+        await checkStoredDatabase(db, calculateGameStats);
         const rows = (await db.runAndReadAll('SELECT * FROM fact_game_states ORDER BY play_id')).getRowObjectsJson();
         const decoded: unknown[] = JSON.parse(JSON.stringify(rows));
         assert.deepEqual(decoded.map(parseGameStateRow), fixture.states);
@@ -124,7 +125,10 @@ test('DuckDB round trips zero-clock conversions and audits their eligibility in 
           /Constraint/,
         );
         await db.run('UPDATE fact_game_states SET period=? WHERE play_id=2', [period === 'Q1' ? 'Q2' : 'Q1']);
-        await assert.rejects(checkStoredDatabase(db), /same Period|final_clock_mismatch|second_overtime_period/);
+        await assert.rejects(
+          checkStoredDatabase(db, calculateGameStats),
+          /same Period|final_clock_mismatch|second_overtime_period/,
+        );
         await db.run('UPDATE fact_game_states SET period=? WHERE play_id=2', [period]);
         async function replacePlays(values: typeof fixture.plays) {
           await db.run('DELETE FROM fact_events');
@@ -133,13 +137,13 @@ test('DuckDB round trips zero-clock conversions and audits their eligibility in 
           for (const e of fixture.events) await insert('fact_events', { ...eventToRow(e) });
         }
         await replacePlays(fixture.plays.map(p => (p.playId === 2 ? parsePlay({ ...p, playDurationSeconds: 1 }) : p)));
-        await assert.rejects(checkStoredDatabase(db), /Clock|Conversion/);
+        await assert.rejects(checkStoredDatabase(db, calculateGameStats), /Clock|Conversion/);
         await replacePlays(fixture.plays);
         await db.run(
           "UPDATE fact_game_states SET clock_seconds_remaining=0, clock_run_stop_status='expired' WHERE play_id=1",
         );
         await replacePlays(fixture.plays.map(p => (p.playId === 1 ? parsePlay({ ...p, playDurationSeconds: 0 }) : p)));
-        await assert.rejects(checkStoredDatabase(db), /Clock/);
+        await assert.rejects(checkStoredDatabase(db, calculateGameStats), /Clock/);
       } finally {
         db.closeSync();
         instance.closeSync();

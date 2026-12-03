@@ -1,0 +1,17 @@
+WITH metrics AS (
+    SELECT game_id, team_id, player_id,
+{{PLAYER_AGGREGATES}}
+    FROM game_stat_values
+    WHERE player_id IS NOT NULL
+    GROUP BY game_id, team_id, player_id
+)
+SELECT g.game_id, p.player_id, g.week, p.team_id,
+       CASE WHEN p.team_id = g.home_team_id THEN g.away_team_id ELSE g.home_team_id END AS opponent_team_id,
+       CASE WHEN {{PLAYER_PARTICIPATION}} THEN 1 ELSE 0 END AS games_played,
+       CAST(NULL AS INTEGER) AS snaps,
+{{PLAYER_PROJECTION}}
+FROM dim_games g
+JOIN fact_game_states final ON final.game_id = g.game_id AND final.play_id = 999
+JOIN dim_players p ON p.team_id = g.home_team_id OR p.team_id = g.away_team_id
+LEFT JOIN metrics m ON m.game_id = g.game_id AND m.player_id = p.player_id AND m.team_id = p.team_id
+ORDER BY g.game_id, p.player_id;

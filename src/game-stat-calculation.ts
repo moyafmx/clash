@@ -1,13 +1,9 @@
-import type { checkGameRecords } from './game-records.ts';
+import { directLongMetrics, teamMetricTotals, yardLongMetrics } from './game-stat-aggregation.ts';
+import type { GameStatChronology } from './game-stat-chronology.ts';
+import type { GameStatsInput } from './game-stat-contract.ts';
 import type { MetricCredit } from './game-stat-credit.ts';
 import { calculateDefenseCredits } from './game-stat-defense.ts';
-import {
-  directLongMetrics,
-  emptyPlayerMetrics,
-  type PlayerMetrics,
-  teamMetricTotals,
-  yardLongMetrics,
-} from './game-stat-metrics.ts';
+import { emptyPlayerMetrics, type PlayerMetrics } from './game-stat-metrics.ts';
 import { calculatePenaltyCredits } from './game-stat-penalties.ts';
 import type { Event, PlayerId, TeamId } from './model.ts';
 
@@ -33,12 +29,12 @@ function isReturnEvent(name: string): name is keyof typeof returnFamilies {
   return Object.hasOwn(returnFamilies, name);
 }
 
-type Input = Parameters<typeof checkGameRecords>[0];
+type Input = GameStatsInput;
 type Metric = keyof PlayerMetrics;
 type Credit = MetricCredit;
 
 /** Attribute recorded action; source record boundaries do not create new attempts. */
-export function calculateMetrics(input: Input) {
+export function calculateMetrics(input: Input, chronology: GameStatChronology) {
   const credits: Credit[] = [];
   const credit = ({
     metric,
@@ -57,9 +53,7 @@ export function calculateMetrics(input: Input) {
   }) => {
     credits.push({ metric, teamId, playerId, value, action });
   };
-  const orderedPlays = [...input.plays].sort((a, b) => a.playId - b.playId);
-  for (const [index, play] of orderedPlays.entries()) {
-    const recorded = input.events.filter(e => e.playId === play.playId && e.isRecorded);
+  for (const [index, { play, recorded, state, actions }] of chronology.timeline.entries()) {
     for (const event of recorded) {
       if (event.eventName === 'extraPointKick' || event.eventName === 'extraPointGood') {
         credit({
@@ -101,29 +95,19 @@ export function calculateMetrics(input: Input) {
         credit({ metric: 'puntYards', event, playerId: event.mainPlayerId, value: event.eventYards ?? 0 });
         const blocked = recorded.some(e => e.eventName === 'puntBlocked');
         if (blocked) credit({ metric: 'puntsBlocked', event, playerId: event.mainPlayerId, value: 1 });
-        let end = index;
-        while (orderedPlays[end + 1]) {
-          const next = orderedPlays[end + 1];
-          const hasFlag = (playId: number) =>
-            input.events.some(e => e.playId === playId && e.isRecorded && e.eventName === 'flag');
-          if (
-            (next.playType === 'fumble' && next.driveNumber === null) ||
-            (next.playType === 'penalty' && !hasFlag(next.playId) && hasFlag(orderedPlays[end].playId))
-          )
-            end++;
-          else break;
-        }
-        const last = orderedPlays[end].playId;
-        const awarded = [...input.states].filter(s => s.playId > last).sort((a, b) => a.playId - b.playId)[0];
-        const touchback = input.events.some(
-          e => e.playId >= play.playId && e.playId <= last && e.isRecorded && e.eventName === 'touchback',
-        );
+        const { awarded, touchback } = chronology.puntAward(index);
         if (touchback) credit({ metric: 'puntTouchbacks', event, playerId: event.mainPlayerId, value: 1 });
-        if (!touchback && !blocked && awarded.possessionTeamId !== event.possessionTeamId && awarded.yardsToGoal > 80)
+        if (
+          !touchback &&
+          !blocked &&
+          awarded &&
+          awarded.possessionTeamId !== event.possessionTeamId &&
+          awarded.yardsToGoal > 80
+        )
           credit({ metric: 'puntsInside20', event, playerId: event.mainPlayerId, value: 1 });
       } else if (event.eventName === 'fieldGoalKick') {
         const made = recorded.some(e => e.eventName === 'fieldGoalGood');
-        const initial = input.states.filter(s => s.playId === play.playId)[0];
+        const initial = state;
         const distance = made ? (play.yardGain ?? initial.yardsToGoal + 17) : initial.yardsToGoal + 17;
         const band =
           distance < 20
@@ -159,17 +143,7 @@ export function calculateMetrics(input: Input) {
       | { kind: 'rush' }
       | { kind: 'pass'; passer: PlayerId | null }
       | ({ kind: 'return'; action: string } & ReturnMetrics) = { kind: 'none' };
-    let previous = '';
-    let blocked = false;
-    const actions = input.events
-      .filter(
-        e =>
-          e.playId === play.playId &&
-          e.isRecorded &&
-          !['flag', 'penaltyAccepted', 'penaltyDeclined', 'penaltiesOffset'].includes(e.eventName),
-      )
-      .sort((a, b) => a.eventOrder - b.eventOrder);
-    for (const event of actions) {
+    for (const { event, run, blocked, dropbackFumble, recovery, blockedRecoveryAdvance } of actions) {
       const yards = event.eventYards ?? 0;
       const name: string = event.eventName;
       if (isReturnEvent(name)) {
@@ -185,10 +159,7 @@ export function calculateMetrics(input: Input) {
         });
       } else if (event.eventName === 'possessionChange') {
         family = { kind: 'none' };
-        blocked = false;
-      } else if (event.eventName === 'puntBlocked' || event.eventName === 'fieldGoalBlocked') {
-        blocked = true;
-      } else if (event.eventName === 'run' || event.eventName === 'kneel') {
+      } else if (run) {
         family = { kind: 'rush' };
         if (!blocked) credit({ metric: 'rushAttempts', event: event, playerId: event.mainPlayerId, value: 1 });
         credit({ metric: 'rushYards', event: event, playerId: event.mainPlayerId, value: yards });
@@ -203,7 +174,7 @@ export function calculateMetrics(input: Input) {
         credit({ metric: 'sackedYards', event: event, playerId: event.mainPlayerId, value: -yards });
       } else if (event.eventName === 'fumble') {
         credit({ metric: 'fumbles', event: event, playerId: event.mainPlayerId, value: 1 });
-        if (previous === 'dropback') {
+        if (dropbackFumble) {
           family = { kind: 'rush' };
           credit({ metric: 'rushAttempts', event: event, playerId: event.mainPlayerId, value: 1 });
           credit({ metric: 'rushYards', event: event, playerId: event.mainPlayerId, value: yards });
@@ -216,12 +187,8 @@ export function calculateMetrics(input: Input) {
         credit({ metric: 'targets', event: event, playerId: event.relatedPlayerId, value: 1 });
         credit({ metric: 'receptions', event: event, playerId: event.relatedPlayerId, value: 1 });
         credit({ metric: 'receivingYards', event: event, playerId: event.relatedPlayerId, value: yards });
-      } else if (
-        event.eventName === 'fumbleRecovered' ||
-        event.eventName === 'puntRecovered' ||
-        event.eventName === 'fieldGoalRecovered'
-      ) {
-        if (blocked && event.eventYards !== null) family = { kind: 'rush' };
+      } else if (recovery) {
+        if (blockedRecoveryAdvance) family = { kind: 'rush' };
         if (event.eventYards !== null) {
           if (family.kind === 'pass') {
             credit({ metric: 'passYards', event: event, playerId: family.passer, value: yards });
@@ -252,10 +219,9 @@ export function calculateMetrics(input: Input) {
             action: family.action,
           });
       }
-      previous = event.eventName;
     }
   }
-  credits.push(...calculatePenaltyCredits(input), ...calculateDefenseCredits(input));
+  credits.push(...calculatePenaltyCredits(input), ...calculateDefenseCredits(input, chronology));
   return {
     player(playerId: PlayerId) {
       return summarize(credits.filter(c => c.playerId === playerId));

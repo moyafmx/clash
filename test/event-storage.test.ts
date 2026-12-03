@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { DuckDBConnection } from '@duckdb/node-api';
 import { DuckDBInstance } from '@duckdb/node-api';
+import { calculateGameStats } from '../src/game-stats.ts';
 
 async function withDb(run: (connection: DuckDBConnection) => Promise<void>): Promise<void> {
   const instance = await DuckDBInstance.create(':memory:');
@@ -114,10 +115,10 @@ test('SQL enforces nonnull fields, positive numbers, full camelCase names, and n
 test('SQL batch audit detects empty Plays and order gaps without confusing Event IDs with order', async () => {
   await withDb(async connection => {
     await checkStoredEvents(connection);
-    await checkStoredDatabase(connection);
+    await checkStoredDatabase(connection, calculateGameStats);
     await addPlays(connection);
     await assert.rejects(checkStoredEvents(connection), /gm0001.*1.*missing_events/);
-    await assert.rejects(checkStoredDatabase(connection), /missing_initial_game_state/);
+    await assert.rejects(checkStoredDatabase(connection, calculateGameStats), /missing_initial_game_state/);
     await insert(connection, row);
     await insert(connection, { ...row, play_id: 2 });
     await assert.rejects(checkStoredEvents(connection), /gm0002.*1.*missing_events/);
@@ -133,7 +134,7 @@ test('SQL batch audit detects empty Plays and order gaps without confusing Event
     );
     await checkStoredEvents(connection);
     // Event completeness never disables the existing Play/Game State audit.
-    await assert.rejects(checkStoredDatabase(connection), /missing_initial_game_state/);
+    await assert.rejects(checkStoredDatabase(connection, calculateGameStats), /missing_initial_game_state/);
   });
 });
 

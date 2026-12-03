@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { DuckDBConnection } from '@duckdb/node-api';
 import { DuckDBInstance } from '@duckdb/node-api';
+import { calculateGameStats } from '../src/game-stats.ts';
 
 async function withDb(run: (connection: DuckDBConnection) => Promise<void>): Promise<void> {
   const instance = await DuckDBInstance.create(':memory:');
@@ -189,7 +190,7 @@ test('initial, kickoff, conversion, and final states survive DuckDB and JSON wit
         );
       }
       for (const state of states) await insert(connection, { ...gameStateToRow(state) });
-      await assert.rejects(checkStoredDatabase(connection), /missing_events/);
+      await assert.rejects(checkStoredDatabase(connection, calculateGameStats), /missing_events/);
       for (const event of fixture.events) {
         const data = eventToRow(event);
         await connection.run(
@@ -220,7 +221,7 @@ test('initial, kickoff, conversion, and final states survive DuckDB and JSON wit
         .map(value => parseEventRow(JSON.parse(JSON.stringify(value))));
       assert.deepEqual(restoredEvents, fixture.events);
       checkClosingGameFixture({ ...fixture, plays: restoredPlays, states: restored, events: restoredEvents });
-      await checkStoredDatabase(connection);
+      await checkStoredDatabase(connection, calculateGameStats);
     });
   }
 });

@@ -4,14 +4,9 @@ import { test } from 'node:test';
 import { checkStoredDatabase } from '../src/db-validation.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
 import { parseGameState, parsePlayer, parsePlayerGameStats, parseTeamGameStats } from '../src/model.ts';
-import {
-  parsePlayerGameStatsRow,
-  parseTeamGameStatsRow,
-  playerGameStatsToRow,
-  teamGameStatsToRow,
-} from '../src/rows.ts';
+import { parseTeamGameStatsRow, playerGameStatsToRow, teamGameStatsToRow } from '../src/rows.ts';
 import { buildClosingGameFixture, buildOvertimeFinishFixture } from './support/game-fixtures.ts';
-import { insertRow, withStoredGame } from './support/game-stats-db.ts';
+import { checkStatsRoundTrip, insertRow, withStoredGame } from './support/game-stats-db.ts';
 
 test('completed-Game summaries include the full Team Rosters and final and Period scores', () => {
   const fixture = buildClosingGameFixture();
@@ -73,34 +68,7 @@ test('TypeScript and SQL summaries survive JSON and real DuckDB storage', async 
     buildClosingGameFixture({ conversion: 'twoPointConversion' }),
     buildOvertimeFinishFixture(),
   ]) {
-    const expected = calculateGameStats(fixture);
-    await withStoredGame(fixture, async db => {
-      const sqlPlayers = (
-        await db.runAndReadAll(readFileSync('database/calculate-player-game-stats.sql', 'utf8'))
-      ).getRowObjectsJson();
-      const sqlTeams = (
-        await db.runAndReadAll(readFileSync('database/calculate-team-game-stats.sql', 'utf8'))
-      ).getRowObjectsJson();
-      assert.deepEqual(sqlPlayers.map(parsePlayerGameStatsRow), expected.players);
-      assert.deepEqual(sqlTeams.map(parseTeamGameStatsRow), expected.teams);
-      for (const row of sqlPlayers)
-        await insertRow(db, 'fact_player_game_stats', { ...playerGameStatsToRow(parsePlayerGameStatsRow(row)) });
-      for (const row of sqlTeams)
-        await insertRow(db, 'fact_team_game_stats', { ...teamGameStatsToRow(parseTeamGameStatsRow(row)) });
-      const players = (
-        await db.runAndReadAll('SELECT * FROM fact_player_game_stats ORDER BY player_id')
-      ).getRowObjectsJson();
-      const teams = (await db.runAndReadAll('SELECT * FROM fact_team_game_stats ORDER BY team_id')).getRowObjectsJson();
-      assert.deepEqual(
-        players.map(parsePlayerGameStatsRow).map(playerGameStatsToRow),
-        JSON.parse(JSON.stringify(expected.players.map(playerGameStatsToRow))),
-      );
-      assert.deepEqual(
-        teams.map(parseTeamGameStatsRow).map(teamGameStatsToRow),
-        expected.teams.map(teamGameStatsToRow).sort((a, b) => a.team_id.localeCompare(b.team_id)),
-      );
-      await checkStoredDatabase(db);
-    });
+    await checkStatsRoundTrip(fixture);
   }
 });
 
@@ -155,14 +123,14 @@ test('stored summaries require complete, matching Games and full result coverage
     const stats = calculateGameStats(fixture);
     for (const p of stats.players) await insertRow(db, 'fact_player_game_stats', { ...playerGameStatsToRow(p) });
     for (const t of stats.teams) await insertRow(db, 'fact_team_game_stats', { ...teamGameStatsToRow(t) });
-    await checkStoredDatabase(db);
+    await checkStoredDatabase(db, calculateGameStats);
     await db.run('UPDATE fact_team_game_stats SET week = 18');
-    await assert.rejects(checkStoredDatabase(db), /Game Stats/);
+    await assert.rejects(checkStoredDatabase(db, calculateGameStats), /Game Stats/);
     await db.run('UPDATE fact_team_game_stats SET week = ?', [fixture.game.week]);
     await db.run('UPDATE fact_team_game_stats SET points_q4 = 9');
-    await assert.rejects(checkStoredDatabase(db), /Game Stats/);
+    await assert.rejects(checkStoredDatabase(db, calculateGameStats), /Game Stats/);
     await db.run('DELETE FROM fact_team_game_stats');
-    await assert.rejects(checkStoredDatabase(db), /Game Stats/);
+    await assert.rejects(checkStoredDatabase(db, calculateGameStats), /Game Stats/);
   });
   await withStoredGame(fixture, async db => {
     await db.run('DELETE FROM fact_game_states WHERE play_id = 999');
@@ -174,7 +142,7 @@ test('stored summaries require complete, matching Games and full result coverage
     }
     const p = calculateGameStats(fixture).players[0];
     await insertRow(db, 'fact_player_game_stats', { ...playerGameStatsToRow(p) });
-    await assert.rejects(checkStoredDatabase(db), /final state|final Game State/);
+    await assert.rejects(checkStoredDatabase(db, calculateGameStats), /final state|final Game State/);
   });
 });
 

@@ -591,6 +591,18 @@ export function parseGameState(value: unknown): GameState {
   };
 }
 
+export interface GameStateRecords {
+  game: Game;
+  plays: readonly Play[];
+  states: readonly GameState[];
+  /** null explicitly means the caller has no Rulebook Period lengths; other checks still run. */
+  periodSeconds: Readonly<Record<GameState['period'], number>> | null;
+  isComplete: boolean;
+  kickoffReceivingTeamIds?: ReadonlyMap<number, TeamId>;
+  finalSituation?: Pick<GameState, 'possessionTeamId' | 'yardsToGoal'>;
+  events?: readonly Event[];
+}
+
 /** Context facts are supplied by callers; this function does not simulate a Game or run the Rulebook. */
 export function checkGameStates({
   game,
@@ -601,17 +613,7 @@ export function checkGameStates({
   kickoffReceivingTeamIds = new Map(),
   finalSituation,
   events = [],
-}: {
-  game: Game;
-  plays: readonly Play[];
-  states: readonly GameState[];
-  /** null explicitly means the caller has no Rulebook Period lengths; other checks still run. */
-  periodSeconds: Readonly<Record<GameState['period'], number>> | null;
-  isComplete: boolean;
-  kickoffReceivingTeamIds?: ReadonlyMap<number, TeamId>;
-  finalSituation?: Pick<GameState, 'possessionTeamId' | 'yardsToGoal'>;
-  events?: readonly Event[];
-}): void {
+}: GameStateRecords): void {
   const byPlay = new Map<number, Play>();
   for (const play of plays) {
     if (play.gameId !== game.gameId) throw new RangeError('Play belongs to another Game');
