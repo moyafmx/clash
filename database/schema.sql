@@ -29,7 +29,7 @@ CREATE TABLE dim_games (
     CONSTRAINT dim_games_distinct_teams
         CHECK (home_team_id <> away_team_id),
     -- Partial: a Team that is home in one Game and away in another in the same Week
-    -- is caught by checkOneGamePerTeamPerWeek in src/model.ts, not here.
+    -- is caught by checkOneGamePerTeamPerWeek in src/football-entities.ts, not here.
     CONSTRAINT dim_games_one_home_game_per_week
         UNIQUE (season_id, week, home_team_id),
     CONSTRAINT dim_games_one_away_game_per_week

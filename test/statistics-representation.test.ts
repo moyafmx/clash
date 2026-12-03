@@ -5,7 +5,7 @@ import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, syml
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { parsePlayerGameStats, parseTeamGameStats } from '../src/model.ts';
+import { parsePlayerGameStats, parseTeamGameStats } from '../src/football-entities.ts';
 import {
   parsePlayerGameStatsRow,
   parseTeamGameStatsRow,

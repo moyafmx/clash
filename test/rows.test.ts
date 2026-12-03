@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ratingKeys } from '../src/model.ts';
+import { ratingKeys } from '../src/football-entities.ts';
 import { gameToRow, parseGameRow, parsePlayerRow, parseTeamRow, playerToRow, teamToRow } from '../src/rows.ts';
 
 test('maps team and game rows both ways and rejects bad values', () => {

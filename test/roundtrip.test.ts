@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { DuckDBValue } from '@duckdb/node-api';
 import { DuckDBInstance } from '@duckdb/node-api';
-import { checkOneGamePerTeamPerWeek, parseGame, parsePlayer, parseTeam, ratingKeys } from '../src/model.ts';
+import { checkOneGamePerTeamPerWeek, parseGame, parsePlayer, parseTeam, ratingKeys } from '../src/football-entities.ts';
 import { gameToRow, parseGameRow, parsePlayerRow, parseTeamRow, playerToRow, teamToRow } from '../src/rows.ts';
 
 type Row = Record<string, unknown>;

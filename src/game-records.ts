@@ -1,5 +1,13 @@
-import type { Event, GameStateRecords, Play, PlayContext, Player, PlayerGameStats, TeamGameStats } from './model.ts';
-import { checkEvents, checkGameStates, checkPlays } from './model.ts';
+import type {
+  Event,
+  GameStateRecords,
+  Play,
+  PlayContext,
+  Player,
+  PlayerGameStats,
+  TeamGameStats,
+} from './football-entities.ts';
+import { checkEvents, checkGameStates, checkPlays } from './football-entities.ts';
 import { isContinuationFumble } from './play-types.ts';
 
 export type GameOutcome = Pick<Play, 'playId'> & Omit<PlayContext, 'initialState'>;

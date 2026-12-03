@@ -1,4 +1,4 @@
-import { parseGameState, parsePlay } from '../../src/model.ts';
+import { parseGameState, parsePlay } from '../../src/football-entities.ts';
 import { buildPuntPenaltyFixture, buildTwoRushFixture, checkClosingGameFixture } from './game-fixtures.ts';
 
 /** Five seconds of observed running Clock between two Plays. */

@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { checkStoredDatabase } from '../src/db-validation.ts';
+import { parseEvent, parsePlay, parsePlayerGameStats, parseTeamGameStats } from '../src/football-entities.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
-import { parseEvent, parsePlay, parsePlayerGameStats, parseTeamGameStats } from '../src/model.ts';
 import {
   parsePlayerGameStatsRow,
   parseTeamGameStatsRow,
@@ -116,7 +116,7 @@ test('ordinary rushes, kneels, incompletions, sacks, and interceptions retain th
       team: { totalYards: 8, turnovers: 1 },
     },
   ] satisfies {
-    playType: import('../src/model.ts').PlayType;
+    playType: import('../src/football-entities.ts').PlayType;
     branch: string[];
     player: string;
     expected: object;
@@ -135,7 +135,7 @@ test('ordinary rushes, kneels, incompletions, sacks, and interceptions retain th
 
 test('own recoveries continue offensive yards and touchdown families without extra attempts or receptions', async () => {
   const examples: {
-    playType: import('../src/model.ts').PlayType;
+    playType: import('../src/football-entities.ts').PlayType;
     branch: string[];
     caseOptions: { eventYards: Record<number, number> };
     expected: object;
@@ -332,7 +332,7 @@ test('incomplete depth, unnamed targets, and kick-travel distance never become o
       playType: 'fieldGoal',
       branch: ['snap', 'fieldGoalKick', 'fieldGoalBlocked', 'fieldGoalRecovered', 'tackleInbounds'],
     },
-  ] satisfies { playType: import('../src/model.ts').PlayType; branch: string[] }[]) {
+  ] satisfies { playType: import('../src/football-entities.ts').PlayType; branch: string[] }[]) {
     const fixture = buildPlayTypeGameFixture({ game: caseGame, ...example });
     assert.partialDeepStrictEqual(calculateGameStats(fixture).teams[0], {
       rushAttempts: 0,

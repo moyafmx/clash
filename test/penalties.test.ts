@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checkEvents, parseEvent, parsePlay } from '../src/model.ts';
+import { checkEvents, parseEvent, parsePlay } from '../src/football-entities.ts';
 import { caseGame, casePlayers, makePlayCase } from './support/play-cases.ts';
 
 function penaltyEvent(name: string, order: number, details: string | null, yards: number | null) {

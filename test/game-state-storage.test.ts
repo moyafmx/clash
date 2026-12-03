@@ -22,7 +22,7 @@ async function withDb(run: (connection: DuckDBConnection) => Promise<void>): Pro
 }
 
 import { checkStoredDatabase, checkStoredPlayStates } from '../src/db-validation.ts';
-import { parseGameState } from '../src/model.ts';
+import { parseGameState } from '../src/football-entities.ts';
 import {
   eventToRow,
   gameStateToRow,

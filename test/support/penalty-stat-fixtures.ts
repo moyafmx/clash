@@ -1,4 +1,4 @@
-import { parseEvent, parsePlay } from '../../src/model.ts';
+import { parseEvent, parsePlay } from '../../src/football-entities.ts';
 import { buildPenaltyGameFixture, checkClosingGameFixture } from './game-fixtures.ts';
 
 export function buildPenaltyAttributionFixture({

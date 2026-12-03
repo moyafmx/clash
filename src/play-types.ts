@@ -1,4 +1,4 @@
-import type { ActionDetails, Event, Game, Play, Player, PlayerId, TeamId } from './model.ts';
+import type { ActionDetails, Event, Game, Play, Player, PlayerId, TeamId } from './football-entities.ts';
 import { foulTypes, isFoulType } from './penalties.ts';
 
 /** Facts adjudicated outside the record validator, not additional persisted Event fields. */

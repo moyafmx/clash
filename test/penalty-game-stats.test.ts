@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { parseEvent, parsePlay } from '../src/football-entities.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
-import { parseEvent, parsePlay } from '../src/model.ts';
 import {
   buildClosingGameFixture,
   buildPenaltyGameFixture,

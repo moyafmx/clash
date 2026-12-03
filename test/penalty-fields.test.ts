@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseEvent } from '../src/model.ts';
+import { parseEvent } from '../src/football-entities.ts';
 import { eventToRow, parseEventRow } from '../src/rows.ts';
 
 const input = {
@@ -81,7 +81,7 @@ test('flags distinguish named foulers from side-specific unnamed Team fouls', ()
 });
 
 test('outcome Play types round-trip independently of action selection', async () => {
-  const { parsePlay } = await import('../src/model.ts');
+  const { parsePlay } = await import('../src/football-entities.ts');
   const { parsePlayRow, playToRow } = await import('../src/rows.ts');
   const base = {
     gameId: 'gm0001',
@@ -180,7 +180,7 @@ test('stored copied Initial Game States are allowed only for proven continuation
 test('DuckDB distinguishes unnamed Team fouls from named Player fouls', async () => {
   const { DuckDBInstance } = await import('@duckdb/node-api');
   const { readFileSync } = await import('node:fs');
-  const { parsePlayer, ratingKeys } = await import('../src/model.ts');
+  const { parsePlayer, ratingKeys } = await import('../src/football-entities.ts');
   const { playerToRow } = await import('../src/rows.ts');
   const instance = await DuckDBInstance.create(':memory:');
   const connection = await instance.connect();

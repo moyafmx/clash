@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { parseEvent, parseGame, parseGameState, parsePlay } from '../src/football-entities.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
-import { parseEvent, parseGame, parseGameState, parsePlay } from '../src/model.ts';
 import {
   eventToRow,
   gameStateToRow,

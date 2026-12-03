@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { parseTeamGameStats } from '../src/football-entities.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
-import { parseTeamGameStats } from '../src/model.ts';
 import { parseTeamGameStatsRow, teamGameStatsToRow } from '../src/rows.ts';
 import { checkStatsRoundTrip, withStoredGame } from './support/game-stats-db.ts';
 import { buildPenaltyAttributionFixture } from './support/penalty-stat-fixtures.ts';

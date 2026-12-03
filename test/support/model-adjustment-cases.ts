@@ -1,4 +1,4 @@
-import type { PlayType } from '../../src/model.ts';
+import type { PlayType } from '../../src/football-entities.ts';
 import type { makePlayCase } from './play-cases.ts';
 
 type Example = {

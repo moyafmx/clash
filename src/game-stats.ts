@@ -1,6 +1,6 @@
+import type { Event, GameState, PlayerGameStats, PlayerId, TeamId } from './football-entities.ts';
 import { checkGameRecords, type GameRecords, type GameStatsResult } from './game-records.ts';
 import { emptyPlayerMetrics, type PlayerMetrics, type TeamMetrics } from './game-stat-metrics.ts';
-import type { Event, GameState, PlayerGameStats, PlayerId, TeamId } from './model.ts';
 import { foulTypes, isFoulType } from './penalties.ts';
 import { isContinuationFumble } from './play-types.ts';
 

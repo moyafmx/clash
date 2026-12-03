@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { parseEvent } from '../src/football-entities.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
-import { parseEvent } from '../src/model.ts';
 import { parseTeamGameStatsRow, teamGameStatsToRow } from '../src/rows.ts';
 import {
   buildCancelledInterceptionFixture,
@@ -100,7 +100,12 @@ test('all five return families preserve counts, yardage, longest, and SQL parity
       team: 1,
       expected: { puntReturns: 1, puntReturnYards: 20, puntReturnLong: 20 },
     },
-  ] satisfies { playType: import('../src/model.ts').PlayType; branch: string[]; team: number; expected: object }[]) {
+  ] satisfies {
+    playType: import('../src/football-entities.ts').PlayType;
+    branch: string[];
+    team: number;
+    expected: object;
+  }[]) {
     const fixture = buildPlayTypeGameFixture({ game: caseGame, ...example });
     const stats = calculateGameStats(fixture);
     assert.partialDeepStrictEqual(stats.teams[example.team], { ...example.expected, totalYards: 0 });
@@ -211,7 +216,7 @@ test('own recoveries retain each return family without adding another return', a
       expected: { fieldGoalReturns: 1, fieldGoalReturnYards: 25, fieldGoalReturnLong: 25 },
     },
   ] satisfies {
-    playType: import('../src/model.ts').PlayType;
+    playType: import('../src/football-entities.ts').PlayType;
     branch: string[];
     recovery: number;
     team: number;
@@ -356,7 +361,7 @@ test('recoveries without return action, fair catches, and cancelled returns add 
       playType: 'fumble',
       branch: ['snap', 'handoff', 'run', 'fumble', 'fumbleLost(B)', 'possessionChange', 'touchback'],
     },
-  ] satisfies { playType: import('../src/model.ts').PlayType; branch: string[] }[]) {
+  ] satisfies { playType: import('../src/football-entities.ts').PlayType; branch: string[] }[]) {
     const fixture = buildPlayTypeGameFixture({ game: caseGame, ...example });
     const stats = calculateGameStats(fixture);
     for (const t of stats.teams)
@@ -411,7 +416,12 @@ test('return touchdowns never earn offensive touchdown credit', async () => {
       team: 1,
       expected: { fieldGoalReturns: 1, fieldGoalReturnTouchdowns: 1 },
     },
-  ] satisfies { playType: import('../src/model.ts').PlayType; branch: string[]; team: number; expected: object }[]) {
+  ] satisfies {
+    playType: import('../src/football-entities.ts').PlayType;
+    branch: string[];
+    team: number;
+    expected: object;
+  }[]) {
     const fixture = buildPlayTypeGameFixture({ game: caseGame, ...example });
     assert.partialDeepStrictEqual(calculateGameStats(fixture).teams[example.team], {
       ...example.expected,

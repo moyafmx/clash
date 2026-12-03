@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Game } from '../src/model.ts';
-import { checkOneGamePerTeamPerWeek, parseGame, parsePlayer, parseTeam, ratingKeys } from '../src/model.ts';
+import type { Game } from '../src/football-entities.ts';
+import { checkOneGamePerTeamPerWeek, parseGame, parsePlayer, parseTeam, ratingKeys } from '../src/football-entities.ts';
 
 test('team names and regions are required and trimmed', () => {
   assert.deepEqual(parseTeam({ teamId: 'KC', teamCode: 'tm01', teamName: '  Chiefs  ', region: '\tKansas City\n' }), {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { parsePlay } from '../src/football-entities.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
-import { parsePlay } from '../src/model.ts';
 import { parseTeamGameStatsRow, teamGameStatsToRow } from '../src/rows.ts';
 import {
   buildCancelledPuntFixture,
@@ -131,7 +131,12 @@ test('kickoffs, onside kicks, extra points, punts, and fair catches use their re
       team: 0,
       expected: { fgAttempts50Plus: 1, fgBlocked: 1, fgLong: 0 },
     },
-  ] satisfies { playType: import('../src/model.ts').PlayType; branch: string[]; team: number; expected: object }[]) {
+  ] satisfies {
+    playType: import('../src/football-entities.ts').PlayType;
+    branch: string[];
+    team: number;
+    expected: object;
+  }[]) {
     const fixture = buildPlayTypeGameFixture({ game: caseGame, ...example });
     assert.partialDeepStrictEqual(calculateGameStats(fixture).teams[example.team], example.expected);
     await checkStatsRoundTrip(fixture);

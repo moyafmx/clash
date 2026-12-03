@@ -1,11 +1,3 @@
-import {
-  type PlayerMetricRow,
-  playerMetricsFromRow,
-  playerMetricsToRow,
-  type TeamMetricRow,
-  teamMetricsFromRow,
-  teamMetricsToRow,
-} from './game-stat-metrics.ts';
 import type {
   BaseRatings,
   Event,
@@ -24,7 +16,7 @@ import type {
   TeamGameStats,
   TeamId,
   Week,
-} from './model.ts';
+} from './football-entities.ts';
 import {
   parseEvent,
   parseGame,
@@ -35,7 +27,15 @@ import {
   parseTeam,
   parseTeamGameStats,
   ratingKeys,
-} from './model.ts';
+} from './football-entities.ts';
+import {
+  type PlayerMetricRow,
+  playerMetricsFromRow,
+  playerMetricsToRow,
+  type TeamMetricRow,
+  teamMetricsFromRow,
+  teamMetricsToRow,
+} from './game-stat-metrics.ts';
 
 export interface TeamRow {
   team_id: TeamId;

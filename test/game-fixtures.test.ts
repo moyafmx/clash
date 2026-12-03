@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseGameState } from '../src/model.ts';
+import { parseGameState } from '../src/football-entities.ts';
 import { buildClosingGameFixture, checkClosingGameFixture } from './support/game-fixtures.ts';
 
 test('shared examples validate both conversion variants and return independent data', () => {

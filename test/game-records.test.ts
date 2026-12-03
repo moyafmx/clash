@@ -3,9 +3,9 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { DuckDBInstance } from '@duckdb/node-api';
 import { checkStoredDatabase } from '../src/db-validation.ts';
+import { parseEvent, parseGameState, parsePlay } from '../src/football-entities.ts';
 import { checkGameRecords } from '../src/game-records.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
-import { parseEvent, parseGameState, parsePlay } from '../src/model.ts';
 import { eventToRow, gameStateToRow, gameToRow, playerToRow, playToRow } from '../src/rows.ts';
 import {
   buildClosingGameFixture,

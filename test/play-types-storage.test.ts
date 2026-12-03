@@ -4,9 +4,9 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { DuckDBInstance } from '@duckdb/node-api';
 import { checkStoredDatabase } from '../src/db-validation.ts';
+import type { PlayType } from '../src/football-entities.ts';
+import { parseGame } from '../src/football-entities.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
-import type { PlayType } from '../src/model.ts';
-import { parseGame } from '../src/model.ts';
 import {
   eventToRow,
   gameStateToRow,

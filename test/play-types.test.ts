@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checkEvents, checkPlays, parseEvent, parseGame, parsePlay, parsePlayer } from '../src/model.ts';
+import { checkEvents, checkPlays, parseEvent, parseGame, parsePlay, parsePlayer } from '../src/football-entities.ts';
 import { documentedBranches, makePlayCase } from './support/play-cases.ts';
 
 const game = parseGame({ gameId: 'gm0001', seasonId: 'TEST', week: 1, homeTeamId: 'CLE', awayTeamId: 'NE' });

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { GameState } from '../src/model.ts';
-import { checkGameStates, checkPlays, parseGame, parseGameState, parsePlay } from '../src/model.ts';
+import type { GameState } from '../src/football-entities.ts';
+import { checkGameStates, checkPlays, parseGame, parseGameState, parsePlay } from '../src/football-entities.ts';
 
 const input = {
   gameId: 'gm0001',

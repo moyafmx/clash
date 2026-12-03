@@ -22,7 +22,7 @@ async function withDb(run: (connection: DuckDBConnection) => Promise<void>): Pro
   }
 }
 
-import { checkPlays, parseGame, parsePlay } from '../src/model.ts';
+import { checkPlays, parseGame, parsePlay } from '../src/football-entities.ts';
 import { parsePlayRow, playToRow } from '../src/rows.ts';
 
 const row = {

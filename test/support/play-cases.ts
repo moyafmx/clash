@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
-import type { PlayerId, PlayType, TeamId } from '../../src/model.ts';
-import { parseEvent, parseGame, parsePlay, parsePlayer, ratingKeys } from '../../src/model.ts';
+import type { PlayerId, PlayType, TeamId } from '../../src/football-entities.ts';
+import { parseEvent, parseGame, parsePlay, parsePlayer, ratingKeys } from '../../src/football-entities.ts';
 
 const roles = { qb: 0, runner: 1, center: 2, kicker: 3, punter: 4, holder: 5, tackler: 6, snapper: 7 };
 export const caseGame = parseGame({ gameId: 'gm0001', seasonId: 'TEST', week: 1, homeTeamId: 'CLE', awayTeamId: 'NE' });
