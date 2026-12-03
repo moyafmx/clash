@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.12 | Draft | 2026/12/03 |
+| 0.13 | Draft | 2026/12/03 |
 
 This reference owns calculation formulas for Player Game Stats and Team Game Stats. Entity identity and relationships belong to the [conceptual model](CONCEPTUAL-MODEL.md); property names, storage, and constraints belong to the [logical model](LOGICAL-DATA-MODEL.md). Terms follow the [glossary](../../GLOSSARY.md).
 
@@ -28,7 +28,7 @@ Only Recorded Events contribute action statistics. Cancellation does not erase e
 
 ### Assigned and unassigned Team credit
 
-Only penalties, penalty yards, and safeties have stored unassigned credit: `unassigned_penalties`, `unassigned_penalty_yards`, and `unassigned_safeties`. Each is a nonnegative nonnull integer, with zero when no unassigned credit exists. Their full Team totals equal summed Player totals plus the corresponding unassigned value. Other shared additive metrics equal summed Player totals under the current Event validation and attribution rules. Never create an artificial Player or count assigned credit twice. Unassigned properties remain in Team Game Stats; there is no separate unassigned entity or table.
+Only penalties and penalty yards have stored unassigned credit: `unassigned_penalties` and `unassigned_penalty_yards`. Each is a nonnegative nonnull integer, with zero when no unassigned credit exists. Their full Team totals equal summed Player totals plus the corresponding unassigned value. Other shared additive metrics equal summed Player totals under the current Event validation and attribution rules. Never create an artificial Player or count assigned credit twice. Unassigned properties remain in Team Game Stats; there is no separate unassigned entity or table.
 
 Team-only metrics such as points, advancement, Drives, and possession time have no Player or unassigned counterparts.
 
@@ -41,7 +41,6 @@ Exceptional stored properties require a valid situation, a validation/attributio
 | --- | --- | --- | --- |
 | `unassigned_penalties` | An accepted Team foul counts even though it names no individual Player. | parseEvent requires Team-foul flags to omit Players; checkPenaltyGroups validates accepted enforcement. | [unnamed-accepted-foul](../../test/metric-reachability.test.ts) |
 | `unassigned_penalty_yards` | Enforcement yards for an accepted unnamed Team foul remain part of the full Team total. | penaltyAccepted requires numeric enforcement yards; attribution follows its unnamed Team-foul flag. | [unnamed-accepted-foul](../../test/metric-reachability.test.ts) |
-| `unassigned_safeties` | A blocked-punt recovery can end in a safety without a named responsible final tackler. | The blocked-kick branch permits a playerless recovery-ending tackle before safety; only a named final tackler receives Player safety credit. | [blocked-punt-safety](../../test/metric-reachability.test.ts) |
 <!-- END metric-reachability -->
 
 ### Longest statistics
@@ -52,7 +51,7 @@ Team longest takes the maximum among qualifying Player action distances. Ignore 
 
 ### Movement families
 
-Use passing, rushing, receiving, and returns. Own-Team recovery continues the original family until opponent possession. A completed passing action credits the carrier's movement as receiving and the same movement to its original passer as passing. Recovery continuation adds no attempt or reception. Opponent recovery movement belongs to fumble returns. Blocked-kick kicking-Team advances, post-sack own-Team recovery movement, and direct dropback fumbles follow the agreed rushing rules. The formulas below use only recorded movement; no movement is inferred from missing Events.
+Use passing, rushing, receiving, and returns. Own-Team recovery continues the original family until opponent possession. A completed passing action credits the carrier's movement as receiving and the same movement to its original passer as passing. Recovery continuation adds no attempt or reception. Opponent recovery movement belongs to fumble returns. Post-sack own-Team recovery movement and direct dropback fumbles follow the agreed rushing rules. The formulas below use only recorded movement; no movement is inferred from missing Events.
 
 ## Identifying properties
 
@@ -110,7 +109,7 @@ Offensive Team additive metrics equal summed Player credit. Current validation r
 - A direct dropback fumble without a sack records its signed loss as rushing yards and one rushing attempt. Subsequent own-Team recovery movement remains rushing. Do not invent a sack.
 - A recorded sack keeps its sack and sack yards. Subsequent own-Team recovery movement is rushing without an attempt; its touchdown is rushing.
 - Opponent possession ends offensive-family credit. Returning or later recovering the ball does not restart the original offense's family, even if that Team regains possession. Return movement is excluded from offensive yards; ball-security counts still apply.
-- Kicking-Team advances after blocked kicks belong to rushing without an attempt, but count only actual recorded movement. Current own-kick recovery records end without advance yardage; negative punt travel before a block is never rushing yardage. This calculation does not broaden the valid Event grammar.
+- A blocked kick ends the action, so it contributes no rushing; the negative kick distance to the spot of the block is never rushing yardage.
 - A qualifying zero-yard action can supply a zero longest candidate. A roster row with no action cannot override a negative longest. Unassigned longest properties are not stored.
 - Incomplete intended depth is not passing or receiving yardage. Cancelled Events and conversion action contribute none of these metrics, regardless of their historical Event names or recorded intended distances.
 
@@ -122,7 +121,7 @@ Offensive Team additive metrics equal summed Player credit. Current validation r
 | `total_yards` | `net_pass_yards + rush_yards` | None; derived from full Team totals |
 | `turnovers` | `interceptions_thrown + fumbles_lost` | None; derived from full Team totals |
 
-Recovery movement is already included in its family; never add it twice to total yards. Blocked-kick kicking-Team rushing advances are included, while opponent returns are excluded. Turnovers on downs are not part of `turnovers`.
+Recovery movement is already included in its family; never add it twice to total yards. Opponent returns are excluded. Turnovers on downs are not part of `turnovers`.
 
 ## Returns
 
@@ -136,7 +135,7 @@ Every return metric below is shared with the Team. Additive Team totals equal su
 | `kick_return_yards` | Sum kick-return Event Yards, Main, plus continuing own-Team recovery movement for its carrier | Assigned Player sum |
 | `kick_return_touchdowns` | Count touchdowns scored by the Player in the continuing kick-return category | Assigned Player sum |
 | `kick_return_long` | Maximum of the Player's signed movement in one kick-return action across the Game | Maximum qualifying Player action distances |
-| `punt_returns` | Count `puntReturn`, Main, including opponent blocked-punt returns | Assigned Player sum |
+| `punt_returns` | Count `puntReturn`, Main | Assigned Player sum |
 | `punt_return_yards` | Sum punt-return Event Yards, Main, plus continuing own-Team recovery movement for its carrier | Assigned Player sum |
 | `punt_return_touchdowns` | Count touchdowns scored by the Player in the continuing punt-return category | Assigned Player sum |
 | `punt_return_long` | Maximum of the Player's signed movement in one punt-return action across the Game | Maximum qualifying Player action distances |
@@ -147,7 +146,7 @@ Every return metric below is shared with the Team. Additive Team totals equal su
 | `fumble_return_yards` | Sum fumble-return Event Yards, Main, plus continuing own-Team recovery movement for its carrier | Assigned Player sum |
 | `fumble_return_touchdowns` | Count touchdowns scored by the Player in the continuing fumble-return category | Assigned Player sum |
 | `fumble_return_long` | Maximum of the Player's signed movement in one fumble-return action across the Game | Maximum qualifying Player action distances |
-| `field_goal_returns` | Count `fieldGoalReturn`, Main, whether blocked or an unblocked miss | Assigned Player sum |
+| `field_goal_returns` | Count `fieldGoalReturn`, Main, after an unblocked miss | Assigned Player sum |
 | `field_goal_return_yards` | Sum field-goal-return Event Yards, Main, plus continuing own-Team recovery movement for its carrier | Assigned Player sum |
 | `field_goal_return_touchdowns` | Count touchdowns scored by the Player in the continuing field-goal-return category | Assigned Player sum |
 | `field_goal_return_long` | Maximum of the Player's signed movement in one field-goal-return action across the Game | Maximum qualifying Player action distances |
@@ -161,7 +160,7 @@ Every return metric below is shared with the Team. Additive Team totals equal su
 - Interception returns have the three specified movement/scoring properties; there is no separate `interception_returns` column. The defensive `interceptions` count below supplies the interception count and establishes provisional participation even when return yardage is zero.
 - Onside-kick returns share kickoff-return properties. Their Event grammar excludes fumbles; this feature does not broaden that grammar. Own-Team recovery rules apply where the underlying Play Type supports them.
 - Fair catches and kicking totals have their own formulas below. Accepted conversion penalties count under the penalty formulas below. No return statistics come from Extra Point or Two Point Conversion action.
-- Opponent blocked-punt returns count as punt returns. Blocked and unblocked missed field goals share field-goal-return properties. Kicking-Team recovery without a recorded advance creates no return movement, and kick-travel distance is never used as return yards.
+- Blocked kicks have no returns. Missed field-goal returns use the field-goal-return properties, and kick-travel distance is never used as return yards.
 
 ## Kicking, punting, and fair catches
 
@@ -195,7 +194,7 @@ For a made field goal, use actual recorded Play `yardGain`. For misses and block
 | `onside_kicks` | Count `onsideKick`, Related | Assigned Player sum |
 | `onside_kicks_recovered` | Count the Player's onside-kick Events with Recorded `onsideKickSuccessful` | Assigned Player sum |
 | `punts` | Count `punt`, Main, including blocked kicks | Assigned Player sum |
-| `punt_yards` | Sum signed `punt` Event Yards, Main; blocked kick travel stays signed | Assigned Player sum |
+| `punt_yards` | Sum signed `punt` Event Yards, Main; a blocked punt's distance to the spot of the block stays signed | Assigned Player sum |
 | `punt_long` | Maximum signed punt distance across the Game; 0 only when none | Maximum qualifying Player action distances |
 | `punts_inside_20` | Count the Player's qualifying punts by the final-award rule below | Assigned Player sum |
 | `punt_touchbacks` | Count the Player's punts whose complete action has a Recorded touchback | Assigned Player sum |
@@ -209,7 +208,7 @@ A punt is inside the 20 when its receiving Team is awarded possession inside its
 Linked enforcement is a following Penalty Play without its own flag, using the preceding action's flag. A following independent foul with its own flag starts a separate action and does not change the earlier punt's statistical award. Thus a punt awarding the receiving Team its own 20, followed by linked enforcement to its own 15, counts inside-20; a separate false start moving it to the same 15 does not. Recorded boundaries are validated before calculation.
 
 - Field-goal longest is a direct maximum of made distances, never a sum and never the unsuccessful-attempt estimate. Two makes of 47 and 35 produce longest 47.
-- Punt longest follows signed Event movement. A Game with only a recorded blocked punt of −7 has longest −7; unused roster rows cannot override it with zero.
+- Punt longest follows signed Event movement. A Game with only a recorded blocked punt of −15 has longest −15; unused roster rows cannot override it with zero.
 - Blocked punts count for the named punter in Clash, with their recorded signed distance. These are explicit Event-based formulas rather than an attempt to reproduce every NFL exception.
 - A missed or blocked extra point still counts as an attempt; only `extraPointGood` counts as made.
 - Fair catches combine kickoff and punt catches. Recovery without a return Event, touchbacks, and fair catches do not create a return count.
@@ -234,7 +233,7 @@ This first-match rule is an intentional simplification: the Event model does not
 
 Only Recorded defensive action outside Extra Point and Two Point Conversion Plays counts. Ignore flag and penalty-outcome bookkeeping when identifying adjacent action. For tackle and sack credit, the defender belongs to the opponent of the Event's Possession Team. Recovery credit uses the recovering Team.
 
-Every defensive metric below is shared by Players and Teams. Additive Team totals equal summed Player credit, except safeties, which also include explicit `unassigned_safeties`. Other defensive credit requires a named actor, or is not awarded when attribution is absent. No artificial Player is created.
+Every defensive metric below is shared by Players and Teams. Additive Team totals equal summed Player credit; every safety follows a named tackle, so safeties have no unassigned credit. Other defensive credit requires a named actor, or is not awarded when attribution is absent. No artificial Player is created.
 
 | Metric | TypeScript property | Player formula | Team formula |
 | --- | --- | --- | --- |
@@ -245,7 +244,7 @@ Every defensive metric below is shared by Players and Teams. Additive Team total
 | `interceptions` | `interceptions` | Count `interception`, Related | Assigned Player sum |
 | `forced_fumbles` | `forcedFumbles` | Count `fumble` with the Player named as Related | Assigned Player sum |
 | `fumble_recoveries` | `fumbleRecoveries` | Count `fumbleRecovered` and `fumbleLost`, Related | Assigned Player sum |
-| `safeties` | `safeties` | Count `safety` for the final named tackler immediately before it | Assigned sum + `unassigned_safeties` |
+| `safeties` | `safeties` | Count `safety` for the final named tackler immediately before it | Assigned Player sum |
 
 A sack supplies its own sack and tackle-for-loss credit even when it has no tackle Event. A sack immediately followed by a fumble also supplies one solo tackle for the sacker. A later recovery tackle is a separate tackle. A normal sack-ending tackle supplies the tackle credit without another implicit solo tackle. A distinct assistant can receive assisted-tackle and tackle-for-loss credit; the sacker's tackle for loss is counted once.
 
@@ -325,6 +324,7 @@ The TypeScript entry point is `calculateGameStats`. The [Player SQL query](../..
 
 | Version | Date | Summary of Changes |
 | --- | --- | --- |
+| 0.13 | 2026/12/03 | Remove blocked-kick recovery and return credit and `unassigned_safeties`; blocked kicks end the action. |
 | 0.12 | 2026/12/03 | Separate representation generation, structural validation, and explicit calculation auditing without changing metric formulas. |
 | 0.11 | 2026/12/03 | Generate unassigned metric reachability evidence from the catalog and verify it with validated completed-Game witnesses. |
 | 0.10 | 2026/12/03 | Document standalone WITH-based Player/Team calculations, eight runnable examples, and schema/source immutability verification without changing formulas. |

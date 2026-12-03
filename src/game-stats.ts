@@ -76,7 +76,6 @@ export function calculateGameStats(input: GameRecords): GameStatsResult {
 }
 
 const bookkeeping = new Set(['flag', 'penaltyAccepted', 'penaltyDeclined', 'penaltiesOffset']);
-const recoveries = new Set(['fumbleRecovered', 'puntRecovered', 'fieldGoalRecovered']);
 const otherMovement = new Set([
   'sack',
   'fumble',
@@ -95,16 +94,13 @@ function recordedMovement(recorded: readonly Event[]) {
   const actions = recorded
     .filter(event => !bookkeeping.has(event.eventName))
     .sort((a, b) => a.eventOrder - b.eventOrder);
-  let blocked = false;
   let movement: Event | undefined;
   return actions.map((event, index) => {
     const previous = actions[index - 1];
     const next = actions[index + 1];
     const name = event.eventName;
-    if (name === 'possessionChange') blocked = false;
-    if (name === 'puntBlocked' || name === 'fieldGoalBlocked') blocked = true;
     const run = name === 'run' || name === 'kneel';
-    const recovery = recoveries.has(name);
+    const recovery = name === 'fumbleRecovered';
     const facts = {
       event,
       previous,
@@ -112,9 +108,7 @@ function recordedMovement(recorded: readonly Event[]) {
       movement,
       run,
       recovery,
-      blocked,
       dropbackFumble: name === 'fumble' && previous?.eventName === 'dropback',
-      blockedRecoveryAdvance: recovery && blocked && event.eventYards !== null,
     };
     if (run || recovery || otherMovement.has(name)) movement = event;
     return facts;
@@ -299,7 +293,7 @@ function calculateMetrics(input: GameRecords, chronology: GameStatChronology) {
       | { kind: 'rush' }
       | { kind: 'pass'; passer: PlayerId | null }
       | ({ kind: 'return'; action: string } & ReturnMetrics) = { kind: 'none' };
-    for (const { event, run, blocked, dropbackFumble, recovery, blockedRecoveryAdvance } of actions) {
+    for (const { event, run, dropbackFumble, recovery } of actions) {
       const yards = event.eventYards ?? 0;
       const name: string = event.eventName;
       if (isReturnEvent(name)) {
@@ -317,7 +311,7 @@ function calculateMetrics(input: GameRecords, chronology: GameStatChronology) {
         family = { kind: 'none' };
       } else if (run) {
         family = { kind: 'rush' };
-        if (!blocked) credit({ metric: 'rushAttempts', event: event, playerId: event.mainPlayerId, value: 1 });
+        credit({ metric: 'rushAttempts', event: event, playerId: event.mainPlayerId, value: 1 });
         credit({ metric: 'rushYards', event: event, playerId: event.mainPlayerId, value: yards });
       } else if (event.eventName === 'passIncomplete' || event.eventName === 'interception') {
         credit({ metric: 'passAttempts', event: event, playerId: event.mainPlayerId, value: 1 });
@@ -344,7 +338,6 @@ function calculateMetrics(input: GameRecords, chronology: GameStatChronology) {
         credit({ metric: 'receptions', event: event, playerId: event.relatedPlayerId, value: 1 });
         credit({ metric: 'receivingYards', event: event, playerId: event.relatedPlayerId, value: yards });
       } else if (recovery) {
-        if (blockedRecoveryAdvance) family = { kind: 'rush' };
         if (event.eventYards !== null) {
           if (family.kind === 'pass') {
             credit({ metric: 'passYards', event: event, playerId: family.passer, value: yards });
@@ -519,7 +512,6 @@ function teamMetricTotals(
     safeties: total.safeties,
     unassignedPenalties: unassigned.penalties,
     unassignedPenaltyYards: unassigned.penaltyYards,
-    unassignedSafeties: unassigned.safeties,
     netPassYards: total.passYards - total.sackedYards,
     totalYards: total.passYards - total.sackedYards + total.rushYards,
     turnovers: total.interceptionsThrown + total.fumblesLost,
@@ -701,7 +693,7 @@ function calculateAdvancementStats(input: GameRecords, chronology: GameStatChron
     let gain = 0;
     let attempt = false;
     let touchdown = false;
-    for (const { event, run, blocked, dropbackFumble, recovery, blockedRecoveryAdvance } of actions) {
+    for (const { event, run, dropbackFumble, recovery } of actions) {
       if (event.eventName === 'possessionChange') break;
       if (['passIncomplete', 'interception', 'sack'].includes(event.eventName)) attempt = true;
       if (event.eventName === 'passComplete') {
@@ -710,13 +702,12 @@ function calculateAdvancementStats(input: GameRecords, chronology: GameStatChron
         gain += event.eventYards ?? 0;
       } else if (run || dropbackFumble) {
         family = 'rush';
-        if (!blocked) attempt = true;
+        attempt = true;
         gain += event.eventYards ?? 0;
       } else if (event.eventName === 'sack') {
         family = 'rush';
         gain += event.eventYards ?? 0;
       } else if (recovery) {
-        if (blockedRecoveryAdvance) family = 'rush';
         if (family !== null) gain += event.eventYards ?? 0;
       } else if (event.eventName === 'touchdown' && family !== null) touchdown = true;
     }

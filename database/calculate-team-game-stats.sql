@@ -15,9 +15,8 @@ WITH actions AS (
     SELECT *,
         MAX(CASE WHEN event_name = 'passComplete' THEN 1 ELSE 0 END) OVER action_context AS completed,
         MAX(CASE WHEN event_name = 'passComplete' THEN main_player_id END) OVER action_context AS passer,
-        MAX(CASE WHEN event_name IN ('run', 'kneel', 'sack', 'puntBlocked', 'fieldGoalBlocked')
-                      OR (event_name = 'fumble' AND previous_name = 'dropback') THEN 1 ELSE 0 END) OVER action_context AS rushing,
-        MAX(CASE WHEN event_name IN ('puntBlocked', 'fieldGoalBlocked') THEN 1 ELSE 0 END) OVER action_context AS blocked
+        MAX(CASE WHEN event_name IN ('run', 'kneel', 'sack')
+                      OR (event_name = 'fumble' AND previous_name = 'dropback') THEN 1 ELSE 0 END) OVER action_context AS rushing
     FROM segments
     WINDOW action_context AS (PARTITION BY game_id, play_id, segment ORDER BY event_order ROWS UNBOUNDED PRECEDING)
 )
@@ -30,13 +29,13 @@ UNION ALL SELECT game_id, play_id, possession_team_id, related_player_id, 'recei
 UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'interceptions_thrown', 1 FROM context WHERE event_name = 'interception'
 UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'sacked', 1 FROM context WHERE event_name = 'sack'
 UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'sacked_yards', -event_yards FROM context WHERE event_name = 'sack'
-UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'rush_attempts', 1 FROM context WHERE (event_name IN ('run', 'kneel') AND blocked = 0) OR (event_name = 'fumble' AND previous_name = 'dropback')
+UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'rush_attempts', 1 FROM context WHERE event_name IN ('run', 'kneel') OR (event_name = 'fumble' AND previous_name = 'dropback')
 UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'rush_yards', event_yards FROM context WHERE event_name IN ('run', 'kneel') OR (event_name = 'fumble' AND previous_name = 'dropback')
 UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'fumbles', 1 FROM context WHERE event_name = 'fumble'
 UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'fumbles_lost', 1 FROM fact_plays WHERE play_type = 'fumble'
 UNION ALL SELECT game_id, play_id, possession_team_id, passer, 'pass_yards', event_yards FROM context WHERE event_name = 'fumbleRecovered' AND completed = 1
 UNION ALL SELECT game_id, play_id, possession_team_id, related_player_id, 'receiving_yards', event_yards FROM context WHERE event_name = 'fumbleRecovered' AND completed = 1
-UNION ALL SELECT game_id, play_id, possession_team_id, related_player_id, 'rush_yards', event_yards FROM context WHERE event_name IN ('fumbleRecovered', 'puntRecovered', 'fieldGoalRecovered') AND completed = 0 AND rushing = 1 AND event_yards IS NOT NULL
+UNION ALL SELECT game_id, play_id, possession_team_id, related_player_id, 'rush_yards', event_yards FROM context WHERE event_name = 'fumbleRecovered' AND completed = 0 AND rushing = 1 AND event_yards IS NOT NULL
 UNION ALL SELECT game_id, play_id, possession_team_id, passer, 'pass_touchdowns', 1 FROM context WHERE event_name = 'touchdown' AND completed = 1
 UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'receiving_touchdowns', 1 FROM context WHERE event_name = 'touchdown' AND completed = 1
 UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'rush_touchdowns', 1 FROM context WHERE event_name = 'touchdown' AND completed = 0 AND rushing = 1
@@ -179,7 +178,7 @@ WITH actions AS (
         LAG(e.event_name) OVER (PARTITION BY e.game_id, e.play_id ORDER BY e.event_order) AS previous_name,
         LAG(e.related_player_id) OVER (PARTITION BY e.game_id, e.play_id ORDER BY e.event_order) AS previous_related,
         LEAD(e.event_name) OVER (PARTITION BY e.game_id, e.play_id ORDER BY e.event_order) AS next_name,
-        MAX(CASE WHEN e.event_name IN ('run','kneel','sack','fumble','fumbleRecovered','fumbleLost','possessionChange','puntRecovered','fieldGoalRecovered','puntReturn','kickoffReturn','onsideKickReturn','interceptionReturn','fumbleReturn','fieldGoalReturn','passComplete') THEN e.event_order END)
+        MAX(CASE WHEN e.event_name IN ('run','kneel','sack','fumble','fumbleRecovered','fumbleLost','possessionChange','puntReturn','kickoffReturn','onsideKickReturn','interceptionReturn','fumbleReturn','fieldGoalReturn','passComplete') THEN e.event_order END)
             OVER (PARTITION BY e.game_id, e.play_id ORDER BY e.event_order ROWS UNBOUNDED PRECEDING) AS movement_order
     FROM fact_events e
     JOIN fact_plays p ON p.game_id = e.game_id AND p.play_id = e.play_id
@@ -321,8 +320,7 @@ team_advancement_stats AS (
 -- Independent relational derivation of observed action and penalty first downs.
 WITH ordered_events AS (
     SELECT e.*, LAG(event_name) OVER (PARTITION BY game_id, play_id ORDER BY event_order) AS previous_event,
-        MIN(CASE WHEN event_name='possessionChange' THEN event_order END) OVER (PARTITION BY game_id, play_id) AS change_order,
-        MIN(CASE WHEN event_name IN ('puntBlocked','fieldGoalBlocked') THEN event_order END) OVER (PARTITION BY game_id, play_id) AS block_order
+        MIN(CASE WHEN event_name='possessionChange' THEN event_order END) OVER (PARTITION BY game_id, play_id) AS change_order
     FROM fact_events e WHERE is_recorded AND event_name NOT IN ('flag','penaltyAccepted','penaltyDeclined','penaltiesOffset')
 ), actions AS (
     SELECT game_id, play_id,
@@ -330,12 +328,11 @@ WITH ordered_events AS (
         BOOL_OR(event_name='twoPointConversionGood') AS two_good,
         BOOL_OR((change_order IS NULL OR event_order<change_order) AND
             (event_name IN ('passComplete','passIncomplete','interception','sack') OR
-             (event_name IN ('run','kneel') AND block_order IS NULL) OR (event_name='fumble' AND previous_event='dropback'))) AS attempted,
+             event_name IN ('run','kneel') OR (event_name='fumble' AND previous_event='dropback'))) AS attempted,
         BOOL_OR((change_order IS NULL OR event_order<change_order) AND event_name='passComplete') AS passing,
-        BOOL_OR((change_order IS NULL OR event_order<change_order) AND (event_name IN ('run','kneel','sack') OR (event_name='fumble' AND previous_event='dropback') OR
-            (event_name IN ('puntRecovered','fieldGoalRecovered','fumbleRecovered') AND block_order<event_order AND event_yards IS NOT NULL))) AS rushing,
+        BOOL_OR((change_order IS NULL OR event_order<change_order) AND (event_name IN ('run','kneel','sack') OR (event_name='fumble' AND previous_event='dropback'))) AS rushing,
         BOOL_OR((change_order IS NULL OR event_order<change_order) AND event_name='touchdown') AS touchdown,
-        SUM(CASE WHEN (change_order IS NULL OR event_order<change_order) AND (event_name IN ('run','kneel','passComplete','sack','fumbleRecovered','puntRecovered','fieldGoalRecovered') OR (event_name='fumble' AND previous_event='dropback')) THEN COALESCE(event_yards,0) ELSE 0 END) AS gain
+        SUM(CASE WHEN (change_order IS NULL OR event_order<change_order) AND (event_name IN ('run','kneel','passComplete','sack','fumbleRecovered') OR (event_name='fumble' AND previous_event='dropback')) THEN COALESCE(event_yards,0) ELSE 0 END) AS gain
     FROM ordered_events GROUP BY game_id,play_id
 ), states AS (
     SELECT *, LEAD(play_id) OVER w AS next_id, LEAD(possession_team_id) OVER w AS next_team,
@@ -460,8 +457,7 @@ metrics AS (
            CAST(COALESCE(SUM(CASE WHEN metric = 'fumble_recoveries' THEN value END), 0) AS INTEGER) AS fumble_recoveries,
            CAST(COALESCE(SUM(CASE WHEN metric = 'safeties' THEN value END), 0) AS INTEGER) AS safeties,
            CAST(COALESCE(SUM(CASE WHEN metric = 'penalties' AND player_id IS NULL THEN value END), 0) AS INTEGER) AS unassigned_penalties,
-           CAST(COALESCE(SUM(CASE WHEN metric = 'penalty_yards' AND player_id IS NULL THEN value END), 0) AS INTEGER) AS unassigned_penalty_yards,
-           CAST(COALESCE(SUM(CASE WHEN metric = 'safeties' AND player_id IS NULL THEN value END), 0) AS INTEGER) AS unassigned_safeties
+           CAST(COALESCE(SUM(CASE WHEN metric = 'penalty_yards' AND player_id IS NULL THEN value END), 0) AS INTEGER) AS unassigned_penalty_yards
     FROM game_stat_values
     GROUP BY game_id, team_id
 )
@@ -537,7 +533,6 @@ SELECT s.*,
        COALESCE(m.safeties, 0) AS safeties,
        COALESCE(m.unassigned_penalties, 0) AS unassigned_penalties,
        COALESCE(m.unassigned_penalty_yards, 0) AS unassigned_penalty_yards,
-       COALESCE(m.unassigned_safeties, 0) AS unassigned_safeties,
        COALESCE(m.pass_yards, 0) - COALESCE(m.sacked_yards, 0) AS net_pass_yards,
        COALESCE(m.pass_yards, 0) - COALESCE(m.sacked_yards, 0) + COALESCE(m.rush_yards, 0) AS total_yards,
        COALESCE(m.interceptions_thrown, 0) + COALESCE(m.fumbles_lost, 0) AS turnovers,

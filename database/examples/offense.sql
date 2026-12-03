@@ -15,9 +15,8 @@ WITH actions AS (
     SELECT *,
         MAX(CASE WHEN event_name = 'passComplete' THEN 1 ELSE 0 END) OVER action_context AS completed,
         MAX(CASE WHEN event_name = 'passComplete' THEN main_player_id END) OVER action_context AS passer,
-        MAX(CASE WHEN event_name IN ('run', 'kneel', 'sack', 'puntBlocked', 'fieldGoalBlocked')
-                      OR (event_name = 'fumble' AND previous_name = 'dropback') THEN 1 ELSE 0 END) OVER action_context AS rushing,
-        MAX(CASE WHEN event_name IN ('puntBlocked', 'fieldGoalBlocked') THEN 1 ELSE 0 END) OVER action_context AS blocked
+        MAX(CASE WHEN event_name IN ('run', 'kneel', 'sack')
+                      OR (event_name = 'fumble' AND previous_name = 'dropback') THEN 1 ELSE 0 END) OVER action_context AS rushing
     FROM segments
     WINDOW action_context AS (PARTITION BY game_id, play_id, segment ORDER BY event_order ROWS UNBOUNDED PRECEDING)
 )
@@ -30,13 +29,13 @@ UNION ALL SELECT game_id, play_id, possession_team_id, related_player_id, 'recei
 UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'interceptions_thrown', 1 FROM context WHERE event_name = 'interception'
 UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'sacked', 1 FROM context WHERE event_name = 'sack'
 UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'sacked_yards', -event_yards FROM context WHERE event_name = 'sack'
-UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'rush_attempts', 1 FROM context WHERE (event_name IN ('run', 'kneel') AND blocked = 0) OR (event_name = 'fumble' AND previous_name = 'dropback')
+UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'rush_attempts', 1 FROM context WHERE event_name IN ('run', 'kneel') OR (event_name = 'fumble' AND previous_name = 'dropback')
 UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'rush_yards', event_yards FROM context WHERE event_name IN ('run', 'kneel') OR (event_name = 'fumble' AND previous_name = 'dropback')
 UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'fumbles', 1 FROM context WHERE event_name = 'fumble'
 UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'fumbles_lost', 1 FROM fact_plays WHERE play_type = 'fumble'
 UNION ALL SELECT game_id, play_id, possession_team_id, passer, 'pass_yards', event_yards FROM context WHERE event_name = 'fumbleRecovered' AND completed = 1
 UNION ALL SELECT game_id, play_id, possession_team_id, related_player_id, 'receiving_yards', event_yards FROM context WHERE event_name = 'fumbleRecovered' AND completed = 1
-UNION ALL SELECT game_id, play_id, possession_team_id, related_player_id, 'rush_yards', event_yards FROM context WHERE event_name IN ('fumbleRecovered', 'puntRecovered', 'fieldGoalRecovered') AND completed = 0 AND rushing = 1 AND event_yards IS NOT NULL
+UNION ALL SELECT game_id, play_id, possession_team_id, related_player_id, 'rush_yards', event_yards FROM context WHERE event_name = 'fumbleRecovered' AND completed = 0 AND rushing = 1 AND event_yards IS NOT NULL
 UNION ALL SELECT game_id, play_id, possession_team_id, passer, 'pass_touchdowns', 1 FROM context WHERE event_name = 'touchdown' AND completed = 1
 UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'receiving_touchdowns', 1 FROM context WHERE event_name = 'touchdown' AND completed = 1
 UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'rush_touchdowns', 1 FROM context WHERE event_name = 'touchdown' AND completed = 0 AND rushing = 1

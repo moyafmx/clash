@@ -7,7 +7,7 @@ WITH actions AS (
         LAG(e.event_name) OVER (PARTITION BY e.game_id, e.play_id ORDER BY e.event_order) AS previous_name,
         LAG(e.related_player_id) OVER (PARTITION BY e.game_id, e.play_id ORDER BY e.event_order) AS previous_related,
         LEAD(e.event_name) OVER (PARTITION BY e.game_id, e.play_id ORDER BY e.event_order) AS next_name,
-        MAX(CASE WHEN e.event_name IN ('run','kneel','sack','fumble','fumbleRecovered','fumbleLost','possessionChange','puntRecovered','fieldGoalRecovered','puntReturn','kickoffReturn','onsideKickReturn','interceptionReturn','fumbleReturn','fieldGoalReturn','passComplete') THEN e.event_order END)
+        MAX(CASE WHEN e.event_name IN ('run','kneel','sack','fumble','fumbleRecovered','fumbleLost','possessionChange','puntReturn','kickoffReturn','onsideKickReturn','interceptionReturn','fumbleReturn','fieldGoalReturn','passComplete') THEN e.event_order END)
             OVER (PARTITION BY e.game_id, e.play_id ORDER BY e.event_order ROWS UNBOUNDED PRECEDING) AS movement_order
     FROM fact_events e
     JOIN fact_plays p ON p.game_id = e.game_id AND p.play_id = e.play_id

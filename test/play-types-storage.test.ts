@@ -81,7 +81,7 @@ test('every confirmed branch survives real DuckDB and JSON and the stored audit 
         }
         for (const state of fixture.states) await insert('fact_game_states', { ...gameStateToRow(state) });
       }
-    assert.equal(count, 101 + modelAdjustmentCases.length);
+    assert.equal(count, 88 + modelAdjustmentCases.length);
     const rows = (await db.runAndReadAll('SELECT * FROM fact_plays ORDER BY game_id,play_id')).getRowObjectsJson();
     const eventRows = (
       await db.runAndReadAll('SELECT * FROM fact_events ORDER BY game_id,play_id,event_order')

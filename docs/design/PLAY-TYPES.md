@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.65        | Draft  | 2026/12/03   |
+| 0.66        | Draft  | 2026/12/03   |
 
 This design follows the [glossary](../../GLOSSARY.md), [conceptual model](./CONCEPTUAL-MODEL.md), and [data-first approach](./01-A-data-first-approach-to-domain-modeling.md). It defines the confirmed Event sequences, participant assignments, Yard Gain conventions, and Drive grouping for eleven Play Types. Generation algorithms and probabilities remain deferred.
 
@@ -286,25 +286,21 @@ A normal returned punt uses `snap → punt → possessionChange → puntReturn �
 
 No-return outcomes are distinct Events: `fairCatch`, `touchback`, `puntOutbounds`, and `puntDowned`. Punt downed means the kicking Team downs the punt without a return. Each follows `snap → punt → possessionChange`. The final outcome records receiving-team possession. On possession change, Related Player is the fair catcher when present, otherwise null.
 
-Blocked punts begin `snap → punt → puntBlocked`. Recovery and out-of-bounds branches are listed below.
+A blocked punt ends the action with `snap → punt → puntBlocked → possessionChange`, as described below.
 
 Punt returns use ordinary `tackleInbounds`, `tackleOutbounds`, `playerOutbounds`, and `touchdown` endings with their existing participant rules. A return can fumble. Own-Team recovery uses the shared recovery-movement rules within Punt; an effective lost return fumble starts a separate Fumble Play. Punt-return safeties and touchbacks caused by return fumbles are excluded.
 
-### Blocked-punt recovery
+### Blocked punt
 
-`puntRecovered` identifies recovery by the kicking Team; `puntLost` identifies recovery by the receiving Team. Both retain pre-Event possession, no Main Player, and the recovering Player as Related Player.
+A blocked punt ends the action: `snap → punt → puntBlocked → possessionChange`. The receiving Team takes possession at the punter's spot, 15 yards behind the line of scrimmage, the usual NFL punting depth. When that spot would be in or behind the kicking Team's end zone, the receiving Team takes possession at the kicking Team's 1-yard line instead. `punt.eventYards` records this movement in the kicking Team's direction: −15, or the shorter distance to the 1-yard line, such as −9 from the kicking Team's 10. With field-position context the value must match exactly; without it, it must lie from −15 through 0.
 
-Kicking-Team recovery is followed immediately by a playerless `tackleInbounds`, with no advance. Receiving-Team recovery is followed by `possessionChange → puntReturn`, including a zero-yard return. `punt.eventYards` records movement from the line of scrimmage to recovery or the dead-ball spot in the kicking Team's direction. A recovery seven yards behind the line records -7 on punt, representing seven yards of field-position gain for the receiving Team before any return. Block and kick-recovery Events have null Event Yards; the return records subsequent movement separately.
-
-An unrecovered blocked punt going out of bounds uses `snap → punt → puntBlocked → puntOutbounds → possessionChange`. The possession change is automatic in this modeled branch. Both Players on possession change are null because there is no recovering Player. As elsewhere, possession change records the old Possession Team. There is no unrecovered, dead-inbounds blocked-punt branch; `puntDowned` retains its ordinary meaning and requires the kicking-team Player who downs it.
+`puntBlocked` names the punter and blocker and has null Event Yards. Both Players on possession change are null because no recovery is recorded. Recoveries, returns, out-of-bounds outcomes, and safeties after a block are excluded. This approximates the NFL, where either Team may recover a blocked punt behind the line, but a kicking-Team recovery on fourth down short of the line to gain still gives the ball to the receiving Team (NFL Rule 9-3-1).
 
 Punt Play Yard Gain is null, as for Kickoff. Event distances are still recorded.
 
 An ordinary unblocked punt records signed distance from the line of scrimmage to reception, downing, or out-of-bounds position in the kicking Team's direction. Punt return records subsequent movement separately. On a touchback, punt distance is measured only to the receiving Team's goal line, ignoring end-zone depth. Touchback Event Yards is null; the Rulebook awards placement.
 
-Kicking-Team recovery of a blocked punt in its own end zone uses `snap → punt → puntBlocked → puntRecovered → tackleInbounds → safety`. The recovery-ending tackle is playerless; safety identifies the recovering Player as Main Player, with no Related Player and null Event Yards.
-
-All blocked-punt branches retain Play Type Punt, including recoveries, returns, and safeties. An actual punt occurred; subsequent outcomes do not change classification.
+A blocked punt retains Play Type Punt. An actual punt occurred; the block does not change classification.
 
 ### Event participants
 
@@ -315,9 +311,7 @@ Named roles are required unless marked optional. None means null. Punt records s
 | `snap` | Punter | Same-Team OL Player |
 | `punt` | Punter | None |
 | `puntBlocked` | Punter | Blocker |
-| `puntRecovered` | None | Kicking-team recoverer |
-| `puntLost` | None | Receiving-team recoverer |
-| `possessionChange` | None | Receiver or recoverer when present; otherwise None |
+| `possessionChange` | None | Receiver when present; otherwise None |
 | `puntReturn` | Returner | None |
 | `fairCatch` | Receiver | None |
 | `touchback` | None | Punter |
@@ -331,30 +325,27 @@ Named roles are required unless marked optional. None means null. Punt records s
 | `tackleOutbounds` | Returner | Opponent forcing them out |
 | `playerOutbounds` | Returner | None |
 | `touchdown` | Scorer | None |
-| `safety` after kicking-Team recovery | Recovering Player | None |
 
-Possession change retains pre-Event possession. No-return possession changes have no Players except the fair-catch branch, which records the receiver as Related Player. Recovery names are relative to the immediately preceding fumble; punt recovery names are relative to the kicking Team.
+Possession change retains pre-Event possession. No-return and blocked-punt possession changes have no Players except the fair-catch branch, which records the receiver as Related Player. Recovery names are relative to the immediately preceding fumble.
 
 ### Branch participants
 
-A is the kicking Team; B is the receiving Team. N is `snap → punt → possessionChange → puntReturn`. BReturn is `snap → punt → puntBlocked → puntLost → possessionChange → puntReturn`. Each combined row represents both prefix expansions. The Related Player is the original returner for N and the blocker for BReturn. All Punt Plays have null Yard Gain and retain their original participant assignments.
+A is the kicking Team; B is the receiving Team. N is `snap → punt → possessionChange → puntReturn`. All Punt Plays have null Yard Gain and retain their original participant assignments.
 
 | Branch | Play Main Player | Play Related Player |
 | --- | --- | --- |
-| `N → tackleInbounds` or `BReturn → tackleInbounds` | Punter | Original returner for N; blocker for BReturn |
-| `N → tackleOutbounds` or `BReturn → tackleOutbounds` | Punter | Original returner for N; blocker for BReturn |
-| `N → playerOutbounds` or `BReturn → playerOutbounds` | Punter | Original returner for N; blocker for BReturn |
-| `N → touchdown` or `BReturn → touchdown` | Punter | Original returner for N; blocker for BReturn |
-| `N → fumble → fumbleRecovered(B) → tackleInbounds` or `BReturn → fumble → fumbleRecovered(B) → tackleInbounds` | Punter | Original returner for N; blocker for BReturn |
+| `N → tackleInbounds` | Punter | Returner |
+| `N → tackleOutbounds` | Punter | Returner |
+| `N → playerOutbounds` | Punter | Returner |
+| `N → touchdown` | Punter | Returner |
+| `N → fumble → fumbleRecovered(B) → tackleInbounds` | Punter | Returner |
 | `snap → punt → possessionChange → fairCatch` | Punter | Receiver |
 | `snap → punt → possessionChange → touchback` | Punter | None |
 | `snap → punt → possessionChange → puntOutbounds` | Punter | None |
 | `snap → punt → possessionChange → puntDowned` | Punter | Player downing the punt |
-| `snap → punt → puntBlocked → puntRecovered → tackleInbounds` | Punter | Blocker |
-| `snap → punt → puntBlocked → puntRecovered → tackleInbounds → safety` | Punter | Blocker |
-| `snap → punt → puntBlocked → puntOutbounds → possessionChange` | Punter | Blocker |
+| `snap → punt → puntBlocked → possessionChange` | Punter | Blocker |
 
-Base recovery-ending tackles are playerless; own-recovery expansions permit named endings. Return safeties, return-fumble touchbacks, and unrecovered dead-inbounds blocked punts are excluded.
+Base recovery-ending tackles are playerless; own-recovery expansions permit named endings. Return safeties, return-fumble touchbacks, and every recovery, return, or safety after a block are excluded.
 
 ## Extra Point
 
@@ -386,25 +377,21 @@ Extra Point belongs to the touchdown Drive when that Drive's Team scored. After 
 
 Field Goal uses `snap → fieldGoalKick` with separate `fieldGoalGood`, `fieldGoalMissed`, and `fieldGoalBlocked` result Events. There is no hold Event.
 
-Blocked Field Goals allow recovery and return branches. An unblocked miss normally ends immediately; when a missed field-goal return is recorded it uses `possessionChange → fieldGoalReturn` and the ordinary return endings. A lost return fumble starts a separate Fumble Play. Fake Field Goals remain excluded.
+A blocked Field Goal ends the action, as described below. An unblocked miss normally ends immediately; when a missed field-goal return is recorded it uses `possessionChange → fieldGoalReturn` and the ordinary return endings. A lost return fumble starts a separate Fumble Play. Fake Field Goals remain excluded.
 
-`fieldGoalRecovered` identifies recovery by the kicking Team; `fieldGoalLost` identifies recovery by the defending Team. Both retain pre-Event possession, no Main Player, and the recoverer as Related Player.
+A blocked Field Goal uses `snap → fieldGoalKick → fieldGoalBlocked → possessionChange`. The defending Team takes possession at the holder's spot, 7 yards behind the line of scrimmage, or at the kicking Team's 1-yard line when that is closer. NFL Rule 11-4-2 places an unsuccessful field goal at the spot of the kick or the 20-yard line, but its exception (2) excludes kicks ending behind the line; those follow the general scrimmage-kick rules, where the ball belongs where it is recovered (Rule 9-3). The holder's spot stands in for that recovery point. `fieldGoalBlocked` names the kicker and blocker; both Players on possession change are null. Recoveries, returns, and out-of-bounds outcomes after a block are excluded.
 
-Kicking-Team recovery is followed by a playerless `tackleInbounds`, with no advance. Defending-Team recovery leads to `possessionChange → fieldGoalReturn`, including a zero-yard return.
-
-An unrecovered blocked kick out of bounds uses `snap → fieldGoalKick → fieldGoalBlocked → fieldGoalOutbounds → possessionChange`. There is no recovering Player on possession change.
-
-Field Goal returns use `tackleInbounds`, `tackleOutbounds`, `playerOutbounds`, or `touchdown`, with existing participant rules. A return may fumble. Own-Team recovery uses the shared recovery-movement rules within Field Goal; an effective lost return fumble starts a separate Fumble Play. Return safeties and kicking-Team recovery safeties are excluded.
+Missed Field Goal returns use `tackleInbounds`, `tackleOutbounds`, `playerOutbounds`, or `touchdown`, with existing participant rules. A return may fumble. Own-Team recovery uses the shared recovery-movement rules within Field Goal; an effective lost return fumble starts a separate Fumble Play. Return safeties and kicking-Team recovery safeties are excluded.
 
 Field Goal Play Yard Gain records NFL field-goal distance when good, and null when missed or blocked. The [NFL Guide for Statisticians, Field Goals section](https://www.nflgsis.com/gsis/documentation/stadiumguides/guide_for_statisticians.pdf) measures the field goal from the spot of the kick, not the line of scrimmage. For example, with the line at the opponent's 30 and the kick at its 37, a good Field Goal records 47 on the Play, including the 10-yard end zone. Seven yards behind the line is an example, not a required kick-placement rule. Kick-placement generation details remain deferred.
 
-`fieldGoalKick.eventYards` is null for good and unblocked missed kicks. For blocked kicks it records signed movement from the line of scrimmage to recovery or the out-of-bounds spot, in the kicking Team's direction. A recovery seven yards behind the line records -7 on the kick Event and null on the Play and recovery Event. Return Event Yards records subsequent movement separately. `fieldGoalGood.eventYards` is null; successful kick distance is recorded on the Play rather than duplicated as Event movement.
+`fieldGoalKick.eventYards` is null for good and unblocked missed kicks. For a blocked kick it records −7, or the shorter distance to the kicking Team's 1-yard line, in the kicking Team's direction; with field-position context the value must match exactly, and without it, it must lie from −7 through 0. The Play records null. Return Event Yards records missed-kick return movement separately. `fieldGoalGood.eventYards` is null; successful kick distance is recorded on the Play rather than duplicated as Event movement.
 
-Touchbacks caused by Field Goal return fumbles are excluded. Play Main Player is the kicker throughout; Play Related Player is null for good or unblocked missed kicks, and the blocker for every blocked-kick branch.
+Touchbacks caused by Field Goal return fumbles are excluded. Play Main Player is the kicker throughout; Play Related Player is null for good or unblocked missed kicks, and the blocker for a blocked kick.
 
 ### Event participants
 
-Named roles are required unless marked optional. None means null. Event Yards is null except for signed movement on a blocked `fieldGoalKick` and signed return movement on `fieldGoalReturn`.
+Named roles are required unless marked optional. None means null. Event Yards is null except for the blocked-kick spot on `fieldGoalKick` and signed return movement on `fieldGoalReturn`.
 
 | Event | Main Player | Related Player |
 | --- | --- | --- |
@@ -413,11 +400,8 @@ Named roles are required unless marked optional. None means null. Event Yards is
 | `fieldGoalGood` | Kicker | None |
 | `fieldGoalMissed` | Kicker | None |
 | `fieldGoalBlocked` | Kicker | Blocker |
-| `fieldGoalRecovered` | None | Kicking-team recoverer |
-| `fieldGoalLost` | None | Defending-team recoverer |
-| `fieldGoalOutbounds` | None | Kicker |
-| `possessionChange` | None | Recoverer when present; otherwise None |
-| `fieldGoalReturn` | Returner | None |
+| `possessionChange` | None | Returner after a miss; None after a block |
+| `fieldGoalReturn` | Returner after a miss | None |
 | `fumble` | Fumbling returner | Opponent forcing it, optional |
 | `fumbleRecovered` | None | Recoverer |
 | `fumbleLost` | None | Recoverer |
@@ -429,19 +413,13 @@ Named roles are required unless marked optional. None means null. Event Yards is
 
 ### Branch participants
 
-A is the kicking Team; B is the defending Team. BR is `snap → fieldGoalKick → fieldGoalBlocked → fieldGoalLost → possessionChange → fieldGoalReturn`. Each branch ends on its last listed Event. Base recovery-ending tackles are playerless; own-recovery expansions permit named endings.
+A is the kicking Team; B is the defending Team. Each branch ends on its last listed Event.
 
 | Branch | Play Main Player | Play Related Player |
 | --- | --- | --- |
 | `snap → fieldGoalKick → fieldGoalGood` | Kicker | None |
 | `snap → fieldGoalKick → fieldGoalMissed` | Kicker | None |
-| `snap → fieldGoalKick → fieldGoalBlocked → fieldGoalRecovered → tackleInbounds` | Kicker | Blocker |
-| `snap → fieldGoalKick → fieldGoalBlocked → fieldGoalOutbounds → possessionChange` | Kicker | Blocker |
-| `BR → tackleInbounds` | Kicker | Blocker |
-| `BR → tackleOutbounds` | Kicker | Blocker |
-| `BR → playerOutbounds` | Kicker | Blocker |
-| `BR → touchdown` | Kicker | Blocker |
-| `BR → fumble → fumbleRecovered(B) → tackleInbounds` | Kicker | Blocker |
+| `snap → fieldGoalKick → fieldGoalBlocked → possessionChange` | Kicker | Blocker |
 ## Two Point Conversion
 
 Plays retain Type Two Point Conversion whether the action is a run, pass, scramble, sack, or interception. The conversion context determines classification.
@@ -646,6 +624,7 @@ The catalogue uses `rush` with kneel as a branch and includes `onsideKick`. Tran
 
 | Version | Date | Summary of changes |
 | --- | --- | --- |
+| 0.66 | 2026/12/03 | End blocked punts and Field Goals at the block: the opponent takes the ball at the punter's 15-yard or holder's 7-yard depth, or the kicking Team's 1-yard line. |
 | 0.65 | 2026/12/03 | Exclude fumbles from Two Point Conversion; conversion actions end directly in a tackle, boundary, incompletion, interception, or result Event. |
 | 0.64 | 2026/12/02 | Defer recovery statistical allocation to the four-family Metric Reference while retaining recorded movement semantics. |
 | 0.63 | 2026/12/02 | Allow accurate stopped OT completion Clocks and constrain Games to one OT Period. |

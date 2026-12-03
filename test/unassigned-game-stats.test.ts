@@ -7,10 +7,10 @@ import { parseTeamGameStatsRow, teamGameStatsToRow } from '../src/rows.ts';
 import { checkStatsRoundTrip, withStoredGame } from './support/game-stats-db.ts';
 import { buildPenaltyAttributionFixture } from './support/penalty-stat-fixtures.ts';
 
-const unassignedProperties = ['unassignedPenalties', 'unassignedPenaltyYards', 'unassignedSafeties'];
-const unassignedColumns = ['unassigned_penalties', 'unassigned_penalty_yards', 'unassigned_safeties'];
+const unassignedProperties = ['unassignedPenalties', 'unassignedPenaltyYards'];
+const unassignedColumns = ['unassigned_penalties', 'unassigned_penalty_yards'];
 
-test('completed-Game Team records expose only the three reachable unassigned metrics across storage and JSON', async () => {
+test('completed-Game Team records expose only the two reachable unassigned metrics across storage and JSON', async () => {
   const fixture = buildPenaltyAttributionFixture({ unnamed: true });
   const { teams } = calculateGameStats(fixture);
   for (const team of teams) {
@@ -35,7 +35,6 @@ test('completed-Game Team records expose only the three reachable unassigned met
     penaltyYards: 10,
     unassignedPenalties: 1,
     unassignedPenaltyYards: 10,
-    unassignedSafeties: 0,
   });
   await withStoredGame(fixture, async db => {
     const columns = (
@@ -69,7 +68,6 @@ test('a zero-yard unnamed accepted foul keeps its count without adding penalty y
     penaltyYards: 0,
     unassignedPenalties: 1,
     unassignedPenaltyYards: 0,
-    unassignedSafeties: 0,
   });
   await checkStatsRoundTrip(fixture);
 });

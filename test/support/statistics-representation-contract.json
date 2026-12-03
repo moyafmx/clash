@@ -1,6 +1,6 @@
 {
   "baseline": "5332677a3e3c622af8033debb92ffbb549051228",
-  "schemaSha256": "c3cdfaa99536029f2eb7fc8e587a07740134a67eba987710571ac67b58ede107",
+  "schemaSha256": "890bb53750a713844398c0fd1bc50270fc7b63db87673d67143380d825b7a3c9",
   "signedMetrics": [
     "passYards",
     "passLong",
@@ -193,7 +193,6 @@
     "safeties": 0,
     "unassigned_penalties": 0,
     "unassigned_penalty_yards": 0,
-    "unassigned_safeties": 0,
     "first_downs": 1,
     "first_downs_rush": 1,
     "first_downs_pass": 0,

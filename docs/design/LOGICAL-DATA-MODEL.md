@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.40        | Draft  | 2026/12/03   |
+| 0.41        | Draft  | 2026/12/03   |
 
 This model defines Teams, Games, Players, Plays, Game States, Events, Player Game Stats, and Team Game Stats, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). The [Play Type design](./PLAY-TYPES.md) defines the confirmed sequence, participant, and Yard Gain rules; completed-batch validation and stored-database auditing enforce those rules. Remaining details of Teams and Players are deferred. Drive is an optional grouping property of Play, not an entity.
 
@@ -1459,7 +1459,7 @@ This independent example assumes a CLE QB `pl1000`, CLE lineman `pl1001`, and NE
 
 ### Metric property and query structure
 
-`PlayerMetrics` contains the Player passing, receiving, rushing, ball-security, return, kicking, punting, fair-catch, penalty, and defensive metric properties listed in the Metric Reference. Counts and sack yards are nonnegative integers; movement yardage and longest values are signed integers. Team metric properties include all of those except receiving and target properties, plus explicit unassigned penalties, penalty yards, and safeties, and derived net passing yards, total yards, and turnovers. Team-only advancement, down efficiency, two-point conversions, Drives, Drive start yards, and possession time have separate properties without Player or unassigned counterparts. The only unassigned properties are `unassignedPenalties` (`unassigned_penalties`), `unassignedPenaltyYards` (`unassigned_penalty_yards`), and `unassignedSafeties` (`unassigned_safeties`), each a nonnegative nonnull integer. They remain on Team Game Stats. No unassigned longest properties or separate unassigned table exist; other shared metrics have mandatory named actors or award no credit without attribution.
+`PlayerMetrics` contains the Player passing, receiving, rushing, ball-security, return, kicking, punting, fair-catch, penalty, and defensive metric properties listed in the Metric Reference. Counts and sack yards are nonnegative integers; movement yardage and longest values are signed integers. Team metric properties include all of those except receiving and target properties, plus explicit unassigned penalties and penalty yards, and derived net passing yards, total yards, and turnovers. Team-only advancement, down efficiency, two-point conversions, Drives, Drive start yards, and possession time have separate properties without Player or unassigned counterparts. The only unassigned properties are `unassignedPenalties` (`unassigned_penalties`) and `unassignedPenaltyYards` (`unassigned_penalty_yards`), each a nonnegative nonnull integer. They remain on Team Game Stats. No unassigned longest properties or separate unassigned table exist; other shared metrics have mandatory named actors or award no credit without attribution.
 
 <!-- BEGIN metric-property-table -->
 | Property | SQL and JSON | Value | Team representation |
@@ -1537,7 +1537,7 @@ This independent example assumes a CLE QB `pl1000`, CLE lineman `pl1001`, and NE
 | interceptions | interceptions | Nonnegative integer | Full total; assigned Player credit only |
 | forcedFumbles | forced_fumbles | Nonnegative integer | Full total; assigned Player credit only |
 | fumbleRecoveries | fumble_recoveries | Nonnegative integer | Full total; assigned Player credit only |
-| safeties | safeties | Nonnegative integer | Full total and explicit unassigned property |
+| safeties | safeties | Nonnegative integer | Full total; assigned Player credit only |
 | netPassYards | net_pass_yards | Signed integer | Derived Team total only |
 | totalYards | total_yards | Signed integer | Derived Team total only |
 | turnovers | turnovers | Nonnegative integer | Derived Team total only |
@@ -1736,7 +1736,6 @@ The standalone Player and Team SELECT queries embed query-local WITH components:
   "safeties": 0,
   "unassigned_penalties": 0,
   "unassigned_penalty_yards": 0,
-  "unassigned_safeties": 0,
   "first_downs": 1,
   "first_downs_rush": 1,
   "first_downs_pass": 0,
@@ -1757,6 +1756,7 @@ The standalone Player and Team SELECT queries embed query-local WITH components:
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.41 | 2026/12/03 | Remove `unassigned_safeties`; blocked kicks end the action. |
 | 0.40 | 2026/12/03 | Exclude fumbles from Two Point Conversion. |
 | 0.39 | 2026/12/03 | Separate unchanged statistics representation and its generation from replaceable calculation and explicit formula auditing. |
 | 0.38 | 2026/12/03 | Replace 11 installed statistics views with query-local WITH components in standalone Player/Team calculations and eight runnable examples; preserve tables, contracts, and formulas. |

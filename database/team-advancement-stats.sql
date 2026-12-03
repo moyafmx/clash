@@ -1,8 +1,7 @@
 -- Independent relational derivation of observed action and penalty first downs.
 WITH ordered_events AS (
     SELECT e.*, LAG(event_name) OVER (PARTITION BY game_id, play_id ORDER BY event_order) AS previous_event,
-        MIN(CASE WHEN event_name='possessionChange' THEN event_order END) OVER (PARTITION BY game_id, play_id) AS change_order,
-        MIN(CASE WHEN event_name IN ('puntBlocked','fieldGoalBlocked') THEN event_order END) OVER (PARTITION BY game_id, play_id) AS block_order
+        MIN(CASE WHEN event_name='possessionChange' THEN event_order END) OVER (PARTITION BY game_id, play_id) AS change_order
     FROM fact_events e WHERE is_recorded AND event_name NOT IN ('flag','penaltyAccepted','penaltyDeclined','penaltiesOffset')
 ), actions AS (
     SELECT game_id, play_id,
@@ -10,12 +9,11 @@ WITH ordered_events AS (
         BOOL_OR(event_name='twoPointConversionGood') AS two_good,
         BOOL_OR((change_order IS NULL OR event_order<change_order) AND
             (event_name IN ('passComplete','passIncomplete','interception','sack') OR
-             (event_name IN ('run','kneel') AND block_order IS NULL) OR (event_name='fumble' AND previous_event='dropback'))) AS attempted,
+             event_name IN ('run','kneel') OR (event_name='fumble' AND previous_event='dropback'))) AS attempted,
         BOOL_OR((change_order IS NULL OR event_order<change_order) AND event_name='passComplete') AS passing,
-        BOOL_OR((change_order IS NULL OR event_order<change_order) AND (event_name IN ('run','kneel','sack') OR (event_name='fumble' AND previous_event='dropback') OR
-            (event_name IN ('puntRecovered','fieldGoalRecovered','fumbleRecovered') AND block_order<event_order AND event_yards IS NOT NULL))) AS rushing,
+        BOOL_OR((change_order IS NULL OR event_order<change_order) AND (event_name IN ('run','kneel','sack') OR (event_name='fumble' AND previous_event='dropback'))) AS rushing,
         BOOL_OR((change_order IS NULL OR event_order<change_order) AND event_name='touchdown') AS touchdown,
-        SUM(CASE WHEN (change_order IS NULL OR event_order<change_order) AND (event_name IN ('run','kneel','passComplete','sack','fumbleRecovered','puntRecovered','fieldGoalRecovered') OR (event_name='fumble' AND previous_event='dropback')) THEN COALESCE(event_yards,0) ELSE 0 END) AS gain
+        SUM(CASE WHEN (change_order IS NULL OR event_order<change_order) AND (event_name IN ('run','kneel','passComplete','sack','fumbleRecovered') OR (event_name='fumble' AND previous_event='dropback')) THEN COALESCE(event_yards,0) ELSE 0 END) AS gain
     FROM ordered_events GROUP BY game_id,play_id
 ), states AS (
     SELECT *, LEAD(play_id) OVER w AS next_id, LEAD(possession_team_id) OVER w AS next_team,

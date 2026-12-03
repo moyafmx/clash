@@ -18,8 +18,7 @@
       "prefix": "unassigned_",
       "columns": [
         "unassigned_penalties",
-        "unassigned_penalty_yards",
-        "unassigned_safeties"
+        "unassigned_penalty_yards"
       ]
     }
   ]

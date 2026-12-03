@@ -112,7 +112,7 @@ test('assisted safety credits only the final tackler with the safety', async () 
     stats.players.find(p => p.playerId === 'pl1100'),
     { safeties: 0, tacklesAssisted: 1 },
   );
-  assert.partialDeepStrictEqual(stats.teams[1], { safeties: 1, unassignedSafeties: 0 });
+  assert.partialDeepStrictEqual(stats.teams[1], { safeties: 1 });
   await checkStatsRoundTrip(fixture);
 });
 
@@ -153,18 +153,6 @@ test('named fumble forcer and opponent recovery receive independent defensive cr
     { fumbleRecoveries: 1 },
   );
   assert.partialDeepStrictEqual(stats.teams[1], { forcedFumbles: 1, fumbleRecoveries: 1 });
-  await checkStatsRoundTrip(fixture);
-});
-
-test('a playerless special-teams safety remains an unassigned Team outcome', async () => {
-  const fixture = buildPlayTypeGameFixture({
-    game: caseGame,
-    playType: 'punt',
-    initialYardsToGoal: 93,
-    branch: ['snap', 'punt', 'puntBlocked', 'puntRecovered', 'tackleInbounds', 'safety'],
-  });
-  const stats = calculateGameStats(fixture);
-  assert.partialDeepStrictEqual(stats.teams[1], { safeties: 1, unassignedSafeties: 1, tacklesSolo: 0 });
   await checkStatsRoundTrip(fixture);
 });
 

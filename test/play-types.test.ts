@@ -111,7 +111,7 @@ test('Pass validates all documented branches and preserves pre-Event possession'
 
 test('Punt validates all normal and blocked branches with no Play Yard Gain', () => {
   const branches = documentedBranches('punt');
-  assert.equal(branches.length, 17);
+  assert.equal(branches.length, 10);
   for (const branch of branches) {
     const fixture = makePlayCase('punt', branch);
     checkEvents(fixture);
@@ -183,7 +183,7 @@ test('Extra Point permits only its three immediately terminal kick results', () 
 
 test('Field Goal distinguishes scoring distance from blocked-kick field movement', () => {
   const branches = documentedBranches('fieldGoal');
-  assert.equal(branches.length, 9);
+  assert.equal(branches.length, 3);
   for (const branch of branches) {
     const fixture = makePlayCase('fieldGoal', branch);
     checkEvents(fixture);
@@ -363,6 +363,88 @@ test('supplied field position caps interception and punt touchback distance at t
       events: punt.events.map(e => (e.eventName === 'punt' ? parseEvent({ ...e, eventYards: 61 }) : e)),
     }),
   );
+});
+
+test('a blocked punt or Field Goal gives the ball away at the kicker depth, never behind the 1-yard line', () => {
+  const cases = [
+    { type: 'punt', kick: 'punt', branch: ['snap', 'punt', 'puntBlocked', 'possessionChange'], depth: 15 },
+    {
+      type: 'fieldGoal',
+      kick: 'fieldGoalKick',
+      branch: ['snap', 'fieldGoalKick', 'fieldGoalBlocked', 'possessionChange'],
+      depth: 7,
+    },
+  ] as const;
+  for (const { type, kick, branch, depth } of cases) {
+    const fixture = makePlayCase(type, branch);
+    const at = (initialYardsToGoal: number | null, eventYards: number) => ({
+      ...fixture,
+      situations:
+        initialYardsToGoal === null
+          ? []
+          : [{ gameId: game.gameId, playId: fixture.plays[0].playId, initialYardsToGoal }],
+      events: fixture.events.map(e => (e.eventName === kick ? parseEvent({ ...e, eventYards }) : e)),
+    });
+    checkEvents(at(60, -depth));
+    assert.throws(() => checkEvents(at(60, -depth + 1)), /yards behind the line/);
+    // From the kicking Team's 10 (90 to goal), the 1-yard line is 9 yards back; for a 7-yard depth it is not reached.
+    checkEvents(at(90, -Math.min(depth, 9)));
+    assert.throws(() => checkEvents(at(90, -depth - 1)), /yards behind the line/);
+    if (depth > 9) assert.throws(() => checkEvents(at(90, -depth)), /yards behind the line/);
+    // Without field position, any spot from the full depth through the line is accepted.
+    checkEvents(at(null, -3));
+    assert.throws(() => checkEvents(at(null, 1)), /yards behind the line/);
+    assert.throws(() => checkEvents(at(null, -depth - 1)), /yards behind the line/);
+  }
+});
+
+test('a block allows no recovery, out-of-bounds outcome, or return before or after its possession change', () => {
+  for (const [type, kick] of [
+    ['punt', 'punt'],
+    ['fieldGoal', 'fieldGoalKick'],
+  ] as const) {
+    const fixture = makePlayCase(type, [
+      'snap',
+      kick,
+      `${kick === 'punt' ? 'punt' : 'fieldGoal'}Blocked`,
+      'possessionChange',
+    ]);
+    const prefix = kick === 'punt' ? 'punt' : 'fieldGoal';
+    for (const replacement of [`${prefix}Recovered`, `${prefix}Lost`, `${prefix}Outbounds`])
+      assert.throws(
+        () =>
+          checkEvents({
+            ...fixture,
+            events: fixture.events.map(e =>
+              e.eventName === 'possessionChange' ? parseEvent({ ...e, eventName: replacement }) : e,
+            ),
+          }),
+        /Expected possessionChange/,
+        replacement,
+      );
+    const change = fixture.events.at(-1);
+    assert.ok(change);
+    const returned = parseEvent({
+      ...change,
+      eventId: change.eventId - 1,
+      eventOrder: change.eventOrder + 1,
+      eventName: `${prefix}Return`,
+      possessionTeamId: game.awayTeamId,
+      mainPlayerId: change.relatedPlayerId,
+      relatedPlayerId: null,
+      relatedPlayerTeamId: null,
+      eventYards: 0,
+      isPlayEnd: true,
+    });
+    assert.throws(
+      () =>
+        checkEvents({
+          ...fixture,
+          events: [...fixture.events.slice(0, -1), parseEvent({ ...change, isPlayEnd: false }), returned],
+        }),
+      /Unexpected trailing Event/,
+    );
+  }
 });
 
 test('incomplete depth is optional signed Event Yards, never net Play movement', () => {

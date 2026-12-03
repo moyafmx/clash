@@ -221,33 +221,23 @@ function checkActionType({
     summaryMain = kicker;
     return kicker;
   }
-  function blockedKick(kind: 'punt' | 'fieldGoal', kicker: PlayerId) {
+  /** A block ends the action; the opponent takes the ball at the kicker's depth, never behind the 1-yard line. */
+  function blockedKick(kind: 'punt' | 'fieldGoal', kicker: PlayerId, kick: Event) {
+    const depth = kind === 'punt' ? 15 : 7;
+    const spot = situation ? -Math.min(depth, 99 - situation.initialYardsToGoal) : null;
+    if (
+      kick.eventYards === null ||
+      kick.eventYards > 0 ||
+      kick.eventYards < -depth ||
+      (spot !== null && kick.eventYards !== spot)
+    )
+      fail(`Blocked ${kind} must end ${depth} yards behind the line or at the kicking Team's 1-yard line`);
     const block = events[index];
     if (!block) fail('Missing block');
     const blocker = participant(block, 'related', other(possession));
     summaryRelated = blocker;
     setup(`${kind}Blocked`, kicker, blocker);
-    if (peek() === `${kind}Outbounds`) {
-      setup(`${kind}Outbounds`, null, kicker);
-      change(null);
-      return;
-    }
-    const name = peek();
-    if (name !== `${kind}Recovered` && name !== `${kind}Lost`) fail('Expected kick recovery or out of bounds');
-    const recovery = take(name);
-    const kept = name === `${kind}Recovered`;
-    const recoverer = participant(recovery, 'related', kept ? possession : other(possession));
-    pair(recovery, null, recoverer);
-    distance(recovery, null);
-    if (kept) {
-      setup('tackleInbounds', null, null);
-      if (kind === 'punt' && peek() === 'safety') setup('safety', recoverer, null);
-    } else {
-      change(recoverer);
-      movement(`${kind}Return`, recoverer, null);
-      if (peek() === 'fumble') recoverFumble({ carrier: recoverer, mode: 'return' });
-      else ending({ carrier: recoverer });
-    }
+    change(null);
   }
 
   if (play.playType === 'fumble') {
@@ -325,8 +315,8 @@ function checkActionType({
     else fail('Expected a Pass outcome');
   } else if (play.playType === 'punt') {
     const kicker = kickSnap('punt');
-    movement('punt', kicker, null);
-    if (peek() === 'puntBlocked') blockedKick('punt', kicker);
+    const kick = movement('punt', kicker, null);
+    if (peek() === 'puntBlocked') blockedKick('punt', kicker, kick);
     else {
       const outcome = events[index + 1]?.eventName;
       if (outcome === 'touchback' || outcome === 'puntOutbounds') {
@@ -361,8 +351,7 @@ function checkActionType({
   } else if (play.playType === 'fieldGoal') {
     const kicker = kickSnap('placeKick');
     if (events[index + 1]?.eventName === 'fieldGoalBlocked') {
-      movement('fieldGoalKick', kicker, null);
-      blockedKick('fieldGoal', kicker);
+      blockedKick('fieldGoal', kicker, movement('fieldGoalKick', kicker, null));
     } else {
       setup('fieldGoalKick', kicker, null);
       if (peek() === 'fieldGoalGood') {

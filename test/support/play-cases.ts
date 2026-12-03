@@ -65,8 +65,6 @@ export function documentedBranches(type: PlayType): string[][] {
     R: ['snap → dropback → run'],
     S: ['snap → dropback → sack'],
     N: ['snap → punt → possessionChange → puntReturn'],
-    BReturn: ['snap → punt → puntBlocked → puntLost → possessionChange → puntReturn'],
-    BR: ['snap → fieldGoalKick → fieldGoalBlocked → fieldGoalLost → possessionChange → fieldGoalReturn'],
     F:
       type === 'onsideKick' ? ['onsideKick → onsideKickFailed → possessionChange → onsideKickReturn'] : ['C', 'K', 'D'],
   };
@@ -160,7 +158,7 @@ export function makePlayCase(
       gain = name === 'kickoff' ? -65 : 12;
     } else if (name === 'punt' || name === 'fieldGoalKick' || name === 'extraPointKick') {
       m = kicker;
-      gain = name === 'punt' ? (blocked ? -7 : touchback ? 60 : 45) : name === 'fieldGoalKick' && blocked ? -7 : null;
+      gain = name === 'punt' ? (blocked ? -15 : touchback ? 60 : 45) : name === 'fieldGoalKick' && blocked ? -7 : null;
     } else if (name.endsWith('Blocked')) {
       m = kicker;
       r = id('tackler', away);
@@ -168,18 +166,7 @@ export function makePlayCase(
     } else if (name === 'fumble') {
       m = carrier;
       if (sequence[index - 1] === 'dropback') gain = -5;
-    } else if (
-      [
-        'fumbleRecovered',
-        'fumbleLost',
-        'puntRecovered',
-        'puntLost',
-        'fieldGoalRecovered',
-        'fieldGoalLost',
-        'onsideKickSuccessful',
-        'onsideKickFailed',
-      ].includes(name)
-    ) {
+    } else if (['fumbleRecovered', 'fumbleLost', 'onsideKickSuccessful', 'onsideKickFailed'].includes(name)) {
       const owner = annotated.endsWith('(A)')
         ? home
         : annotated.endsWith('(B)')
@@ -199,7 +186,9 @@ export function makePlayCase(
       if (type === 'onsideKick') related = r;
     } else if (name === 'possessionChange') {
       const unrecovered =
-        sequence[index - 1]?.replace(/\([AB]\)/, '') === 'fumble' || sequence[index - 1]?.endsWith('Outbounds');
+        sequence[index - 1]?.replace(/\([AB]\)/, '') === 'fumble' ||
+        sequence[index - 1]?.endsWith('Outbounds') ||
+        sequence[index - 1]?.endsWith('Blocked');
       const noReturn = ['touchback', 'puntDowned', 'puntOutbounds'].includes(sequence[index + 1] ?? '');
       r = unrecovered || (type === 'punt' && !blocked && noReturn) ? null : recoverer;
       if (
@@ -228,7 +217,7 @@ export function makePlayCase(
     } else if (name === 'touchback') {
       if (type === 'kickoff' || type === 'punt') r = kicker;
       else if (sequence.includes('interceptionReturn') || sequence.some(n => n.startsWith('fumbleLost'))) m = carrier;
-    } else if (name === 'puntOutbounds' || name === 'fieldGoalOutbounds') r = kicker;
+    } else if (name === 'puntOutbounds') r = kicker;
     else if (name === 'puntDowned') {
       r = id('tackler');
       related = r;

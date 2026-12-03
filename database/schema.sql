@@ -378,7 +378,6 @@ CREATE TABLE fact_team_game_stats (
     safeties integer NOT NULL CHECK (safeties >= 0),
     unassigned_penalties integer NOT NULL CHECK (unassigned_penalties >= 0),
     unassigned_penalty_yards integer NOT NULL CHECK (unassigned_penalty_yards >= 0),
-    unassigned_safeties integer NOT NULL CHECK (unassigned_safeties >= 0),
     net_pass_yards integer NOT NULL,
     total_yards integer NOT NULL,
     turnovers integer NOT NULL CHECK (turnovers >= 0),

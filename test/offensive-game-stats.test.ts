@@ -327,11 +327,8 @@ test('incomplete depth, unnamed targets, and kick-travel distance never become o
   );
   await checkStatsRoundTrip(incomplete);
   for (const example of [
-    { playType: 'punt', branch: ['snap', 'punt', 'puntBlocked', 'puntRecovered', 'tackleInbounds'] },
-    {
-      playType: 'fieldGoal',
-      branch: ['snap', 'fieldGoalKick', 'fieldGoalBlocked', 'fieldGoalRecovered', 'tackleInbounds'],
-    },
+    { playType: 'punt', branch: ['snap', 'punt', 'puntBlocked', 'possessionChange'] },
+    { playType: 'fieldGoal', branch: ['snap', 'fieldGoalKick', 'fieldGoalBlocked', 'possessionChange'] },
   ] satisfies { playType: import('../src/football-entities.ts').PlayType; branch: string[] }[]) {
     const fixture = buildPlayTypeGameFixture({ game: caseGame, ...example });
     assert.partialDeepStrictEqual(calculateGameStats(fixture).teams[0], {
@@ -410,7 +407,7 @@ test('offensive properties preserve signed values through public row parsers', a
   const player = stats.players[0];
   for (const change of [{ passAttempts: -1 }, { rushYards: 0.5 }, { receivingYards: null }, { passLong: null }])
     assert.throws(() => parsePlayerGameStats({ ...player, ...change }), /Invalid game metric/);
-  for (const change of [{ unassignedPenalties: -1 }, { unassignedSafeties: 0.5 }, { unassignedPenaltyYards: null }])
+  for (const change of [{ unassignedPenalties: -1 }, { unassignedPenalties: 0.5 }, { unassignedPenaltyYards: null }])
     assert.throws(() => parseTeamGameStats({ ...team, ...change }), /Invalid game metric/);
   await withStoredGame(fixture, async db => {
     await insertRow(db, 'fact_team_game_stats', { ...row });

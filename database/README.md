@@ -26,7 +26,7 @@ duckdb database/nonstop.duckdb < database/calculate-team-game-stats.sql
 
 It embeds the same authoritative credit components as the Player calculation plus Team scoring, advancement, and possession calculations. It does not read `fact_player_game_stats`, `fact_team_game_stats`, or helper views. Each completed Game returns exactly two rows, ordered by Game and then home Team followed by away Team. The output includes identifiers, full and Period scores, shared production, derived totals, longest values, first downs, down efficiency, two-point conversions, Drives, and possession seconds.
 
-Only `unassigned_penalties`, `unassigned_penalty_yards`, and `unassigned_safeties` accompany full Team totals. All three remain nonnegative nonnull integers in the existing Team result and table. The query preserves the current Event-based attribution and intentional simplifications from the Metric Reference.
+Only `unassigned_penalties` and `unassigned_penalty_yards` accompany full Team totals. Both remain nonnegative nonnull integers in the existing Team result and table. The query preserves the current Event-based attribution and intentional simplifications from the Metric Reference.
 
 The Team SELECT returns rows without inserting them into `fact_team_game_stats`. Materialization is a separate explicit application action. Both complete queries select completed Games using final Game State marker 999, and both return no summary for an incomplete Game.
 
@@ -85,7 +85,7 @@ The calculator-unavailable isolation test loads representation, checks its gener
 
 The TypeScript calculator builds a chronology after validating the completed Game. Punt placement follows continuation Fumbles and linked penalty enforcement to the awarded Game State. Possession time uses the same links and carries the effective Clock through copied continuation snapshots.
 
-Each Play's Recorded Events supply shared movement facts, including blocked-kick recovery, a fumble after a dropback, and the movement preceding a tackle. Offensive, defensive, and advancement calculations apply their own credit rules to those facts.
+Each Play's Recorded Events supply shared movement facts, including own-Team recovery, a fumble after a dropback, and the movement preceding a tackle. Offensive, defensive, and advancement calculations apply their own credit rules to those facts.
 
 ## Checking statistics changes
 

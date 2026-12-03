@@ -148,7 +148,6 @@ export interface TeamMetrics {
   safeties: number;
   unassignedPenalties: number;
   unassignedPenaltyYards: number;
-  unassignedSafeties: number;
   netPassYards: number;
   totalYards: number;
   turnovers: number;
@@ -314,7 +313,6 @@ export interface TeamMetricRow {
   safeties: number;
   unassigned_penalties: number;
   unassigned_penalty_yards: number;
-  unassigned_safeties: number;
   net_pass_yards: number;
   total_yards: number;
   turnovers: number;
@@ -561,7 +559,6 @@ export function teamMetricsToRow(stats: TeamMetrics): TeamMetricRow {
     safeties: stats.safeties,
     unassigned_penalties: stats.unassignedPenalties,
     unassigned_penalty_yards: stats.unassignedPenaltyYards,
-    unassigned_safeties: stats.unassignedSafeties,
     net_pass_yards: stats.netPassYards,
     total_yards: stats.totalYards,
     turnovers: stats.turnovers,
@@ -731,7 +728,6 @@ export function teamMetricsFromRow(data: Record<string, unknown>): Record<string
     safeties: data.safeties,
     unassignedPenalties: data.unassigned_penalties,
     unassignedPenaltyYards: data.unassigned_penalty_yards,
-    unassignedSafeties: data.unassigned_safeties,
     netPassYards: data.net_pass_yards,
     totalYards: data.total_yards,
     turnovers: data.turnovers,
@@ -1126,8 +1122,6 @@ export function parseTeamMetrics(data: Record<string, unknown>): TeamMetrics {
   if (!integer(unassignedPenalties, 0)) throw new TypeError('Invalid game metric: unassignedPenalties');
   const unassignedPenaltyYards = data.unassignedPenaltyYards;
   if (!integer(unassignedPenaltyYards, 0)) throw new TypeError('Invalid game metric: unassignedPenaltyYards');
-  const unassignedSafeties = data.unassignedSafeties;
-  if (!integer(unassignedSafeties, 0)) throw new TypeError('Invalid game metric: unassignedSafeties');
   const netPassYards = data.netPassYards;
   if (!integer(netPassYards, -2147483648)) throw new TypeError('Invalid game metric: netPassYards');
   const totalYards = data.totalYards;
@@ -1232,7 +1226,6 @@ export function parseTeamMetrics(data: Record<string, unknown>): TeamMetrics {
     safeties,
     unassignedPenalties,
     unassignedPenaltyYards,
-    unassignedSafeties,
     netPassYards,
     totalYards,
     turnovers,

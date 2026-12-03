@@ -114,9 +114,9 @@ test('kickoffs, onside kicks, extra points, punts, and fair catches use their re
     },
     {
       playType: 'punt',
-      branch: ['snap', 'punt', 'puntBlocked', 'puntRecovered', 'tackleInbounds'],
+      branch: ['snap', 'punt', 'puntBlocked', 'possessionChange'],
       team: 0,
-      expected: { punts: 1, puntYards: -7, puntLong: -7, puntsBlocked: 1, puntsInside20: 0 },
+      expected: { punts: 1, puntYards: -15, puntLong: -15, puntsBlocked: 1, puntsInside20: 0 },
     },
     {
       playType: 'punt',
@@ -127,7 +127,7 @@ test('kickoffs, onside kicks, extra points, punts, and fair catches use their re
     { playType: 'kickoff', branch: ['kickoff', 'fairCatch'], team: 0, expected: { fairCatches: 1, kickReturns: 0 } },
     {
       playType: 'fieldGoal',
-      branch: ['snap', 'fieldGoalKick', 'fieldGoalBlocked', 'fieldGoalRecovered', 'tackleInbounds'],
+      branch: ['snap', 'fieldGoalKick', 'fieldGoalBlocked', 'possessionChange'],
       team: 0,
       expected: { fgAttempts50Plus: 1, fgBlocked: 1, fgLong: 0 },
     },
@@ -191,8 +191,7 @@ test('longest made field goal is the maximum across the Game and survives rows',
 test('touchbacks and blocked punts remain excluded even when the awarded spot is inside the 20', async () => {
   for (const branch of [
     ['snap', 'punt', 'possessionChange', 'touchback'],
-    ['snap', 'punt', 'puntBlocked', 'puntLost', 'possessionChange', 'puntReturn', 'tackleInbounds'],
-    ['snap', 'punt', 'puntBlocked', 'puntRecovered', 'tackleInbounds'],
+    ['snap', 'punt', 'puntBlocked', 'possessionChange'],
   ]) {
     const fixture = buildPlayTypeGameFixture({ game: caseGame, playType: 'punt', branch, finalYardsToGoal: 90 });
     assert.equal(calculateGameStats(fixture).teams[0].puntsInside20, 0);
