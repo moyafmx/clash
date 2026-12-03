@@ -18,10 +18,10 @@ WITH actions AS (
     FROM actions a LEFT JOIN actions movement ON movement.game_id = a.game_id AND movement.play_id = a.play_id AND movement.event_order = a.movement_order
 )
 SELECT game_id, CAST(play_id AS VARCHAR) AS action_id, defender_team AS team_id, related_player_id AS player_id, 'tackles_solo' AS metric, 1 AS value
-FROM endings WHERE event_name IN ('tackleInbounds','tackleOutbounds') AND related_player_id IS NOT NULL AND (previous_name IS NULL OR previous_name <> 'tackleAssist')
+FROM endings WHERE event_name IN ('tackleInbounds','playerOutbounds') AND related_player_id IS NOT NULL AND (previous_name IS NULL OR previous_name <> 'tackleAssist')
 UNION ALL
 SELECT game_id, CAST(play_id AS VARCHAR), defender_team, related_player_id, 'tackles_assisted', 1
-FROM endings WHERE event_name = 'tackleAssist' OR (event_name IN ('tackleInbounds','tackleOutbounds') AND related_player_id IS NOT NULL AND previous_name = 'tackleAssist')
+FROM endings WHERE event_name = 'tackleAssist' OR (event_name IN ('tackleInbounds','playerOutbounds') AND related_player_id IS NOT NULL AND previous_name = 'tackleAssist')
 UNION ALL
 SELECT game_id, CAST(play_id AS VARCHAR), defender_team, related_player_id, 'sacks', 1 FROM endings WHERE event_name = 'sack'
 UNION ALL
@@ -30,7 +30,7 @@ UNION ALL
 SELECT game_id, CAST(play_id AS VARCHAR), defender_team, related_player_id, 'tackles_solo', 1 FROM endings WHERE event_name = 'sack' AND next_name = 'fumble'
 UNION ALL
 SELECT game_id, CAST(play_id AS VARCHAR), defender_team, related_player_id, 'tackles_for_loss', 1 FROM endings
-WHERE (event_name IN ('tackleAssist','tackleInbounds','tackleOutbounds') AND related_player_id IS NOT NULL AND movement_name = 'run' AND movement_yards < 0)
+WHERE (event_name IN ('tackleAssist','tackleInbounds','playerOutbounds') AND related_player_id IS NOT NULL AND movement_name = 'run' AND movement_yards < 0)
    OR (event_name = 'tackleAssist' AND movement_name = 'sack' AND related_player_id <> movement_defender)
 UNION ALL
 SELECT game_id, CAST(play_id AS VARCHAR), defender_team, related_player_id, 'interceptions', 1 FROM endings WHERE event_name = 'interception'
@@ -39,4 +39,4 @@ SELECT game_id, CAST(play_id AS VARCHAR), defender_team, related_player_id, 'for
 UNION ALL
 SELECT game_id, CAST(play_id AS VARCHAR), CASE WHEN event_name = 'fumbleRecovered' THEN possession_team_id ELSE defender_team END, related_player_id, 'fumble_recoveries', 1 FROM endings WHERE event_name IN ('fumbleRecovered','fumbleLost')
 UNION ALL
-SELECT game_id, CAST(play_id AS VARCHAR), defender_team, CASE WHEN previous_name IN ('tackleInbounds','tackleOutbounds') THEN previous_related ELSE NULL END, 'safeties', 1 FROM endings WHERE event_name = 'safety'
+SELECT game_id, CAST(play_id AS VARCHAR), defender_team, CASE WHEN previous_name = 'tackleInbounds' THEN previous_related ELSE NULL END, 'safeties', 1 FROM endings WHERE event_name = 'safety'

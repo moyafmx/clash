@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.66        | Draft  | 2026/12/03   |
+| 0.67        | Draft  | 2026/12/03   |
 
 This design follows the [glossary](../../GLOSSARY.md), [conceptual model](./CONCEPTUAL-MODEL.md), and [data-first approach](./01-A-data-first-approach-to-domain-modeling.md). It defines the confirmed Event sequences, participant assignments, Yard Gain conventions, and Drive grouping for eleven Play Types. Generation algorithms and probabilities remain deferred.
 
@@ -43,13 +43,15 @@ The Rulebook determines turnover on downs from the completed Play and Initial Ga
 
 ### Optional Tackle Assist
 
-Every named `tackleInbounds` or `tackleOutbounds` in any branch may be immediately preceded by one `tackleAssist`. This includes sacks, returns, tackles before safety or touchback, and conversions. The assist repeats the tackle's Main Player and Possession Team, names a different opposing tackler as Related Player, and has null Event Yards. It is neither Play Start nor Play End. Playerless tackles cannot have assists. This intentionally limits representation to two tacklers; branch tables below omit the optional insertion.
+Every named `tackleInbounds` or `playerOutbounds` in any branch may be immediately preceded by one `tackleAssist`. This includes sacks, returns, tackles before safety or touchback, and conversions. The assist repeats the tackle's Main Player and Possession Team, names a different opposing tackler as Related Player, and has null Event Yards. It is neither Play Start nor Play End. Playerless tackles cannot have assists. This intentionally limits representation to two tacklers; branch tables below omit the optional insertion.
+
+`playerOutbounds` ends an action with the carrier out of bounds. Its Related Player is the opponent who forced the exit and receives tackle credit, as NFL scorers credit a push out of bounds; it is None when the carrier stepped out with no defender responsible. Safeties and sacks still require `tackleInbounds`.
 
 ### Own-team recovery movement
 
 Every `fumbleRecovered` in Rush, Pass, Punt, and Field Goal records required signed whole-number Event Yards. It measures the recovering Player's movement after securing the ball, relative to the recovery spot. Positive means forward, negative means backward, and zero means no movement; null is invalid. Own-team refers to the Team that committed the immediately preceding fumble, including a defending Team during a return. The Event retains no Main Player and names the recoverer as Related Player. Separate loose-ball travel remains omitted.
 
-Nonzero recovery movement uses a named `tackleInbounds`, `tackleOutbounds`, or `playerOutbounds` ending. Only forward recovery movement may end directly in a scoring outcome; backward movement cannot score directly. Endings use the recoverer as carrier, and tackles name an opposing tackler and may have an assist. Playerless `tackleInbounds` is permitted only for exactly zero movement; named zero-movement endings remain valid. Safeties after own recovery remain excluded: with field-position context, reject movement reaching or crossing the recovering Team's own goal line. Keep the opposing goal-line bound, requiring a scoring outcome when that line is reached. Two Point Conversion has no fumbles, so these rules never apply to it.
+Nonzero recovery movement uses a named `tackleInbounds` or `playerOutbounds` ending. Only forward recovery movement may end directly in a scoring outcome; backward movement cannot score directly. Endings use the recoverer as carrier, and tackles name an opposing tackler and may have an assist. Playerless `tackleInbounds` is permitted only for exactly zero movement; named zero-movement endings remain valid. Safeties after own recovery remain excluded: with field-position context, reject movement reaching or crossing the recovering Team's own goal line. Keep the opposing goal-line bound, requiring a scoring outcome when that line is reached. Two Point Conversion has no fumbles, so these rules never apply to it.
 
 An own recoverer may fumble again, including after backward movement, with at most two fumbles per Play. Recovery of a second own-team fumble may record signed movement but cannot lead to a third fumble. Effective lost-fumble branches use Fumble Play classification and split later lost return fumbles into continuation Plays. Expand each existing `fumbleRecovered → tackleInbounds` suffix using these rules, retaining the original Play participant assignments. This shared expansion and the optional assist rule supplement the base branch tables below. They also apply recursively to the second permitted fumble.
 
@@ -108,8 +110,7 @@ All Events within the Kickoff row retain receiving-team possession; an effective
 | `fairCatch` | Receiver | None | Null |
 | `kickoffReturn` | Returner | None | Signed return distance |
 | `tackleInbounds` | Returner | Tackler | Null |
-| `tackleOutbounds` | Returner | Opponent forcing the exit | Null |
-| `playerOutbounds` | Returner | None | Null |
+| `playerOutbounds` | Returner | Opponent forcing them out, or None | Null |
 | `touchdown` | Scorer | None | Null |
 
 The Play records the returner or fair catcher as Main Player when present, the kicker as Related Player, and null Yard Gain. A touchback Play has no Main Player. Event distances do not imply a summed Play Yard Gain.
@@ -121,7 +122,6 @@ The Play records the returner or fair catcher as Main Player when present, the k
 | `kickoff → touchback` | None | Kicker |
 | `kickoff → fairCatch` | Receiver | Kicker |
 | `kickoff → kickoffReturn → tackleInbounds` | Returner | Kicker |
-| `kickoff → kickoffReturn → tackleOutbounds` | Returner | Kicker |
 | `kickoff → kickoffReturn → playerOutbounds` | Returner | Kicker |
 | `kickoff → kickoffReturn → touchdown` | Returner, who is the scorer | Kicker |
 
@@ -131,7 +131,7 @@ Rush includes handoff runs, QB keepers, scrambles, and kneels.
 
 Allowed openings are `snap → handoff → run`, `snap → run` for a QB keeper, `snap → dropback → run` for a QB scramble, and `snap → kneel`. Kneel ends the Play.
 
-An ordinary run ends with `tackleInbounds`, `tackleOutbounds`, `playerOutbounds`, or `touchdown`. The run records movement and the ending Event has null Event Yards. A fumble branches before an ending Event.
+An ordinary run ends with `tackleInbounds`, `playerOutbounds`, or `touchdown`. The run records movement and the ending Event has null Event Yards. A fumble branches before an ending Event.
 
 Own-Team recovery retains Rush and uses the shared recovery-movement rules, including named endings or a playerless tackle for zero movement. At most two fumbles may occur within a stored Play. An effective opponent recovery reclassifies the action as Fumble; it does not remain a Rush branch.
 
@@ -173,8 +173,7 @@ Kneel Event Yards and Play Yard Gain are equal and exactly −1 or −2. A kneel
 | `fumbleReturn` | Returner | None | Signed return distance |
 | `tackleInbounds`, ordinary | Ball carrier | Tackler | Null |
 | `tackleInbounds`, after recovery that ends action | None | None | Null |
-| `tackleOutbounds` | Ball carrier | Opponent forcing them out | Null |
-| `playerOutbounds` | Ball carrier | None | Null |
+| `playerOutbounds` | Ball carrier | Opponent forcing them out, or None | Null |
 | `touchdown` | Scorer | None | Null |
 | `safety` | Ball carrier | None | Null |
 | `touchback`, recovered fumble | Recovering Player | None | Null |
@@ -187,7 +186,6 @@ A starts the Play with possession; B is its opponent. P expands to `snap → han
 | Branch | Play Main Player | Play Related Player |
 | --- | --- | --- |
 | `P → tackleInbounds` | Original runner | Handoff QB or None |
-| `P → tackleOutbounds` | Original runner | Handoff QB or None |
 | `P → playerOutbounds` | Original runner | Handoff QB or None |
 | `P → touchdown` | Original runner | Handoff QB or None |
 | `P → tackleInbounds → safety` | Original runner | Handoff QB or None |
@@ -248,8 +246,7 @@ Named roles are required unless marked optional. None means null.
 | `fumbleReturn` | Returner | None | Signed return distance |
 | `tackleInbounds`, ordinary or before interception touchback | Ball carrier | Tackler | Null |
 | `tackleInbounds`, after recovery that ends action | None | None | Null |
-| `tackleOutbounds` | Ball carrier | Opponent forcing them out | Null |
-| `playerOutbounds` | Ball carrier | None | Null |
+| `playerOutbounds` | Ball carrier | Opponent forcing them out, or None | Null |
 | `touchdown` | Scorer | None | Null |
 | `safety` | Ball carrier | None | Null |
 | `touchback`, recovered fumble or interception | Recovering Player or interceptor | None | Null |
@@ -270,7 +267,6 @@ Each row represents every expansion of its specified prefix, retaining the origi
 | Branch | Play Main Player | Play Related Player |
 | --- | --- | --- |
 | `C → tackleInbounds` | QB | Receiver |
-| `C → tackleOutbounds` | QB | Receiver |
 | `C → playerOutbounds` | QB | Receiver |
 | `C → touchdown` | QB | Receiver |
 | `C → tackleInbounds → safety` | QB | Receiver |
@@ -288,7 +284,7 @@ No-return outcomes are distinct Events: `fairCatch`, `touchback`, `puntOutbounds
 
 A blocked punt ends the action with `snap → punt → puntBlocked → possessionChange`, as described below.
 
-Punt returns use ordinary `tackleInbounds`, `tackleOutbounds`, `playerOutbounds`, and `touchdown` endings with their existing participant rules. A return can fumble. Own-Team recovery uses the shared recovery-movement rules within Punt; an effective lost return fumble starts a separate Fumble Play. Punt-return safeties and touchbacks caused by return fumbles are excluded.
+Punt returns use ordinary `tackleInbounds`, `playerOutbounds`, and `touchdown` endings with their existing participant rules. A return can fumble. Own-Team recovery uses the shared recovery-movement rules within Punt; an effective lost return fumble starts a separate Fumble Play. Punt-return safeties and touchbacks caused by return fumbles are excluded.
 
 ### Blocked punt
 
@@ -322,8 +318,7 @@ Named roles are required unless marked optional. None means null. Punt records s
 | `fumbleLost` | None | Recovering Player |
 | `tackleInbounds`, ordinary | Returner | Tackler |
 | `tackleInbounds`, after recovery that ends action | None | None |
-| `tackleOutbounds` | Returner | Opponent forcing them out |
-| `playerOutbounds` | Returner | None |
+| `playerOutbounds` | Returner | Opponent forcing them out, or None |
 | `touchdown` | Scorer | None |
 
 Possession change retains pre-Event possession. No-return and blocked-punt possession changes have no Players except the fair-catch branch, which records the receiver as Related Player. Recovery names are relative to the immediately preceding fumble.
@@ -335,7 +330,6 @@ A is the kicking Team; B is the receiving Team. N is `snap → punt → possessi
 | Branch | Play Main Player | Play Related Player |
 | --- | --- | --- |
 | `N → tackleInbounds` | Punter | Returner |
-| `N → tackleOutbounds` | Punter | Returner |
 | `N → playerOutbounds` | Punter | Returner |
 | `N → touchdown` | Punter | Returner |
 | `N → fumble → fumbleRecovered(B) → tackleInbounds` | Punter | Returner |
@@ -381,7 +375,7 @@ A blocked Field Goal ends the action, as described below. An unblocked miss norm
 
 A blocked Field Goal uses `snap → fieldGoalKick → fieldGoalBlocked → possessionChange`. The defending Team takes possession at the holder's spot, 7 yards behind the line of scrimmage, or at the kicking Team's 1-yard line when that is closer. NFL Rule 11-4-2 places an unsuccessful field goal at the spot of the kick or the 20-yard line, but its exception (2) excludes kicks ending behind the line; those follow the general scrimmage-kick rules, where the ball belongs where it is recovered (Rule 9-3). The holder's spot stands in for that recovery point. `fieldGoalBlocked` names the kicker and blocker; both Players on possession change are null. Recoveries, returns, and out-of-bounds outcomes after a block are excluded.
 
-Missed Field Goal returns use `tackleInbounds`, `tackleOutbounds`, `playerOutbounds`, or `touchdown`, with existing participant rules. A return may fumble. Own-Team recovery uses the shared recovery-movement rules within Field Goal; an effective lost return fumble starts a separate Fumble Play. Return safeties and kicking-Team recovery safeties are excluded.
+Missed Field Goal returns use `tackleInbounds`, `playerOutbounds`, or `touchdown`, with existing participant rules. A return may fumble. Own-Team recovery uses the shared recovery-movement rules within Field Goal; an effective lost return fumble starts a separate Fumble Play. Return safeties and kicking-Team recovery safeties are excluded.
 
 Field Goal Play Yard Gain records NFL field-goal distance when good, and null when missed or blocked. The [NFL Guide for Statisticians, Field Goals section](https://www.nflgsis.com/gsis/documentation/stadiumguides/guide_for_statisticians.pdf) measures the field goal from the spot of the kick, not the line of scrimmage. For example, with the line at the opponent's 30 and the kick at its 37, a good Field Goal records 47 on the Play, including the 10-yard end zone. Seven yards behind the line is an example, not a required kick-placement rule. Kick-placement generation details remain deferred.
 
@@ -407,8 +401,7 @@ Named roles are required unless marked optional. None means null. Event Yards is
 | `fumbleLost` | None | Recoverer |
 | `tackleInbounds`, ordinary | Returner | Tackler |
 | `tackleInbounds`, after recovery that ends action | None | None |
-| `tackleOutbounds` | Returner | Opponent forcing them out |
-| `playerOutbounds` | Returner | None |
+| `playerOutbounds` | Returner | Opponent forcing them out, or None |
 | `touchdown` | Scorer | None |
 
 ### Branch participants
@@ -451,8 +444,7 @@ Named roles are required unless marked optional. None means null.
 | `sack` | QB | Sacker |
 | `interception` | QB | Interceptor |
 | `tackleInbounds` | Ball carrier | Tackler |
-| `tackleOutbounds` | Ball carrier | Opponent forcing them out |
-| `playerOutbounds` | Ball carrier | None |
+| `playerOutbounds` | Ball carrier | Opponent forcing them out, or None |
 | `twoPointConversionGood` | Scorer | None |
 | `twoPointConversionFailed` | None | None |
 
@@ -467,16 +459,12 @@ The prefixes below abbreviate complete openings. H means `snap → handoff → r
 | `R → twoPointConversionGood` | QB | None |
 | `C → twoPointConversionGood` | QB | Receiver |
 | `H → tackleInbounds → twoPointConversionFailed` | Runner | QB |
-| `H → tackleOutbounds → twoPointConversionFailed` | Runner | QB |
 | `H → playerOutbounds → twoPointConversionFailed` | Runner | QB |
 | `K → tackleInbounds → twoPointConversionFailed` | QB | None |
-| `K → tackleOutbounds → twoPointConversionFailed` | QB | None |
 | `K → playerOutbounds → twoPointConversionFailed` | QB | None |
 | `R → tackleInbounds → twoPointConversionFailed` | QB | None |
-| `R → tackleOutbounds → twoPointConversionFailed` | QB | None |
 | `R → playerOutbounds → twoPointConversionFailed` | QB | None |
 | `C → tackleInbounds → twoPointConversionFailed` | QB | Receiver |
-| `C → tackleOutbounds → twoPointConversionFailed` | QB | Receiver |
 | `C → playerOutbounds → twoPointConversionFailed` | QB | Receiver |
 | `S → tackleInbounds → twoPointConversionFailed` | QB | Sacker |
 | `D → passIncomplete → twoPointConversionFailed` | QB | Intended receiver, optional |
@@ -486,7 +474,7 @@ The prefixes below abbreviate complete openings. H means `snap → handoff → r
 
 Onside Kick is separate from Kickoff because its nature and rules differ. It begins with kicking-team possession and `onsideKick` as its first Event, with no Snap. Ordinary Kickoff retains receiving-team initial possession; these Play Types need not use the same starting convention.
 
-Onside kick returns are included as `onsideKickReturn`. Fumbles and safeties are excluded. Return endings are `tackleInbounds`, `tackleOutbounds`, `playerOutbounds`, and `touchdown`, with their existing participant rules. Play Yard Gain is null; kick and return distances belong on Events.
+Onside kick returns are included as `onsideKickReturn`. Fumbles and safeties are excluded. Return endings are `tackleInbounds`, `playerOutbounds`, and `touchdown`, with their existing participant rules. Play Yard Gain is null; kick and return distances belong on Events.
 
 `onsideKickSuccessful` means the kicking Team recovers the ball; `onsideKickFailed` means the receiving Team recovers it.
 
@@ -511,8 +499,7 @@ Named roles are required; None means null. Only `onsideKick` and `onsideKickRetu
 | `onsideKickReturn` | Receiving-team recoverer | None |
 | `tackleInbounds`, ordinary return ending | Returner | Tackler |
 | `tackleInbounds`, successful recovery ending | None | None |
-| `tackleOutbounds` | Returner | Opponent forcing them out |
-| `playerOutbounds` | Returner | None |
+| `playerOutbounds` | Returner | Opponent forcing them out, or None |
 | `touchdown` | Scorer | None |
 
 ### Branch participants
@@ -523,7 +510,6 @@ F means `onsideKick → onsideKickFailed → possessionChange → onsideKickRetu
 | --- | --- | --- |
 | `onsideKick → onsideKickSuccessful → tackleInbounds` | Kicker | Recoverer, or None if kicker recovers |
 | `F → tackleInbounds` | Kicker | Receiving-team recoverer |
-| `F → tackleOutbounds` | Kicker | Receiving-team recoverer |
 | `F → playerOutbounds` | Kicker | Receiving-team recoverer |
 | `F → touchdown` | Kicker | Receiving-team recoverer |
 
@@ -547,7 +533,6 @@ An effective intercepted pass reclassifies the entire original action as Interce
 | Branch | Play Main Player | Play Related Player |
 |---|---|---|
 | `snap → dropback → interception → possessionChange → interceptionReturn → tackleInbounds` | Passer | Interceptor |
-| `snap → dropback → interception → possessionChange → interceptionReturn → tackleOutbounds` | Passer | Interceptor |
 | `snap → dropback → interception → possessionChange → interceptionReturn → playerOutbounds` | Passer | Interceptor |
 | `snap → dropback → interception → possessionChange → interceptionReturn → touchdown` | Passer | Interceptor |
 | `snap → dropback → interception → possessionChange → interceptionReturn → touchback` | Passer | Interceptor |
@@ -624,6 +609,7 @@ The catalogue uses `rush` with kneel as a branch and includes `onsideKick`. Tran
 
 | Version | Date | Summary of changes |
 | --- | --- | --- |
+| 0.67 | 2026/12/03 | Merge `tackleOutbounds` into `playerOutbounds`, which names an optional opponent who forced the exit; drop the `tackleOutbounds` branch rows. |
 | 0.66 | 2026/12/03 | End blocked punts and Field Goals at the block: the opponent takes the ball at the punter's 15-yard or holder's 7-yard depth, or the kicking Team's 1-yard line. |
 | 0.65 | 2026/12/03 | Exclude fumbles from Two Point Conversion; conversion actions end directly in a tackle, boundary, incompletion, interception, or result Event. |
 | 0.64 | 2026/12/02 | Defer recovery statistical allocation to the four-family Metric Reference while retaining recorded movement semantics. |

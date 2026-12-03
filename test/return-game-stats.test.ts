@@ -99,14 +99,14 @@ test('own recoveries retain each return family without adding another return', a
   for (const example of [
     {
       playType: 'kickoff',
-      branch: ['kickoff', 'kickoffReturn', 'fumble', 'fumbleRecovered', 'tackleOutbounds'],
+      branch: ['kickoff', 'kickoffReturn', 'fumble', 'fumbleRecovered', 'playerOutbounds(T)'],
       recovery: 3,
       team: 0,
       expected: { kickReturns: 1, kickReturnYards: 25, kickReturnLong: 25 },
     },
     {
       playType: 'punt',
-      branch: ['snap', 'punt', 'possessionChange', 'puntReturn', 'fumble', 'fumbleRecovered', 'tackleOutbounds'],
+      branch: ['snap', 'punt', 'possessionChange', 'puntReturn', 'fumble', 'fumbleRecovered', 'playerOutbounds(T)'],
       recovery: 5,
       team: 1,
       expected: { puntReturns: 1, puntReturnYards: 25, puntReturnLong: 25 },
@@ -121,7 +121,7 @@ test('own recoveries retain each return family without adding another return', a
         'interceptionReturn',
         'fumble',
         'fumbleRecovered',
-        'tackleOutbounds',
+        'playerOutbounds(T)',
       ],
       recovery: 6,
       team: 1,
@@ -155,7 +155,7 @@ test('own recoveries retain each return family without adding another return', a
         'fieldGoalReturn',
         'fumble',
         'fumbleRecovered',
-        'tackleOutbounds',
+        'playerOutbounds(T)',
       ],
       recovery: 6,
       team: 1,
@@ -287,7 +287,7 @@ test('zero and negative returns retain their attempts and signed longest values'
   const fixture = buildPlayTypeGameFixture({
     game: caseGame,
     playType: 'punt',
-    branch: ['snap', 'punt', 'possessionChange', 'puntReturn', 'fumble', 'fumbleRecovered', 'tackleOutbounds'],
+    branch: ['snap', 'punt', 'possessionChange', 'puntReturn', 'fumble', 'fumbleRecovered', 'playerOutbounds(T)'],
     caseOptions: { eventYards: { 5: -23 }, namedRecoveryTackles: true },
   });
   assert.partialDeepStrictEqual(calculateGameStats(fixture).teams[1], {

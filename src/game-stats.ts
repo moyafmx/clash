@@ -613,7 +613,7 @@ function calculateDefenseCredits(input: GameRecords, chronology: GameStatChronol
         )
           credit({ metric: 'tacklesForLoss', event, playerId: event.relatedPlayerId });
       } else if (
-        (event.eventName === 'tackleInbounds' || event.eventName === 'tackleOutbounds') &&
+        (event.eventName === 'tackleInbounds' || event.eventName === 'playerOutbounds') &&
         event.relatedPlayerId !== null
       ) {
         credit({
@@ -624,10 +624,7 @@ function calculateDefenseCredits(input: GameRecords, chronology: GameStatChronol
         if (movement?.eventName === 'run' && movement.eventYards !== null && movement.eventYards < 0)
           credit({ metric: 'tacklesForLoss', event, playerId: event.relatedPlayerId });
       } else if (event.eventName === 'safety') {
-        const tackler =
-          previous?.eventName === 'tackleInbounds' || previous?.eventName === 'tackleOutbounds'
-            ? previous.relatedPlayerId
-            : null;
+        const tackler = previous?.eventName === 'tackleInbounds' ? previous.relatedPlayerId : null;
         credit({ metric: 'safeties', event, playerId: tackler });
       }
     }

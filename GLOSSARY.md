@@ -178,11 +178,9 @@ An action ending ball-carrier movement inbounds, normally because an opponent br
 **Tackle Assist**:
 An Event recording a second defender who shared a tackle. It immediately precedes the named tackle that records the other defender and never ends a Play.
 
-**Tackle Outbounds**:
-An action ending ball-carrier movement when an opponent forces the carrier out of bounds.
-
 **Player Outbounds**:
-An action ending ball-carrier movement when the carrier goes out of bounds without being forced out by an opponent.
+An action ending ball-carrier movement out of bounds. It names the opponent who forced the carrier out, who receives tackle credit, or no opponent when the carrier stepped out unforced.
+_Avoid_: Tackle Outbounds, tackleOutbounds
 
 **Fair Catch**:
 A reception of a kick that ends the Play without a return.

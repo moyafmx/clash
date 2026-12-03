@@ -79,13 +79,13 @@ test('Kickoff requires its distinct kick and outcome with the recorded kicker', 
 
 test('every documented Kickoff branch validates its actual participants and ending', () => {
   const branches = documentedBranches('kickoff');
-  assert.equal(branches.length, 6);
+  assert.equal(branches.length, 5);
   for (const branch of branches) checkEvents(makePlayCase('kickoff', branch));
 });
 
 test('Rush supports bounded recovery branches and rejects wrong net Yard Gain', () => {
   const branches = documentedBranches('rush');
-  assert.equal(branches.length, 19);
+  assert.equal(branches.length, 16);
   for (const branch of branches) {
     const fixture = makePlayCase('rush', branch);
     checkEvents(fixture);
@@ -95,7 +95,7 @@ test('Rush supports bounded recovery branches and rejects wrong net Yard Gain', 
 
 test('Pass validates all documented branches and preserves pre-Event possession', () => {
   const branches = documentedBranches('pass');
-  assert.equal(branches.length, 11);
+  assert.equal(branches.length, 10);
   for (const branch of branches) {
     const fixture = makePlayCase('pass', branch);
     checkEvents(fixture);
@@ -111,7 +111,7 @@ test('Pass validates all documented branches and preserves pre-Event possession'
 
 test('Punt validates all normal and blocked branches with no Play Yard Gain', () => {
   const branches = documentedBranches('punt');
-  assert.equal(branches.length, 10);
+  assert.equal(branches.length, 9);
   for (const branch of branches) {
     const fixture = makePlayCase('punt', branch);
     checkEvents(fixture);
@@ -194,7 +194,7 @@ test('Field Goal distinguishes scoring distance from blocked-kick field movement
 
 test('Two Point Conversion validates all offensive branches without possession changes', () => {
   const branches = documentedBranches('twoPointConversion');
-  assert.equal(branches.length, 19);
+  assert.equal(branches.length, 15);
   for (const branch of branches) {
     const fixture = makePlayCase('twoPointConversion', branch);
     checkEvents(fixture);
@@ -229,7 +229,7 @@ test('Two Point Conversion rejects every fumble, whoever recovers it and however
 
 test('Onside Kick has its own possession and terminal recovery conventions', () => {
   const branches = documentedBranches('onsideKick');
-  assert.equal(branches.length, 5);
+  assert.equal(branches.length, 4);
   for (const branch of branches) {
     const fixture = makePlayCase('onsideKick', branch);
     checkEvents(fixture);
@@ -238,8 +238,32 @@ test('Onside Kick has its own possession and terminal recovery conventions', () 
 });
 
 test('a sack requires an inbounds tackle rather than a touchdown or boundary ending', () => {
-  const fixture = makePlayCase('pass', ['snap', 'dropback', 'sack', 'tackleOutbounds']);
-  assert.throws(() => checkEvents(fixture));
+  for (const ending of ['playerOutbounds', 'playerOutbounds(T)'])
+    assert.throws(() => checkEvents(makePlayCase('pass', ['snap', 'dropback', 'sack', ending])), /Sack requires/);
+});
+
+test('a push out of bounds may name the opponent who forced it and credits that tackle', () => {
+  const pushed = makePlayCase('rush', ['snap', 'handoff', 'run', 'playerOutbounds(T)']);
+  const ending = pushed.events.at(-1);
+  assert.ok(ending?.relatedPlayerId);
+  assert.equal(ending.relatedPlayerTeamId, 'NE');
+  checkEvents(pushed);
+  const assisted = makePlayCase('rush', ['snap', 'handoff', 'run', 'tackleAssist', 'playerOutbounds(T)']);
+  checkEvents(assisted);
+  assert.throws(
+    () => checkEvents(makePlayCase('rush', ['snap', 'handoff', 'run', 'tackleAssist', 'playerOutbounds'])),
+    /Assist requires a named tackle/,
+  );
+  const ownTeam = pushed.players.find(p => p.teamId === 'CLE' && p.playerId !== ending.mainPlayerId);
+  assert.ok(ownTeam);
+  assert.throws(() =>
+    checkEvents({
+      ...pushed,
+      events: pushed.events.map(e =>
+        e === ending ? parseEvent({ ...e, relatedPlayerId: ownTeam.playerId, relatedPlayerTeamId: 'CLE' }) : e,
+      ),
+    }),
+  );
 });
 
 test('every branch rejects unknown Event Names and missing required participants', () => {
@@ -471,9 +495,7 @@ test('an optional assist precedes any named tackle, including sacks, returns, an
   for (const type of ['kickoff', 'rush', 'pass', 'punt', 'fieldGoal', 'twoPointConversion', 'onsideKick'] as const) {
     for (const branch of documentedBranches(type)) {
       const fixture = makePlayCase(type, branch);
-      const tackleIndex = fixture.events.findIndex(
-        e => ['tackleInbounds', 'tackleOutbounds'].includes(e.eventName) && e.mainPlayerId !== null,
-      );
+      const tackleIndex = fixture.events.findIndex(e => e.eventName === 'tackleInbounds' && e.mainPlayerId !== null);
       if (tackleIndex < 0) continue;
       const tackle = fixture.events[tackleIndex];
       const assistant = fixture.players.find(
@@ -747,7 +769,7 @@ test('either specialist can perform every kicking action without changing snap r
 });
 
 test('own recovery can lose yards after securing the ball without changing its participants', () => {
-  for (const ending of ['tackleInbounds', 'tackleOutbounds', 'playerOutbounds']) {
+  for (const ending of ['tackleInbounds', 'playerOutbounds(T)', 'playerOutbounds']) {
     const fixture = makePlayCase('rush', ['snap', 'run', 'fumble', 'fumbleRecovered', ending], {
       eventYards: { 3: -3 },
       namedRecoveryTackles: true,

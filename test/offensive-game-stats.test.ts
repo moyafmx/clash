@@ -264,7 +264,7 @@ test('cancellation, conversions, and opponent returns do not inflate offensive p
       'interceptionReturn',
       'fumble',
       'fumbleRecovered',
-      'tackleOutbounds',
+      'playerOutbounds(T)',
     ],
     caseOptions: { eventYards: { 6: 6 }, namedRecoveryTackles: true },
   });

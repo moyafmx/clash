@@ -61,7 +61,7 @@ export const modelAdjustmentCases: Example[] = [
   },
   {
     playType: 'pass',
-    branch: ['snap', 'dropback', 'sack', 'fumble', 'fumbleRecovered', 'tackleOutbounds'],
+    branch: ['snap', 'dropback', 'sack', 'fumble', 'fumbleRecovered', 'playerOutbounds(T)'],
     caseOptions: { eventYards: { 4: 9 }, namedRecoveryTackles: true },
     expectedGain: 2,
   },
@@ -87,7 +87,7 @@ export const modelAdjustmentCases: Example[] = [
       'interceptionReturn',
       'fumble',
       'fumbleRecovered',
-      'tackleOutbounds',
+      'playerOutbounds(T)',
     ],
     caseOptions: { eventYards: { 6: 6 }, namedRecoveryTackles: true },
     expectedGain: -11,
@@ -110,7 +110,7 @@ export const modelAdjustmentCases: Example[] = [
   },
   {
     playType: 'punt',
-    branch: ['snap', 'punt', 'possessionChange', 'puntReturn', 'fumble', 'fumbleRecovered', 'tackleOutbounds'],
+    branch: ['snap', 'punt', 'possessionChange', 'puntReturn', 'fumble', 'fumbleRecovered', 'playerOutbounds(T)'],
     caseOptions: { eventYards: { 5: 5 }, namedRecoveryTackles: true },
     expectedGain: null,
   },
@@ -155,7 +155,7 @@ export const modelAdjustmentCases: Example[] = [
   },
   {
     playType: 'pass',
-    branch: ['snap', 'dropback', 'fumble', 'fumbleRecovered', 'tackleOutbounds'],
+    branch: ['snap', 'dropback', 'fumble', 'fumbleRecovered', 'playerOutbounds(T)'],
     caseOptions: { eventYards: { 2: -8, 3: -3 }, namedRecoveryTackles: true },
     expectedGain: -11,
   },
@@ -198,7 +198,7 @@ export const modelAdjustmentCases: Example[] = [
   },
   {
     playType: 'punt',
-    branch: ['snap', 'punt', 'possessionChange', 'puntReturn', 'fumble', 'fumbleRecovered', 'tackleOutbounds'],
+    branch: ['snap', 'punt', 'possessionChange', 'puntReturn', 'fumble', 'fumbleRecovered', 'playerOutbounds(T)'],
     caseOptions: { eventYards: { 5: -3 }, namedRecoveryTackles: true },
     expectedGain: null,
   },

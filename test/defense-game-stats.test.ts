@@ -178,3 +178,25 @@ test('conversion tackles and interceptions are excluded from defensive productio
     await checkStatsRoundTrip(fixture);
   }
 });
+
+test('a push out of bounds credits its named tackler like an inbounds tackle, and an unforced exit credits none', async () => {
+  for (const [branch, solo, assisted] of [
+    [['snap', 'handoff', 'run', 'playerOutbounds(T)'], 1, 0],
+    [['snap', 'handoff', 'run', 'tackleAssist', 'playerOutbounds(T)'], 0, 2],
+    [['snap', 'handoff', 'run', 'playerOutbounds'], 0, 0],
+  ] as const) {
+    const fixture = buildPlayTypeGameFixture({
+      game: caseGame,
+      playType: 'rush',
+      branch: [...branch],
+      caseOptions: { eventYards: { 2: -2 } },
+    });
+    const stats = calculateGameStats(fixture);
+    assert.partialDeepStrictEqual(stats.teams[1], {
+      tacklesSolo: solo,
+      tacklesAssisted: assisted,
+      tacklesForLoss: solo + assisted,
+    });
+    await checkStatsRoundTrip(fixture);
+  }
+});

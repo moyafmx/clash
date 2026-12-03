@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.14 | Draft | 2026/12/03 |
+| 0.15 | Draft | 2026/12/03 |
 
 This reference owns calculation formulas for Player Game Stats and Team Game Stats. Entity identity and relationships belong to the [conceptual model](CONCEPTUAL-MODEL.md); property names, storage, and constraints belong to the [logical model](LOGICAL-DATA-MODEL.md). Terms follow the [glossary](../../GLOSSARY.md).
 
@@ -228,7 +228,7 @@ Every defensive metric below is shared by Players and Teams. Additive Team total
 
 | Metric | TypeScript property | Player formula | Team formula |
 | --- | --- | --- | --- |
-| `tackles_solo` | `tacklesSolo` | Named Related Player on `tackleInbounds` or `tackleOutbounds` without preceding `tackleAssist`; also the sacker on a sack directly followed by a fumble | Assigned Player sum |
+| `tackles_solo` | `tacklesSolo` | Named Related Player on `tackleInbounds` or `playerOutbounds` without preceding `tackleAssist`; also the sacker on a sack directly followed by a fumble | Assigned Player sum |
 | `tackles_assisted` | `tacklesAssisted` | Count `tackleAssist`, Related, and the named Related Player on its following tackle | Assigned Player sum |
 | `tackles_for_loss` | `tacklesForLoss` | Count each sack for its Related Player; credit the defender and assistant ending a negative `run`; also credit a distinct sack assistant | Assigned Player sum |
 | `sacks` | `sacks` | Count `sack`, Related | Assigned Player sum |
@@ -315,6 +315,7 @@ The TypeScript entry point is `calculateGameStats`. The [Player SQL query](../..
 
 | Version | Date | Summary of Changes |
 | --- | --- | --- |
+| 0.15 | 2026/12/03 | Credit the named opponent on `playerOutbounds` with a tackle, replacing `tackleOutbounds`; safeties follow only `tackleInbounds`. |
 | 0.14 | 2026/12/03 | Make penalties Team-only metrics; remove Player penalty properties, unassigned Team properties, and reachability evidence. A Player named on an accepted foul still counts as playing. |
 | 0.13 | 2026/12/03 | Remove blocked-kick recovery and return credit and `unassigned_safeties`; blocked kicks end the action. |
 | 0.12 | 2026/12/03 | Separate representation generation, structural validation, and explicit calculation auditing without changing metric formulas. |

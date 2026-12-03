@@ -85,12 +85,14 @@ function checkActionType({
     if (allowOpenReturn && index === events.length) return 'continuation';
     const assist = peek() === 'tackleAssist' ? take('tackleAssist') : null;
     const name = peek();
-    if (!['tackleInbounds', 'tackleOutbounds', 'playerOutbounds', 'touchdown'].some(n => n === name))
-      fail('Expected an action ending');
+    if (!['tackleInbounds', 'playerOutbounds', 'touchdown'].some(n => n === name)) fail('Expected an action ending');
     if (!allowTouchdown && name === 'touchdown') fail('Conversion cannot record touchdown');
     const e = take(name ?? '');
+    // An inbounds tackle names its tackler; a push out of bounds names one only when a defender forced the exit.
     const tackler =
-      name === 'tackleInbounds' || name === 'tackleOutbounds' ? participant(e, 'related', other(possession)) : null;
+      name === 'tackleInbounds' || (name === 'playerOutbounds' && e.relatedPlayerId !== null)
+        ? participant(e, 'related', other(possession))
+        : null;
     pair(e, carrier, tackler);
     if (assist) {
       if (tackler === null) fail('Assist requires a named tackle');

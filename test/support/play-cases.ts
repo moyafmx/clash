@@ -108,8 +108,9 @@ export function makePlayCase(
   let related: PlayerId | null = type === 'kickoff' ? kicker : null;
   const blocked = sequence.some(n => n.endsWith('Blocked'));
   const touchback = sequence.includes('touchback');
+  // `playerOutbounds(T)` is a push out of bounds naming the defender who forced it.
   const events = sequence.map((annotated, index) => {
-    const name = annotated.replace(/\([AB]\)/, '');
+    const name = annotated.replace(/\([ABT]\)/, '');
     let m: PlayerId | null = null;
     let r: PlayerId | null = null;
     let gain: number | null = null;
@@ -224,7 +225,7 @@ export function makePlayCase(
     } else if (name === 'tackleAssist') {
       m = carrier;
       r = id('qb', opposite(team));
-    } else if (name === 'tackleInbounds' || name === 'tackleOutbounds') {
+    } else if (name === 'tackleInbounds' || annotated === 'playerOutbounds(T)') {
       if (!terminalRecovery) {
         m = carrier;
         r = id('tackler', opposite(team));
