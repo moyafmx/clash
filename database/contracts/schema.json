@@ -11,15 +11,5 @@
     "fact_team_game_stats"
   ],
   "views": [],
-  "functions": [],
-  "columnFamilies": [
-    {
-      "table": "fact_team_game_stats",
-      "prefix": "unassigned_",
-      "columns": [
-        "unassigned_penalties",
-        "unassigned_penalty_yards"
-      ]
-    }
-  ]
+  "functions": []
 }

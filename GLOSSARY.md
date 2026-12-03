@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.22        | Draft  | 2026/12/02   |
+| 0.23        | Draft  | 2026/12/03   |
 
 Clash is an American football simulation engine that generates game events through weighted random rolls.
 
@@ -221,7 +221,5 @@ An Event whose result counts toward statistics, score, and effective possession.
 A Player's statistical summary for one completed Game. Every Player in either Team Roster has a summary, including Players who did not participate.
 
 **Team Game Stats**:
-A Team's statistical summary for one completed Game, including contributions credited to Players and contributions without Player attribution.
-
-**Unassigned Team Credit**:
-A statistical contribution attributable to a Team without attribution to an individual Player.
+A Team's statistical summary for one completed Game: the sum of its Players' contributions plus Team-only metrics. Penalties are Team-only: every accepted foul against the Team counts, whether or not its Flag names a Player.
+_Avoid_: Unassigned Team Credit, unassigned, Unassigned

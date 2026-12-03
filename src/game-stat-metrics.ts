@@ -65,8 +65,6 @@ export interface PlayerMetrics {
   puntTouchbacks: number;
   puntsBlocked: number;
   fairCatches: number;
-  penalties: number;
-  penaltyYards: number;
   tacklesSolo: number;
   tacklesAssisted: number;
   tacklesForLoss: number;
@@ -136,8 +134,6 @@ export interface TeamMetrics {
   puntTouchbacks: number;
   puntsBlocked: number;
   fairCatches: number;
-  penalties: number;
-  penaltyYards: number;
   tacklesSolo: number;
   tacklesAssisted: number;
   tacklesForLoss: number;
@@ -146,8 +142,8 @@ export interface TeamMetrics {
   forcedFumbles: number;
   fumbleRecoveries: number;
   safeties: number;
-  unassignedPenalties: number;
-  unassignedPenaltyYards: number;
+  penalties: number;
+  penaltyYards: number;
   netPassYards: number;
   totalYards: number;
   turnovers: number;
@@ -230,8 +226,6 @@ export interface PlayerMetricRow {
   punt_touchbacks: number;
   punts_blocked: number;
   fair_catches: number;
-  penalties: number;
-  penalty_yards: number;
   tackles_solo: number;
   tackles_assisted: number;
   tackles_for_loss: number;
@@ -301,8 +295,6 @@ export interface TeamMetricRow {
   punt_touchbacks: number;
   punts_blocked: number;
   fair_catches: number;
-  penalties: number;
-  penalty_yards: number;
   tackles_solo: number;
   tackles_assisted: number;
   tackles_for_loss: number;
@@ -311,8 +303,8 @@ export interface TeamMetricRow {
   forced_fumbles: number;
   fumble_recoveries: number;
   safeties: number;
-  unassigned_penalties: number;
-  unassigned_penalty_yards: number;
+  penalties: number;
+  penalty_yards: number;
   net_pass_yards: number;
   total_yards: number;
   turnovers: number;
@@ -396,8 +388,6 @@ export function emptyPlayerMetrics(): PlayerMetrics {
     puntTouchbacks: 0,
     puntsBlocked: 0,
     fairCatches: 0,
-    penalties: 0,
-    penaltyYards: 0,
     tacklesSolo: 0,
     tacklesAssisted: 0,
     tacklesForLoss: 0,
@@ -474,8 +464,6 @@ export function playerMetricsToRow(stats: PlayerMetrics): PlayerMetricRow {
     punt_touchbacks: stats.puntTouchbacks,
     punts_blocked: stats.puntsBlocked,
     fair_catches: stats.fairCatches,
-    penalties: stats.penalties,
-    penalty_yards: stats.penaltyYards,
     tackles_solo: stats.tacklesSolo,
     tackles_assisted: stats.tacklesAssisted,
     tackles_for_loss: stats.tacklesForLoss,
@@ -547,8 +535,6 @@ export function teamMetricsToRow(stats: TeamMetrics): TeamMetricRow {
     punt_touchbacks: stats.puntTouchbacks,
     punts_blocked: stats.puntsBlocked,
     fair_catches: stats.fairCatches,
-    penalties: stats.penalties,
-    penalty_yards: stats.penaltyYards,
     tackles_solo: stats.tacklesSolo,
     tackles_assisted: stats.tacklesAssisted,
     tackles_for_loss: stats.tacklesForLoss,
@@ -557,8 +543,8 @@ export function teamMetricsToRow(stats: TeamMetrics): TeamMetricRow {
     forced_fumbles: stats.forcedFumbles,
     fumble_recoveries: stats.fumbleRecoveries,
     safeties: stats.safeties,
-    unassigned_penalties: stats.unassignedPenalties,
-    unassigned_penalty_yards: stats.unassignedPenaltyYards,
+    penalties: stats.penalties,
+    penalty_yards: stats.penaltyYards,
     net_pass_yards: stats.netPassYards,
     total_yards: stats.totalYards,
     turnovers: stats.turnovers,
@@ -643,8 +629,6 @@ export function playerMetricsFromRow(data: Record<string, unknown>): Record<stri
     puntTouchbacks: data.punt_touchbacks,
     puntsBlocked: data.punts_blocked,
     fairCatches: data.fair_catches,
-    penalties: data.penalties,
-    penaltyYards: data.penalty_yards,
     tacklesSolo: data.tackles_solo,
     tacklesAssisted: data.tackles_assisted,
     tacklesForLoss: data.tackles_for_loss,
@@ -716,8 +700,6 @@ export function teamMetricsFromRow(data: Record<string, unknown>): Record<string
     puntTouchbacks: data.punt_touchbacks,
     puntsBlocked: data.punts_blocked,
     fairCatches: data.fair_catches,
-    penalties: data.penalties,
-    penaltyYards: data.penalty_yards,
     tacklesSolo: data.tackles_solo,
     tacklesAssisted: data.tackles_assisted,
     tacklesForLoss: data.tackles_for_loss,
@@ -726,8 +708,8 @@ export function teamMetricsFromRow(data: Record<string, unknown>): Record<string
     forcedFumbles: data.forced_fumbles,
     fumbleRecoveries: data.fumble_recoveries,
     safeties: data.safeties,
-    unassignedPenalties: data.unassigned_penalties,
-    unassignedPenaltyYards: data.unassigned_penalty_yards,
+    penalties: data.penalties,
+    penaltyYards: data.penalty_yards,
     netPassYards: data.net_pass_yards,
     totalYards: data.total_yards,
     turnovers: data.turnovers,
@@ -880,10 +862,6 @@ export function parsePlayerMetrics(data: Record<string, unknown>): PlayerMetrics
   if (!integer(puntsBlocked, 0)) throw new TypeError('Invalid game metric: puntsBlocked');
   const fairCatches = data.fairCatches;
   if (!integer(fairCatches, 0)) throw new TypeError('Invalid game metric: fairCatches');
-  const penalties = data.penalties;
-  if (!integer(penalties, 0)) throw new TypeError('Invalid game metric: penalties');
-  const penaltyYards = data.penaltyYards;
-  if (!integer(penaltyYards, 0)) throw new TypeError('Invalid game metric: penaltyYards');
   const tacklesSolo = data.tacklesSolo;
   if (!integer(tacklesSolo, 0)) throw new TypeError('Invalid game metric: tacklesSolo');
   const tacklesAssisted = data.tacklesAssisted;
@@ -965,8 +943,6 @@ export function parsePlayerMetrics(data: Record<string, unknown>): PlayerMetrics
     puntTouchbacks,
     puntsBlocked,
     fairCatches,
-    penalties,
-    penaltyYards,
     tacklesSolo,
     tacklesAssisted,
     tacklesForLoss,
@@ -1098,10 +1074,6 @@ export function parseTeamMetrics(data: Record<string, unknown>): TeamMetrics {
   if (!integer(puntsBlocked, 0)) throw new TypeError('Invalid game metric: puntsBlocked');
   const fairCatches = data.fairCatches;
   if (!integer(fairCatches, 0)) throw new TypeError('Invalid game metric: fairCatches');
-  const penalties = data.penalties;
-  if (!integer(penalties, 0)) throw new TypeError('Invalid game metric: penalties');
-  const penaltyYards = data.penaltyYards;
-  if (!integer(penaltyYards, 0)) throw new TypeError('Invalid game metric: penaltyYards');
   const tacklesSolo = data.tacklesSolo;
   if (!integer(tacklesSolo, 0)) throw new TypeError('Invalid game metric: tacklesSolo');
   const tacklesAssisted = data.tacklesAssisted;
@@ -1118,10 +1090,10 @@ export function parseTeamMetrics(data: Record<string, unknown>): TeamMetrics {
   if (!integer(fumbleRecoveries, 0)) throw new TypeError('Invalid game metric: fumbleRecoveries');
   const safeties = data.safeties;
   if (!integer(safeties, 0)) throw new TypeError('Invalid game metric: safeties');
-  const unassignedPenalties = data.unassignedPenalties;
-  if (!integer(unassignedPenalties, 0)) throw new TypeError('Invalid game metric: unassignedPenalties');
-  const unassignedPenaltyYards = data.unassignedPenaltyYards;
-  if (!integer(unassignedPenaltyYards, 0)) throw new TypeError('Invalid game metric: unassignedPenaltyYards');
+  const penalties = data.penalties;
+  if (!integer(penalties, 0)) throw new TypeError('Invalid game metric: penalties');
+  const penaltyYards = data.penaltyYards;
+  if (!integer(penaltyYards, 0)) throw new TypeError('Invalid game metric: penaltyYards');
   const netPassYards = data.netPassYards;
   if (!integer(netPassYards, -2147483648)) throw new TypeError('Invalid game metric: netPassYards');
   const totalYards = data.totalYards;
@@ -1214,8 +1186,6 @@ export function parseTeamMetrics(data: Record<string, unknown>): TeamMetrics {
     puntTouchbacks,
     puntsBlocked,
     fairCatches,
-    penalties,
-    penaltyYards,
     tacklesSolo,
     tacklesAssisted,
     tacklesForLoss,
@@ -1224,8 +1194,8 @@ export function parseTeamMetrics(data: Record<string, unknown>): TeamMetrics {
     forcedFumbles,
     fumbleRecoveries,
     safeties,
-    unassignedPenalties,
-    unassignedPenaltyYards,
+    penalties,
+    penaltyYards,
     netPassYards,
     totalYards,
     turnovers,

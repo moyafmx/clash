@@ -1,6 +1,6 @@
 {
   "baseline": "5332677a3e3c622af8033debb92ffbb549051228",
-  "schemaSha256": "890bb53750a713844398c0fd1bc50270fc7b63db87673d67143380d825b7a3c9",
+  "schemaSha256": "ea6d4f44a6fc5d27db61e33ebf1a59f17aaac5fd78fbad1275c3022d3773e0b8",
   "signedMetrics": [
     "passYards",
     "passLong",
@@ -97,8 +97,6 @@
     "punt_touchbacks": 0,
     "punts_blocked": 0,
     "fair_catches": 0,
-    "penalties": 0,
-    "penalty_yards": 0,
     "tackles_solo": 0,
     "tackles_assisted": 0,
     "tackles_for_loss": 0,
@@ -191,8 +189,6 @@
     "forced_fumbles": 0,
     "fumble_recoveries": 0,
     "safeties": 0,
-    "unassigned_penalties": 0,
-    "unassigned_penalty_yards": 0,
     "first_downs": 1,
     "first_downs_rush": 1,
     "first_downs_pass": 0,

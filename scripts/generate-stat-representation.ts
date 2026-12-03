@@ -1,7 +1,6 @@
 // Generate stored statistics definitions independently of calculation implementations.
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
-import type { PlayerMetrics } from '../src/game-stat-metrics.ts';
 
 // Stored statistics fields. Calculation policies and reachability evidence do not select this shape.
 export const fields = [
@@ -69,8 +68,6 @@ export const fields = [
   ['puntTouchbacks', 'punt_touchbacks', 'count', true],
   ['puntsBlocked', 'punts_blocked', 'count', true],
   ['fairCatches', 'fair_catches', 'count', true],
-  ['penalties', 'penalties', 'count', true],
-  ['penaltyYards', 'penalty_yards', 'count', true],
   ['tacklesSolo', 'tackles_solo', 'count', true],
   ['tacklesAssisted', 'tackles_assisted', 'count', true],
   ['tacklesForLoss', 'tackles_for_loss', 'count', true],
@@ -81,16 +78,11 @@ export const fields = [
   ['safeties', 'safeties', 'count', true],
 ] satisfies [string, string, 'count' | 'yards' | 'long', boolean][];
 export const shared = fields.filter(([, , , team]) => team);
-export const unassignedMetrics = shared.filter(([key]) => ['penalties', 'penaltyYards'].includes(key));
-export const unassigned = unassignedMetrics.map(
-  ([key, column, kind]) =>
-    [
-      `unassigned${key[0].toUpperCase()}${key.slice(1)}`,
-      `unassigned_${column}`,
-      kind,
-      true,
-    ] satisfies (typeof fields)[number],
-);
+/** Team-only metrics: every accepted foul against a Team, as the NFL counts penalties. */
+export const teamOnly = [
+  ['penalties', 'penalties', 'count', true],
+  ['penaltyYards', 'penalty_yards', 'count', true],
+] satisfies typeof fields;
 export const situational = [
   ['firstDowns', 'first_downs', 'count', true],
   ['firstDownsRush', 'first_downs_rush', 'count', true],
@@ -112,22 +104,7 @@ export const derived = [
   ['turnovers', 'turnovers', 'count', true],
   ...situational,
 ] satisfies typeof fields;
-export const teamFields = [...shared, ...unassigned, ...derived];
-
-/** Exceptional stored metrics need a validated witness, not just a nullable Player reference. */
-export const unassignedMetricEvidence = {
-  penalties: {
-    reason: 'An accepted Team foul counts even though it names no individual Player.',
-    validation:
-      'parseEvent requires Team-foul flags to omit Players; checkPenaltyGroups validates accepted enforcement.',
-    witness: 'unnamed-accepted-foul',
-  },
-  penaltyYards: {
-    reason: 'Enforcement yards for an accepted unnamed Team foul remain part of the full Team total.',
-    validation: 'penaltyAccepted requires numeric enforcement yards; attribution follows its unnamed Team-foul flag.',
-    witness: 'unnamed-accepted-foul',
-  },
-} satisfies Partial<Record<keyof PlayerMetrics, { reason: string; validation: string; witness: string }>>;
+export const teamFields = [...shared, ...teamOnly, ...derived];
 
 export function generated(file: string, content: string) {
   if (process.argv.includes('--check')) {
@@ -230,7 +207,7 @@ if (import.meta.main) {
     logical = logical.replace(
       pattern,
       (_match, before: string, json: string, after: string) =>
-        `${before}${JSON.stringify({ ...Object.fromEntries(Object.entries(JSON.parse(json)).filter(([key]) => !key.startsWith('unassigned_') || unassigned.some(([, column]) => column === key))), ...properties }, null, 2)}${after}`,
+        `${before}${JSON.stringify({ ...JSON.parse(json), ...properties }, null, 2)}${after}`,
     );
   }
   const propertyStart = '<!-- BEGIN metric-property-table -->\n';
@@ -243,7 +220,14 @@ if (import.meta.main) {
     fields
       .map(
         ([key, column, kind, team]) =>
-          `| ${key} | ${column} | ${kind === 'count' ? 'Nonnegative integer' : 'Signed integer'} | ${team ? (unassignedMetrics.some(([candidate]) => candidate === key) ? 'Full total and explicit unassigned property' : 'Full total; assigned Player credit only') : 'Player only'} |`,
+          `| ${key} | ${column} | ${kind === 'count' ? 'Nonnegative integer' : 'Signed integer'} | ${team ? 'Sum of Player totals' : 'Player only'} |`,
+      )
+      .join('\n') +
+    '\n' +
+    teamOnly
+      .map(
+        ([key, column]) =>
+          `| ${key} | ${column} | Nonnegative integer | Team only; every accepted foul against the Team |`,
       )
       .join('\n') +
     '\n' +

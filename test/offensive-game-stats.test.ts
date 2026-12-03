@@ -407,13 +407,13 @@ test('offensive properties preserve signed values through public row parsers', a
   const player = stats.players[0];
   for (const change of [{ passAttempts: -1 }, { rushYards: 0.5 }, { receivingYards: null }, { passLong: null }])
     assert.throws(() => parsePlayerGameStats({ ...player, ...change }), /Invalid game metric/);
-  for (const change of [{ unassignedPenalties: -1 }, { unassignedPenalties: 0.5 }, { unassignedPenaltyYards: null }])
+  for (const change of [{ penalties: -1 }, { penalties: 0.5 }, { penaltyYards: null }])
     assert.throws(() => parseTeamGameStats({ ...team, ...change }), /Invalid game metric/);
   await withStoredGame(fixture, async db => {
     await insertRow(db, 'fact_team_game_stats', { ...row });
     await assert.rejects(checkStoredDatabase(db, calculateGameStats), /Game Stats/);
     await db.run('DELETE FROM fact_team_game_stats');
-    await assert.rejects(insertRow(db, 'fact_team_game_stats', { ...row, unassigned_penalties: -1 }), /Constraint/);
+    await assert.rejects(insertRow(db, 'fact_team_game_stats', { ...row, penalties: -1 }), /Constraint/);
     await assert.rejects(
       insertRow(db, 'fact_player_game_stats', { ...playerGameStatsToRow(player), pass_attempts: -1 }),
       /Constraint/,

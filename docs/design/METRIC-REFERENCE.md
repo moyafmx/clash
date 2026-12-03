@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.13 | Draft | 2026/12/03 |
+| 0.14 | Draft | 2026/12/03 |
 
 This reference owns calculation formulas for Player Game Stats and Team Game Stats. Entity identity and relationships belong to the [conceptual model](CONCEPTUAL-MODEL.md); property names, storage, and constraints belong to the [logical model](LOGICAL-DATA-MODEL.md). Terms follow the [glossary](../../GLOSSARY.md).
 
@@ -26,28 +26,17 @@ These rules govern later metric additions as well as the implemented slice.
 
 Only Recorded Events contribute action statistics. Cancellation does not erase elapsed Clock time for possession-time accounting. Extra Point and Two Point Conversion action contributes only to kicking and team two-point columns, plus accepted penalties. Game scores always come from Game States, including conversion points.
 
-### Assigned and unassigned Team credit
+### Player and Team credit
 
-Only penalties and penalty yards have stored unassigned credit: `unassigned_penalties` and `unassigned_penalty_yards`. Each is a nonnegative nonnull integer, with zero when no unassigned credit exists. Their full Team totals equal summed Player totals plus the corresponding unassigned value. Other shared additive metrics equal summed Player totals under the current Event validation and attribution rules. Never create an artificial Player or count assigned credit twice. Unassigned properties remain in Team Game Stats; there is no separate unassigned entity or table.
+Shared additive Team metrics equal summed Player totals under the current Event validation and attribution rules. Never create an artificial Player or count credit twice.
 
-Team-only metrics such as points, advancement, Drives, and possession time have no Player or unassigned counterparts.
-
-### Reachability evidence
-
-Exceptional stored properties require a valid situation, a validation/attribution explanation, and an executable completed-Game witness with independently expected credit. The metric evidence catalog controls which shared metrics receive unassigned storage; the approved schema contract independently limits the persisted shape. Missing or mismatched witnesses fail the existing test pipeline. Reserved future behavior needs explicit approval rather than inferred storage.
-
-<!-- BEGIN metric-reachability -->
-| Unassigned property | Why it can occur | Validation and attribution | Executable witness |
-| --- | --- | --- | --- |
-| `unassigned_penalties` | An accepted Team foul counts even though it names no individual Player. | parseEvent requires Team-foul flags to omit Players; checkPenaltyGroups validates accepted enforcement. | [unnamed-accepted-foul](../../test/metric-reachability.test.ts) |
-| `unassigned_penalty_yards` | Enforcement yards for an accepted unnamed Team foul remain part of the full Team total. | penaltyAccepted requires numeric enforcement yards; attribution follows its unnamed Team-foul flag. | [unnamed-accepted-foul](../../test/metric-reachability.test.ts) |
-<!-- END metric-reachability -->
+Team-only metrics such as penalties, points, advancement, Drives, and possession time have no Player counterparts.
 
 ### Longest statistics
 
 A Player longest is the maximum of that Player's credited signed distance within each qualifying continuing action across the completed Game. Combine continuing own-Team recovery movement within an action. A passing candidate includes the full credited passing distance across its receivers. Use zero only when there are no qualifying actions; exclusively negative actions retain a negative maximum.
 
-Team longest takes the maximum among qualifying Player action distances. Ignore Players with no qualifying action. A Team with no qualifying action has longest zero. Current validation requires named carriers and kickers, so no unassigned longest candidate or property exists. Zero-yard and negative qualifying distances retain their existing meaning.
+Team longest takes the maximum among qualifying Player action distances. Ignore Players with no qualifying action. A Team with no qualifying action has longest zero. Current validation requires named carriers and kickers, so every Team longest candidate belongs to a Player. Zero-yard and negative qualifying distances retain their existing meaning.
 
 ### Movement families
 
@@ -67,7 +56,7 @@ Use passing, rushing, receiving, and returns. Own-Team recovery continues the or
 
 | Metric | TypeScript property | Player formula | Team formula |
 | --- | --- | --- | --- |
-| `games_played` | `gamesPlayed` | 1 if any implemented counted numeric Player metric is nonzero; otherwise 0. Exclude identity and Week, this proxy itself, and pending snaps | Not stored |
+| `games_played` | `gamesPlayed` | 1 if any implemented counted numeric Player metric is nonzero, or the Player is the fouler on an accepted foul; otherwise 0. Exclude identity and Week, this proxy itself, and pending snaps | Not stored |
 | `snaps` | `snaps` | null pending Players on Field | Not stored |
 
 The contribution proxy includes all implemented Player metrics, including negative yardage and longest values. Numeric identity metadata never constitutes participation. A zero-net recovery contribution without any other statistic can still yield zero. The proxy remains provisional; later metric slices must include their new counted metrics in both implementations.
@@ -78,7 +67,7 @@ Future TODO: once Players on Field exists, replace the contribution proxy with p
 
 All formulas below use Recorded Events outside Extra Point and Two Point Conversion Plays. Main and Related identify the named Player roles on the Event. Keep Event Yards signed except sack yards, which negate the recorded loss. Bookkeeping Events do not interrupt action-family continuity.
 
-Offensive Team additive metrics equal summed Player credit. Current validation requires the passer, carrier, and any recovering Player to be named. Passing continuation keeps its original named passer. No offensive unassigned properties are stored. Team receiving and target columns are omitted: completed passing production reconciles with named receiving production. An incompletion without an intended receiver creates no named Player target.
+Offensive Team additive metrics equal summed Player credit. Current validation requires the passer, carrier, and any recovering Player to be named. Passing continuation keeps its original named passer.  Team receiving and target columns are omitted: completed passing production reconciles with named receiving production. An incompletion without an intended receiver creates no named Player target.
 
 | Player metric | Player formula | Team formula |
 | --- | --- | --- |
@@ -110,16 +99,16 @@ Offensive Team additive metrics equal summed Player credit. Current validation r
 - A recorded sack keeps its sack and sack yards. Subsequent own-Team recovery movement is rushing without an attempt; its touchdown is rushing.
 - Opponent possession ends offensive-family credit. Returning or later recovering the ball does not restart the original offense's family, even if that Team regains possession. Return movement is excluded from offensive yards; ball-security counts still apply.
 - A blocked kick ends the action, so it contributes no rushing; the negative kick distance to the spot of the block is never rushing yardage.
-- A qualifying zero-yard action can supply a zero longest candidate. A roster row with no action cannot override a negative longest. Unassigned longest properties are not stored.
+- A qualifying zero-yard action can supply a zero longest candidate. A roster row with no action cannot override a negative longest.
 - Incomplete intended depth is not passing or receiving yardage. Cancelled Events and conversion action contribute none of these metrics, regardless of their historical Event names or recorded intended distances.
 
 ### Derived Team metrics
 
-| Metric | Formula | Unassigned property |
-| --- | --- | --- |
-| `net_pass_yards` | `pass_yards - sacked_yards` | None; derived from full Team totals |
-| `total_yards` | `net_pass_yards + rush_yards` | None; derived from full Team totals |
-| `turnovers` | `interceptions_thrown + fumbles_lost` | None; derived from full Team totals |
+| Metric | Formula |
+| --- | --- |
+| `net_pass_yards` | `pass_yards - sacked_yards` |
+| `total_yards` | `net_pass_yards + rush_yards` |
+| `turnovers` | `interceptions_thrown + fumbles_lost` |
 
 Recovery movement is already included in its family; never add it twice to total yards. Opponent returns are excluded. Turnovers on downs are not part of `turnovers`.
 
@@ -127,7 +116,7 @@ Recovery movement is already included in its family; never add it twice to total
 
 Only Recorded return action outside conversions counts. The initiating return Event starts the statistical action and names its first carrier as Main Player. A zero-yard recorded return is still an action. An own-Team recovery continues that action and category, crediting its Related Player's signed movement without another return count. An effective opponent possession change ends the category; an explicit subsequent `fumbleReturn` starts a fumble-return action. Stored continuation Plays preserve those possession boundaries rather than inventing an additional return for the previous carrier.
 
-Every return metric below is shared with the Team. Additive Team totals equal summed Player credit. Returners, own-Team recovering Players, and touchdown carriers must be named, so no unassigned return properties are stored. Each Team longest uses the maximum of qualifying Player action distances.
+Every return metric below is shared with the Team. Additive Team totals equal summed Player credit. Returners, own-Team recovering Players, and touchdown carriers must be named. Each Team longest uses the maximum of qualifying Player action distances.
 
 | Metric | Player formula | Team formula |
 | --- | --- | --- |
@@ -166,7 +155,7 @@ Every return metric below is shared with the Team. Additive Team totals equal su
 
 Only Recorded Events count. Kicking credit identifies the kicker rather than the returner: field-goal, extra-point, and punt Events use Main Player; kickoff and onside-kick Events use Related Player. An ordinary kickoff's possessing Team is the receiver, so kicker and Team kicking credit belong to its opponent. Onside-kick initial possession already identifies the kicking Team. Fair catches credit Main Player and that Player's Team. Extra Point kicking counts, while ordinary conversion action remains excluded from other categories.
 
-Every kicking, punting, and fair-catch metric below is shared with the Team. Additive Team totals equal summed Player credit because validation requires the kicker, punter, or catcher to be named. Both longest metrics use qualifying Player maxima rather than sums. No unassigned kicking, punting, or fair-catch properties are stored.
+Every kicking, punting, and fair-catch metric below is shared with the Team. Additive Team totals equal summed Player credit because validation requires the kicker, punter, or catcher to be named. Both longest metrics use qualifying Player maxima rather than sums.
 
 ### Field-goal distance
 
@@ -218,22 +207,24 @@ Linked enforcement is a following Penalty Play without its own flag, using the p
 
 Only Recorded `penaltyAccepted` Events contribute. Declined and offsetting outcomes add neither accepted-foul counts nor penalty yards. Accepted fouls during either conversion type still count; cancelled underlying action does not remove an accepted foul.
 
+Penalties are Team-only metrics, as in the NFL Guide for Statisticians, which records "a penalty and penalty yardage ... against the offending team" and keeps no individual penalty statistic. Flags still name the fouling Player when known; that Player counts as having played in the Game.
+
 | Metric | TypeScript property | Player formula | Team formula |
 | --- | --- | --- | --- |
-| `penalties` | `penalties` | Count accepted outcomes attributed to the Player by the flag rules below | Assigned sum + `unassigned_penalties` |
-| `penalty_yards` | `penaltyYards` | Sum absolute `penaltyAccepted` Event Yards for those outcomes | Assigned sum + `unassigned_penalty_yards` |
+| `penalties` | `penalties` | Not stored | Count accepted outcomes attributed to the Team by the flag rules below |
+| `penalty_yards` | `penaltyYards` | Not stored | Sum absolute `penaltyAccepted` Event Yards for those outcomes |
 
 An accepted outcome uses Recorded flags from its own Play. A Penalty Play without its own flag uses flags from the immediately preceding Play. Sort candidate flags by Event order. One candidate receives the foul. With multiple candidates, use the first flag whose Team the enforcement moves backwards; for zero-yard enforcement, use the first candidate. Credit one foul and all its enforced yards to that selected flag, even when several named flags belong to the same Team.
 
-A flag naming a Main Player belongs to its Possession Team. Otherwise, a named Related Player uses Related Player Team. For unnamed flags, a recognized defensive foul belongs to the opponent of the flag's Possession Team; other valid foul types belong to its Possession Team. Player credit uses Main Player when present, otherwise Related Player. A flag naming neither Player retains the count and yards in the penalized Team's explicit unassigned properties.
+A flag naming a Main Player belongs to its Possession Team. Otherwise, a named Related Player uses Related Player Team. For unnamed flags, a recognized defensive foul belongs to the opponent of the flag's Possession Team; other valid foul types belong to its Possession Team. The selected flag's Main Player, otherwise its Related Player, is the fouler; a flag naming neither Player is a Team foul.
 
-This first-match rule is an intentional simplification: the Event model does not link an accepted outcome to one specific flag. It keeps Team and Player totals consistent without fractional or duplicated credit. Enforcement yards remain positive penalty-yard totals, regardless of the signed movement in the Event.
+This first-match rule is an intentional simplification: the Event model does not link an accepted outcome to one specific flag. It counts each accepted foul once, without fractional or duplicated credit. Enforcement yards remain positive penalty-yard totals, regardless of the signed movement in the Event.
 
 ## Defense
 
 Only Recorded defensive action outside Extra Point and Two Point Conversion Plays counts. Ignore flag and penalty-outcome bookkeeping when identifying adjacent action. For tackle and sack credit, the defender belongs to the opponent of the Event's Possession Team. Recovery credit uses the recovering Team.
 
-Every defensive metric below is shared by Players and Teams. Additive Team totals equal summed Player credit; every safety follows a named tackle, so safeties have no unassigned credit. Other defensive credit requires a named actor, or is not awarded when attribution is absent. No artificial Player is created.
+Every defensive metric below is shared by Players and Teams. Additive Team totals equal summed Player credit; every safety follows a named tackle. Other defensive credit requires a named actor, or is not awarded when attribution is absent. No artificial Player is created.
 
 | Metric | TypeScript property | Player formula | Team formula |
 | --- | --- | --- | --- |
@@ -250,13 +241,13 @@ A sack supplies its own sack and tackle-for-loss credit even when it has no tack
 
 A later recovery or return ending does not inherit the preceding rush loss or sack. Negative return yards, kneels, and recovery advances do not create tackle-for-loss credit under this Event-based rule. A named fumble forcer receives forced-fumble credit independently of any tackle; a playerless fumble creates no inferred forced fumble.
 
-`fumbleRecovered` belongs to the Event's Possession Team; `fumbleLost` belongs to its opponent. Current validation requires a named Related Player recoverer for both Events; unassigned recovery credit is unreachable and is not stored. A fumble ending in a touchback without a recovery Event adds no recovery. Recovering one's own fumble counts where the Event records that recovery.
+`fumbleRecovered` belongs to the Event's Possession Team; `fumbleLost` belongs to its opponent. Current validation requires a named Related Player recoverer for both Events. A fumble ending in a touchback without a recovery Event adds no recovery. Recovering one's own fumble counts where the Event records that recovery.
 
-For an assisted safety, only the final named tackler receives the safety. The assistant receives assisted-tackle credit but no safety. A safety without a responsible named final tackler belongs to the defending Team's unassigned safety total. Each safety therefore contributes one Team safety. Interception return production remains in the return formulas and is not counted twice here.
+For an assisted safety, only the final named tackler receives the safety. The assistant receives assisted-tackle credit but no safety. Each safety therefore contributes one Team safety. Interception return production remains in the return formulas and is not counted twice here.
 
 ## Advancement and down efficiency
 
-These metrics are Team-only. Player and unassigned properties are not stored. Initial and awarded Game States determine the down, Possession Team, and line to gain. Recorded continuing action determines whether earned advancement belongs to rushing or passing, even when the stored Play Type is Fumble or Penalty.
+These metrics are Team-only. Player properties are not stored. Initial and awarded Game States determine the down, Possession Team, and line to gain. Recorded continuing action determines whether earned advancement belongs to rushing or passing, even when the stored Play Type is Fumble or Penalty.
 
 | Metric | TypeScript property | Player formula | Team formula |
 | --- | --- | --- | --- |
@@ -279,7 +270,7 @@ A penalty-only first down supplies no third- or fourth-down conversion. Cancelle
 
 ## Drives and possession time
 
-These metrics are Team-only, with no Player or unassigned properties.
+These metrics are Team-only, with no Player properties.
 
 | Metric | TypeScript property | Player formula | Team formula |
 | --- | --- | --- | --- |
@@ -324,6 +315,7 @@ The TypeScript entry point is `calculateGameStats`. The [Player SQL query](../..
 
 | Version | Date | Summary of Changes |
 | --- | --- | --- |
+| 0.14 | 2026/12/03 | Make penalties Team-only metrics; remove Player penalty properties, unassigned Team properties, and reachability evidence. A Player named on an accepted foul still counts as playing. |
 | 0.13 | 2026/12/03 | Remove blocked-kick recovery and return credit and `unassigned_safeties`; blocked kicks end the action. |
 | 0.12 | 2026/12/03 | Separate representation generation, structural validation, and explicit calculation auditing without changing metric formulas. |
 | 0.11 | 2026/12/03 | Generate unassigned metric reachability evidence from the catalog and verify it with validated completed-Game witnesses. |

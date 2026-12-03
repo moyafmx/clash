@@ -52,11 +52,6 @@ for (const { name, sql, error } of [
     sql: 'CREATE SCHEMA unexpected; CREATE MACRO unexpected.stats() AS 1',
     error: /Functions differ/,
   },
-  {
-    name: 'unreachable unassigned column',
-    sql: 'ALTER TABLE fact_team_game_stats ADD COLUMN unassigned_pass_yards INTEGER DEFAULT 0',
-    error: /Columns differ/,
-  },
 ]) {
   test(`schema contract rejects an unapproved ${name}`, async () => {
     await withStoredGame(buildClosingGameFixture(), async db => {

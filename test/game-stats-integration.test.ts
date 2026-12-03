@@ -87,7 +87,7 @@ test('mixed scoring, kicking, returns and defense produce independently expected
   await checkStatsRoundTrip(fixture);
 });
 
-test('mixed Game rows reconcile every shared additive metric with explicit unassigned contributions', async () => {
+test('mixed Game rows reconcile every shared additive metric with summed Player credit', async () => {
   for (const fixture of [
     buildClosingGameFixture(),
     buildTurnoverSplitFixture(),
@@ -104,17 +104,15 @@ test('mixed Game rows reconcile every shared additive metric with explicit unass
     const players = stats.players.map(playerGameStatsToRow);
     for (const team of stats.teams.map(teamGameStatsToRow)) {
       for (const [metric, total] of Object.entries(team)) {
-        if (metric.startsWith('unassigned_') || metric.endsWith('_long')) continue;
+        if (metric.endsWith('_long')) continue;
         const assigned = players
           .filter(p => p.team_id === team.team_id)
           .map(p => Object.entries(p).find(([key]) => key === metric)?.[1]);
         if (!assigned.length || !assigned.every(value => typeof value === 'number')) continue;
         if (['week'].includes(metric)) continue;
-        const unassigned = Object.entries(team).find(([key]) => key === `unassigned_${metric}`)?.[1] ?? 0;
-        assert.equal(typeof unassigned, 'number', metric);
         assert.equal(
           total,
-          assigned.reduce((sum, value) => sum + value, 0) + Number(unassigned),
+          assigned.reduce((sum, value) => sum + value, 0),
           `${team.team_id} ${metric}`,
         );
       }

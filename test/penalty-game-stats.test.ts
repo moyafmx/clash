@@ -11,50 +11,49 @@ import {
 import { checkStatsRoundTrip } from './support/game-stats-db.ts';
 import { buildDeclinedPenaltyFixture, buildPenaltyAttributionFixture } from './support/penalty-stat-fixtures.ts';
 
-test('accepted named penalties credit the Player and Team with absolute enforced yards', async () => {
+/** The fouler's only recorded involvement is the accepted foul. */
+function assertFoulOnlyParticipation(stats: ReturnType<typeof calculateGameStats>, playerId: string) {
+  const player = stats.players.find(p => p.playerId === playerId);
+  assert.ok(player);
+  assert.equal(player.gamesPlayed, 1);
+  assert.ok(!('penalties' in player) && !('penaltyYards' in player), 'Players carry no penalty metrics');
+  assert.deepEqual(
+    Object.entries(player).filter(
+      ([key, value]) => typeof value === 'number' && value !== 0 && !['week', 'gamesPlayed'].includes(key),
+    ),
+    [],
+  );
+}
+
+test('accepted named penalties count for the fouler Team and mark the fouler as playing', async () => {
   const fixture = buildPenaltyGameFixture();
   const stats = calculateGameStats(fixture);
-  assert.partialDeepStrictEqual(
-    stats.players.find(p => p.playerId === 'pl1002'),
-    { penalties: 1, penaltyYards: 10 },
-  );
-  assert.partialDeepStrictEqual(stats.teams[0], {
-    penalties: 1,
-    penaltyYards: 10,
-    unassignedPenalties: 0,
-    unassignedPenaltyYards: 0,
-  });
+  assert.partialDeepStrictEqual(stats.teams[0], { teamId: 'CLE', penalties: 1, penaltyYards: 10 });
+  assert.partialDeepStrictEqual(stats.teams[1], { penalties: 0, penaltyYards: 0 });
+  assertFoulOnlyParticipation(stats, 'pl1002');
   await checkStatsRoundTrip(fixture);
 });
 
 for (const defense of [false, true]) {
-  test(`unnamed ${defense ? 'defensive' : 'offensive'} fouls retain explicit unassigned Team credit`, async () => {
+  test(`unnamed ${defense ? 'defensive' : 'offensive'} fouls count in the fouling Team total`, async () => {
     const fixture = buildPenaltyAttributionFixture({ defense, unnamed: true });
     const stats = calculateGameStats(fixture);
     assert.partialDeepStrictEqual(
       stats.teams.find(team => team.teamId === (defense ? 'NE' : 'CLE')),
-      {
-        penalties: 1,
-        penaltyYards: 10,
-        unassignedPenalties: 1,
-        unassignedPenaltyYards: 10,
-      },
-    );
-    assert.equal(
-      stats.players.reduce((sum, player) => sum + player.penalties, 0),
-      0,
+      { penalties: 1, penaltyYards: 10 },
     );
     await checkStatsRoundTrip(fixture);
   });
 }
 
-test('Related Player defensive penalties receive the enforced yards', async () => {
+test('Related Player defensive penalties count for the defending Team', async () => {
   const fixture = buildPenaltyAttributionFixture({ defense: true });
   const stats = calculateGameStats(fixture);
   assert.partialDeepStrictEqual(
-    stats.players.find(player => player.playerId === 'pl1106'),
+    stats.teams.find(team => team.teamId === 'NE'),
     { penalties: 1, penaltyYards: 10 },
   );
+  assertFoulOnlyParticipation(stats, 'pl1106');
   await checkStatsRoundTrip(fixture);
 });
 
@@ -71,28 +70,20 @@ test('offsetting fouls count neither penalties nor enforcement yards', async () 
   await checkStatsRoundTrip(fixture);
 });
 
-test('separate enforcement credits the named fouler from the preceding action', async () => {
+test('separate enforcement counts the foul from the preceding action', async () => {
   const fixture = buildPuntPenaltyFixture();
   const stats = calculateGameStats(fixture);
   assert.partialDeepStrictEqual(
-    stats.players.find(player => player.playerId === 'pl1102'),
+    stats.teams.find(team => team.teamId === 'NE'),
     { penalties: 1, penaltyYards: 5 },
   );
+  assertFoulOnlyParticipation(stats, 'pl1102');
   await checkStatsRoundTrip(fixture);
 });
 
-test('ambiguous same-Team flags credit only the first matching flag', async () => {
+test('ambiguous same-Team flags count one penalty', async () => {
   const fixture = buildPenaltyAttributionFixture({ duplicateFlag: true });
-  const stats = calculateGameStats(fixture);
-  assert.partialDeepStrictEqual(
-    stats.players.find(player => player.playerId === 'pl1002'),
-    { penalties: 1, penaltyYards: 10 },
-  );
-  assert.partialDeepStrictEqual(
-    stats.players.find(player => player.playerId === 'pl1001'),
-    { penalties: 0, penaltyYards: 0 },
-  );
-  assert.partialDeepStrictEqual(stats.teams[0], { penalties: 1, penaltyYards: 10 });
+  assert.partialDeepStrictEqual(calculateGameStats(fixture).teams[0], { penalties: 1, penaltyYards: 10 });
   await checkStatsRoundTrip(fixture);
 });
 

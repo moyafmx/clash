@@ -26,7 +26,7 @@ duckdb database/nonstop.duckdb < database/calculate-team-game-stats.sql
 
 It embeds the same authoritative credit components as the Player calculation plus Team scoring, advancement, and possession calculations. It does not read `fact_player_game_stats`, `fact_team_game_stats`, or helper views. Each completed Game returns exactly two rows, ordered by Game and then home Team followed by away Team. The output includes identifiers, full and Period scores, shared production, derived totals, longest values, first downs, down efficiency, two-point conversions, Drives, and possession seconds.
 
-Only `unassigned_penalties` and `unassigned_penalty_yards` accompany full Team totals. Both remain nonnegative nonnull integers in the existing Team result and table. The query preserves the current Event-based attribution and intentional simplifications from the Metric Reference.
+Penalties and penalty yards are Team-only: they count every accepted foul against the Team, whether or not its flag names a Player. The query preserves the current Event-based attribution and intentional simplifications from the Metric Reference.
 
 The Team SELECT returns rows without inserting them into `fact_team_game_stats`. Materialization is a separate explicit application action. Both complete queries select completed Games using final Game State marker 999, and both return no summary for an incomplete Game.
 
@@ -47,7 +47,7 @@ Each example below is a complete SELECT containing only its required query-local
 
 The first five examples return contribution rows: `game_id`, `action_id`, `team_id`, `player_id`, `metric`, and `value`. A Player may have multiple contributions to the same metric in one continuing action. For example, a completion followed by own-Team recovery movement credits the original passer twice; summing their passing-yard contributions gives the action's total. Longest values require per-action aggregation and the Game-level maximum performed by the complete calculation; do not sum longest candidates across a Game.
 
-A null `player_id` denotes a contribution without Player attribution. Only penalties, penalty yards, and safeties have stored unassigned Team properties. An incomplete pass without a named intended receiver can produce an internal unnamed target contribution; targets have no Team or unassigned storage. Negative movement retains its sign. The first five examples show raw Recorded contributions from supplied records, including incomplete Games. The scoring example requires a final Game State. The advancement and possession examples inspect all stored Games and can expose partial totals or zero rows before action is recorded; they are reference calculations, not a completed-Game summary contract. Use the two complete queries when completed-Game filtering is required.
+A null `player_id` denotes a contribution without Player attribution. Penalty contributions keep the fouler's `player_id` when the flag names one; it marks that Player as having played, but penalties are stored only for Teams. An incomplete pass without a named intended receiver can produce an internal unnamed target contribution; targets have no Team storage. Negative movement retains its sign. The first five examples show raw Recorded contributions from supplied records, including incomplete Games. The scoring example requires a final Game State. The advancement and possession examples inspect all stored Games and can expose partial totals or zero rows before action is recorded; they are reference calculations, not a completed-Game summary contract. Use the two complete queries when completed-Game filtering is required.
 
 To study one contribution metric in the first five examples, add a `WHERE metric = 'pass_yards'` filter before the example's final ORDER BY, using the desired metric name. This changes which contributions are displayed, not the attribution formula. The three Team examples instead return named metric columns; select the desired columns or filter by `game_id` and `team_id`.
 
@@ -71,7 +71,7 @@ Application database initialization installs only the six existing source tables
 
 Player Game Stats and Team Game Stats types, parsers, JSON properties, row mappings, and stored columns belong to the representation contract. Calculators consume that contract. Longest aggregation, credit allocation, and derived formulas belong to calculation implementations.
 
-The stored field catalog explicitly identifies supported unassigned fields. Reachability evidence verifies that selection; it does not add or remove storage properties. Representation generation runs independently with `npm run stats:generate:representation`; `npm run check:stats-representation` verifies its outputs. A neutral zero-valued record constructor supplies the existing metric shape without interpreting Game records.
+The stored field catalog lists Player and shared fields, Team-only fields, and derived Team fields. Representation generation runs independently with `npm run stats:generate:representation`; `npm run check:stats-representation` verifies its outputs. A neutral zero-valued record constructor supplies the existing metric shape without interpreting Game records.
 
 ## Structural validation and formula auditing
 

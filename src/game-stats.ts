@@ -65,11 +65,13 @@ export function calculateGameStats(input: GameRecords): GameStatsResult {
         ...metrics.player(player.playerId),
         snaps: null,
       };
-      const gamesPlayed = Object.entries(stats).some(
-        ([key, value]) => key !== 'week' && key !== 'snaps' && typeof value === 'number' && value !== 0,
-      )
-        ? 1
-        : 0;
+      const gamesPlayed =
+        metrics.fouled(player.playerId) ||
+        Object.entries(stats).some(
+          ([key, value]) => key !== 'week' && key !== 'snaps' && typeof value === 'number' && value !== 0,
+        )
+          ? 1
+          : 0;
       return { ...stats, gamesPlayed } satisfies PlayerGameStats;
     });
   return { players, teams };
@@ -370,16 +372,23 @@ function calculateMetrics(input: GameRecords, chronology: GameStatChronology) {
       }
     }
   }
-  credits.push(...calculatePenaltyCredits(input), ...calculateDefenseCredits(input, chronology));
+  credits.push(...calculateDefenseCredits(input, chronology));
+  const fouls = getAcceptedFouls(input);
   return {
     player(playerId: PlayerId) {
       return summarize(credits.filter(c => c.playerId === playerId));
     },
+    /** A Player named on an accepted foul played in the Game, though penalties are Team-only metrics. */
+    fouled(playerId: PlayerId) {
+      return fouls.some(foul => foul.playerId === playerId);
+    },
     team(teamId: TeamId) {
-      const teamCredits = credits.filter(c => c.teamId === teamId);
-      const total = summarize(teamCredits);
-      const unassigned = summarize(teamCredits.filter(c => c.playerId === null));
-      return teamMetricTotals(total, unassigned);
+      const teamFouls = fouls.filter(foul => foul.teamId === teamId);
+      return {
+        ...teamMetricTotals(summarize(credits.filter(c => c.teamId === teamId))),
+        penalties: teamFouls.length,
+        penaltyYards: teamFouls.reduce((sum, foul) => sum + foul.yards, 0),
+      };
     },
   };
 }
@@ -423,9 +432,10 @@ const yardLongMetrics: Partial<Record<keyof PlayerMetrics, keyof PlayerMetrics>>
 const directLongMetrics: readonly (keyof PlayerMetrics)[] = ['fgLong'];
 function teamMetricTotals(
   total: PlayerMetrics,
-  unassigned: PlayerMetrics,
 ): Omit<
   TeamMetrics,
+  | 'penalties'
+  | 'penaltyYards'
   | 'firstDowns'
   | 'firstDownsRush'
   | 'firstDownsPass'
@@ -500,8 +510,6 @@ function teamMetricTotals(
     puntTouchbacks: total.puntTouchbacks,
     puntsBlocked: total.puntsBlocked,
     fairCatches: total.fairCatches,
-    penalties: total.penalties,
-    penaltyYards: total.penaltyYards,
     tacklesSolo: total.tacklesSolo,
     tacklesAssisted: total.tacklesAssisted,
     tacklesForLoss: total.tacklesForLoss,
@@ -510,8 +518,6 @@ function teamMetricTotals(
     forcedFumbles: total.forcedFumbles,
     fumbleRecoveries: total.fumbleRecoveries,
     safeties: total.safeties,
-    unassignedPenalties: unassigned.penalties,
-    unassignedPenaltyYards: unassigned.penaltyYards,
     netPassYards: total.passYards - total.sackedYards,
     totalYards: total.passYards - total.sackedYards + total.rushYards,
     turnovers: total.interceptionsThrown + total.fumblesLost,
@@ -564,19 +570,6 @@ function getAcceptedFouls(input: GameRecords): AcceptedFoul[] {
         yards: Math.abs(yards),
       };
     });
-}
-
-function calculatePenaltyCredits(input: GameRecords): MetricCredit[] {
-  return getAcceptedFouls(input).flatMap(foul => [
-    { metric: 'penalties', teamId: foul.teamId, playerId: foul.playerId, value: 1, action: String(foul.playId) },
-    {
-      metric: 'penaltyYards',
-      teamId: foul.teamId,
-      playerId: foul.playerId,
-      value: foul.yards,
-      action: String(foul.playId),
-    },
-  ]);
 }
 
 /** Defensive action credit follows its actual movement and ending, never the whole Play label. */
