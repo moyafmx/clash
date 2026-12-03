@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.21        | Draft  | 2026/12/02   |
+| 0.22        | Draft  | 2026/12/02   |
 
 Clash is an American football simulation engine that generates game events through weighted random rolls.
 
@@ -214,3 +214,14 @@ A Play Type recording a lost fumble and its resulting possession change or touch
 
 **Recorded Event**:
 An Event whose result counts toward statistics, score, and effective possession. A cancelled Event remains in the action history but its result does not count, and cancellation alone does not undo elapsed time.
+
+### Game statistics
+
+**Player Game Stats**:
+A Player's statistical summary for one completed Game. Every Player in either Team Roster has a summary, including Players who did not participate.
+
+**Team Game Stats**:
+A Team's statistical summary for one completed Game, including contributions credited to Players and contributions without Player attribution.
+
+**Unassigned Team Credit**:
+A statistical contribution attributable to a Team without attribution to an individual Player.

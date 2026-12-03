@@ -1,0 +1,6 @@
+{"at":"2026-12-03T01:11:12.887Z","argv":["git","status","--short"]}
+{"at":"2026-12-03T01:17:43.207Z","argv":["git","diff","--stat"]}
+{"at":"2026-12-03T01:17:43.320Z","argv":["git","diff","--check"]}
+{"at":"2026-12-03T01:18:13.914Z","argv":["git","diff","--","src/model.ts","src/rows.ts","src/db-validation.ts","database/schema.sql","scripts/model-examples.ts","docs/design/CONCEPTUAL-MODEL.md","docs/design/LOGICAL-DATA-MODEL.md"]}
+{"at":"2026-12-03T01:19:07.048Z","argv":["git","status","--short"]}
+{"at":"2026-12-03T01:20:01.284Z","argv":["git","add","GLOSSARY.md",".scratch/game-stats","database/schema.sql","database/calculate-player-game-stats.sql","database/calculate-team-game-stats.sql","docs/design/CONCEPTUAL-MODEL.md","docs/design/LOGICAL-DATA-MODEL.md","docs/design/METRIC-REFERENCE.md","scripts/model-examples.ts","src/db-validation.ts","src/model.ts","src/rows.ts","src/game-stats.ts","test/game-stats.test.ts","test/model-examples.test.ts"]}

@@ -2,9 +2,9 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.31        | Draft  | 2026/12/02   |
+| 0.32        | Draft  | 2026/12/02   |
 
-This model defines Teams, Games, Players, Plays, Game States, and Events, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). The [Play Type design](./PLAY-TYPES.md) defines the confirmed sequence, participant, and Yard Gain rules; completed-batch validation and stored-database auditing enforce those rules. Remaining details of Teams and Players are deferred. Drive is an optional grouping property of Play, not an entity.
+This model defines Teams, Games, Players, Plays, Game States, Events, Player Game Stats, and Team Game Stats, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). The [Play Type design](./PLAY-TYPES.md) defines the confirmed sequence, participant, and Yard Gain rules; completed-batch validation and stored-database auditing enforce those rules. Remaining details of Teams and Players are deferred. Drive is an optional grouping property of Play, not an entity.
 
 ## Database portability
 
@@ -24,6 +24,8 @@ Tables use star-schema naming: each table name is `dim_` or `fact_` plus the sna
 | Game State | `GameState` | `fact_game_states` | Generated rows; flat JSON representation |
 | Play | `Play` | `fact_plays` | Generated rows; flat JSON representation |
 | Event | `Event` | `fact_events` | Generated rows; flat JSON representation |
+| Player Game Stats | `PlayerGameStats` | `fact_player_game_stats` | Calculated rows; flat JSON representation |
+| Team Game Stats | `TeamGameStats` | `fact_team_game_stats` | Calculated rows; flat JSON representation |
 
 `dim_teams`, `dim_players`, and `dim_games` are fixed dimension tables: they are loaded only from their JSON rows by a database rebuild, and the engine reads them but never writes to them. Change their data by editing the JSON rows and rebuilding.
 
@@ -347,6 +349,41 @@ A penalty cancelling the original action, including its interception or lost fum
 An effective interception or first lost fumble reclassifies the original action as Interception or Fumble. Interception Play Players are passer and interceptor; Fumble Play Players are fumbler and opposing recoverer, or null Related Player/Team for an unrecovered end-zone touchback. A second lost fumble during a return starts a new Fumble Play at `fumble`; the preceding return ends the original Play. Own-Team recovery stays in the current type. Apply the split after Interception, Fumble, Punt, Kickoff, and Field Goal returns. Two Point Conversion retains its failed-turnover exception without a defensive return or possession change.
 
 Continuation Fumble and post-turnover Penalty Plays have paired null Drive fields. A Fumble following an Interception has a separately identified Initial Game State copying the Interception's nonidentity values. Preserve its Play's actual starting Possession Team even when the copied state differs. State generation and Rulebook determination of Down, awards, and timing remain outside scope.
+
+## Completed-Game statistics
+
+Statistical definitions and formulas are owned by the [Metric Reference](METRIC-REFERENCE.md). Ticket 01 implements only identity, participation placeholders, and Team scores. Later slices add working metric properties across every representation, including applicable explicit unassigned Team properties. There is no fictional Player for unassigned Team credit.
+
+| Entity | Key | Properties in addition to its key |
+| --- | --- | --- |
+| PlayerGameStats | Game and Player | Week, Team, opponent Team, provisional games played, pending snaps |
+| TeamGameStats | Game and Team | Week, opponent Team, final points, Q1–Q4 and OT points |
+
+```ts
+interface GameStatsIdentity {
+  gameId: GameId;
+  week: Week;
+  teamId: TeamId;
+  opponentTeamId: TeamId;
+}
+interface PlayerGameStats extends GameStatsIdentity {
+  playerId: PlayerId;
+  gamesPlayed: 0 | 1;
+  snaps: null;
+}
+interface TeamGameStats extends GameStatsIdentity {
+  points: number;
+  pointsQ1: number;
+  pointsQ2: number;
+  pointsQ3: number;
+  pointsQ4: number;
+  pointsOt: number;
+}
+```
+
+SQL and JSON use snake_case. Summary tables enforce their composite primary keys, Game/Team references, Player membership, distinct Team/opponent values, Week range, nonnegative integer scores, binary games played, and null snaps. The stored-database audit enforces source Game Week and opponent membership, completed-Game status, full roster coverage, exactly two Team rows, and equality with recalculated values whenever either summary set has been materialized. Games with no materialized summaries remain valid.
+
+The completed-Game calculator reuses whole-Game validation, requires the final Game State, and rejects duplicate roster identities. SQL calculations select completed Games from validated stored records and do not depend on materialized summary tables. This first slice has no counted Player action metrics, so its contribution proxy is zero; subsequent metric slices extend it. Scores are Team-only, so this slice has no unassigned score columns.
 
 ## SQL schema examples
 
@@ -1420,10 +1457,44 @@ This independent example assumes a CLE QB `pl1000`, CLE lineman `pl1001`, and NE
 ]
 ```
 
+### Player Game Stats JSON row
+
+<!-- model-example: PlayerGameStats -->
+```json
+{
+  "game_id": "gm0001",
+  "player_id": "pl1000",
+  "week": 1,
+  "team_id": "CLE",
+  "opponent_team_id": "NE",
+  "games_played": 0,
+  "snaps": null
+}
+```
+
+### Team Game Stats JSON row
+
+<!-- model-example: TeamGameStats -->
+```json
+{
+  "game_id": "gm0001",
+  "team_id": "CLE",
+  "week": 1,
+  "opponent_team_id": "NE",
+  "points": 7,
+  "points_q1": 0,
+  "points_q2": 0,
+  "points_q3": 0,
+  "points_q4": 7,
+  "points_ot": 0
+}
+```
+
 ## Appendix: Revision History
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.32 | 2026/12/02 | Add PlayerGameStats and TeamGameStats identity, initial scoring and participation properties, JSON examples, and stored-summary constraints. |
 | 0.31 | 2026/12/02 | Allow accurate stopped OT completion Clocks and constrain Games to one OT Period. |
 | 0.30 | 2026/12/02 | Encode Event variants in the domain type and clarify Clock validation for copied continuation states. |
 | 0.29 | 2026/12/01 | Add required Event details/recorded status, penalty catalogue, turnover classifications, split continuations, and matching storage examples. |

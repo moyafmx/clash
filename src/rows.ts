@@ -7,15 +7,27 @@ import type {
   Play,
   Player,
   PlayerAge,
+  PlayerGameStats,
   PlayerId,
   PlayerPosition,
   SeasonId,
   Team,
   TeamCode,
+  TeamGameStats,
   TeamId,
   Week,
 } from './model.ts';
-import { parseEvent, parseGame, parseGameState, parsePlay, parsePlayer, parseTeam, ratingKeys } from './model.ts';
+import {
+  parseEvent,
+  parseGame,
+  parseGameState,
+  parsePlay,
+  parsePlayer,
+  parsePlayerGameStats,
+  parseTeam,
+  parseTeamGameStats,
+  ratingKeys,
+} from './model.ts';
 
 export interface TeamRow {
   team_id: TeamId;
@@ -283,4 +295,76 @@ export function eventToRow(event: Event): EventRow {
     is_play_start: event.isPlayStart,
     is_play_end: event.isPlayEnd,
   };
+}
+
+export interface GameStatsIdentityRow {
+  game_id: GameId;
+  week: Week;
+  team_id: TeamId;
+  opponent_team_id: TeamId;
+}
+export interface PlayerGameStatsRow extends GameStatsIdentityRow {
+  player_id: PlayerId;
+  games_played: PlayerGameStats['gamesPlayed'];
+  snaps: PlayerGameStats['snaps'];
+}
+export interface TeamGameStatsRow extends GameStatsIdentityRow {
+  points: number;
+  points_q1: number;
+  points_q2: number;
+  points_q3: number;
+  points_q4: number;
+  points_ot: number;
+}
+export function playerGameStatsToRow(stats: PlayerGameStats): PlayerGameStatsRow {
+  return {
+    game_id: stats.gameId,
+    week: stats.week,
+    team_id: stats.teamId,
+    opponent_team_id: stats.opponentTeamId,
+    player_id: stats.playerId,
+    games_played: stats.gamesPlayed,
+    snaps: stats.snaps,
+  };
+}
+export function teamGameStatsToRow(stats: TeamGameStats): TeamGameStatsRow {
+  return {
+    game_id: stats.gameId,
+    week: stats.week,
+    team_id: stats.teamId,
+    opponent_team_id: stats.opponentTeamId,
+    points: stats.points,
+    points_q1: stats.pointsQ1,
+    points_q2: stats.pointsQ2,
+    points_q3: stats.pointsQ3,
+    points_q4: stats.pointsQ4,
+    points_ot: stats.pointsOt,
+  };
+}
+export function parsePlayerGameStatsRow(value: unknown): PlayerGameStats {
+  const data = row(value);
+  return parsePlayerGameStats({
+    gameId: data.game_id,
+    week: data.week,
+    teamId: data.team_id,
+    opponentTeamId: data.opponent_team_id,
+    playerId: data.player_id,
+    gamesPlayed: data.games_played,
+    snaps: data.snaps,
+  });
+}
+export function parseTeamGameStatsRow(value: unknown): TeamGameStats {
+  const data = row(value);
+  return parseTeamGameStats({
+    gameId: data.game_id,
+    week: data.week,
+    teamId: data.team_id,
+    opponentTeamId: data.opponent_team_id,
+    points: data.points,
+    pointsQ1: data.points_q1,
+    pointsQ2: data.points_q2,
+    pointsQ3: data.points_q3,
+    pointsQ4: data.points_q4,
+    pointsOt: data.points_ot,
+  });
 }

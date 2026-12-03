@@ -2,13 +2,13 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.24        | Draft  | 2026/12/02   |
+| 0.25        | Draft  | 2026/12/02   |
 
 This initial model describes the record of a football game. It uses the language in the [Clash glossary](../../GLOSSARY.md). Play Type scripts and Rulebook behavior are outside this model.
 
 ## Entities and identity
 
-Each Team, Player, Game, Play, Event, and Game State has its own identity. Correcting its details does not make it a different entity. This model does not prescribe an ID format or storage scheme.
+Each Team, Player, Game, Play, Event, Game State, Player Game Stats, and Team Game Stats has its own identity. Correcting its details does not make it a different entity. This model does not prescribe an ID format or storage scheme.
 
 | Entity | Attributes and references |
 |---|---|
@@ -18,6 +18,8 @@ Each Team, Player, Game, Play, Event, and Game State has its own identity. Corre
 | **Play** | Composite identity `(gameId, playId)`; optional `driveNumber` grouping and `playOrder` within the group; `playType`; `playDurationSeconds`; `clockRunStopAfterPlay` (running, stopped, or expired); Possession Team; optional Main Player, Related Player and its Team, and Yard Gain. |
 | **Event** | Composite identity `(gameId, playId, eventId)`; `eventName`; `eventOrder` in its Play; optional `eventDetails` qualifier; `isRecorded` result status. Possession Team; optional Main Player, Related Player and its Team, and Event Yards; Play Start and Play End markers. |
 | **Game State** | Composite identity: its Game and Play (or the reserved final-state marker); state sequence matching the Play number; home and away Teams, scores, possession, down, Yards To Down, Yards To Goal, Period, remaining Clock seconds and running/stopped/expired status, and timeouts. |
+
+Player Game Stats identifies one Player's summary in one completed Game by that Game and Player. Team Game Stats identifies one Team's summary in one completed Game by that Game and Team. Statistical formulas belong to the separate [Metric Reference](METRIC-REFERENCE.md); the [logical model](LOGICAL-DATA-MODEL.md) defines the currently implemented properties.
 
 Game State repeats its Game's home and away Team references to be self-contained. Its identity is `(gameId, playId)`; ordinary Play numbers are 1–998, and 999 identifies the final state without an associated Play. Its separate sequence matches the Play number, including the final marker.
 
@@ -43,6 +45,8 @@ A Play's type classifies its action, effective turnover, penalty, or scoring con
 - A Play has one or more ordered Events; each Event belongs to exactly one Play. Event identity stays stable independently of ordering; IDs may have gaps, while Event order is unique and consecutive from 1 within a Play. Plays and their Events are normally recorded together and cardinality is validated over the complete batch.
 - Each Play has exactly one Initial Game State, and each Initial Game State is associated with exactly one Play. It belongs to the same Game as the Play.
 - Every Game State belongs to exactly one Game. An incomplete Game has no final Game State; a completed Game has exactly one final Game State. The final Game State has no associated Play.
+
+A completed Game's generated statistical summaries contain one Player Game Stats for every Player in either participating Team Roster, including unavailable and nonparticipating Players, and exactly two Team Game Stats. Each summary belongs to its Game and identifies its Team and opponent. Calculations use current membership, assumed unchanged throughout a Season. Materialized summaries may be absent until calculated; an incomplete Game has none.
 
 The final Game State retains possession and field position, has no Down or Yards To Down, and has an expired Clock with zero seconds remaining except that OT may end with a stopped Clock and time remaining. Its Clock equals the last Play’s ending Clock; completion consumes no additional time. Down and Yards To Down are also absent for Kickoff, Onside Kick, and conversion Plays. Initial Game States have positive Clock time except eligible zero-clock Conversions following an expiring touchdown.
 
@@ -101,6 +105,7 @@ The Rulebook decides whether the Game ends after the touchdown or a Conversion i
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.25 | 2026/12/02 | Add completed-Game Player and Team statistical summary identity, roster coverage, and the separate Metric Reference. |
 | 0.24 | 2026/12/02 | Allow accurate stopped OT completion Clocks and constrain Games to one OT Period. |
 | 0.23 | 2026/12/02 | Clarify continuous elapsed Clock time across copied continuation snapshots. |
 | 0.22 | 2026/12/01 | Add penalty and turnover Play representation, cancellation, split continuations, and copied-state/Drive rules. |

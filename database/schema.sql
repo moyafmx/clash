@@ -205,3 +205,31 @@ CREATE TABLE fact_events (
                 AND related_player_team_id <> possession_team_id) END
     )
 );
+
+CREATE TABLE fact_player_game_stats (
+    game_id varchar(6) NOT NULL REFERENCES dim_games (game_id),
+    player_id varchar(6) NOT NULL,
+    week integer NOT NULL CHECK (week BETWEEN 1 AND 18),
+    team_id varchar(3) NOT NULL REFERENCES dim_teams (team_id),
+    opponent_team_id varchar(3) NOT NULL REFERENCES dim_teams (team_id),
+    games_played integer NOT NULL CHECK (games_played IN (0, 1)),
+    snaps integer CHECK (snaps IS NULL),
+    PRIMARY KEY (game_id, player_id),
+    FOREIGN KEY (player_id, team_id) REFERENCES dim_players (player_id, team_id),
+    CHECK (team_id <> opponent_team_id)
+);
+
+CREATE TABLE fact_team_game_stats (
+    game_id varchar(6) NOT NULL REFERENCES dim_games (game_id),
+    team_id varchar(3) NOT NULL REFERENCES dim_teams (team_id),
+    week integer NOT NULL CHECK (week BETWEEN 1 AND 18),
+    opponent_team_id varchar(3) NOT NULL REFERENCES dim_teams (team_id),
+    points integer NOT NULL CHECK (points >= 0),
+    points_q1 integer NOT NULL CHECK (points_q1 >= 0),
+    points_q2 integer NOT NULL CHECK (points_q2 >= 0),
+    points_q3 integer NOT NULL CHECK (points_q3 >= 0),
+    points_q4 integer NOT NULL CHECK (points_q4 >= 0),
+    points_ot integer NOT NULL CHECK (points_ot >= 0),
+    PRIMARY KEY (game_id, team_id),
+    CHECK (team_id <> opponent_team_id)
+);

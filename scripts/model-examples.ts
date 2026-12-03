@@ -4,8 +4,10 @@ import {
   parseEventRow,
   parseGameRow,
   parseGameStateRow,
+  parsePlayerGameStatsRow,
   parsePlayerRow,
   parsePlayRow,
+  parseTeamGameStatsRow,
   parseTeamRow,
   playToRow,
 } from '../src/rows.ts';
@@ -18,6 +20,8 @@ const parsers = {
   GameState: parseGameStateRow,
   Play: parsePlayRow,
   Event: parseEventRow,
+  PlayerGameStats: parsePlayerGameStatsRow,
+  TeamGameStats: parseTeamGameStatsRow,
 };
 
 function isExampleType(value: string): value is keyof typeof parsers {
