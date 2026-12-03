@@ -1,4 +1,6 @@
 import type { checkGameRecords } from './game-records.ts';
+import type { MetricCredit } from './game-stat-credit.ts';
+import { calculateDefenseCredits } from './game-stat-defense.ts';
 import {
   directLongMetrics,
   emptyPlayerMetrics,
@@ -6,6 +8,7 @@ import {
   teamMetricTotals,
   yardLongMetrics,
 } from './game-stat-metrics.ts';
+import { calculatePenaltyCredits } from './game-stat-penalties.ts';
 import type { Event, PlayerId, TeamId } from './model.ts';
 
 type ReturnPrefix = 'kickReturn' | 'puntReturn' | 'interceptionReturn' | 'fumbleReturn' | 'fieldGoalReturn';
@@ -32,7 +35,7 @@ function isReturnEvent(name: string): name is keyof typeof returnFamilies {
 
 type Input = Parameters<typeof checkGameRecords>[0];
 type Metric = keyof PlayerMetrics;
-type Credit = { metric: Metric; teamId: TeamId; playerId: PlayerId | null; value: number; action: string };
+type Credit = MetricCredit;
 
 /** Attribute recorded action; source record boundaries do not create new attempts. */
 export function calculateMetrics(input: Input) {
@@ -252,6 +255,7 @@ export function calculateMetrics(input: Input) {
       previous = event.eventName;
     }
   }
+  credits.push(...calculatePenaltyCredits(input), ...calculateDefenseCredits(input));
   return {
     player(playerId: PlayerId) {
       return summarize(credits.filter(c => c.playerId === playerId)).stats;

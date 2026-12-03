@@ -64,14 +64,24 @@ WITH metrics AS (
            CAST(COALESCE(SUM(CASE WHEN metric = 'punts_inside_20' THEN value END), 0) AS INTEGER) AS punts_inside_20,
            CAST(COALESCE(SUM(CASE WHEN metric = 'punt_touchbacks' THEN value END), 0) AS INTEGER) AS punt_touchbacks,
            CAST(COALESCE(SUM(CASE WHEN metric = 'punts_blocked' THEN value END), 0) AS INTEGER) AS punts_blocked,
-           CAST(COALESCE(SUM(CASE WHEN metric = 'fair_catches' THEN value END), 0) AS INTEGER) AS fair_catches
+           CAST(COALESCE(SUM(CASE WHEN metric = 'fair_catches' THEN value END), 0) AS INTEGER) AS fair_catches,
+           CAST(COALESCE(SUM(CASE WHEN metric = 'penalties' THEN value END), 0) AS INTEGER) AS penalties,
+           CAST(COALESCE(SUM(CASE WHEN metric = 'penalty_yards' THEN value END), 0) AS INTEGER) AS penalty_yards,
+           CAST(COALESCE(SUM(CASE WHEN metric = 'tackles_solo' THEN value END), 0) AS INTEGER) AS tackles_solo,
+           CAST(COALESCE(SUM(CASE WHEN metric = 'tackles_assisted' THEN value END), 0) AS INTEGER) AS tackles_assisted,
+           CAST(COALESCE(SUM(CASE WHEN metric = 'tackles_for_loss' THEN value END), 0) AS INTEGER) AS tackles_for_loss,
+           CAST(COALESCE(SUM(CASE WHEN metric = 'sacks' THEN value END), 0) AS INTEGER) AS sacks,
+           CAST(COALESCE(SUM(CASE WHEN metric = 'interceptions' THEN value END), 0) AS INTEGER) AS interceptions,
+           CAST(COALESCE(SUM(CASE WHEN metric = 'forced_fumbles' THEN value END), 0) AS INTEGER) AS forced_fumbles,
+           CAST(COALESCE(SUM(CASE WHEN metric = 'fumble_recoveries' THEN value END), 0) AS INTEGER) AS fumble_recoveries,
+           CAST(COALESCE(SUM(CASE WHEN metric = 'safeties' THEN value END), 0) AS INTEGER) AS safeties
     FROM game_stat_values
     WHERE player_id IS NOT NULL
     GROUP BY game_id, team_id, player_id
 )
 SELECT g.game_id, p.player_id, g.week, p.team_id,
        CASE WHEN p.team_id = g.home_team_id THEN g.away_team_id ELSE g.home_team_id END AS opponent_team_id,
-       CASE WHEN COALESCE(m.pass_attempts, 0) <> 0 OR COALESCE(m.pass_completions, 0) <> 0 OR COALESCE(m.pass_yards, 0) <> 0 OR COALESCE(m.pass_touchdowns, 0) <> 0 OR COALESCE(m.interceptions_thrown, 0) <> 0 OR COALESCE(m.pass_long, 0) <> 0 OR COALESCE(m.sacked, 0) <> 0 OR COALESCE(m.sacked_yards, 0) <> 0 OR COALESCE(m.targets, 0) <> 0 OR COALESCE(m.receptions, 0) <> 0 OR COALESCE(m.receiving_yards, 0) <> 0 OR COALESCE(m.receiving_touchdowns, 0) <> 0 OR COALESCE(m.receiving_long, 0) <> 0 OR COALESCE(m.rush_attempts, 0) <> 0 OR COALESCE(m.rush_yards, 0) <> 0 OR COALESCE(m.rush_touchdowns, 0) <> 0 OR COALESCE(m.rush_long, 0) <> 0 OR COALESCE(m.fumbles, 0) <> 0 OR COALESCE(m.fumbles_lost, 0) <> 0 OR COALESCE(m.kick_returns, 0) <> 0 OR COALESCE(m.kick_return_yards, 0) <> 0 OR COALESCE(m.kick_return_touchdowns, 0) <> 0 OR COALESCE(m.kick_return_long, 0) <> 0 OR COALESCE(m.punt_returns, 0) <> 0 OR COALESCE(m.punt_return_yards, 0) <> 0 OR COALESCE(m.punt_return_touchdowns, 0) <> 0 OR COALESCE(m.punt_return_long, 0) <> 0 OR COALESCE(m.interception_return_yards, 0) <> 0 OR COALESCE(m.interception_return_touchdowns, 0) <> 0 OR COALESCE(m.interception_return_long, 0) <> 0 OR COALESCE(m.fumble_returns, 0) <> 0 OR COALESCE(m.fumble_return_yards, 0) <> 0 OR COALESCE(m.fumble_return_touchdowns, 0) <> 0 OR COALESCE(m.fumble_return_long, 0) <> 0 OR COALESCE(m.field_goal_returns, 0) <> 0 OR COALESCE(m.field_goal_return_yards, 0) <> 0 OR COALESCE(m.field_goal_return_touchdowns, 0) <> 0 OR COALESCE(m.field_goal_return_long, 0) <> 0 OR COALESCE(m.fg_attempts_0_19, 0) <> 0 OR COALESCE(m.fg_made_0_19, 0) <> 0 OR COALESCE(m.fg_attempts_20_29, 0) <> 0 OR COALESCE(m.fg_made_20_29, 0) <> 0 OR COALESCE(m.fg_attempts_30_39, 0) <> 0 OR COALESCE(m.fg_made_30_39, 0) <> 0 OR COALESCE(m.fg_attempts_40_49, 0) <> 0 OR COALESCE(m.fg_made_40_49, 0) <> 0 OR COALESCE(m.fg_attempts_50_plus, 0) <> 0 OR COALESCE(m.fg_made_50_plus, 0) <> 0 OR COALESCE(m.fg_blocked, 0) <> 0 OR COALESCE(m.fg_long, 0) <> 0 OR COALESCE(m.xp_attempts, 0) <> 0 OR COALESCE(m.xp_made, 0) <> 0 OR COALESCE(m.kickoffs, 0) <> 0 OR COALESCE(m.kickoff_yards, 0) <> 0 OR COALESCE(m.kickoff_touchbacks, 0) <> 0 OR COALESCE(m.onside_kicks, 0) <> 0 OR COALESCE(m.onside_kicks_recovered, 0) <> 0 OR COALESCE(m.punts, 0) <> 0 OR COALESCE(m.punt_yards, 0) <> 0 OR COALESCE(m.punt_long, 0) <> 0 OR COALESCE(m.punts_inside_20, 0) <> 0 OR COALESCE(m.punt_touchbacks, 0) <> 0 OR COALESCE(m.punts_blocked, 0) <> 0 OR COALESCE(m.fair_catches, 0) <> 0 THEN 1 ELSE 0 END AS games_played,
+       CASE WHEN COALESCE(m.pass_attempts, 0) <> 0 OR COALESCE(m.pass_completions, 0) <> 0 OR COALESCE(m.pass_yards, 0) <> 0 OR COALESCE(m.pass_touchdowns, 0) <> 0 OR COALESCE(m.interceptions_thrown, 0) <> 0 OR COALESCE(m.pass_long, 0) <> 0 OR COALESCE(m.sacked, 0) <> 0 OR COALESCE(m.sacked_yards, 0) <> 0 OR COALESCE(m.targets, 0) <> 0 OR COALESCE(m.receptions, 0) <> 0 OR COALESCE(m.receiving_yards, 0) <> 0 OR COALESCE(m.receiving_touchdowns, 0) <> 0 OR COALESCE(m.receiving_long, 0) <> 0 OR COALESCE(m.rush_attempts, 0) <> 0 OR COALESCE(m.rush_yards, 0) <> 0 OR COALESCE(m.rush_touchdowns, 0) <> 0 OR COALESCE(m.rush_long, 0) <> 0 OR COALESCE(m.fumbles, 0) <> 0 OR COALESCE(m.fumbles_lost, 0) <> 0 OR COALESCE(m.kick_returns, 0) <> 0 OR COALESCE(m.kick_return_yards, 0) <> 0 OR COALESCE(m.kick_return_touchdowns, 0) <> 0 OR COALESCE(m.kick_return_long, 0) <> 0 OR COALESCE(m.punt_returns, 0) <> 0 OR COALESCE(m.punt_return_yards, 0) <> 0 OR COALESCE(m.punt_return_touchdowns, 0) <> 0 OR COALESCE(m.punt_return_long, 0) <> 0 OR COALESCE(m.interception_return_yards, 0) <> 0 OR COALESCE(m.interception_return_touchdowns, 0) <> 0 OR COALESCE(m.interception_return_long, 0) <> 0 OR COALESCE(m.fumble_returns, 0) <> 0 OR COALESCE(m.fumble_return_yards, 0) <> 0 OR COALESCE(m.fumble_return_touchdowns, 0) <> 0 OR COALESCE(m.fumble_return_long, 0) <> 0 OR COALESCE(m.field_goal_returns, 0) <> 0 OR COALESCE(m.field_goal_return_yards, 0) <> 0 OR COALESCE(m.field_goal_return_touchdowns, 0) <> 0 OR COALESCE(m.field_goal_return_long, 0) <> 0 OR COALESCE(m.fg_attempts_0_19, 0) <> 0 OR COALESCE(m.fg_made_0_19, 0) <> 0 OR COALESCE(m.fg_attempts_20_29, 0) <> 0 OR COALESCE(m.fg_made_20_29, 0) <> 0 OR COALESCE(m.fg_attempts_30_39, 0) <> 0 OR COALESCE(m.fg_made_30_39, 0) <> 0 OR COALESCE(m.fg_attempts_40_49, 0) <> 0 OR COALESCE(m.fg_made_40_49, 0) <> 0 OR COALESCE(m.fg_attempts_50_plus, 0) <> 0 OR COALESCE(m.fg_made_50_plus, 0) <> 0 OR COALESCE(m.fg_blocked, 0) <> 0 OR COALESCE(m.fg_long, 0) <> 0 OR COALESCE(m.xp_attempts, 0) <> 0 OR COALESCE(m.xp_made, 0) <> 0 OR COALESCE(m.kickoffs, 0) <> 0 OR COALESCE(m.kickoff_yards, 0) <> 0 OR COALESCE(m.kickoff_touchbacks, 0) <> 0 OR COALESCE(m.onside_kicks, 0) <> 0 OR COALESCE(m.onside_kicks_recovered, 0) <> 0 OR COALESCE(m.punts, 0) <> 0 OR COALESCE(m.punt_yards, 0) <> 0 OR COALESCE(m.punt_long, 0) <> 0 OR COALESCE(m.punts_inside_20, 0) <> 0 OR COALESCE(m.punt_touchbacks, 0) <> 0 OR COALESCE(m.punts_blocked, 0) <> 0 OR COALESCE(m.fair_catches, 0) <> 0 OR COALESCE(m.penalties, 0) <> 0 OR COALESCE(m.penalty_yards, 0) <> 0 OR COALESCE(m.tackles_solo, 0) <> 0 OR COALESCE(m.tackles_assisted, 0) <> 0 OR COALESCE(m.tackles_for_loss, 0) <> 0 OR COALESCE(m.sacks, 0) <> 0 OR COALESCE(m.interceptions, 0) <> 0 OR COALESCE(m.forced_fumbles, 0) <> 0 OR COALESCE(m.fumble_recoveries, 0) <> 0 OR COALESCE(m.safeties, 0) <> 0 THEN 1 ELSE 0 END AS games_played,
        CAST(NULL AS INTEGER) AS snaps,
        COALESCE(m.pass_attempts, 0) AS pass_attempts,
        COALESCE(m.pass_completions, 0) AS pass_completions,
@@ -136,7 +146,17 @@ SELECT g.game_id, p.player_id, g.week, p.team_id,
        COALESCE(m.punts_inside_20, 0) AS punts_inside_20,
        COALESCE(m.punt_touchbacks, 0) AS punt_touchbacks,
        COALESCE(m.punts_blocked, 0) AS punts_blocked,
-       COALESCE(m.fair_catches, 0) AS fair_catches
+       COALESCE(m.fair_catches, 0) AS fair_catches,
+       COALESCE(m.penalties, 0) AS penalties,
+       COALESCE(m.penalty_yards, 0) AS penalty_yards,
+       COALESCE(m.tackles_solo, 0) AS tackles_solo,
+       COALESCE(m.tackles_assisted, 0) AS tackles_assisted,
+       COALESCE(m.tackles_for_loss, 0) AS tackles_for_loss,
+       COALESCE(m.sacks, 0) AS sacks,
+       COALESCE(m.interceptions, 0) AS interceptions,
+       COALESCE(m.forced_fumbles, 0) AS forced_fumbles,
+       COALESCE(m.fumble_recoveries, 0) AS fumble_recoveries,
+       COALESCE(m.safeties, 0) AS safeties
 FROM dim_games g
 JOIN fact_game_states final ON final.game_id = g.game_id AND final.play_id = 999
 JOIN dim_players p ON p.team_id = g.home_team_id OR p.team_id = g.away_team_id

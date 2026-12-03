@@ -1,6 +1,6 @@
 # Player and Team game statistics
 
-Status: ready-for-agent
+Status: resolved
 
 ## Problem Statement
 
@@ -269,7 +269,7 @@ TeamGameStats sums field-goal-return counts, yards, and touchdowns and takes the
 | `interception_return_long` | IntLng | Longest interception return | Longest credited interception-return action across the Game, including continuing own-Team recoveries |
 | `forced_fumbles` | FF | Fumbles forced | Count of `fumble` Events, Player as Related |
 | `fumble_recoveries` | FR | Fumbles recovered, own or opponent | Count of `fumbleRecovered` and `fumbleLost` Events, Player as Related |
-| `safeties` | Sfty | Safeties caused | Solo or assisted tackles in Plays with a `safety` Event |
+| `safeties` | Sfty | Safeties caused | The final named tackler causing a Recorded safety; an assistant gets assisted-tackle credit but no safety. If no responsible defender is named, credit the Team as unassigned |
 
 ## TeamGameStats columns
 
@@ -346,4 +346,8 @@ An action-earned rushing or passing first down and a subsequent independently aw
 
 ### Alignment record
 
-The interview decisions are settled and incorporated here. The adjacent alignment-history document preserves superseded proposals. Implementation remains outstanding; completing this specification does not resolve the feature.
+The interview decisions are settled and incorporated here. The adjacent alignment-history document preserves superseded proposals. All nine implementation tickets are resolved with the completed feature and verification evidence.
+
+- 2026-12-02: Final integration alignment: an assisted safety credits only the final named tackler with a safety; the assistant retains assisted-tackle credit. This preserves one Team safety per scoring outcome and assigned-plus-unassigned reconciliation.
+
+- 2026-12-02: User approved penalty first downs based only on observable enforcement and down/distance resets. Ambiguous unchanged first-and-goal automatic awards remain uncredited; no new Event property is introduced. All 204 tests and required checks pass; user approved commit and push.

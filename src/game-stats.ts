@@ -1,10 +1,12 @@
 import { checkGameRecords } from './game-records.ts';
+import { calculateAdvancementStats } from './game-stat-advancement.ts';
 import { calculateMetrics } from './game-stat-calculation.ts';
+import { calculatePossessionStats } from './game-stat-possession.ts';
 import type { GameState, PlayerGameStats, TeamGameStats } from './model.ts';
 
 type GameStatsInput = Parameters<typeof checkGameRecords>[0];
 
-/** Calculate only implemented metrics from one validated, completed Game and current rosters. */
+/** Calculate Player and Team metrics from one validated, completed Game and current rosters. */
 export function calculateGameStats(input: GameStatsInput): { players: PlayerGameStats[]; teams: TeamGameStats[] } {
   checkGameRecords({ ...input, isComplete: true });
   const { game } = input;
@@ -14,8 +16,10 @@ export function calculateGameStats(input: GameStatsInput): { players: PlayerGame
   const final = states.find(state => state.playId === 999);
   if (!final) throw new RangeError('Completed Game requires a final Game State');
   const metrics = calculateMetrics(input);
+  const advancement = calculateAdvancementStats(input);
+  const possession = calculatePossessionStats(input);
   const periods: readonly GameState['period'][] = ['Q1', 'Q2', 'Q3', 'Q4', 'OT'];
-  const teams = [game.homeTeamId, game.awayTeamId].map(teamId => {
+  const teams = [game.homeTeamId, game.awayTeamId].map((teamId, index) => {
     const score = (state: GameState) => (teamId === game.homeTeamId ? state.homeScore : state.awayScore);
     const points = periods.map(period => {
       const start = states.findIndex(state => state.period === period);
@@ -29,6 +33,10 @@ export function calculateGameStats(input: GameStatsInput): { players: PlayerGame
       teamId,
       opponentTeamId: teamId === game.homeTeamId ? game.awayTeamId : game.homeTeamId,
       ...metrics.team(teamId),
+      ...advancement.team(teamId),
+      drives: possession[index].drives,
+      driveStartYards: possession[index].driveStartYards,
+      timeOfPossession: possession[index].timeOfPossession,
       points: score(final),
       pointsQ1: points[0],
       pointsQ2: points[1],

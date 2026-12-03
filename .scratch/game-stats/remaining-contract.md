@@ -1,0 +1,17 @@
+# Remaining implementation contract
+
+The user authorized completing tickets 05–09 and parallel work. Root exclusively owns shared catalog/generator, generated files, schema, public calculator/model/row integration, domain docs, and ticket status changes. Workers own only their specified new modules, new SQL SELECT files, new test files, and new feature-specific test-support files. Do not edit shared fixtures, shared test helpers, shared source files, docs, tickets, Git state, or generated files. Communicate required shared changes to root.
+
+All work uses the approved completed-Game result seam and existing checkStatsRoundTrip with real DuckDB, independent expected values, and shared validated fixture builders. Read glossary, domain instructions, and applicable TypeScript/TDD skills. Do not write temporary compatibility APIs or fake input records bypassing validation. No Git operations or subagents from workers.
+
+Root supplies src/game-stat-credit.ts:
+- GameStatInput = Parameters<typeof checkGameRecords>[0].
+- MetricCredit = { metric: keyof PlayerMetrics; teamId: TeamId; playerId: PlayerId | null; value: number; action: string }.
+
+Penalty worker owns src/game-stat-penalties.ts, database/penalty-stat-credits.sql, test/penalty-game-stats.test.ts, test/support/penalty-stat-fixtures.ts. Export getAcceptedFouls(input): AcceptedFoul[] where AcceptedFoul has playId:number, flagPlayId:number, teamId:TeamId, playerId:PlayerId|null, yards:number (absolute). Export calculatePenaltyCredits(input): MetricCredit[]. SQL SELECT outputs game_id, action_id (VARCHAR), team_id, player_id, metric ('penalties'|'penalty_yards'), value. It also may own database/accepted-fouls.sql for root/efficiency integration, SELECT game_id, play_id, flag_play_id, team_id, player_id, yards (absolute). Root installs accepted_fouls view before penalty_stat_credits. getAcceptedFouls is canonical TypeScript attribution reused by first-down logic.
+
+Defense worker owns src/game-stat-defense.ts, database/defense-stat-credits.sql, test/defense-game-stats.test.ts, test/support/defense-stat-fixtures.ts. Export calculateDefenseCredits(input): MetricCredit[]. SQL credit columns as above. New metrics: tacklesSolo, tacklesAssisted, tacklesForLoss, sacks, interceptions, forcedFumbles, fumbleRecoveries, safeties. Existing interception return metrics must not be duplicated. Flag assisted-safety conflict to root; other work continues pending user answer. Do not silently choose inconsistent Team/Player safety credit.
+
+Possession worker owns src/game-stat-possession.ts, database/team-possession-stats.sql, test/possession-game-stats.test.ts, test/support/possession-stat-fixtures.ts. Export calculatePossessionStats(input): {teamId:TeamId;drives:number;driveStartYards:number;timeOfPossession:number}[] (both Teams). SQL returns game_id, team_id, drives, drive_start_yards, time_of_possession. It can inspect existing penalty attribution rules; root integrates after penalty ticket. Source Clock and continuation states must remain intact. Cover observed gaps, running Clock at Period expiry, stopped OT endings, transition Plays, and receiving-Team kick attribution.
+
+Root owns first-down/down-efficiency module and SQL, all shared integration and all documentation. Root will add penalty and defense catalog fields immediately, then Team-only fields. Ask root for missing integration needed to execute your tests; do not patch shared files. Worker tests can temporarily fail until root installs your SELECTs and calls your module; report test outcomes honestly.

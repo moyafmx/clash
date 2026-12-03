@@ -2,13 +2,13 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.4 | Draft | 2026/12/02 |
+| 0.8 | Draft | 2026/12/02 |
 
 This reference owns calculation formulas for Player Game Stats and Team Game Stats. Entity identity and relationships belong to the [conceptual model](CONCEPTUAL-MODEL.md); property names, storage, and constraints belong to the [logical model](LOGICAL-DATA-MODEL.md). Terms follow the [glossary](../../GLOSSARY.md).
 
 ## Implemented coverage
 
-Tickets 01–04 implement roster coverage, identity, provisional participation, Team scores, offensive production, ball security, returns, kicking, punting, and fair catches. Defense, penalties, advancement, Drives, and possession time will be added with their approved tickets. Their planned formulas are in the [feature specification](../../.scratch/game-stats/spec.md). Unimplemented metrics are not stored as placeholder zero columns.
+Tickets 01–08 implement roster coverage, identity, provisional participation, Team scores, offensive production, ball security, returns, kicking, punting, fair catches, accepted penalties, defense, advancement, Drives, and possession time. These formulas follow the available Event model and the agreed simplifications in the [feature specification](../../.scratch/game-stats/spec.md). NFL conventions guide the metric families but do not supply missing Events or override these formulas.
 
 ## Inputs and row coverage
 
@@ -30,7 +30,7 @@ Only Recorded Events contribute action statistics. Cancellation does not erase e
 
 For a shared additive metric `x`, Team `x` equals the sum of its Player `x` values plus explicit `unassigned_x`. Attribute credit to Players where records identify them; retain the rest as Team credit. Unassigned yardage retains its sign. Use zero for no unassigned additive credit. Never create an artificial Player or count assigned credit twice.
 
-Team-only metrics such as points do not need unassigned counterparts: they have no Player counterpart. Ticket 01 therefore introduces no unassigned metric columns.
+Team-only metrics such as points, advancement, Drives, and possession time have no Player or unassigned counterparts.
 
 ### Longest statistics
 
@@ -40,7 +40,7 @@ Team longest takes the maximum among qualifying Player actions and unassigned qu
 
 ### Movement families
 
-Use passing, rushing, receiving, and returns. Own-Team recovery continues the original family until opponent possession. A completed passing action credits the carrier's movement as receiving and the same movement to its original passer as passing. Recovery continuation adds no attempt or reception. Opponent recovery movement belongs to fumble returns. Blocked-kick kicking-Team advances, post-sack own-Team recovery movement, and direct dropback fumbles follow the agreed rushing rules. Detailed executable formulas arrive with their implementing tickets; do not invent movement absent from Events.
+Use passing, rushing, receiving, and returns. Own-Team recovery continues the original family until opponent possession. A completed passing action credits the carrier's movement as receiving and the same movement to its original passer as passing. Recovery continuation adds no attempt or reception. Opponent recovery movement belongs to fumble returns. Blocked-kick kicking-Team advances, post-sack own-Team recovery movement, and direct dropback fumbles follow the agreed rushing rules. The formulas below use only recorded movement; no movement is inferred from missing Events.
 
 ## Identifying properties
 
@@ -146,9 +146,9 @@ For each shared additive return metric `x`, Team `x` is assigned Player credit p
 - A 20-yard interception return followed by a teammate's 35-yard recovery touchdown gives Team 55 return yards and longest 35. The teammate receives the return touchdown; neither receives a rushing or receiving touchdown.
 - A returner losing a fumble starts a continuation Fumble Play. A subsequent opponent `fumbleReturn` credits the new Team and family. It does not extend the former interception, kick, punt, or field-goal return. Even if the original offense regains the ball, this movement remains returns.
 - A recovery followed by a playerless ending without a return Event earns no return count. Kickoff touchbacks and punt fair catches likewise add no return. A recorded zero-yard return still counts where a return-count property exists.
-- Interception returns have the three specified movement/scoring properties; there is no separate `interception_returns` column. The defensive `interceptions` count belongs to its later ticket. A zero-yard interception return alone can therefore leave provisional games played at zero until defensive metrics are implemented.
+- Interception returns have the three specified movement/scoring properties; there is no separate `interception_returns` column. The defensive `interceptions` count below supplies the interception count and establishes provisional participation even when return yardage is zero.
 - Onside-kick returns share kickoff-return properties. Their Event grammar excludes fumbles; this feature does not broaden that grammar. Own-Team recovery rules apply where the underlying Play Type supports them.
-- Fair catches and kicking totals have their own formulas below. Accepted conversion penalties remain for the penalty ticket. No return statistics come from Extra Point or Two Point Conversion action.
+- Fair catches and kicking totals have their own formulas below. Accepted conversion penalties count under the penalty formulas below. No return statistics come from Extra Point or Two Point Conversion action.
 - Opponent blocked-punt returns count as punt returns. Blocked and unblocked missed field goals share field-goal-return properties. Kicking-Team recovery without a recorded advance creates no return movement, and kick-travel distance is never used as return yards.
 
 ## Kicking, punting, and fair catches
@@ -203,6 +203,91 @@ Linked enforcement is a following Penalty Play without its own flag, using the p
 - Fair catches combine kickoff and punt catches. Recovery without a return Event, touchbacks, and fair catches do not create a return count.
 - Cancellation removes kicking action credit but does not erase elapsed Clock time. Kicking metrics add no offensive movement, and points still come from Game States.
 
+## Accepted penalties
+
+Only Recorded `penaltyAccepted` Events contribute. Declined and offsetting outcomes add neither accepted-foul counts nor penalty yards. Accepted fouls during either conversion type still count; cancelled underlying action does not remove an accepted foul.
+
+| Metric | TypeScript property | Player formula | Team formula |
+| --- | --- | --- | --- |
+| `penalties` | `penalties` | Count accepted outcomes attributed to the Player by the flag rules below | Assigned sum + `unassigned_penalties` |
+| `penalty_yards` | `penaltyYards` | Sum absolute `penaltyAccepted` Event Yards for those outcomes | Assigned sum + `unassigned_penalty_yards` |
+
+An accepted outcome uses Recorded flags from its own Play. A Penalty Play without its own flag uses flags from the immediately preceding Play. Sort candidate flags by Event order. One candidate receives the foul. With multiple candidates, use the first flag whose Team the enforcement moves backwards; for zero-yard enforcement, use the first candidate. Credit one foul and all its enforced yards to that selected flag, even when several named flags belong to the same Team.
+
+A flag naming a Main Player belongs to its Possession Team. Otherwise, a named Related Player uses Related Player Team. For unnamed flags, a recognized defensive foul belongs to the opponent of the flag's Possession Team; other valid foul types belong to its Possession Team. Player credit uses Main Player when present, otherwise Related Player. A flag naming neither Player retains the count and yards in the penalized Team's explicit unassigned properties.
+
+This first-match rule is an intentional simplification: the Event model does not link an accepted outcome to one specific flag. It keeps Team and Player totals consistent without fractional or duplicated credit. Enforcement yards remain positive penalty-yard totals, regardless of the signed movement in the Event.
+
+## Defense
+
+Only Recorded defensive action outside Extra Point and Two Point Conversion Plays counts. Ignore flag and penalty-outcome bookkeeping when identifying adjacent action. For tackle and sack credit, the defender belongs to the opponent of the Event's Possession Team. Recovery credit uses the recovering Team.
+
+Every metric below is shared by Players and Teams. Its Team formula is summed assigned Player credit plus the corresponding explicit `unassigned_` property. Missing responsible defenders retain eligible Team credit where specified; no artificial Player is created.
+
+| Metric | TypeScript property | Player formula | Team formula |
+| --- | --- | --- | --- |
+| `tackles_solo` | `tacklesSolo` | Named Related Player on `tackleInbounds` or `tackleOutbounds` without preceding `tackleAssist`; also the sacker on a sack directly followed by a fumble | Assigned sum + `unassigned_tackles_solo` |
+| `tackles_assisted` | `tacklesAssisted` | Count `tackleAssist`, Related, and the named Related Player on its following tackle | Assigned sum + `unassigned_tackles_assisted` |
+| `tackles_for_loss` | `tacklesForLoss` | Count each sack for its Related Player; credit the defender and assistant ending a negative `run`; also credit a distinct sack assistant | Assigned sum + `unassigned_tackles_for_loss` |
+| `sacks` | `sacks` | Count `sack`, Related | Assigned sum + `unassigned_sacks` |
+| `interceptions` | `interceptions` | Count `interception`, Related | Assigned sum + `unassigned_interceptions` |
+| `forced_fumbles` | `forcedFumbles` | Count `fumble` with the Player named as Related | Assigned sum + `unassigned_forced_fumbles` |
+| `fumble_recoveries` | `fumbleRecoveries` | Count `fumbleRecovered` and `fumbleLost`, Related | Assigned sum + `unassigned_fumble_recoveries` |
+| `safeties` | `safeties` | Count `safety` for the final named tackler immediately before it | Assigned sum + `unassigned_safeties` |
+
+A sack supplies its own sack and tackle-for-loss credit even when it has no tackle Event. A sack immediately followed by a fumble also supplies one solo tackle for the sacker. A later recovery tackle is a separate tackle. A normal sack-ending tackle supplies the tackle credit without another implicit solo tackle. A distinct assistant can receive assisted-tackle and tackle-for-loss credit; the sacker's tackle for loss is counted once.
+
+A later recovery or return ending does not inherit the preceding rush loss or sack. Negative return yards, kneels, and recovery advances do not create tackle-for-loss credit under this Event-based rule. A named fumble forcer receives forced-fumble credit independently of any tackle; a playerless fumble creates no inferred forced fumble.
+
+`fumbleRecovered` belongs to the Event's Possession Team; `fumbleLost` belongs to its opponent. A playerless recovery still contributes unassigned Team recovery credit. A fumble ending in a touchback without a recovery Event adds no recovery. Recovering one's own fumble counts where the Event records that recovery.
+
+For an assisted safety, only the final named tackler receives the safety. The assistant receives assisted-tackle credit but no safety. A safety without a responsible named final tackler belongs to the defending Team's unassigned safety total. Each safety therefore contributes one Team safety. Interception return production remains in the return formulas and is not counted twice here.
+
+## Advancement and down efficiency
+
+These metrics are Team-only. Player and unassigned properties are not stored. Initial and awarded Game States determine the down, Possession Team, and line to gain. Recorded continuing action determines whether earned advancement belongs to rushing or passing, even when the stored Play Type is Fumble or Penalty.
+
+| Metric | TypeScript property | Player formula | Team formula |
+| --- | --- | --- | --- |
+| `first_downs_rush` | `firstDownsRush` | Not stored | Count qualifying action-earned first downs in the continuing rushing family |
+| `first_downs_pass` | `firstDownsPass` | Not stored | Count qualifying action-earned first downs in the continuing passing family |
+| `first_downs_penalty` | `firstDownsPenalty` | Not stored | Count independently awarded first downs from accepted defensive enforcement |
+| `first_downs` | `firstDowns` | Not stored | `first_downs_rush + first_downs_pass + first_downs_penalty` |
+| `third_down_attempts` | `thirdDownAttempts` | Not stored | Count actions starting on down 3 with a credited rushing attempt, pass attempt, or sack, subject to the replay exclusion below |
+| `third_down_conversions` | `thirdDownConversions` | Not stored | Count those attempts that earn a rushing or passing first down |
+| `fourth_down_attempts` | `fourthDownAttempts` | Not stored | Same attempt rule for down 4 |
+| `fourth_down_conversions` | `fourthDownConversions` | Not stored | Same conversion rule for down 4 |
+| `two_point_attempts` | `twoPointAttempts` | Not stored | Count Two Point Conversion Plays for the Possession Team |
+| `two_point_made` | `twoPointMade` | Not stored | Count those Plays with Recorded `twoPointConversionGood` |
+
+An action beginning with a down earns a rushing or passing first down when the next Play begins with the same Possession Team at down 1 in the same Drive. When that action has accepted defensive enforcement, its recorded gain must also reach the line to gain, so penalty-only advancement is not misclassified as action-earned. A touchdown in that continuing family also earns a first down, even when its gain is shorter than the line to gain. At a Period boundary or final Game State, reaching Initial Yards To Down earns a first down without a following Play. Sum the signed recorded movement before any opponent possession, including the family's own-Team recovery movement. An opponent possession change prevents action-earned first-down credit, even if the original Team recovers later. Return touchdowns supply no first down.
+
+An accepted defensive penalty can independently award a penalty first down when the resulting state keeps the offense at down 1 and its enforcement starts with a down and Yards To Down. Let `gain = initial yardsToGoal - awarded yardsToGoal` for the enforcement Play. A reset is observable when the initial down is not 1, `gain >= initial yardsToDown`, or awarded Yards To Down exceeds `initial yardsToDown - gain`. This last test distinguishes a new series from ordinary first-down distance reduction. An unchanged first-and-goal series cannot establish an automatic penalty first down from these fields alone. A down-1 state alone does not prove both an action-earned and a penalty-earned first down. When action and enforcement share one Play, action-earned credit suppresses an inferred penalty first down. A retained action followed by a separate enforcement Play that independently resets the series can count one in each category. Separate enforcement Plays retain the originating flag relationship.
+
+A penalty-only first down supplies no third- or fourth-down conversion. Cancelled action supplies no attempt or conversion. Clash excludes the attempt and conversion whenever accepted offensive enforcement makes the same Team replay the same down, regardless of enforcement spot; credited Player yards remain. Retained earned advancement remains eligible when later enforcement does not trigger that replay rule. Conversions contribute only their dedicated two-point or kicking metrics and accepted penalties.
+
+## Drives and possession time
+
+These metrics are Team-only, with no Player or unassigned properties.
+
+| Metric | TypeScript property | Player formula | Team formula |
+| --- | --- | --- | --- |
+| `drives` | `drives` | Not stored | Count distinct nonnull Drive numbers for which the Team is Possession Team |
+| `drive_start_yards` | `driveStartYards` | Not stored | Sum `100 - initial yardsToGoal` for the first Play of each Team Drive |
+| `time_of_possession` | `timeOfPossession` | Not stored | Sum attributed Play Duration and observed running-Clock gaps, in seconds |
+
+Drive starting positions measure distance from the Team's own goal line. Divide the sum by Drives to calculate an average; no average column is stored. Kickoffs, onside kicks, return-fumble continuations, and post-turnover enforcement without a Drive number create no Drive. A separate tack-on penalty that retains a Drive number remains in that Drive.
+
+Possession time counts every observed elapsed Game Clock interval once. Each Play contributes its full Duration, including cancelled historical action. A running-Clock gap within a Period is the previous effective ending Clock minus the next Initial Clock. A stopped Clock contributes no inter-Play time. At a Period transition after a running Clock, credit its remaining ending Clock through expiry; do not invent time before the first observed state of the next Period. Real time while the Clock is stopped is excluded.
+
+A continuation Fumble Play copies the preceding Initial Game State. Its effective starting Clock is the preceding Play's effective ending Clock, not the copied value. Subtract each continuation's Duration once. Linked enforcement belongs to the original action; its own state supplies its actual Clock snapshot. A following independent foul with its own flag begins a separate action.
+
+For an ordinary action, its starter receives all action Duration and internal running gaps, including returns, continuation Plays, and linked enforcement. After the action ends, the awarded Possession Team receives any running gap before the next action. Kickoff and Onside Kick action time always belongs to the receiving Team, including successful kicking-Team recoveries. Ordinary kickoff Play possession identifies the receiver; onside-kick Play possession identifies the kicker, so its opponent receives the time.
+
+For example, a 5-second turnover action, a 5-second running gap, and the opponent's 25-second action give the starter 5 seconds and its opponent 30. If the second Play instead enforces the first action's flag, all 35 seconds remain with the original action. An 8-second turnover split into a 5-second Play and a 3-second copied continuation contributes 8 seconds in total. A stopped overtime ending at 401 with an initial Clock of 407 contributes its observed 6 seconds; the remaining 401 seconds are not played.
+
+Closing-sequence fixtures can omit earlier Game time. Possession totals cover their recorded timeline and observed expiry gaps, not an assumed full regulation length. Missing Periods and time before the first supplied state add no possession time.
+
 ## Team scoring metrics
 
 Let `score(team, state)` select `home_score` for the home Team or `away_score` for the away Team. State order is Play identity, including final marker 999; it is independent of input array order and Clock value.
@@ -222,12 +307,13 @@ Exception for valid closing-sequence examples: existing fixture builders can rep
 
 ## Execution and verification
 
-The TypeScript entry point is `calculateGameStats`. The [Player SQL query](../../database/calculate-player-game-stats.sql) and [Team SQL query](../../database/calculate-team-game-stats.sql) calculate rows from source tables, independently of stored summary rows. They do not call TypeScript. The [completed-Game tests](../../test/game-stats.test.ts), [offensive tests](../../test/offensive-game-stats.test.ts), [return tests](../../test/return-game-stats.test.ts), and [kicking tests](../../test/kicking-game-stats.test.ts) compare expected results, execute SQL against in-memory DuckDB, and verify JSON and stored-row round trips. The stored-database audit permits Games without materialized summaries; if any summary exists for a Game, it requires both complete result sets to match their source Game and roster records.
+The TypeScript entry point is `calculateGameStats`. The [Player SQL query](../../database/calculate-player-game-stats.sql) and [Team SQL query](../../database/calculate-team-game-stats.sql) calculate rows from source tables, independently of stored summary rows. They do not call TypeScript. The [completed-Game tests](../../test/game-stats.test.ts), [offensive tests](../../test/offensive-game-stats.test.ts), [return tests](../../test/return-game-stats.test.ts), [kicking tests](../../test/kicking-game-stats.test.ts), [penalty tests](../../test/penalty-game-stats.test.ts), [defense tests](../../test/defense-game-stats.test.ts), [advancement tests](../../test/advancement-game-stats.test.ts), and [possession tests](../../test/possession-game-stats.test.ts) compare expected results, execute SQL against in-memory DuckDB, and verify JSON and stored-row round trips. The [generated inventory](GAME-STATS-INVENTORY.md) indexes every metric and its verification family; generation checks require a reference entry for each catalog metric. The stored-database audit permits Games without materialized summaries; if any summary exists for a Game, it requires both complete result sets to match their source Game and roster records.
 
 ## Appendix: Revision History
 
 | Version | Date | Summary of Changes |
 | --- | --- | --- |
+| 0.8 | 2026/12/02 | Add accepted penalties, defense, advancement and efficiency, Drives, and observed Clock accounting; document first-match attribution and final-tackler safety credit. |
 | 0.4 | 2026/12/02 | Implement field-goal bands, extra points, kickoffs, onside kicks, punting, combined fair catches, and final-award inside-20 rules. |
 | 0.3 | 2026/12/02 | Implement five return families, recovery and turnover attribution, return counts and touchdowns, signed longest values, and explicit unassigned Team properties. |
 | 0.2 | 2026/12/02 | Implement offensive and ball-security formulas, explicit unassigned credit, signed longest, recovery-family rules, and derived Team metrics. |

@@ -30,7 +30,7 @@ test('completed-Game summaries include the full Team Rosters and final and Perio
     assert.notEqual(player.teamId, player.opponentTeamId);
     assert.equal(
       player.gamesPlayed,
-      ['pl1001', 'pl1100', 'pl1101', 'pl1003', 'pl1103'].includes(player.playerId) ? 1 : 0,
+      ['pl1001', 'pl1100', 'pl1101', 'pl1003', 'pl1103', 'pl1006', 'pl1106'].includes(player.playerId) ? 1 : 0,
     );
     assert.equal(player.snaps, null);
   }
