@@ -2,13 +2,13 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.1 | Draft | 2026/12/02 |
+| 0.2 | Draft | 2026/12/02 |
 
 This reference owns calculation formulas for Player Game Stats and Team Game Stats. Entity identity and relationships belong to the [conceptual model](CONCEPTUAL-MODEL.md); property names, storage, and constraints belong to the [logical model](LOGICAL-DATA-MODEL.md). Terms follow the [glossary](../../GLOSSARY.md).
 
 ## Implemented coverage
 
-Ticket 01 implements roster coverage, identity, provisional participation, and Team scores. Offensive production, returns, kicking, defense, penalties, advancement, Drives, and possession time will be added with their approved tickets. Their planned formulas are in the [feature specification](../../.scratch/game-stats/spec.md). Unimplemented metrics are not stored as placeholder zero columns.
+Tickets 01 and 02 implement roster coverage, identity, provisional participation, Team scores, offensive production, and ball security. Returns, kicking, defense, penalties, advancement, Drives, and possession time will be added with their approved tickets. Their planned formulas are in the [feature specification](../../.scratch/game-stats/spec.md). Unimplemented metrics are not stored as placeholder zero columns.
 
 ## Inputs and row coverage
 
@@ -59,9 +59,58 @@ Use passing, rushing, receiving, and returns. Own-Team recovery continues the or
 | `games_played` | `gamesPlayed` | 1 if any implemented counted numeric Player metric is nonzero; otherwise 0. Exclude identity and Week, this proxy itself, and pending snaps | Not stored |
 | `snaps` | `snaps` | null pending Players on Field | Not stored |
 
-Ticket 01 has no implemented counted Player action metrics, so all its Player rows have `games_played = 0`, even for Players named in Events. This is an incremental implementation, not a claim that no one participated. Later metric slices must extend both calculations to include every implemented counted Player metric, including negative contributions. Numeric identity metadata never constitutes participation.
+The contribution proxy includes all implemented offensive Player metrics, including negative yardage and longest values. Numeric identity metadata never constitutes participation. A zero-net recovery contribution without any other statistic can still yield zero. The proxy remains provisional; later metric slices must include their new counted metrics in both implementations.
 
 Future TODO: once Players on Field exists, replace the contribution proxy with participation in at least one Play and calculate snaps from actual snap participation. Cancelled action and Plays consuming no Clock time can still establish participation. Implementing this mechanism is out of scope here.
+
+## Offensive production and ball security
+
+All formulas below use Recorded Events outside Extra Point and Two Point Conversion Plays. Main and Related identify the named Player roles on the Event. Keep Event Yards signed except sack yards, which negate the recorded loss. Bookkeeping Events do not interrupt action-family continuity.
+
+For every shared additive metric, the Team formula is the sum of Player credit plus its explicit `unassigned_` counterpart. The Team retains credit even when Player identity is absent; unassigned additive credit defaults to zero. Team receiving and target columns are omitted, because receiving production reconciles with passing production when assigned and unassigned credit are both included. Counted principal actors are required by the current offensive Event grammar, so valid current examples generally have zero unassigned offensive credit; these explicit properties still preserve the agreed attribution contract. Missing intended receivers on incompletions receive no invented Player credit.
+
+| Player metric | Player formula | Team formula |
+| --- | --- | --- |
+| `pass_attempts` | Count `passComplete`, `passIncomplete`, and `interception`, Main | Assigned sum + `unassigned_pass_attempts` |
+| `pass_completions` | Count `passComplete`, Main | Assigned sum + `unassigned_pass_completions` |
+| `pass_yards` | Completion Event Yards, Main, plus continuing own-Team recovery movement credited to the original passer | Assigned sum + `unassigned_pass_yards` |
+| `pass_touchdowns` | Receiving-family touchdowns credited to the original passer, including teammate recovery scorers | Assigned sum + `unassigned_pass_touchdowns` |
+| `interceptions_thrown` | Count `interception`, Main; its Event Yards are not passing yards | Assigned sum + `unassigned_interceptions_thrown` |
+| `pass_long` | Maximum full credited passing distance in one completion action across the Game | Maximum qualifying assigned and `unassigned_pass_long` distances |
+| `sacked` | Count `sack`, Main | Assigned sum + `unassigned_sacked` |
+| `sacked_yards` | Sum negative Event Yards negated on `sack`, Main; sack-fumble loss is counted once | Assigned sum + `unassigned_sacked_yards` |
+| `targets` | Count `passComplete` and `passIncomplete`, Related; interceptions are excluded | Not stored |
+| `receptions` | Count `passComplete`, Related | Not stored |
+| `receiving_yards` | Completion Event Yards, Related, plus continuing own-Team recovery movement for its carrier | Not stored |
+| `receiving_touchdowns` | Count touchdowns scored by the Player in the continuing receiving family | Not stored |
+| `receiving_long` | Maximum sum of the Player's receiving-family movement in one action across the Game | Not stored |
+| `rush_attempts` | Count `run` and `kneel`, Main, plus a direct dropback fumble without a sack. Recovery advances add no attempt | Assigned sum + `unassigned_rush_attempts` |
+| `rush_yards` | Run/kneel Event Yards, Main, plus direct dropback-fumble loss, plus rushing-family recovery movement for its carrier | Assigned sum + `unassigned_rush_yards` |
+| `rush_touchdowns` | Count touchdowns scored by the Player in the continuing rushing family | Assigned sum + `unassigned_rush_touchdowns` |
+| `rush_long` | Maximum sum of the Player's rushing-family movement in one action across the Game | Maximum qualifying assigned and `unassigned_rush_long` distances |
+| `fumbles` | Count `fumble`, Main, including fumbles during returns | Assigned sum + `unassigned_fumbles` |
+| `fumbles_lost` | Count effective Fumble Plays, credited to the Play's Main Player, including return continuations and unrecovered offensive-fumble touchbacks | Assigned sum + `unassigned_fumbles_lost` |
+
+### Recovery attribution and exceptions
+
+- Own-Team recovery after a completion continues receiving credit for its carrier and passing credit for the original passer. A teammate can receive yards and a receiving touchdown without a reception or target. Self-recovery uses the same rule.
+- Own-Team recovery after a run continues rushing credit for the carrier. Add no rushing attempt.
+- A direct dropback fumble without a sack records its signed loss as rushing yards and one rushing attempt. Subsequent own-Team recovery movement remains rushing. Do not invent a sack.
+- A recorded sack keeps its sack and sack yards. Subsequent own-Team recovery movement is rushing without an attempt; its touchdown is rushing.
+- Opponent possession ends offensive-family credit. Returning or later recovering the ball does not restart the original offense's family, even if that Team regains possession. Return movement is excluded from offensive yards; ball-security counts still apply.
+- Kicking-Team advances after blocked kicks belong to rushing without an attempt, but count only actual recorded movement. Current own-kick recovery records end without advance yardage; negative punt travel before a block is never rushing yardage. This calculation does not broaden the valid Event grammar.
+- A qualifying zero-yard action can supply a zero longest candidate. A roster row with no action cannot override a negative longest. Nullable unassigned longest distinguishes absence from zero.
+- Incomplete intended depth is not passing or receiving yardage. Cancelled Events and conversion action contribute none of these metrics, regardless of their historical Event names or recorded intended distances.
+
+### Derived Team metrics
+
+| Metric | Formula | Unassigned property |
+| --- | --- | --- |
+| `net_pass_yards` | `pass_yards - sacked_yards` | None; derived from full Team totals |
+| `total_yards` | `net_pass_yards + rush_yards` | None; derived from full Team totals |
+| `turnovers` | `interceptions_thrown + fumbles_lost` | None; derived from full Team totals |
+
+Recovery movement is already included in its family; never add it twice to total yards. Blocked-kick kicking-Team rushing advances are included, while opponent returns are excluded. Turnovers on downs are not part of `turnovers`.
 
 ## Team scoring metrics
 
@@ -88,4 +137,5 @@ The TypeScript entry point is `calculateGameStats`. The [Player SQL query](../..
 
 | Version | Date | Summary of Changes |
 | --- | --- | --- |
+| 0.2 | 2026/12/02 | Implement offensive and ball-security formulas, explicit unassigned credit, signed longest, recovery-family rules, and derived Team metrics. |
 | 0.1 | 2026/12/02 | Define the shared statistical contract and ticket 01 roster, participation, and scoring formulas with TypeScript and SQL evidence. |

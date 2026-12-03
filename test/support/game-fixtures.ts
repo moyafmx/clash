@@ -704,3 +704,47 @@ export function buildOvertimeFinishFixture(): ClosingGameFixture {
   checkClosingGameFixture(fixture);
   return fixture;
 }
+
+/** Two non-scoring rushes in one Drive distinguish Game totals from a longest action. */
+export function buildTwoRushFixture({
+  firstYards = 8,
+  secondYards = 5,
+}: {
+  firstYards?: number;
+  secondYards?: number;
+} = {}): ClosingGameFixture {
+  const fixture = buildPlayTypeGameFixture({
+    game: parseGame({ gameId: 'gm0001', seasonId: 'TEST', week: 1, homeTeamId: 'CLE', awayTeamId: 'NE' }),
+    playType: 'rush',
+    branch: ['snap', 'handoff', 'run', 'tackleInbounds'],
+    caseOptions: { eventYards: { 2: firstYards } },
+  });
+  const first = fixture.plays[0];
+  fixture.plays = [
+    parsePlay({ ...first, playDurationSeconds: 5, clockRunStopAfterPlay: 'stopped' }),
+    parsePlay({ ...first, playId: 2, playOrder: 2, yardGain: secondYards, playDurationSeconds: 25 }),
+  ];
+  fixture.events = [
+    ...fixture.events,
+    ...fixture.events.map(e =>
+      parseEvent({ ...e, playId: 2, eventYards: e.eventName === 'run' ? secondYards : e.eventYards }),
+    ),
+  ];
+  fixture.states = [
+    fixture.states[0],
+    parseGameState({
+      ...fixture.states[0],
+      playId: 2,
+      gameStateSequence: 2,
+      down: 2,
+      yardsToDown: 10 - firstYards,
+      yardsToGoal: 60 - firstYards,
+      clockSecondsRemaining: 25,
+    }),
+    parseGameState({ ...fixture.states[1], yardsToGoal: 60 - firstYards - secondYards }),
+  ];
+  fixture.outcomes = [fixture.outcomes[0], { ...fixture.outcomes[0], playId: fixture.plays[1].playId }];
+  fixture.finalSituation = { possessionTeamId: fixture.game.homeTeamId, yardsToGoal: 60 - firstYards - secondYards };
+  checkClosingGameFixture(fixture);
+  return fixture;
+}

@@ -4,3 +4,9 @@
 {"at":"2026-12-03T01:18:13.914Z","argv":["git","diff","--","src/model.ts","src/rows.ts","src/db-validation.ts","database/schema.sql","scripts/model-examples.ts","docs/design/CONCEPTUAL-MODEL.md","docs/design/LOGICAL-DATA-MODEL.md"]}
 {"at":"2026-12-03T01:19:07.048Z","argv":["git","status","--short"]}
 {"at":"2026-12-03T01:20:01.284Z","argv":["git","add","GLOSSARY.md",".scratch/game-stats","database/schema.sql","database/calculate-player-game-stats.sql","database/calculate-team-game-stats.sql","docs/design/CONCEPTUAL-MODEL.md","docs/design/LOGICAL-DATA-MODEL.md","docs/design/METRIC-REFERENCE.md","scripts/model-examples.ts","src/db-validation.ts","src/model.ts","src/rows.ts","src/game-stats.ts","test/game-stats.test.ts","test/model-examples.test.ts"]}
+{"at":"2026-12-03T01:20:41.922Z","argv":["git","commit","-m","feat(stats): add completed-game summary foundation"]}
+{"at":"2026-12-03T01:37:53.880Z","argv":["git","diff","--stat"]}
+{"at":"2026-12-03T01:37:54.002Z","argv":["git","diff","--","src/game-stats.ts","src/model.ts","src/rows.ts","package.json"]}
+{"at":"2026-12-03T01:39:45.576Z","argv":["git","diff","--check"]}
+{"at":"2026-12-03T01:39:45.699Z","argv":["git","status","--short"]}
+{"at":"2026-12-03T01:40:34.064Z","argv":["git","add",".scratch/game-stats",".scratch/penalties/spec.md","database/calculate-player-game-stats.sql","database/calculate-team-game-stats.sql","database/schema.sql","database/offensive-stat-credits.sql","database/team-game-score-stats.sql","docs/design/CONCEPTUAL-MODEL.md","docs/design/LOGICAL-DATA-MODEL.md","docs/design/METRIC-REFERENCE.md","docs/design/PLAY-TYPES.md","package.json","src/game-stats.ts","src/model.ts","src/rows.ts","src/offensive-metrics.ts","src/offensive-stats.ts","scripts/generate-offensive-stats.ts","test/game-stats.test.ts","test/offensive-game-stats.test.ts","test/support/game-stats-db.ts","test/support/game-fixtures.ts"]}

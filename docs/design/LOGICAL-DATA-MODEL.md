@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.32        | Draft  | 2026/12/02   |
+| 0.33        | Draft  | 2026/12/02   |
 
 This model defines Teams, Games, Players, Plays, Game States, Events, Player Game Stats, and Team Game Stats, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). The [Play Type design](./PLAY-TYPES.md) defines the confirmed sequence, participant, and Yard Gain rules; completed-batch validation and stored-database auditing enforce those rules. Remaining details of Teams and Players are deferred. Drive is an optional grouping property of Play, not an entity.
 
@@ -234,7 +234,7 @@ Player IDs reference existing Players. The Main Player belongs to the Possession
 
 An incomplete pass records intended depth in Event Yards, including negative, zero, or null for unknown. No field-position cap applies. Depth never contributes to net movement. A direct dropback fumble records a loss from −10 through −2 inclusive on the fumble Event in Pass and Two Point Conversion. Sack-fumbles retain the sack's loss without counting it twice.
 
-Every `fumbleRecovered` records required signed whole-number Event Yards for movement after securing the ball, measured from the recovery spot. Positive means forward, negative means backward, and zero means no movement. Null is invalid; separate loose-ball movement before recovery remains omitted. The recoverer remains Related Player, with no Main Player. This applies in Rush, Pass, Two Point Conversion, Punt, and Field Goal, including second-fumble recoveries and defending-Team own recoveries. Nonzero movement uses ordinary named endings, and tackles may have an assist. Backward recovery movement cannot score directly. Playerless inbounds tackles are permitted only for zero movement; named zero-movement endings remain valid. A recoverer may fumble again after backward movement within the two-fumble limit. A second own recovery may move but cannot lead to a third fumble. With field-position context, movement cannot reach or cross the recovering Team's own goal line because recovery safeties remain excluded. The opposing goal-line bound and scoring rules remain unchanged. Effective lost-fumble actions use Fumble classification; lost fumbles during returns start separate continuation Plays. Conversion success uses `twoPointConversionGood` instead of touchdown; opponent recovery fails without return. All post-fumble-recovery movement counts as rushing yards for the recovering Player, including opponent returns. Earlier rushing, passing, and receiving credit remains; no recovery-yardage category is used.
+Every `fumbleRecovered` records required signed whole-number Event Yards for movement after securing the ball, measured from the recovery spot. Positive means forward, negative means backward, and zero means no movement. Null is invalid; separate loose-ball movement before recovery remains omitted. The recoverer remains Related Player, with no Main Player. This applies in Rush, Pass, Two Point Conversion, Punt, and Field Goal, including second-fumble recoveries and defending-Team own recoveries. Nonzero movement uses ordinary named endings, and tackles may have an assist. Backward recovery movement cannot score directly. Playerless inbounds tackles are permitted only for zero movement; named zero-movement endings remain valid. A recoverer may fumble again after backward movement within the two-fumble limit. A second own recovery may move but cannot lead to a third fumble. With field-position context, movement cannot reach or cross the recovering Team's own goal line because recovery safeties remain excluded. The opposing goal-line bound and scoring rules remain unchanged. Effective lost-fumble actions use Fumble classification; lost fumbles during returns start separate continuation Plays. Conversion success uses `twoPointConversionGood` instead of touchdown; opponent recovery fails without return. Statistical allocation follows the continuing action family in the [Metric Reference](METRIC-REFERENCE.md), preserving earlier offensive credit and treating opponent recovery movement as returns. No separate recovery-yardage category is used.
 
 An optional `tackleAssist` immediately precedes a named inbounds or outbounds tackle, repeating its carrier and possession and naming a distinct opposing tackler. It has null Event Yards and neither boundary marker. At most one assist is allowed per tackle; playerless tackles never allow it. The [Play Type tables](./PLAY-TYPES.md) own the complete branch rules.
 
@@ -352,12 +352,12 @@ Continuation Fumble and post-turnover Penalty Plays have paired null Drive field
 
 ## Completed-Game statistics
 
-Statistical definitions and formulas are owned by the [Metric Reference](METRIC-REFERENCE.md). Ticket 01 implements only identity, participation placeholders, and Team scores. Later slices add working metric properties across every representation, including applicable explicit unassigned Team properties. There is no fictional Player for unassigned Team credit.
+Statistical definitions and formulas are owned by the [Metric Reference](METRIC-REFERENCE.md). Tickets 01 and 02 implement identity, participation placeholders, Team scores, offensive production, and ball security. Later slices add remaining working metric properties across every representation. There is no fictional Player for unassigned Team credit.
 
 | Entity | Key | Properties in addition to its key |
 | --- | --- | --- |
-| PlayerGameStats | Game and Player | Week, Team, opponent Team, provisional games played, pending snaps |
-| TeamGameStats | Game and Team | Week, opponent Team, final points, Q1–Q4 and OT points |
+| PlayerGameStats | Game and Player | Week, Team, opponent Team, provisional games played, pending snaps, offensive production and ball-security metrics |
+| TeamGameStats | Game and Team | Week, opponent Team, final points, Q1–Q4 and OT points, shared offensive metrics and explicit unassigned properties, net passing yards, total yards, turnovers |
 
 ```ts
 interface GameStatsIdentity {
@@ -366,12 +366,12 @@ interface GameStatsIdentity {
   teamId: TeamId;
   opponentTeamId: TeamId;
 }
-interface PlayerGameStats extends GameStatsIdentity {
+interface PlayerGameStats extends GameStatsIdentity, OffensiveStats {
   playerId: PlayerId;
   gamesPlayed: 0 | 1;
   snaps: null;
 }
-interface TeamGameStats extends GameStatsIdentity {
+interface TeamGameStats extends GameStatsIdentity, TeamOffensiveStats {
   points: number;
   pointsQ1: number;
   pointsQ2: number;
@@ -383,7 +383,7 @@ interface TeamGameStats extends GameStatsIdentity {
 
 SQL and JSON use snake_case. Summary tables enforce their composite primary keys, Game/Team references, Player membership, distinct Team/opponent values, Week range, nonnegative integer scores, binary games played, and null snaps. The stored-database audit enforces source Game Week and opponent membership, completed-Game status, full roster coverage, exactly two Team rows, and equality with recalculated values whenever either summary set has been materialized. Games with no materialized summaries remain valid.
 
-The completed-Game calculator reuses whole-Game validation, requires the final Game State, and rejects duplicate roster identities. SQL calculations select completed Games from validated stored records and do not depend on materialized summary tables. This first slice has no counted Player action metrics, so its contribution proxy is zero; subsequent metric slices extend it. Scores are Team-only, so this slice has no unassigned score columns.
+The completed-Game calculator reuses whole-Game validation, requires the final Game State, and rejects duplicate roster identities. SQL calculations select completed Games from validated stored records and do not depend on materialized summary tables. The contribution proxy includes every implemented offensive Player metric, including negative values. Scores are Team-only and have no unassigned counterpart.
 
 ## SQL schema examples
 
@@ -1457,6 +1457,39 @@ This independent example assumes a CLE QB `pl1000`, CLE lineman `pl1001`, and NE
 ]
 ```
 
+### Offensive property and query structure
+
+`OffensiveStats` contains the Player passing, receiving, rushing, and ball-security metric properties listed in the Metric Reference. Counts and sack yards are nonnegative integers; movement yardage and longest values are signed integers. Team offensive properties include all of those except receiving and target properties, plus explicit `unassigned` counterparts for every shared metric and derived net passing yards, total yards, and turnovers. Unassigned longest properties are nullable; all other unassigned properties are nonnull integers. For example, `unassignedPassYards` maps to `unassigned_pass_yards`, and `unassignedRushLong` maps to `unassigned_rush_long`.
+
+<!-- BEGIN offensive-property-table -->
+| Property | SQL and JSON | Value | Team representation |
+| --- | --- | --- | --- |
+| passAttempts | pass_attempts | Nonnegative integer | Full total and explicit unassigned property |
+| passCompletions | pass_completions | Nonnegative integer | Full total and explicit unassigned property |
+| passYards | pass_yards | Signed integer | Full total and explicit unassigned property |
+| passTouchdowns | pass_touchdowns | Nonnegative integer | Full total and explicit unassigned property |
+| interceptionsThrown | interceptions_thrown | Nonnegative integer | Full total and explicit unassigned property |
+| passLong | pass_long | Signed integer | Full total and explicit unassigned property |
+| sacked | sacked | Nonnegative integer | Full total and explicit unassigned property |
+| sackedYards | sacked_yards | Nonnegative integer | Full total and explicit unassigned property |
+| targets | targets | Nonnegative integer | Player only |
+| receptions | receptions | Nonnegative integer | Player only |
+| receivingYards | receiving_yards | Signed integer | Player only |
+| receivingTouchdowns | receiving_touchdowns | Nonnegative integer | Player only |
+| receivingLong | receiving_long | Signed integer | Player only |
+| rushAttempts | rush_attempts | Nonnegative integer | Full total and explicit unassigned property |
+| rushYards | rush_yards | Signed integer | Full total and explicit unassigned property |
+| rushTouchdowns | rush_touchdowns | Nonnegative integer | Full total and explicit unassigned property |
+| rushLong | rush_long | Signed integer | Full total and explicit unassigned property |
+| fumbles | fumbles | Nonnegative integer | Full total and explicit unassigned property |
+| fumblesLost | fumbles_lost | Nonnegative integer | Full total and explicit unassigned property |
+| netPassYards | net_pass_yards | Signed integer | Derived Team total only |
+| totalYards | total_yards | Signed integer | Derived Team total only |
+| turnovers | turnovers | Nonnegative integer | Derived Team total only |
+<!-- END offensive-property-table -->
+
+The SQL schema installs `offensive_stat_credits`, `offensive_stat_values`, and `game_score_stats` views. The credits view independently attributes recorded Events to metric contributions. The values view aggregates contributions and per-action longest candidates. The executable Player and Team queries project these results alongside roster and scoring properties; they do not read stored summary rows. TypeScript uses its own ordered-action calculation. The structural generator maintains property declarations, row mappings, SQL columns and projections, and complete JSON examples; `check:stats-generated` verifies that regeneration produces no changes. Formulas are independently authored rather than generated from the TypeScript calculator.
+
 ### Player Game Stats JSON row
 
 <!-- model-example: PlayerGameStats -->
@@ -1468,7 +1501,26 @@ This independent example assumes a CLE QB `pl1000`, CLE lineman `pl1001`, and NE
   "team_id": "CLE",
   "opponent_team_id": "NE",
   "games_played": 0,
-  "snaps": null
+  "snaps": null,
+  "pass_attempts": 0,
+  "pass_completions": 0,
+  "pass_yards": 0,
+  "pass_touchdowns": 0,
+  "interceptions_thrown": 0,
+  "pass_long": 0,
+  "sacked": 0,
+  "sacked_yards": 0,
+  "targets": 0,
+  "receptions": 0,
+  "receiving_yards": 0,
+  "receiving_touchdowns": 0,
+  "receiving_long": 0,
+  "rush_attempts": 0,
+  "rush_yards": 0,
+  "rush_touchdowns": 0,
+  "rush_long": 0,
+  "fumbles": 0,
+  "fumbles_lost": 0
 }
 ```
 
@@ -1486,7 +1538,38 @@ This independent example assumes a CLE QB `pl1000`, CLE lineman `pl1001`, and NE
   "points_q2": 0,
   "points_q3": 0,
   "points_q4": 7,
-  "points_ot": 0
+  "points_ot": 0,
+  "pass_attempts": 0,
+  "pass_completions": 0,
+  "pass_yards": 0,
+  "pass_touchdowns": 0,
+  "interceptions_thrown": 0,
+  "pass_long": 0,
+  "sacked": 0,
+  "sacked_yards": 0,
+  "rush_attempts": 1,
+  "rush_yards": 80,
+  "rush_touchdowns": 1,
+  "rush_long": 80,
+  "fumbles": 0,
+  "fumbles_lost": 0,
+  "unassigned_pass_attempts": 0,
+  "unassigned_pass_completions": 0,
+  "unassigned_pass_yards": 0,
+  "unassigned_pass_touchdowns": 0,
+  "unassigned_interceptions_thrown": 0,
+  "unassigned_pass_long": null,
+  "unassigned_sacked": 0,
+  "unassigned_sacked_yards": 0,
+  "unassigned_rush_attempts": 0,
+  "unassigned_rush_yards": 0,
+  "unassigned_rush_touchdowns": 0,
+  "unassigned_rush_long": null,
+  "unassigned_fumbles": 0,
+  "unassigned_fumbles_lost": 0,
+  "net_pass_yards": 0,
+  "total_yards": 80,
+  "turnovers": 0
 }
 ```
 
@@ -1494,6 +1577,7 @@ This independent example assumes a CLE QB `pl1000`, CLE lineman `pl1001`, and NE
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.33 | 2026/12/02 | Add offensive statistics, explicit unassigned properties, independent SQL attribution, generated structures, and complete JSON examples; replace blanket recovery-as-rushing credit. |
 | 0.32 | 2026/12/02 | Add PlayerGameStats and TeamGameStats identity, initial scoring and participation properties, JSON examples, and stored-summary constraints. |
 | 0.31 | 2026/12/02 | Allow accurate stopped OT completion Clocks and constrain Games to one OT Period. |
 | 0.30 | 2026/12/02 | Encode Event variants in the domain type and clarify Clock validation for copied continuation states. |

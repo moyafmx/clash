@@ -214,6 +214,27 @@ CREATE TABLE fact_player_game_stats (
     opponent_team_id varchar(3) NOT NULL REFERENCES dim_teams (team_id),
     games_played integer NOT NULL CHECK (games_played IN (0, 1)),
     snaps integer CHECK (snaps IS NULL),
+    -- BEGIN player-offensive-stats
+    pass_attempts integer NOT NULL CHECK (pass_attempts >= 0),
+    pass_completions integer NOT NULL CHECK (pass_completions >= 0),
+    pass_yards integer NOT NULL,
+    pass_touchdowns integer NOT NULL CHECK (pass_touchdowns >= 0),
+    interceptions_thrown integer NOT NULL CHECK (interceptions_thrown >= 0),
+    pass_long integer NOT NULL,
+    sacked integer NOT NULL CHECK (sacked >= 0),
+    sacked_yards integer NOT NULL CHECK (sacked_yards >= 0),
+    targets integer NOT NULL CHECK (targets >= 0),
+    receptions integer NOT NULL CHECK (receptions >= 0),
+    receiving_yards integer NOT NULL,
+    receiving_touchdowns integer NOT NULL CHECK (receiving_touchdowns >= 0),
+    receiving_long integer NOT NULL,
+    rush_attempts integer NOT NULL CHECK (rush_attempts >= 0),
+    rush_yards integer NOT NULL,
+    rush_touchdowns integer NOT NULL CHECK (rush_touchdowns >= 0),
+    rush_long integer NOT NULL,
+    fumbles integer NOT NULL CHECK (fumbles >= 0),
+    fumbles_lost integer NOT NULL CHECK (fumbles_lost >= 0),
+    -- END player-offensive-stats
     PRIMARY KEY (game_id, player_id),
     FOREIGN KEY (player_id, team_id) REFERENCES dim_players (player_id, team_id),
     CHECK (team_id <> opponent_team_id)
@@ -230,6 +251,134 @@ CREATE TABLE fact_team_game_stats (
     points_q3 integer NOT NULL CHECK (points_q3 >= 0),
     points_q4 integer NOT NULL CHECK (points_q4 >= 0),
     points_ot integer NOT NULL CHECK (points_ot >= 0),
+    -- BEGIN team-offensive-stats
+    pass_attempts integer NOT NULL CHECK (pass_attempts >= 0),
+    pass_completions integer NOT NULL CHECK (pass_completions >= 0),
+    pass_yards integer NOT NULL,
+    pass_touchdowns integer NOT NULL CHECK (pass_touchdowns >= 0),
+    interceptions_thrown integer NOT NULL CHECK (interceptions_thrown >= 0),
+    pass_long integer NOT NULL,
+    sacked integer NOT NULL CHECK (sacked >= 0),
+    sacked_yards integer NOT NULL CHECK (sacked_yards >= 0),
+    rush_attempts integer NOT NULL CHECK (rush_attempts >= 0),
+    rush_yards integer NOT NULL,
+    rush_touchdowns integer NOT NULL CHECK (rush_touchdowns >= 0),
+    rush_long integer NOT NULL,
+    fumbles integer NOT NULL CHECK (fumbles >= 0),
+    fumbles_lost integer NOT NULL CHECK (fumbles_lost >= 0),
+    unassigned_pass_attempts integer NOT NULL CHECK (unassigned_pass_attempts >= 0),
+    unassigned_pass_completions integer NOT NULL CHECK (unassigned_pass_completions >= 0),
+    unassigned_pass_yards integer NOT NULL,
+    unassigned_pass_touchdowns integer NOT NULL CHECK (unassigned_pass_touchdowns >= 0),
+    unassigned_interceptions_thrown integer NOT NULL CHECK (unassigned_interceptions_thrown >= 0),
+    unassigned_pass_long integer,
+    unassigned_sacked integer NOT NULL CHECK (unassigned_sacked >= 0),
+    unassigned_sacked_yards integer NOT NULL CHECK (unassigned_sacked_yards >= 0),
+    unassigned_rush_attempts integer NOT NULL CHECK (unassigned_rush_attempts >= 0),
+    unassigned_rush_yards integer NOT NULL,
+    unassigned_rush_touchdowns integer NOT NULL CHECK (unassigned_rush_touchdowns >= 0),
+    unassigned_rush_long integer,
+    unassigned_fumbles integer NOT NULL CHECK (unassigned_fumbles >= 0),
+    unassigned_fumbles_lost integer NOT NULL CHECK (unassigned_fumbles_lost >= 0),
+    net_pass_yards integer NOT NULL,
+    total_yards integer NOT NULL,
+    turnovers integer NOT NULL CHECK (turnovers >= 0),
+    -- END team-offensive-stats
     PRIMARY KEY (game_id, team_id),
     CHECK (team_id <> opponent_team_id)
 );
+-- BEGIN generated-offensive-views
+CREATE VIEW offensive_stat_credits AS
+-- Independent SQL attribution. Ignore bookkeeping when finding the preceding action.
+WITH actions AS (
+    SELECT e.*, LAG(e.event_name) OVER (PARTITION BY e.game_id, e.play_id ORDER BY e.event_order) AS previous_name
+    FROM fact_events e
+    JOIN fact_plays p ON p.game_id = e.game_id AND p.play_id = e.play_id
+    WHERE e.is_recorded AND p.play_type NOT IN ('extraPoint', 'twoPointConversion')
+      AND e.event_name NOT IN ('flag', 'penaltyAccepted', 'penaltyDeclined', 'penaltiesOffset')
+), segments AS (
+    SELECT *, SUM(CASE WHEN event_name = 'possessionChange' THEN 1 ELSE 0 END)
+        OVER (PARTITION BY game_id, play_id ORDER BY event_order ROWS UNBOUNDED PRECEDING) AS segment
+    FROM actions
+), context AS (
+    SELECT *,
+        MAX(CASE WHEN event_name = 'passComplete' THEN 1 ELSE 0 END) OVER action_context AS completed,
+        MAX(CASE WHEN event_name = 'passComplete' THEN main_player_id END) OVER action_context AS passer,
+        MAX(CASE WHEN event_name IN ('run', 'kneel', 'sack', 'puntBlocked', 'fieldGoalBlocked')
+                      OR (event_name = 'fumble' AND previous_name = 'dropback') THEN 1 ELSE 0 END) OVER action_context AS rushing,
+        MAX(CASE WHEN event_name IN ('puntBlocked', 'fieldGoalBlocked') THEN 1 ELSE 0 END) OVER action_context AS blocked
+    FROM segments
+    WINDOW action_context AS (PARTITION BY game_id, play_id, segment ORDER BY event_order ROWS UNBOUNDED PRECEDING)
+)
+SELECT game_id, play_id AS action_id, possession_team_id AS team_id, main_player_id AS player_id, 'pass_attempts' AS metric, 1 AS value FROM context WHERE event_name IN ('passComplete', 'passIncomplete', 'interception')
+UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'pass_completions', 1 FROM context WHERE event_name = 'passComplete'
+UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'pass_yards', event_yards FROM context WHERE event_name = 'passComplete'
+UNION ALL SELECT game_id, play_id, possession_team_id, related_player_id, 'targets', 1 FROM context WHERE event_name IN ('passComplete', 'passIncomplete')
+UNION ALL SELECT game_id, play_id, possession_team_id, related_player_id, 'receptions', 1 FROM context WHERE event_name = 'passComplete'
+UNION ALL SELECT game_id, play_id, possession_team_id, related_player_id, 'receiving_yards', event_yards FROM context WHERE event_name = 'passComplete'
+UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'interceptions_thrown', 1 FROM context WHERE event_name = 'interception'
+UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'sacked', 1 FROM context WHERE event_name = 'sack'
+UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'sacked_yards', -event_yards FROM context WHERE event_name = 'sack'
+UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'rush_attempts', 1 FROM context WHERE (event_name IN ('run', 'kneel') AND blocked = 0) OR (event_name = 'fumble' AND previous_name = 'dropback')
+UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'rush_yards', event_yards FROM context WHERE event_name IN ('run', 'kneel') OR (event_name = 'fumble' AND previous_name = 'dropback')
+UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'fumbles', 1 FROM context WHERE event_name = 'fumble'
+UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'fumbles_lost', 1 FROM fact_plays WHERE play_type = 'fumble'
+UNION ALL SELECT game_id, play_id, possession_team_id, passer, 'pass_yards', event_yards FROM context WHERE event_name = 'fumbleRecovered' AND completed = 1
+UNION ALL SELECT game_id, play_id, possession_team_id, related_player_id, 'receiving_yards', event_yards FROM context WHERE event_name = 'fumbleRecovered' AND completed = 1
+UNION ALL SELECT game_id, play_id, possession_team_id, related_player_id, 'rush_yards', event_yards FROM context WHERE event_name IN ('fumbleRecovered', 'puntRecovered', 'fieldGoalRecovered') AND completed = 0 AND rushing = 1 AND event_yards IS NOT NULL
+UNION ALL SELECT game_id, play_id, possession_team_id, passer, 'pass_touchdowns', 1 FROM context WHERE event_name = 'touchdown' AND completed = 1
+UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'receiving_touchdowns', 1 FROM context WHERE event_name = 'touchdown' AND completed = 1
+UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'rush_touchdowns', 1 FROM context WHERE event_name = 'touchdown' AND completed = 0 AND rushing = 1;
+
+CREATE VIEW offensive_stat_values AS
+SELECT game_id, team_id, player_id, metric, SUM(value) AS value
+FROM offensive_stat_credits
+GROUP BY game_id, team_id, player_id, metric
+UNION ALL
+SELECT game_id, team_id, player_id,
+       CASE metric WHEN 'pass_yards' THEN 'pass_long' WHEN 'receiving_yards' THEN 'receiving_long' ELSE 'rush_long' END,
+       MAX(value)
+FROM (
+    SELECT game_id, team_id, player_id, action_id, metric, SUM(value) AS value
+    FROM offensive_stat_credits
+    WHERE metric IN ('pass_yards', 'receiving_yards', 'rush_yards')
+    GROUP BY game_id, team_id, player_id, action_id, metric
+) action_distances
+GROUP BY game_id, team_id, player_id, metric;
+
+CREATE VIEW game_score_stats AS
+-- Run over validated stored Game records. State order is Play identity, never Clock value.
+WITH team_states AS (
+    SELECT g.game_id, g.week, g.home_team_id AS team_id, g.away_team_id AS opponent_team_id,
+           0 AS team_order, s.play_id, s.period, s.home_score AS score, f.home_score AS points
+    FROM dim_games g
+    JOIN fact_game_states f ON f.game_id = g.game_id AND f.play_id = 999
+    JOIN fact_game_states s ON s.game_id = g.game_id
+    UNION ALL
+    SELECT g.game_id, g.week, g.away_team_id, g.home_team_id,
+           1, s.play_id, s.period, s.away_score, f.away_score
+    FROM dim_games g
+    JOIN fact_game_states f ON f.game_id = g.game_id AND f.play_id = 999
+    JOIN fact_game_states s ON s.game_id = g.game_id
+), boundaries AS (
+    SELECT *,
+           FIRST_VALUE(score) OVER (PARTITION BY game_id, team_id, period ORDER BY play_id) AS period_start_score,
+           LEAD(period) OVER (PARTITION BY game_id, team_id ORDER BY play_id) AS next_period,
+           LEAD(play_id) OVER (PARTITION BY game_id, team_id ORDER BY play_id) AS next_play_id,
+           LEAD(score) OVER (PARTITION BY game_id, team_id ORDER BY play_id) AS next_score
+    FROM team_states
+), period_points AS (
+    SELECT *, CASE WHEN next_period <> period OR next_play_id = 999
+                   THEN next_score - period_start_score ELSE 0 END AS gained
+    FROM boundaries
+)
+SELECT game_id, week, team_id, opponent_team_id, points,
+       CAST(SUM(CASE WHEN period = 'Q1' THEN gained ELSE 0 END) AS INTEGER) AS points_q1,
+       CAST(SUM(CASE WHEN period = 'Q2' THEN gained ELSE 0 END) AS INTEGER) AS points_q2,
+       CAST(SUM(CASE WHEN period = 'Q3' THEN gained ELSE 0 END) AS INTEGER) AS points_q3,
+       CAST(SUM(CASE WHEN period = 'Q4' THEN gained ELSE 0 END) AS INTEGER) AS points_q4,
+       CAST(SUM(CASE WHEN period = 'OT' THEN gained ELSE 0 END) AS INTEGER) AS points_ot
+FROM period_points
+GROUP BY game_id, week, team_id, opponent_team_id, points, team_order
+ORDER BY game_id, team_order;
+-- END generated-offensive-views

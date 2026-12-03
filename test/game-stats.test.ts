@@ -1,22 +1,17 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { type DuckDBConnection, DuckDBInstance, type DuckDBValue } from '@duckdb/node-api';
 import { checkStoredDatabase } from '../src/db-validation.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
 import { parseGameState, parsePlayer, parsePlayerGameStats, parseTeamGameStats } from '../src/model.ts';
 import {
-  eventToRow,
-  gameStateToRow,
-  gameToRow,
   parsePlayerGameStatsRow,
   parseTeamGameStatsRow,
   playerGameStatsToRow,
-  playerToRow,
-  playToRow,
   teamGameStatsToRow,
 } from '../src/rows.ts';
 import { buildClosingGameFixture, buildOvertimeFinishFixture } from './support/game-fixtures.ts';
+import { insertRow, withStoredGame } from './support/game-stats-db.ts';
 
 test('completed-Game summaries include the full Team Rosters and final and Period scores', () => {
   const fixture = buildClosingGameFixture();
@@ -33,10 +28,11 @@ test('completed-Game summaries include the full Team Rosters and final and Perio
     assert.equal(player.gameId, fixture.game.gameId);
     assert.equal(player.week, fixture.game.week);
     assert.notEqual(player.teamId, player.opponentTeamId);
-    assert.equal(player.gamesPlayed, 0);
+    assert.equal(player.gamesPlayed, ['pl1001', 'pl1100'].includes(player.playerId) ? 1 : 0);
     assert.equal(player.snaps, null);
   }
-  assert.deepEqual(result.teams, [
+  assert.equal(result.teams.length, 2);
+  assert.partialDeepStrictEqual(result.teams, [
     {
       gameId: fixture.game.gameId,
       week: fixture.game.week,
@@ -104,38 +100,6 @@ test('TypeScript and SQL summaries survive JSON and real DuckDB storage', async 
     });
   }
 });
-
-async function insertRow(db: DuckDBConnection, table: string, row: Record<string, DuckDBValue>) {
-  await db.run(
-    `INSERT INTO ${table} (${Object.keys(row).join(',')}) VALUES (${Object.keys(row)
-      .map(() => '?')
-      .join(',')})`,
-    Object.values(row),
-  );
-}
-
-async function withStoredGame(
-  fixture: ReturnType<typeof buildClosingGameFixture>,
-  run: (db: DuckDBConnection) => Promise<void>,
-) {
-  const instance = await DuckDBInstance.create(':memory:');
-  const db = await instance.connect();
-  try {
-    await db.run(readFileSync('database/schema.sql', 'utf8'));
-    await db.run(
-      "INSERT INTO dim_teams VALUES ('CLE','tm01','Browns','Cleveland'),('NE','tm02','Patriots','New England')",
-    );
-    await insertRow(db, 'dim_games', { ...gameToRow(fixture.game) });
-    for (const p of fixture.players) await insertRow(db, 'dim_players', { ...playerToRow(p) });
-    for (const p of fixture.plays) await insertRow(db, 'fact_plays', { ...playToRow(p) });
-    for (const e of fixture.events) await insertRow(db, 'fact_events', { ...eventToRow(e) });
-    for (const s of fixture.states) await insertRow(db, 'fact_game_states', { ...gameStateToRow(s) });
-    await run(db);
-  } finally {
-    db.closeSync();
-    instance.closeSync();
-  }
-}
 
 test('summaries reject incomplete records and duplicate roster identities', () => {
   const fixture = buildClosingGameFixture();

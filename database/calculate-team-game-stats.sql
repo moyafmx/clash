@@ -1,34 +1,70 @@
--- Run over validated stored Game records. State order is Play identity, never Clock value.
-WITH team_states AS (
-    SELECT g.game_id, g.week, g.home_team_id AS team_id, g.away_team_id AS opponent_team_id,
-           0 AS team_order, s.play_id, s.period, s.home_score AS score, f.home_score AS points
-    FROM dim_games g
-    JOIN fact_game_states f ON f.game_id = g.game_id AND f.play_id = 999
-    JOIN fact_game_states s ON s.game_id = g.game_id
-    UNION ALL
-    SELECT g.game_id, g.week, g.away_team_id, g.home_team_id,
-           1, s.play_id, s.period, s.away_score, f.away_score
-    FROM dim_games g
-    JOIN fact_game_states f ON f.game_id = g.game_id AND f.play_id = 999
-    JOIN fact_game_states s ON s.game_id = g.game_id
-), boundaries AS (
-    SELECT *,
-           FIRST_VALUE(score) OVER (PARTITION BY game_id, team_id, period ORDER BY play_id) AS period_start_score,
-           LEAD(period) OVER (PARTITION BY game_id, team_id ORDER BY play_id) AS next_period,
-           LEAD(play_id) OVER (PARTITION BY game_id, team_id ORDER BY play_id) AS next_play_id,
-           LEAD(score) OVER (PARTITION BY game_id, team_id ORDER BY play_id) AS next_score
-    FROM team_states
-), period_points AS (
-    SELECT *, CASE WHEN next_period <> period OR next_play_id = 999
-                   THEN next_score - period_start_score ELSE 0 END AS gained
-    FROM boundaries
+-- Generated structural projection; attribution and score rules are independently authored SQL.
+WITH offense AS (
+    SELECT game_id, team_id,
+           CAST(COALESCE(SUM(CASE WHEN metric = 'pass_attempts' THEN value END), 0) AS INTEGER) AS pass_attempts,
+           CAST(COALESCE(SUM(CASE WHEN metric = 'pass_completions' THEN value END), 0) AS INTEGER) AS pass_completions,
+           CAST(COALESCE(SUM(CASE WHEN metric = 'pass_yards' THEN value END), 0) AS INTEGER) AS pass_yards,
+           CAST(COALESCE(SUM(CASE WHEN metric = 'pass_touchdowns' THEN value END), 0) AS INTEGER) AS pass_touchdowns,
+           CAST(COALESCE(SUM(CASE WHEN metric = 'interceptions_thrown' THEN value END), 0) AS INTEGER) AS interceptions_thrown,
+           CAST(COALESCE(MAX(CASE WHEN metric = 'pass_long' THEN value END), 0) AS INTEGER) AS pass_long,
+           CAST(COALESCE(SUM(CASE WHEN metric = 'sacked' THEN value END), 0) AS INTEGER) AS sacked,
+           CAST(COALESCE(SUM(CASE WHEN metric = 'sacked_yards' THEN value END), 0) AS INTEGER) AS sacked_yards,
+           CAST(COALESCE(SUM(CASE WHEN metric = 'rush_attempts' THEN value END), 0) AS INTEGER) AS rush_attempts,
+           CAST(COALESCE(SUM(CASE WHEN metric = 'rush_yards' THEN value END), 0) AS INTEGER) AS rush_yards,
+           CAST(COALESCE(SUM(CASE WHEN metric = 'rush_touchdowns' THEN value END), 0) AS INTEGER) AS rush_touchdowns,
+           CAST(COALESCE(MAX(CASE WHEN metric = 'rush_long' THEN value END), 0) AS INTEGER) AS rush_long,
+           CAST(COALESCE(SUM(CASE WHEN metric = 'fumbles' THEN value END), 0) AS INTEGER) AS fumbles,
+           CAST(COALESCE(SUM(CASE WHEN metric = 'fumbles_lost' THEN value END), 0) AS INTEGER) AS fumbles_lost,
+           CAST(COALESCE(SUM(CASE WHEN metric = 'pass_attempts' AND player_id IS NULL THEN value END), 0) AS INTEGER) AS unassigned_pass_attempts,
+           CAST(COALESCE(SUM(CASE WHEN metric = 'pass_completions' AND player_id IS NULL THEN value END), 0) AS INTEGER) AS unassigned_pass_completions,
+           CAST(COALESCE(SUM(CASE WHEN metric = 'pass_yards' AND player_id IS NULL THEN value END), 0) AS INTEGER) AS unassigned_pass_yards,
+           CAST(COALESCE(SUM(CASE WHEN metric = 'pass_touchdowns' AND player_id IS NULL THEN value END), 0) AS INTEGER) AS unassigned_pass_touchdowns,
+           CAST(COALESCE(SUM(CASE WHEN metric = 'interceptions_thrown' AND player_id IS NULL THEN value END), 0) AS INTEGER) AS unassigned_interceptions_thrown,
+           CAST(MAX(CASE WHEN metric = 'pass_long' AND player_id IS NULL THEN value END) AS INTEGER) AS unassigned_pass_long,
+           CAST(COALESCE(SUM(CASE WHEN metric = 'sacked' AND player_id IS NULL THEN value END), 0) AS INTEGER) AS unassigned_sacked,
+           CAST(COALESCE(SUM(CASE WHEN metric = 'sacked_yards' AND player_id IS NULL THEN value END), 0) AS INTEGER) AS unassigned_sacked_yards,
+           CAST(COALESCE(SUM(CASE WHEN metric = 'rush_attempts' AND player_id IS NULL THEN value END), 0) AS INTEGER) AS unassigned_rush_attempts,
+           CAST(COALESCE(SUM(CASE WHEN metric = 'rush_yards' AND player_id IS NULL THEN value END), 0) AS INTEGER) AS unassigned_rush_yards,
+           CAST(COALESCE(SUM(CASE WHEN metric = 'rush_touchdowns' AND player_id IS NULL THEN value END), 0) AS INTEGER) AS unassigned_rush_touchdowns,
+           CAST(MAX(CASE WHEN metric = 'rush_long' AND player_id IS NULL THEN value END) AS INTEGER) AS unassigned_rush_long,
+           CAST(COALESCE(SUM(CASE WHEN metric = 'fumbles' AND player_id IS NULL THEN value END), 0) AS INTEGER) AS unassigned_fumbles,
+           CAST(COALESCE(SUM(CASE WHEN metric = 'fumbles_lost' AND player_id IS NULL THEN value END), 0) AS INTEGER) AS unassigned_fumbles_lost
+    FROM offensive_stat_values
+    GROUP BY game_id, team_id
 )
-SELECT game_id, week, team_id, opponent_team_id, points,
-       CAST(SUM(CASE WHEN period = 'Q1' THEN gained ELSE 0 END) AS INTEGER) AS points_q1,
-       CAST(SUM(CASE WHEN period = 'Q2' THEN gained ELSE 0 END) AS INTEGER) AS points_q2,
-       CAST(SUM(CASE WHEN period = 'Q3' THEN gained ELSE 0 END) AS INTEGER) AS points_q3,
-       CAST(SUM(CASE WHEN period = 'Q4' THEN gained ELSE 0 END) AS INTEGER) AS points_q4,
-       CAST(SUM(CASE WHEN period = 'OT' THEN gained ELSE 0 END) AS INTEGER) AS points_ot
-FROM period_points
-GROUP BY game_id, week, team_id, opponent_team_id, points, team_order
-ORDER BY game_id, team_order;
+SELECT s.*,
+       COALESCE(o.pass_attempts, 0) AS pass_attempts,
+       COALESCE(o.pass_completions, 0) AS pass_completions,
+       COALESCE(o.pass_yards, 0) AS pass_yards,
+       COALESCE(o.pass_touchdowns, 0) AS pass_touchdowns,
+       COALESCE(o.interceptions_thrown, 0) AS interceptions_thrown,
+       COALESCE(o.pass_long, 0) AS pass_long,
+       COALESCE(o.sacked, 0) AS sacked,
+       COALESCE(o.sacked_yards, 0) AS sacked_yards,
+       COALESCE(o.rush_attempts, 0) AS rush_attempts,
+       COALESCE(o.rush_yards, 0) AS rush_yards,
+       COALESCE(o.rush_touchdowns, 0) AS rush_touchdowns,
+       COALESCE(o.rush_long, 0) AS rush_long,
+       COALESCE(o.fumbles, 0) AS fumbles,
+       COALESCE(o.fumbles_lost, 0) AS fumbles_lost,
+       COALESCE(o.unassigned_pass_attempts, 0) AS unassigned_pass_attempts,
+       COALESCE(o.unassigned_pass_completions, 0) AS unassigned_pass_completions,
+       COALESCE(o.unassigned_pass_yards, 0) AS unassigned_pass_yards,
+       COALESCE(o.unassigned_pass_touchdowns, 0) AS unassigned_pass_touchdowns,
+       COALESCE(o.unassigned_interceptions_thrown, 0) AS unassigned_interceptions_thrown,
+       o.unassigned_pass_long AS unassigned_pass_long,
+       COALESCE(o.unassigned_sacked, 0) AS unassigned_sacked,
+       COALESCE(o.unassigned_sacked_yards, 0) AS unassigned_sacked_yards,
+       COALESCE(o.unassigned_rush_attempts, 0) AS unassigned_rush_attempts,
+       COALESCE(o.unassigned_rush_yards, 0) AS unassigned_rush_yards,
+       COALESCE(o.unassigned_rush_touchdowns, 0) AS unassigned_rush_touchdowns,
+       o.unassigned_rush_long AS unassigned_rush_long,
+       COALESCE(o.unassigned_fumbles, 0) AS unassigned_fumbles,
+       COALESCE(o.unassigned_fumbles_lost, 0) AS unassigned_fumbles_lost,
+       COALESCE(o.pass_yards, 0) - COALESCE(o.sacked_yards, 0) AS net_pass_yards,
+       COALESCE(o.pass_yards, 0) - COALESCE(o.sacked_yards, 0) + COALESCE(o.rush_yards, 0) AS total_yards,
+       COALESCE(o.interceptions_thrown, 0) + COALESCE(o.fumbles_lost, 0) AS turnovers
+FROM game_score_stats s
+LEFT JOIN offense o ON o.game_id = s.game_id AND o.team_id = s.team_id
+JOIN dim_games g ON g.game_id = s.game_id
+ORDER BY s.game_id, CASE WHEN s.team_id = g.home_team_id THEN 0 ELSE 1 END;

@@ -101,7 +101,7 @@ Add `interception` and `fumble` as outcome Play Types. These are not starting ac
 | Interception | Passer | Interceptor, with their Team | Net movement in starting Possession Team's direction |
 | Fumble | Fumbler | Opponent recoverer, with their Team; null if none | Net movement in starting Possession Team's direction |
 
-Passing Events retain the passer when a receiving fumble makes the receiver the Play's Main Player. Retain preceding rushing, passing, and receiving statistical credit. All movement after fumble recovery counts as rushing yards for the recovering Player, including opponent returns; do not use a recovery-yardage category.
+Passing Events retain the passer when a receiving fumble makes the receiver the Play's Main Player. Retain preceding rushing, passing, and receiving statistical credit. The later game-statistics alignment supersedes the original recovery-as-rushing convention: own-Team recovery retains its continuing action family, and opponent recovery movement belongs to returns. See the [Metric Reference](../../docs/design/METRIC-REFERENCE.md) for the current calculation rules; no separate recovery-yardage category is used.
 
 A returner losing a subsequent fumble starts a separate Fumble Play at `fumble`. Preceding return movement remains in the first Play. The new Fumble Play starts with the returning Team as Possession Team. Apply this split after interceptions, fumble returns, punts, kickoffs, and missed field-goal returns. Own-Team recovery during a return does not split the Play.
 

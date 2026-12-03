@@ -6,7 +6,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "check": "npm run -s check:sources && npm run -s lint && npm run -s typecheck && npm run -s check:docs && npm test",
+    "check": "npm run -s check:sources && npm run -s check:stats-generated && npm run -s lint && npm run -s typecheck && npm run -s check:docs && npm test",
     "test": "node scripts/run-tests.ts",
     "typecheck": "tsc --noEmit",
     "check:docs": "node scripts/check-docs.ts",
@@ -16,7 +16,8 @@
     "format": "biome check --write",
     "db:validate": "node scripts/check-db.ts",
     "git:record": "node scripts/log-git.ts",
-    "examples:export": "node --test test/play-types-storage.test.ts"
+    "examples:export": "node --test test/play-types-storage.test.ts",
+    "check:stats-generated": "node scripts/generate-offensive-stats.ts --check"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",

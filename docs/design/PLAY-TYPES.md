@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.63        | Draft  | 2026/12/02   |
+| 0.64        | Draft  | 2026/12/02   |
 
 This design follows the [glossary](../../GLOSSARY.md), [conceptual model](./CONCEPTUAL-MODEL.md), and [data-first approach](./01-A-data-first-approach-to-domain-modeling.md). It defines the confirmed Event sequences, participant assignments, Yard Gain conventions, and Drive grouping for eleven Play Types. Generation algorithms and probabilities remain deferred.
 
@@ -53,7 +53,7 @@ Nonzero recovery movement uses a named `tackleInbounds`, `tackleOutbounds`, or `
 
 An own recoverer may fumble again, including after backward movement, with at most two fumbles per Play. Recovery of a second own-team fumble may record signed movement but cannot lead to a third fumble. Effective lost-fumble branches use Fumble Play classification and split later lost return fumbles into continuation Plays. Expand each existing `fumbleRecovered → tackleInbounds` suffix using these rules, retaining the original Play participant assignments. This shared expansion and the optional assist rule supplement the base branch tables below. They also apply recursively to the second permitted fumble.
 
-Rush, Pass, Interception, and Fumble include this signed movement in net Play Yard Gain in the starting Team's direction. All post-fumble-recovery movement counts as rushing yards for the recovering Player, including opponent returns; there is no separate recovery-yardage category. Other Play Types keep their existing Play Yard Gain rules. The Rulebook determines resulting Game State; no cross-record field-position equality is required, because penalties may affect awarded position.
+Rush, Pass, Interception, and Fumble include this signed movement in net Play Yard Gain in the starting Team's direction. Statistical recovery movement retains its continuing action family; opponent recovery movement belongs to returns. The [Metric Reference](METRIC-REFERENCE.md) owns metric credit, replacing the earlier blanket recovery-as-rushing convention. Other Play Types keep their existing Play Yard Gain rules. The Rulebook determines resulting Game State; no cross-record field-position equality is required, because penalties may affect awarded position.
 
 ### Drive grouping
 
@@ -656,6 +656,7 @@ The catalogue uses `rush` with kneel as a branch and includes `onsideKick`. Tran
 
 | Version | Date | Summary of changes |
 | --- | --- | --- |
+| 0.64 | 2026/12/02 | Defer recovery statistical allocation to the four-family Metric Reference while retaining recorded movement semantics. |
 | 0.63 | 2026/12/02 | Allow accurate stopped OT completion Clocks and constrain Games to one OT Period. |
 | 0.62 | 2026/12/01 | Represent penalties, Interception/Fumble outcomes, split returns, reduced foul categories, and continuation grouping. |
 | 0.61 | 2026/12/01 | Allow signed movement after own-team fumble recovery while preserving ending and goal-line rules. |
