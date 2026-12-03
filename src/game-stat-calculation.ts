@@ -1,5 +1,11 @@
 import type { checkGameRecords } from './game-records.ts';
-import { emptyPlayerMetrics, type PlayerMetrics, teamMetricTotals, yardLongMetrics } from './game-stat-metrics.ts';
+import {
+  directLongMetrics,
+  emptyPlayerMetrics,
+  type PlayerMetrics,
+  teamMetricTotals,
+  yardLongMetrics,
+} from './game-stat-metrics.ts';
 import type { Event, PlayerId, TeamId } from './model.ts';
 
 type ReturnPrefix = 'kickReturn' | 'puntReturn' | 'interceptionReturn' | 'fumbleReturn' | 'fieldGoalReturn';
@@ -37,16 +43,104 @@ export function calculateMetrics(input: Input) {
     playerId,
     value,
     action = String(event.playId),
+    teamId = event.possessionTeamId,
   }: {
     metric: Metric;
     event: Event;
     playerId: PlayerId | null;
     value: number;
     action?: string;
+    teamId?: TeamId;
   }) => {
-    credits.push({ metric, teamId: event.possessionTeamId, playerId, value, action });
+    credits.push({ metric, teamId, playerId, value, action });
   };
-  for (const play of input.plays) {
+  const orderedPlays = [...input.plays].sort((a, b) => a.playId - b.playId);
+  for (const [index, play] of orderedPlays.entries()) {
+    const recorded = input.events.filter(e => e.playId === play.playId && e.isRecorded);
+    for (const event of recorded) {
+      if (event.eventName === 'extraPointKick' || event.eventName === 'extraPointGood') {
+        credit({
+          metric: event.eventName === 'extraPointKick' ? 'xpAttempts' : 'xpMade',
+          event,
+          playerId: event.mainPlayerId,
+          value: 1,
+        });
+      } else if (event.eventName === 'fairCatch') {
+        credit({ metric: 'fairCatches', event, playerId: event.mainPlayerId, value: 1 });
+      } else if (event.eventName === 'kickoff' || event.eventName === 'onsideKick') {
+        const kickoff = event.eventName === 'kickoff';
+        const teamId = kickoff
+          ? event.possessionTeamId === input.game.homeTeamId
+            ? input.game.awayTeamId
+            : input.game.homeTeamId
+          : event.possessionTeamId;
+        credit({
+          metric: kickoff ? 'kickoffs' : 'onsideKicks',
+          event,
+          teamId,
+          playerId: event.relatedPlayerId,
+          value: 1,
+        });
+        if (kickoff) {
+          credit({
+            metric: 'kickoffYards',
+            event,
+            teamId,
+            playerId: event.relatedPlayerId,
+            value: -(event.eventYards ?? 0),
+          });
+          if (recorded.some(e => e.eventName === 'touchback'))
+            credit({ metric: 'kickoffTouchbacks', event, teamId, playerId: event.relatedPlayerId, value: 1 });
+        } else if (recorded.some(e => e.eventName === 'onsideKickSuccessful'))
+          credit({ metric: 'onsideKicksRecovered', event, teamId, playerId: event.relatedPlayerId, value: 1 });
+      } else if (event.eventName === 'punt') {
+        credit({ metric: 'punts', event, playerId: event.mainPlayerId, value: 1 });
+        credit({ metric: 'puntYards', event, playerId: event.mainPlayerId, value: event.eventYards ?? 0 });
+        const blocked = recorded.some(e => e.eventName === 'puntBlocked');
+        if (blocked) credit({ metric: 'puntsBlocked', event, playerId: event.mainPlayerId, value: 1 });
+        let end = index;
+        while (orderedPlays[end + 1]) {
+          const next = orderedPlays[end + 1];
+          const hasFlag = (playId: number) =>
+            input.events.some(e => e.playId === playId && e.isRecorded && e.eventName === 'flag');
+          if (
+            (next.playType === 'fumble' && next.driveNumber === null) ||
+            (next.playType === 'penalty' && !hasFlag(next.playId) && hasFlag(orderedPlays[end].playId))
+          )
+            end++;
+          else break;
+        }
+        const last = orderedPlays[end].playId;
+        const awarded = [...input.states].filter(s => s.playId > last).sort((a, b) => a.playId - b.playId)[0];
+        const touchback = input.events.some(
+          e => e.playId >= play.playId && e.playId <= last && e.isRecorded && e.eventName === 'touchback',
+        );
+        if (touchback) credit({ metric: 'puntTouchbacks', event, playerId: event.mainPlayerId, value: 1 });
+        if (!touchback && !blocked && awarded.possessionTeamId !== event.possessionTeamId && awarded.yardsToGoal > 80)
+          credit({ metric: 'puntsInside20', event, playerId: event.mainPlayerId, value: 1 });
+      } else if (event.eventName === 'fieldGoalKick') {
+        const made = recorded.some(e => e.eventName === 'fieldGoalGood');
+        const initial = input.states.filter(s => s.playId === play.playId)[0];
+        const distance = made ? (play.yardGain ?? initial.yardsToGoal + 17) : initial.yardsToGoal + 17;
+        const band =
+          distance < 20
+            ? '0To19'
+            : distance < 30
+              ? '20To29'
+              : distance < 40
+                ? '30To39'
+                : distance < 50
+                  ? '40To49'
+                  : '50Plus';
+        credit({ metric: `fgAttempts${band}`, event, playerId: event.mainPlayerId, value: 1 });
+        if (made) {
+          credit({ metric: `fgMade${band}`, event, playerId: event.mainPlayerId, value: 1 });
+          credit({ metric: 'fgLong', event, playerId: event.mainPlayerId, value: distance });
+        }
+        if (recorded.some(e => e.eventName === 'fieldGoalBlocked'))
+          credit({ metric: 'fgBlocked', event, playerId: event.mainPlayerId, value: 1 });
+      }
+    }
     if (play.playType === 'extraPoint' || play.playType === 'twoPointConversion') continue;
     if (play.playType === 'fumble') {
       credits.push({
@@ -175,6 +269,11 @@ function summarize(credits: readonly Credit[]) {
   const longSeen = new Set<Metric>();
   const candidates = new Map<string, { metric: Metric; value: number }>();
   for (const c of credits) {
+    if (directLongMetrics.includes(c.metric)) {
+      stats[c.metric] = longSeen.has(c.metric) ? Math.max(stats[c.metric], c.value) : c.value;
+      longSeen.add(c.metric);
+      continue;
+    }
     stats[c.metric] += c.value;
     const metric = yardLongMetrics[c.metric];
     if (metric) {

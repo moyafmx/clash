@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.34        | Draft  | 2026/12/02   |
+| 0.35        | Draft  | 2026/12/02   |
 
 This model defines Teams, Games, Players, Plays, Game States, Events, Player Game Stats, and Team Game Stats, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). The [Play Type design](./PLAY-TYPES.md) defines the confirmed sequence, participant, and Yard Gain rules; completed-batch validation and stored-database auditing enforce those rules. Remaining details of Teams and Players are deferred. Drive is an optional grouping property of Play, not an entity.
 
@@ -352,11 +352,11 @@ Continuation Fumble and post-turnover Penalty Plays have paired null Drive field
 
 ## Completed-Game statistics
 
-Statistical definitions and formulas are owned by the [Metric Reference](METRIC-REFERENCE.md). Tickets 01–03 implement identity, participation placeholders, Team scores, offensive production, ball security, and the five return families. Later slices add remaining working metric properties across every representation. There is no fictional Player for unassigned Team credit.
+Statistical definitions and formulas are owned by the [Metric Reference](METRIC-REFERENCE.md). Tickets 01–04 implement identity, participation placeholders, Team scores, offensive production, ball security, the five return families, kicking, punting, and fair catches. Later slices add remaining working metric properties across every representation. There is no fictional Player for unassigned Team credit.
 
 | Entity | Key | Properties in addition to its key |
 | --- | --- | --- |
-| PlayerGameStats | Game and Player | Week, Team, opponent Team, provisional games played, pending snaps, offensive production, ball-security, and return metrics |
+| PlayerGameStats | Game and Player | Week, Team, opponent Team, provisional games played, pending snaps, offensive production, ball-security, return, kicking, punting, and fair-catch metrics |
 | TeamGameStats | Game and Team | Week, opponent Team, final points, Q1–Q4 and OT points, shared production metrics and explicit unassigned properties, net passing yards, total yards, turnovers |
 
 ```ts
@@ -1459,7 +1459,7 @@ This independent example assumes a CLE QB `pl1000`, CLE lineman `pl1001`, and NE
 
 ### Metric property and query structure
 
-`PlayerMetrics` contains the Player passing, receiving, rushing, ball-security, and return metric properties listed in the Metric Reference. Counts and sack yards are nonnegative integers; movement yardage and longest values are signed integers. Team metric properties include all of those except receiving and target properties, plus explicit `unassigned` counterparts for every shared metric and derived net passing yards, total yards, and turnovers. Unassigned longest properties are nullable; all other unassigned properties are nonnull integers. For example, `unassignedPassYards` maps to `unassigned_pass_yards`, and `unassignedRushLong` maps to `unassigned_rush_long`.
+`PlayerMetrics` contains the Player passing, receiving, rushing, ball-security, return, kicking, punting, and fair-catch metric properties listed in the Metric Reference. Counts and sack yards are nonnegative integers; movement yardage and longest values are signed integers. Team metric properties include all of those except receiving and target properties, plus explicit `unassigned` counterparts for every shared metric and derived net passing yards, total yards, and turnovers. Unassigned longest properties are nullable; all other unassigned properties are nonnull integers. For example, `unassignedPassYards` maps to `unassigned_pass_yards`, and `unassignedRushLong` maps to `unassigned_rush_long`.
 
 <!-- BEGIN metric-property-table -->
 | Property | SQL and JSON | Value | Team representation |
@@ -1502,12 +1502,38 @@ This independent example assumes a CLE QB `pl1000`, CLE lineman `pl1001`, and NE
 | fieldGoalReturnYards | field_goal_return_yards | Signed integer | Full total and explicit unassigned property |
 | fieldGoalReturnTouchdowns | field_goal_return_touchdowns | Nonnegative integer | Full total and explicit unassigned property |
 | fieldGoalReturnLong | field_goal_return_long | Signed integer | Full total and explicit unassigned property |
+| fgAttempts0To19 | fg_attempts_0_19 | Nonnegative integer | Full total and explicit unassigned property |
+| fgMade0To19 | fg_made_0_19 | Nonnegative integer | Full total and explicit unassigned property |
+| fgAttempts20To29 | fg_attempts_20_29 | Nonnegative integer | Full total and explicit unassigned property |
+| fgMade20To29 | fg_made_20_29 | Nonnegative integer | Full total and explicit unassigned property |
+| fgAttempts30To39 | fg_attempts_30_39 | Nonnegative integer | Full total and explicit unassigned property |
+| fgMade30To39 | fg_made_30_39 | Nonnegative integer | Full total and explicit unassigned property |
+| fgAttempts40To49 | fg_attempts_40_49 | Nonnegative integer | Full total and explicit unassigned property |
+| fgMade40To49 | fg_made_40_49 | Nonnegative integer | Full total and explicit unassigned property |
+| fgAttempts50Plus | fg_attempts_50_plus | Nonnegative integer | Full total and explicit unassigned property |
+| fgMade50Plus | fg_made_50_plus | Nonnegative integer | Full total and explicit unassigned property |
+| fgBlocked | fg_blocked | Nonnegative integer | Full total and explicit unassigned property |
+| fgLong | fg_long | Signed integer | Full total and explicit unassigned property |
+| xpAttempts | xp_attempts | Nonnegative integer | Full total and explicit unassigned property |
+| xpMade | xp_made | Nonnegative integer | Full total and explicit unassigned property |
+| kickoffs | kickoffs | Nonnegative integer | Full total and explicit unassigned property |
+| kickoffYards | kickoff_yards | Signed integer | Full total and explicit unassigned property |
+| kickoffTouchbacks | kickoff_touchbacks | Nonnegative integer | Full total and explicit unassigned property |
+| onsideKicks | onside_kicks | Nonnegative integer | Full total and explicit unassigned property |
+| onsideKicksRecovered | onside_kicks_recovered | Nonnegative integer | Full total and explicit unassigned property |
+| punts | punts | Nonnegative integer | Full total and explicit unassigned property |
+| puntYards | punt_yards | Signed integer | Full total and explicit unassigned property |
+| puntLong | punt_long | Signed integer | Full total and explicit unassigned property |
+| puntsInside20 | punts_inside_20 | Nonnegative integer | Full total and explicit unassigned property |
+| puntTouchbacks | punt_touchbacks | Nonnegative integer | Full total and explicit unassigned property |
+| puntsBlocked | punts_blocked | Nonnegative integer | Full total and explicit unassigned property |
+| fairCatches | fair_catches | Nonnegative integer | Full total and explicit unassigned property |
 | netPassYards | net_pass_yards | Signed integer | Derived Team total only |
 | totalYards | total_yards | Signed integer | Derived Team total only |
 | turnovers | turnovers | Nonnegative integer | Derived Team total only |
 <!-- END metric-property-table -->
 
-The SQL schema installs `offensive_stat_credits` and `return_stat_credits` for independently authored attribution, `game_stat_credits` for their combined contributions, `game_stat_values` for aggregation and per-action longest, and `game_score_stats` for scoring. A return action is identified by its initiating return Event, and own-Team recovery movement retains that action until opponent possession. The source Event grammar retains its existing exclusions, including onside-kick fumbles. The executable Player and Team queries project these results alongside roster and scoring properties; they do not read stored summary rows. TypeScript uses its own ordered-action calculation. Return yards are excluded from offensive total yards; return touchdowns never also receive offensive touchdown credit. There is no separate interception-return count property: the specified interception count is a defensive metric implemented in its later ticket. The structural generator maintains property declarations, row mappings, SQL columns and projections, and complete JSON examples; `check:stats-generated` verifies that regeneration produces no changes. Formulas are independently authored rather than generated from the TypeScript calculator.
+The SQL schema installs `offensive_stat_credits`, `return_stat_credits`, and `kicking_stat_credits` for independently authored attribution, `game_stat_credits` for their combined contributions, `game_stat_values` for aggregation and per-action longest, and `game_score_stats` for scoring. A return action is identified by its initiating return Event, and own-Team recovery movement retains that action until opponent possession. The source Event grammar retains its existing exclusions, including onside-kick fumbles. Kicking credit uses the kicker's Team, including the opponent of kickoff Event possession. Inside-20 evaluates the first awarded Game State after linked return continuations and enforcement, excluding an independent following foul. Field-goal longest directly maximizes recorded made distance; punt longest derives from signed punt movement. The executable Player and Team queries project these results alongside roster and scoring properties; they do not read stored summary rows. TypeScript uses its own ordered-action calculation. Return yards are excluded from offensive total yards; return touchdowns never also receive offensive touchdown credit. There is no separate interception-return count property: the specified interception count is a defensive metric implemented in its later ticket. The structural generator maintains property declarations, row mappings, SQL columns and projections, and complete JSON examples; `check:stats-generated` verifies that regeneration produces no changes. Formulas are independently authored rather than generated from the TypeScript calculator.
 
 ### Player Game Stats JSON row
 
@@ -1558,7 +1584,33 @@ The SQL schema installs `offensive_stat_credits` and `return_stat_credits` for i
   "field_goal_returns": 0,
   "field_goal_return_yards": 0,
   "field_goal_return_touchdowns": 0,
-  "field_goal_return_long": 0
+  "field_goal_return_long": 0,
+  "fg_attempts_0_19": 0,
+  "fg_made_0_19": 0,
+  "fg_attempts_20_29": 0,
+  "fg_made_20_29": 0,
+  "fg_attempts_30_39": 0,
+  "fg_made_30_39": 0,
+  "fg_attempts_40_49": 0,
+  "fg_made_40_49": 0,
+  "fg_attempts_50_plus": 0,
+  "fg_made_50_plus": 0,
+  "fg_blocked": 0,
+  "fg_long": 0,
+  "xp_attempts": 0,
+  "xp_made": 0,
+  "kickoffs": 0,
+  "kickoff_yards": 0,
+  "kickoff_touchbacks": 0,
+  "onside_kicks": 0,
+  "onside_kicks_recovered": 0,
+  "punts": 0,
+  "punt_yards": 0,
+  "punt_long": 0,
+  "punts_inside_20": 0,
+  "punt_touchbacks": 0,
+  "punts_blocked": 0,
+  "fair_catches": 0
 }
 ```
 
@@ -1645,7 +1697,59 @@ The SQL schema installs `offensive_stat_credits` and `return_stat_credits` for i
   "unassigned_field_goal_returns": 0,
   "unassigned_field_goal_return_yards": 0,
   "unassigned_field_goal_return_touchdowns": 0,
-  "unassigned_field_goal_return_long": null
+  "unassigned_field_goal_return_long": null,
+  "fg_attempts_0_19": 0,
+  "fg_made_0_19": 0,
+  "fg_attempts_20_29": 0,
+  "fg_made_20_29": 0,
+  "fg_attempts_30_39": 0,
+  "fg_made_30_39": 0,
+  "fg_attempts_40_49": 0,
+  "fg_made_40_49": 0,
+  "fg_attempts_50_plus": 0,
+  "fg_made_50_plus": 0,
+  "fg_blocked": 0,
+  "fg_long": 0,
+  "xp_attempts": 1,
+  "xp_made": 1,
+  "kickoffs": 1,
+  "kickoff_yards": 65,
+  "kickoff_touchbacks": 0,
+  "onside_kicks": 0,
+  "onside_kicks_recovered": 0,
+  "punts": 0,
+  "punt_yards": 0,
+  "punt_long": 0,
+  "punts_inside_20": 0,
+  "punt_touchbacks": 0,
+  "punts_blocked": 0,
+  "fair_catches": 0,
+  "unassigned_fg_attempts_0_19": 0,
+  "unassigned_fg_made_0_19": 0,
+  "unassigned_fg_attempts_20_29": 0,
+  "unassigned_fg_made_20_29": 0,
+  "unassigned_fg_attempts_30_39": 0,
+  "unassigned_fg_made_30_39": 0,
+  "unassigned_fg_attempts_40_49": 0,
+  "unassigned_fg_made_40_49": 0,
+  "unassigned_fg_attempts_50_plus": 0,
+  "unassigned_fg_made_50_plus": 0,
+  "unassigned_fg_blocked": 0,
+  "unassigned_fg_long": null,
+  "unassigned_xp_attempts": 0,
+  "unassigned_xp_made": 0,
+  "unassigned_kickoffs": 0,
+  "unassigned_kickoff_yards": 0,
+  "unassigned_kickoff_touchbacks": 0,
+  "unassigned_onside_kicks": 0,
+  "unassigned_onside_kicks_recovered": 0,
+  "unassigned_punts": 0,
+  "unassigned_punt_yards": 0,
+  "unassigned_punt_long": null,
+  "unassigned_punts_inside_20": 0,
+  "unassigned_punt_touchbacks": 0,
+  "unassigned_punts_blocked": 0,
+  "unassigned_fair_catches": 0
 }
 ```
 
@@ -1653,6 +1757,7 @@ The SQL schema installs `offensive_stat_credits` and `return_stat_credits` for i
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.35 | 2026/12/02 | Add 26 kicking/punting properties and explicit unassigned counterparts, independent SQL kicking credit, direct field-goal maximum, and final-award inside-20 grouping. |
 | 0.34 | 2026/12/02 | Add 19 return properties, their explicit unassigned Team counterparts, independent return SQL, and shared generated metric structures. |
 | 0.33 | 2026/12/02 | Add offensive statistics, explicit unassigned properties, independent SQL attribution, generated structures, and complete JSON examples; replace blanket recovery-as-rushing credit. |
 | 0.32 | 2026/12/02 | Add PlayerGameStats and TeamGameStats identity, initial scoring and participation properties, JSON examples, and stored-summary constraints. |

@@ -16,3 +16,11 @@
 {"at":"2026-12-03T01:56:34.324Z","argv":["git","diff","--check"]}
 {"at":"2026-12-03T01:56:34.505Z","argv":["git","status","--short"]}
 {"at":"2026-12-03T01:59:04.740Z","argv":["git","add",".scratch/game-stats","database/calculate-player-game-stats.sql","database/calculate-team-game-stats.sql","database/schema.sql","database/return-stat-credits.sql","docs/design/LOGICAL-DATA-MODEL.md","docs/design/METRIC-REFERENCE.md","package.json","scripts/generate-offensive-stats.ts","scripts/generate-game-stat-metrics.ts","src/game-stats.ts","src/model.ts","src/rows.ts","src/offensive-metrics.ts","src/offensive-stats.ts","src/game-stat-calculation.ts","src/game-stat-metrics.ts","test/game-stats.test.ts","test/offensive-game-stats.test.ts","test/return-game-stats.test.ts","test/support/game-fixtures.ts","test/support/game-stats-db.ts"]}
+{"at":"2026-12-03T01:59:08.810Z","argv":["git","commit","-m","feat(stats): calculate game return statistics"]}
+{"at":"2026-12-03T02:11:49.168Z","argv":["git","diff","--stat"]}
+{"at":"2026-12-03T02:11:49.292Z","argv":["git","diff","--check"]}
+{"at":"2026-12-03T02:13:29.503Z","argv":["git","diff","--check"]}
+{"at":"2026-12-03T02:13:29.616Z","argv":["git","status","--short"]}
+{"at":"2026-12-03T02:15:13.773Z","argv":["git","status","--short"]}
+{"at":"2026-12-03T02:15:24.675Z","argv":["git","commit","-m","feat(stats): calculate kicking and punting statistics"]}
+{"at":"2026-12-03T02:15:24.791Z","argv":["git","add",".scratch/game-stats/git-commands.log",".scratch/game-stats/issues/04-kicking-and-punting.md","database/calculate-player-game-stats.sql","database/calculate-team-game-stats.sql","database/schema.sql","database/kicking-stat-credits.sql","docs/design/LOGICAL-DATA-MODEL.md","docs/design/METRIC-REFERENCE.md","scripts/generate-game-stat-metrics.ts","src/game-stat-calculation.ts","src/game-stat-metrics.ts","test/game-stats.test.ts","test/support/game-fixtures.ts","test/kicking-game-stats.test.ts"]}

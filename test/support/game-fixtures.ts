@@ -166,12 +166,14 @@ export function buildPlayTypeGameFixture({
   branch,
   caseOptions,
   initialYardsToGoal = 60,
+  finalYardsToGoal = 80,
 }: {
   game: Game;
   playType: PlayType;
   branch: readonly string[];
   caseOptions?: Parameters<typeof makePlayCase>[2];
   initialYardsToGoal?: number;
+  finalYardsToGoal?: number;
 }): ClosingGameFixture {
   const conversion = playType === 'extraPoint' || playType === 'twoPointConversion';
   const target = makePlayCase(playType, branch, caseOptions);
@@ -240,7 +242,7 @@ export function buildPlayTypeGameFixture({
             down: ['kickoff', 'onsideKick', 'extraPoint', 'twoPointConversion'].includes(play.playType) ? null : 1,
             yardsToDown: ['kickoff', 'onsideKick', 'extraPoint', 'twoPointConversion'].includes(play.playType)
               ? null
-              : 10,
+              : Math.min(10, initialYardsToGoal),
             yardsToGoal: conversion && last ? 2 : initialYardsToGoal,
             period: 'Q1',
             clockSecondsRemaining: conversion && last ? 0 : 30,
@@ -270,7 +272,7 @@ export function buildPlayTypeGameFixture({
           possessionTeamId: team,
           down: null,
           yardsToDown: null,
-          yardsToGoal: 80,
+          yardsToGoal: finalYardsToGoal,
           clockSecondsRemaining: 0,
           clockRunStopStatus: 'expired',
         }),
@@ -488,7 +490,7 @@ export function buildUntimedConversionFixture({
 export function buildTurnoverSplitFixture({
   firstType = 'interception',
 }: {
-  firstType?: 'interception' | 'fieldGoal';
+  firstType?: 'interception' | 'fieldGoal' | 'punt';
 } = {}): ClosingGameFixture {
   const first =
     firstType === 'fieldGoal'
@@ -500,14 +502,16 @@ export function buildTurnoverSplitFixture({
           'fieldGoalReturn',
           'tackleInbounds',
         ])
-      : makePlayCase('pass', [
-          'snap',
-          'dropback',
-          'interception',
-          'possessionChange',
-          'interceptionReturn',
-          'tackleInbounds',
-        ]);
+      : firstType === 'punt'
+        ? makePlayCase('punt', ['snap', 'punt', 'possessionChange', 'puntReturn', 'tackleInbounds'])
+        : makePlayCase('pass', [
+            'snap',
+            'dropback',
+            'interception',
+            'possessionChange',
+            'interceptionReturn',
+            'tackleInbounds',
+          ]);
   const recovered = makePlayCase(
     'rush',
     ['snap', 'handoff', 'run', 'fumble', 'fumbleLost', 'possessionChange', 'fumbleReturn', 'tackleInbounds'],
@@ -780,6 +784,117 @@ export function buildCancelledInterceptionFixture(): ClosingGameFixture {
   );
   fixture.outcomes = fixture.outcomes.map(o => ({ ...o, possessionTeamIdAfterPlay: fixture.game.homeTeamId }));
   fixture.finalSituation = { possessionTeamId: fixture.game.homeTeamId, yardsToGoal: 70 };
+  checkClosingGameFixture(fixture);
+  return fixture;
+}
+
+/** Same final spot, with enforcement either linked to the punt or a new false start. */
+export function buildPuntPenaltyFixture({ linkedToPunt = true }: { linkedToPunt?: boolean } = {}): ClosingGameFixture {
+  const fixture = buildPlayTypeGameFixture({
+    game: parseGame({ gameId: 'gm0001', seasonId: 'TEST', week: 1, homeTeamId: 'CLE', awayTeamId: 'NE' }),
+    playType: 'punt',
+    branch: ['snap', 'punt', 'possessionChange', 'puntReturn', 'tackleInbounds'],
+  });
+  const penalty = buildPenaltyGameFixture();
+  const originalFlag = penalty.events.find(e => e.eventName === 'flag');
+  const originalAccepted = penalty.events.find(e => e.eventName === 'penaltyAccepted');
+  assert.ok(originalFlag && originalAccepted);
+  const flag = parseEvent({
+    ...originalFlag,
+    possessionTeamId: fixture.game.awayTeamId,
+    mainPlayerId: 'pl1102',
+    eventDetails: linkedToPunt ? 'holding' : 'falseStart',
+  });
+  const accepted = parseEvent({
+    ...originalAccepted,
+    playId: 2,
+    possessionTeamId: fixture.game.awayTeamId,
+    eventDetails: linkedToPunt ? 'tackOn' : 'scrimmage',
+    eventYards: -5,
+  });
+  const firstEvents = linkedToPunt ? [...fixture.events, flag] : fixture.events;
+  const secondEvents = linkedToPunt ? [accepted] : [parseEvent({ ...flag, playId: 2 }), accepted];
+  fixture.events = [
+    ...firstEvents.map((e, i, all) =>
+      parseEvent({ ...e, eventOrder: i + 1, isPlayStart: i === 0, isPlayEnd: i === all.length - 1 }),
+    ),
+    ...secondEvents.map((e, i, all) =>
+      parseEvent({ ...e, eventOrder: i + 1, isPlayStart: i === 0, isPlayEnd: i === all.length - 1 }),
+    ),
+  ];
+  fixture.plays = [
+    parsePlay({ ...fixture.plays[0], playDurationSeconds: 5, clockRunStopAfterPlay: 'stopped' }),
+    parsePlay({
+      ...penalty.plays[0],
+      playId: 2,
+      driveNumber: linkedToPunt ? null : 2,
+      playOrder: linkedToPunt ? null : 1,
+      possessionTeamId: fixture.game.awayTeamId,
+      mainPlayerId: 'pl1102',
+      yardGain: -5,
+      playDurationSeconds: 25,
+    }),
+  ];
+  const final = fixture.states[1];
+  fixture.states = [
+    fixture.states[0],
+    parseGameState({
+      ...final,
+      playId: 2,
+      gameStateSequence: 2,
+      down: 1,
+      yardsToDown: 10,
+      clockSecondsRemaining: 25,
+      clockRunStopStatus: 'stopped',
+    }),
+    parseGameState({ ...final, yardsToGoal: 85 }),
+  ];
+  fixture.outcomes = [
+    fixture.outcomes[0],
+    { playId: fixture.plays[1].playId, possessionTeamIdAfterPlay: fixture.game.awayTeamId, touchdownTeamId: null },
+  ];
+  fixture.finalSituation = { possessionTeamId: fixture.game.awayTeamId, yardsToGoal: 85 };
+  checkClosingGameFixture(fixture);
+  return fixture;
+}
+
+/** Two recorded makes with separate distances prove longest is a maximum, not a sum. */
+export function buildTwoFieldGoalFixture(): ClosingGameFixture {
+  const fixture = buildTwoRushFixture();
+  const kick = makePlayCase('fieldGoal', ['snap', 'fieldGoalKick', 'fieldGoalGood']);
+  fixture.plays = fixture.plays.map((p, i) =>
+    parsePlay({
+      ...kick.plays[0],
+      playId: p.playId,
+      playOrder: p.playOrder,
+      playDurationSeconds: p.playDurationSeconds,
+      clockRunStopAfterPlay: p.clockRunStopAfterPlay,
+      yardGain: i === 0 ? 47 : 35,
+    }),
+  );
+  fixture.events = fixture.plays.flatMap(p => kick.events.map(e => parseEvent({ ...e, playId: p.playId })));
+  fixture.states = fixture.states.map(s =>
+    parseGameState({
+      ...s,
+      homeScore: s.playId === 1 ? 0 : s.playId === 2 ? 3 : 6,
+      yardsToGoal: s.playId === 1 ? 30 : 18,
+    }),
+  );
+  fixture.finalSituation = { possessionTeamId: fixture.game.homeTeamId, yardsToGoal: 18 };
+  checkClosingGameFixture(fixture);
+  return fixture;
+}
+
+/** A punt and its return remain historical action after accepted holding cancels them. */
+export function buildCancelledPuntFixture(): ClosingGameFixture {
+  const fixture = buildCancelledInterceptionFixture();
+  const punt = makePlayCase('punt', ['snap', 'punt', 'possessionChange', 'puntReturn', 'tackleInbounds']);
+  const flag = fixture.events.find(e => e.eventName === 'flag');
+  const accepted = fixture.events.find(e => e.eventName === 'penaltyAccepted');
+  assert.ok(flag && accepted);
+  fixture.events = [flag, ...punt.events.map(e => parseEvent({ ...e, isRecorded: false })), accepted].map((e, i, all) =>
+    parseEvent({ ...e, eventOrder: i + 1, isPlayStart: i === 0, isPlayEnd: i === all.length - 1 }),
+  );
   checkClosingGameFixture(fixture);
   return fixture;
 }

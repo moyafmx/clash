@@ -253,6 +253,32 @@ CREATE TABLE fact_player_game_stats (
     field_goal_return_yards integer NOT NULL,
     field_goal_return_touchdowns integer NOT NULL CHECK (field_goal_return_touchdowns >= 0),
     field_goal_return_long integer NOT NULL,
+    fg_attempts_0_19 integer NOT NULL CHECK (fg_attempts_0_19 >= 0),
+    fg_made_0_19 integer NOT NULL CHECK (fg_made_0_19 >= 0),
+    fg_attempts_20_29 integer NOT NULL CHECK (fg_attempts_20_29 >= 0),
+    fg_made_20_29 integer NOT NULL CHECK (fg_made_20_29 >= 0),
+    fg_attempts_30_39 integer NOT NULL CHECK (fg_attempts_30_39 >= 0),
+    fg_made_30_39 integer NOT NULL CHECK (fg_made_30_39 >= 0),
+    fg_attempts_40_49 integer NOT NULL CHECK (fg_attempts_40_49 >= 0),
+    fg_made_40_49 integer NOT NULL CHECK (fg_made_40_49 >= 0),
+    fg_attempts_50_plus integer NOT NULL CHECK (fg_attempts_50_plus >= 0),
+    fg_made_50_plus integer NOT NULL CHECK (fg_made_50_plus >= 0),
+    fg_blocked integer NOT NULL CHECK (fg_blocked >= 0),
+    fg_long integer NOT NULL,
+    xp_attempts integer NOT NULL CHECK (xp_attempts >= 0),
+    xp_made integer NOT NULL CHECK (xp_made >= 0),
+    kickoffs integer NOT NULL CHECK (kickoffs >= 0),
+    kickoff_yards integer NOT NULL,
+    kickoff_touchbacks integer NOT NULL CHECK (kickoff_touchbacks >= 0),
+    onside_kicks integer NOT NULL CHECK (onside_kicks >= 0),
+    onside_kicks_recovered integer NOT NULL CHECK (onside_kicks_recovered >= 0),
+    punts integer NOT NULL CHECK (punts >= 0),
+    punt_yards integer NOT NULL,
+    punt_long integer NOT NULL,
+    punts_inside_20 integer NOT NULL CHECK (punts_inside_20 >= 0),
+    punt_touchbacks integer NOT NULL CHECK (punt_touchbacks >= 0),
+    punts_blocked integer NOT NULL CHECK (punts_blocked >= 0),
+    fair_catches integer NOT NULL CHECK (fair_catches >= 0),
     -- END player-game-metrics
     PRIMARY KEY (game_id, player_id),
     FOREIGN KEY (player_id, team_id) REFERENCES dim_players (player_id, team_id),
@@ -304,6 +330,32 @@ CREATE TABLE fact_team_game_stats (
     field_goal_return_yards integer NOT NULL,
     field_goal_return_touchdowns integer NOT NULL CHECK (field_goal_return_touchdowns >= 0),
     field_goal_return_long integer NOT NULL,
+    fg_attempts_0_19 integer NOT NULL CHECK (fg_attempts_0_19 >= 0),
+    fg_made_0_19 integer NOT NULL CHECK (fg_made_0_19 >= 0),
+    fg_attempts_20_29 integer NOT NULL CHECK (fg_attempts_20_29 >= 0),
+    fg_made_20_29 integer NOT NULL CHECK (fg_made_20_29 >= 0),
+    fg_attempts_30_39 integer NOT NULL CHECK (fg_attempts_30_39 >= 0),
+    fg_made_30_39 integer NOT NULL CHECK (fg_made_30_39 >= 0),
+    fg_attempts_40_49 integer NOT NULL CHECK (fg_attempts_40_49 >= 0),
+    fg_made_40_49 integer NOT NULL CHECK (fg_made_40_49 >= 0),
+    fg_attempts_50_plus integer NOT NULL CHECK (fg_attempts_50_plus >= 0),
+    fg_made_50_plus integer NOT NULL CHECK (fg_made_50_plus >= 0),
+    fg_blocked integer NOT NULL CHECK (fg_blocked >= 0),
+    fg_long integer NOT NULL,
+    xp_attempts integer NOT NULL CHECK (xp_attempts >= 0),
+    xp_made integer NOT NULL CHECK (xp_made >= 0),
+    kickoffs integer NOT NULL CHECK (kickoffs >= 0),
+    kickoff_yards integer NOT NULL,
+    kickoff_touchbacks integer NOT NULL CHECK (kickoff_touchbacks >= 0),
+    onside_kicks integer NOT NULL CHECK (onside_kicks >= 0),
+    onside_kicks_recovered integer NOT NULL CHECK (onside_kicks_recovered >= 0),
+    punts integer NOT NULL CHECK (punts >= 0),
+    punt_yards integer NOT NULL,
+    punt_long integer NOT NULL,
+    punts_inside_20 integer NOT NULL CHECK (punts_inside_20 >= 0),
+    punt_touchbacks integer NOT NULL CHECK (punt_touchbacks >= 0),
+    punts_blocked integer NOT NULL CHECK (punts_blocked >= 0),
+    fair_catches integer NOT NULL CHECK (fair_catches >= 0),
     unassigned_pass_attempts integer NOT NULL CHECK (unassigned_pass_attempts >= 0),
     unassigned_pass_completions integer NOT NULL CHECK (unassigned_pass_completions >= 0),
     unassigned_pass_yards integer NOT NULL,
@@ -337,6 +389,32 @@ CREATE TABLE fact_team_game_stats (
     unassigned_field_goal_return_yards integer NOT NULL,
     unassigned_field_goal_return_touchdowns integer NOT NULL CHECK (unassigned_field_goal_return_touchdowns >= 0),
     unassigned_field_goal_return_long integer,
+    unassigned_fg_attempts_0_19 integer NOT NULL CHECK (unassigned_fg_attempts_0_19 >= 0),
+    unassigned_fg_made_0_19 integer NOT NULL CHECK (unassigned_fg_made_0_19 >= 0),
+    unassigned_fg_attempts_20_29 integer NOT NULL CHECK (unassigned_fg_attempts_20_29 >= 0),
+    unassigned_fg_made_20_29 integer NOT NULL CHECK (unassigned_fg_made_20_29 >= 0),
+    unassigned_fg_attempts_30_39 integer NOT NULL CHECK (unassigned_fg_attempts_30_39 >= 0),
+    unassigned_fg_made_30_39 integer NOT NULL CHECK (unassigned_fg_made_30_39 >= 0),
+    unassigned_fg_attempts_40_49 integer NOT NULL CHECK (unassigned_fg_attempts_40_49 >= 0),
+    unassigned_fg_made_40_49 integer NOT NULL CHECK (unassigned_fg_made_40_49 >= 0),
+    unassigned_fg_attempts_50_plus integer NOT NULL CHECK (unassigned_fg_attempts_50_plus >= 0),
+    unassigned_fg_made_50_plus integer NOT NULL CHECK (unassigned_fg_made_50_plus >= 0),
+    unassigned_fg_blocked integer NOT NULL CHECK (unassigned_fg_blocked >= 0),
+    unassigned_fg_long integer,
+    unassigned_xp_attempts integer NOT NULL CHECK (unassigned_xp_attempts >= 0),
+    unassigned_xp_made integer NOT NULL CHECK (unassigned_xp_made >= 0),
+    unassigned_kickoffs integer NOT NULL CHECK (unassigned_kickoffs >= 0),
+    unassigned_kickoff_yards integer NOT NULL,
+    unassigned_kickoff_touchbacks integer NOT NULL CHECK (unassigned_kickoff_touchbacks >= 0),
+    unassigned_onside_kicks integer NOT NULL CHECK (unassigned_onside_kicks >= 0),
+    unassigned_onside_kicks_recovered integer NOT NULL CHECK (unassigned_onside_kicks_recovered >= 0),
+    unassigned_punts integer NOT NULL CHECK (unassigned_punts >= 0),
+    unassigned_punt_yards integer NOT NULL,
+    unassigned_punt_long integer,
+    unassigned_punts_inside_20 integer NOT NULL CHECK (unassigned_punts_inside_20 >= 0),
+    unassigned_punt_touchbacks integer NOT NULL CHECK (unassigned_punt_touchbacks >= 0),
+    unassigned_punts_blocked integer NOT NULL CHECK (unassigned_punts_blocked >= 0),
+    unassigned_fair_catches integer NOT NULL CHECK (unassigned_fair_catches >= 0),
     net_pass_yards integer NOT NULL,
     total_yards integer NOT NULL,
     turnovers integer NOT NULL CHECK (turnovers >= 0),
@@ -425,21 +503,80 @@ UNION ALL
 SELECT game_id, action_id, possession_team_id, main_player_id, family || '_touchdowns', 1
 FROM attributed WHERE event_name = 'touchdown';
 
+CREATE VIEW kicking_stat_credits AS
+-- Independent SQL kicking attribution, over validated source records.
+WITH play_flags AS (
+    SELECT p.*, EXISTS (SELECT 1 FROM fact_events e WHERE e.game_id = p.game_id AND e.play_id = p.play_id AND e.is_recorded AND e.event_name = 'flag') AS has_flag
+    FROM fact_plays p
+), heads AS (
+    SELECT *, CASE WHEN (play_type = 'fumble' AND drive_number IS NULL)
+        OR (play_type = 'penalty' AND NOT has_flag AND LAG(has_flag) OVER (PARTITION BY game_id ORDER BY play_id)) THEN 0 ELSE 1 END AS head
+    FROM play_flags
+), grouped AS (
+    SELECT *, SUM(head) OVER (PARTITION BY game_id ORDER BY play_id ROWS UNBOUNDED PRECEDING) AS action_group
+    FROM heads
+), endings AS (
+    SELECT game_id, action_group, MAX(play_id) AS last_play FROM grouped GROUP BY game_id, action_group
+), action_results AS (
+    SELECT ends.game_id, ends.action_group, s.possession_team_id AS final_team, s.yards_to_goal AS final_yards
+    FROM endings ends JOIN fact_game_states s ON s.game_id = ends.game_id AND s.play_id = (
+        SELECT MIN(next_state.play_id) FROM fact_game_states next_state
+        WHERE next_state.game_id = ends.game_id AND next_state.play_id > ends.last_play
+    )
+), actions AS (
+    SELECT e.*, p.yard_gain, initial.yards_to_goal,
+        CASE WHEN e.event_name = 'kickoff' THEN CASE WHEN e.possession_team_id = g.home_team_id THEN g.away_team_id ELSE g.home_team_id END ELSE e.possession_team_id END AS credited_team,
+        CASE WHEN e.possession_team_id = g.home_team_id THEN g.away_team_id ELSE g.home_team_id END AS receiving_team,
+        result.final_team, result.final_yards,
+        EXISTS (SELECT 1 FROM fact_events x WHERE x.game_id = e.game_id AND x.play_id = e.play_id AND x.is_recorded AND x.event_name = 'fieldGoalGood') AS made,
+        EXISTS (SELECT 1 FROM fact_events x WHERE x.game_id = e.game_id AND x.play_id = e.play_id AND x.is_recorded AND x.event_name IN ('fieldGoalBlocked', 'puntBlocked')) AS blocked,
+        EXISTS (SELECT 1 FROM fact_events x JOIN grouped xp ON xp.game_id = x.game_id AND xp.play_id = x.play_id WHERE x.game_id = e.game_id AND xp.action_group = p.action_group AND x.is_recorded AND x.event_name = 'touchback') AS touchback,
+        EXISTS (SELECT 1 FROM fact_events x WHERE x.game_id = e.game_id AND x.play_id = e.play_id AND x.is_recorded AND x.event_name = 'onsideKickSuccessful') AS onside_success
+    FROM fact_events e JOIN grouped p ON p.game_id = e.game_id AND p.play_id = e.play_id
+    JOIN dim_games g ON g.game_id = e.game_id
+    JOIN fact_game_states initial ON initial.game_id = e.game_id AND initial.play_id = e.play_id
+    JOIN action_results result ON result.game_id = e.game_id AND result.action_group = p.action_group
+    WHERE e.is_recorded AND p.play_type <> 'twoPointConversion'
+), distances AS (
+    SELECT *, CASE WHEN made THEN yard_gain ELSE yards_to_goal + 17 END AS distance FROM actions
+), bands AS (
+    SELECT *, CASE WHEN distance < 20 THEN '0_19' WHEN distance < 30 THEN '20_29' WHEN distance < 40 THEN '30_39' WHEN distance < 50 THEN '40_49' ELSE '50_plus' END AS band FROM distances
+)
+SELECT game_id, CAST(play_id AS VARCHAR) AS action_id, credited_team AS team_id, main_player_id AS player_id, 'fg_attempts_' || band AS metric, 1 AS value FROM bands WHERE event_name = 'fieldGoalKick'
+UNION ALL SELECT game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'fg_made_' || band, 1 FROM bands WHERE event_name = 'fieldGoalKick' AND made
+UNION ALL SELECT game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'fg_long', distance FROM bands WHERE event_name = 'fieldGoalKick' AND made
+UNION ALL SELECT game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'fg_blocked', 1 FROM bands WHERE event_name = 'fieldGoalKick' AND blocked
+UNION ALL SELECT game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'xp_attempts', 1 FROM bands WHERE event_name = 'extraPointKick'
+UNION ALL SELECT game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'xp_made', 1 FROM bands WHERE event_name = 'extraPointGood'
+UNION ALL SELECT game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'fair_catches', 1 FROM bands WHERE event_name = 'fairCatch'
+UNION ALL SELECT game_id, CAST(play_id AS VARCHAR), credited_team, related_player_id, 'kickoffs', 1 FROM bands WHERE event_name = 'kickoff'
+UNION ALL SELECT game_id, CAST(play_id AS VARCHAR), credited_team, related_player_id, 'kickoff_yards', -event_yards FROM bands WHERE event_name = 'kickoff'
+UNION ALL SELECT game_id, CAST(play_id AS VARCHAR), credited_team, related_player_id, 'kickoff_touchbacks', 1 FROM bands WHERE event_name = 'kickoff' AND touchback
+UNION ALL SELECT game_id, CAST(play_id AS VARCHAR), credited_team, related_player_id, 'onside_kicks', 1 FROM bands WHERE event_name = 'onsideKick'
+UNION ALL SELECT game_id, CAST(play_id AS VARCHAR), credited_team, related_player_id, 'onside_kicks_recovered', 1 FROM bands WHERE event_name = 'onsideKick' AND onside_success
+UNION ALL SELECT game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'punts', 1 FROM bands WHERE event_name = 'punt'
+UNION ALL SELECT game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'punt_yards', event_yards FROM bands WHERE event_name = 'punt'
+UNION ALL SELECT game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'punt_touchbacks', 1 FROM bands WHERE event_name = 'punt' AND touchback
+UNION ALL SELECT game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'punts_blocked', 1 FROM bands WHERE event_name = 'punt' AND blocked
+UNION ALL SELECT game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'punts_inside_20', 1 FROM bands WHERE event_name = 'punt' AND NOT blocked AND NOT touchback AND final_team = receiving_team AND final_yards > 80;
+
 CREATE VIEW game_stat_credits AS
 SELECT game_id, CAST(action_id AS VARCHAR) AS action_id, team_id, player_id, metric, value FROM offensive_stat_credits
 UNION ALL
-SELECT game_id, action_id, team_id, player_id, metric, value FROM return_stat_credits;
+SELECT game_id, action_id, team_id, player_id, metric, value FROM return_stat_credits
+UNION ALL
+SELECT game_id, action_id, team_id, player_id, metric, value FROM kicking_stat_credits;
 
 CREATE VIEW game_stat_values AS
-SELECT game_id, team_id, player_id, metric, SUM(value) AS value
+SELECT game_id, team_id, player_id, metric, CASE WHEN metric = 'fg_long' THEN MAX(value) ELSE SUM(value) END AS value
 FROM game_stat_credits
 GROUP BY game_id, team_id, player_id, metric
 UNION ALL
-SELECT game_id, team_id, player_id, CASE metric WHEN 'pass_yards' THEN 'pass_long' WHEN 'receiving_yards' THEN 'receiving_long' WHEN 'rush_yards' THEN 'rush_long' WHEN 'kick_return_yards' THEN 'kick_return_long' WHEN 'punt_return_yards' THEN 'punt_return_long' WHEN 'interception_return_yards' THEN 'interception_return_long' WHEN 'fumble_return_yards' THEN 'fumble_return_long' WHEN 'field_goal_return_yards' THEN 'field_goal_return_long' END, MAX(value)
+SELECT game_id, team_id, player_id, CASE metric WHEN 'pass_yards' THEN 'pass_long' WHEN 'receiving_yards' THEN 'receiving_long' WHEN 'rush_yards' THEN 'rush_long' WHEN 'kick_return_yards' THEN 'kick_return_long' WHEN 'punt_return_yards' THEN 'punt_return_long' WHEN 'interception_return_yards' THEN 'interception_return_long' WHEN 'fumble_return_yards' THEN 'fumble_return_long' WHEN 'field_goal_return_yards' THEN 'field_goal_return_long' WHEN 'punt_yards' THEN 'punt_long' END, MAX(value)
 FROM (
     SELECT game_id, team_id, player_id, action_id, metric, SUM(value) AS value
     FROM game_stat_credits
-    WHERE metric IN ('pass_yards', 'receiving_yards', 'rush_yards', 'kick_return_yards', 'punt_return_yards', 'interception_return_yards', 'fumble_return_yards', 'field_goal_return_yards')
+    WHERE metric IN ('pass_yards', 'receiving_yards', 'rush_yards', 'kick_return_yards', 'punt_return_yards', 'interception_return_yards', 'fumble_return_yards', 'field_goal_return_yards', 'punt_yards')
     GROUP BY game_id, team_id, player_id, action_id, metric
 ) action_distances
 GROUP BY game_id, team_id, player_id, metric;

@@ -2,13 +2,13 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.3 | Draft | 2026/12/02 |
+| 0.4 | Draft | 2026/12/02 |
 
 This reference owns calculation formulas for Player Game Stats and Team Game Stats. Entity identity and relationships belong to the [conceptual model](CONCEPTUAL-MODEL.md); property names, storage, and constraints belong to the [logical model](LOGICAL-DATA-MODEL.md). Terms follow the [glossary](../../GLOSSARY.md).
 
 ## Implemented coverage
 
-Tickets 01–03 implement roster coverage, identity, provisional participation, Team scores, offensive production, ball security, and returns. Kicking, defense, penalties, advancement, Drives, and possession time will be added with their approved tickets. Their planned formulas are in the [feature specification](../../.scratch/game-stats/spec.md). Unimplemented metrics are not stored as placeholder zero columns.
+Tickets 01–04 implement roster coverage, identity, provisional participation, Team scores, offensive production, ball security, returns, kicking, punting, and fair catches. Defense, penalties, advancement, Drives, and possession time will be added with their approved tickets. Their planned formulas are in the [feature specification](../../.scratch/game-stats/spec.md). Unimplemented metrics are not stored as placeholder zero columns.
 
 ## Inputs and row coverage
 
@@ -148,8 +148,60 @@ For each shared additive return metric `x`, Team `x` is assigned Player credit p
 - A recovery followed by a playerless ending without a return Event earns no return count. Kickoff touchbacks and punt fair catches likewise add no return. A recorded zero-yard return still counts where a return-count property exists.
 - Interception returns have the three specified movement/scoring properties; there is no separate `interception_returns` column. The defensive `interceptions` count belongs to its later ticket. A zero-yard interception return alone can therefore leave provisional games played at zero until defensive metrics are implemented.
 - Onside-kick returns share kickoff-return properties. Their Event grammar excludes fumbles; this feature does not broaden that grammar. Own-Team recovery rules apply where the underlying Play Type supports them.
-- Fair catches and kicking totals remain for ticket 04. Accepted conversion penalties remain for the penalty ticket. No return statistics come from Extra Point or Two Point Conversion action.
+- Fair catches and kicking totals have their own formulas below. Accepted conversion penalties remain for the penalty ticket. No return statistics come from Extra Point or Two Point Conversion action.
 - Opponent blocked-punt returns count as punt returns. Blocked and unblocked missed field goals share field-goal-return properties. Kicking-Team recovery without a recorded advance creates no return movement, and kick-travel distance is never used as return yards.
+
+## Kicking, punting, and fair catches
+
+Only Recorded Events count. Kicking credit identifies the kicker rather than the returner: field-goal, extra-point, and punt Events use Main Player; kickoff and onside-kick Events use Related Player. An ordinary kickoff's possessing Team is the receiver, so kicker and Team kicking credit belong to its opponent. Onside-kick initial possession already identifies the kicking Team. Fair catches credit Main Player and that Player's Team. Extra Point kicking counts, while ordinary conversion action remains excluded from other categories.
+
+Every metric below is shared with the Team. Additive Team totals equal summed Player credit plus explicit `unassigned_` credit. Both longest metrics have nullable unassigned counterparts and use qualifying maxima rather than sums.
+
+### Field-goal distance
+
+For a made field goal, use actual recorded Play `yardGain`. For misses and blocks, use Initial Game State `yardsToGoal + 17`. Apply this distance consistently to the attempt and made bands. This is an intentional fixed estimate where attempted distance is absent, not a new attempted-distance record. A recorded 47-yard make belongs in 40–49 even if its initial position would yield a different estimate.
+
+| Metric | Player formula | Team formula |
+| --- | --- | --- |
+| `fg_attempts_0_19` | Count `fieldGoalKick`, Main, with distance in 0–19 | Assigned sum + `unassigned_fg_attempts_0_19` |
+| `fg_made_0_19` | Count `fieldGoalKick`, Main, with distance in 0–19 and a Recorded `fieldGoalGood` in that Play | Assigned sum + `unassigned_fg_made_0_19` |
+| `fg_attempts_20_29` | Count `fieldGoalKick`, Main, with distance in 20–29 | Assigned sum + `unassigned_fg_attempts_20_29` |
+| `fg_made_20_29` | Count `fieldGoalKick`, Main, with distance in 20–29 and a Recorded `fieldGoalGood` in that Play | Assigned sum + `unassigned_fg_made_20_29` |
+| `fg_attempts_30_39` | Count `fieldGoalKick`, Main, with distance in 30–39 | Assigned sum + `unassigned_fg_attempts_30_39` |
+| `fg_made_30_39` | Count `fieldGoalKick`, Main, with distance in 30–39 and a Recorded `fieldGoalGood` in that Play | Assigned sum + `unassigned_fg_made_30_39` |
+| `fg_attempts_40_49` | Count `fieldGoalKick`, Main, with distance in 40–49 | Assigned sum + `unassigned_fg_attempts_40_49` |
+| `fg_made_40_49` | Count `fieldGoalKick`, Main, with distance in 40–49 and a Recorded `fieldGoalGood` in that Play | Assigned sum + `unassigned_fg_made_40_49` |
+| `fg_attempts_50_plus` | Count `fieldGoalKick`, Main, with distance in 50+ | Assigned sum + `unassigned_fg_attempts_50_plus` |
+| `fg_made_50_plus` | Count `fieldGoalKick`, Main, with distance in 50+ and a Recorded `fieldGoalGood` in that Play | Assigned sum + `unassigned_fg_made_50_plus` |
+| `fg_blocked` | Count `fieldGoalKick`, Main, in a Play with Recorded `fieldGoalBlocked` | Assigned sum + `unassigned_fg_blocked` |
+| `fg_long` | Maximum actual distance of a made field goal across the Game; 0 when none | Maximum qualifying assigned and `unassigned_fg_long` distances |
+| `xp_attempts` | Count `extraPointKick`, Main | Assigned sum + `unassigned_xp_attempts` |
+| `xp_made` | Count `extraPointGood`, Main | Assigned sum + `unassigned_xp_made` |
+| `kickoffs` | Count `kickoff`, Related | Assigned sum + `unassigned_kickoffs` |
+| `kickoff_yards` | Sum negated `kickoff` Event Yards, Related | Assigned sum + `unassigned_kickoff_yards` |
+| `kickoff_touchbacks` | Count the Player's kickoff Events whose action has a Recorded touchback | Assigned sum + `unassigned_kickoff_touchbacks` |
+| `onside_kicks` | Count `onsideKick`, Related | Assigned sum + `unassigned_onside_kicks` |
+| `onside_kicks_recovered` | Count the Player's onside-kick Events with Recorded `onsideKickSuccessful` | Assigned sum + `unassigned_onside_kicks_recovered` |
+| `punts` | Count `punt`, Main, including blocked kicks | Assigned sum + `unassigned_punts` |
+| `punt_yards` | Sum signed `punt` Event Yards, Main; blocked kick travel stays signed | Assigned sum + `unassigned_punt_yards` |
+| `punt_long` | Maximum signed punt distance across the Game; 0 only when none | Maximum qualifying assigned and `unassigned_punt_long` distances |
+| `punts_inside_20` | Count the Player's qualifying punts by the final-award rule below | Assigned sum + `unassigned_punts_inside_20` |
+| `punt_touchbacks` | Count the Player's punts whose complete action has a Recorded touchback | Assigned sum + `unassigned_punt_touchbacks` |
+| `punts_blocked` | Count the Player's punts with Recorded `puntBlocked` | Assigned sum + `unassigned_punts_blocked` |
+| `fair_catches` | Count `fairCatch`, Main, on punts and kickoffs; add no return count | Assigned sum + `unassigned_fair_catches` |
+
+### Inside-20 and other exceptions
+
+A punt is inside the 20 when its receiving Team is awarded possession inside its own 20 after the complete action. Use that awarded Game State's `yardsToGoal > 80`. Exactly 80 is the 20-yard line and does not count. Include return movement, recoveries, continuation Fumble Plays, and linked penalty enforcement. Exclude blocked punts, touchbacks, and outcomes awarding possession to the kicking Team, regardless of spot.
+
+Linked enforcement is a following Penalty Play without its own flag, using the preceding action's flag. A following independent foul with its own flag starts a separate action and does not change the earlier punt's statistical award. Thus a punt awarding the receiving Team its own 20, followed by linked enforcement to its own 15, counts inside-20; a separate false start moving it to the same 15 does not. Recorded boundaries are validated before calculation.
+
+- Field-goal longest is a direct maximum of made distances, never a sum and never the unsuccessful-attempt estimate. Two makes of 47 and 35 produce longest 47.
+- Punt longest follows signed Event movement. A Game with only a recorded blocked punt of −7 has longest −7; unused roster rows cannot override it with zero.
+- Blocked punts count for the named punter in Clash, with their recorded signed distance. These are explicit Event-based formulas rather than an attempt to reproduce every NFL exception.
+- A missed or blocked extra point still counts as an attempt; only `extraPointGood` counts as made.
+- Fair catches combine kickoff and punt catches. Recovery without a return Event, touchbacks, and fair catches do not create a return count.
+- Cancellation removes kicking action credit but does not erase elapsed Clock time. Kicking metrics add no offensive movement, and points still come from Game States.
 
 ## Team scoring metrics
 
@@ -170,12 +222,13 @@ Exception for valid closing-sequence examples: existing fixture builders can rep
 
 ## Execution and verification
 
-The TypeScript entry point is `calculateGameStats`. The [Player SQL query](../../database/calculate-player-game-stats.sql) and [Team SQL query](../../database/calculate-team-game-stats.sql) calculate rows from source tables, independently of stored summary rows. They do not call TypeScript. The [completed-Game tests](../../test/game-stats.test.ts), [offensive tests](../../test/offensive-game-stats.test.ts), and [return tests](../../test/return-game-stats.test.ts) compare expected results, execute SQL against in-memory DuckDB, and verify JSON and stored-row round trips. The stored-database audit permits Games without materialized summaries; if any summary exists for a Game, it requires both complete result sets to match their source Game and roster records.
+The TypeScript entry point is `calculateGameStats`. The [Player SQL query](../../database/calculate-player-game-stats.sql) and [Team SQL query](../../database/calculate-team-game-stats.sql) calculate rows from source tables, independently of stored summary rows. They do not call TypeScript. The [completed-Game tests](../../test/game-stats.test.ts), [offensive tests](../../test/offensive-game-stats.test.ts), [return tests](../../test/return-game-stats.test.ts), and [kicking tests](../../test/kicking-game-stats.test.ts) compare expected results, execute SQL against in-memory DuckDB, and verify JSON and stored-row round trips. The stored-database audit permits Games without materialized summaries; if any summary exists for a Game, it requires both complete result sets to match their source Game and roster records.
 
 ## Appendix: Revision History
 
 | Version | Date | Summary of Changes |
 | --- | --- | --- |
+| 0.4 | 2026/12/02 | Implement field-goal bands, extra points, kickoffs, onside kicks, punting, combined fair catches, and final-award inside-20 rules. |
 | 0.3 | 2026/12/02 | Implement five return families, recovery and turnover attribution, return counts and touchdowns, signed longest values, and explicit unassigned Team properties. |
 | 0.2 | 2026/12/02 | Implement offensive and ball-security formulas, explicit unassigned credit, signed longest, recovery-family rules, and derived Team metrics. |
 | 0.1 | 2026/12/02 | Define the shared statistical contract and ticket 01 roster, participation, and scoring formulas with TypeScript and SQL evidence. |

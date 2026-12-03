@@ -28,7 +28,10 @@ test('completed-Game summaries include the full Team Rosters and final and Perio
     assert.equal(player.gameId, fixture.game.gameId);
     assert.equal(player.week, fixture.game.week);
     assert.notEqual(player.teamId, player.opponentTeamId);
-    assert.equal(player.gamesPlayed, ['pl1001', 'pl1100', 'pl1101'].includes(player.playerId) ? 1 : 0);
+    assert.equal(
+      player.gamesPlayed,
+      ['pl1001', 'pl1100', 'pl1101', 'pl1003', 'pl1103'].includes(player.playerId) ? 1 : 0,
+    );
     assert.equal(player.snaps, null);
   }
   assert.equal(result.teams.length, 2);
