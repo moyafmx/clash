@@ -1,9 +1,4 @@
-import {
-  type OffensiveStats,
-  parseOffensiveStats,
-  parseTeamOffensiveStats,
-  type TeamOffensiveStats,
-} from './offensive-metrics.ts';
+import { type PlayerMetrics, parsePlayerMetrics, parseTeamMetrics, type TeamMetrics } from './game-stat-metrics.ts';
 import type { EnforcementSpot, FoulType } from './penalties.ts';
 import { foulTypes, isEnforcementSpot, isFoulType } from './penalties.ts';
 import type { PlayOutcome, PlaySituation } from './play-types.ts';
@@ -899,12 +894,12 @@ export interface GameStatsIdentity {
   teamId: TeamId;
   opponentTeamId: TeamId;
 }
-export interface PlayerGameStats extends GameStatsIdentity, OffensiveStats {
+export interface PlayerGameStats extends GameStatsIdentity, PlayerMetrics {
   playerId: PlayerId;
   gamesPlayed: 0 | 1;
   snaps: null;
 }
-export interface TeamGameStats extends GameStatsIdentity, TeamOffensiveStats {
+export interface TeamGameStats extends GameStatsIdentity, TeamMetrics {
   points: number;
   pointsQ1: number;
   pointsQ2: number;
@@ -936,7 +931,7 @@ export function parsePlayerGameStats(value: unknown): PlayerGameStats {
     throw new TypeError('Invalid Player Game Stats');
   return {
     ...identity,
-    ...parseOffensiveStats(value),
+    ...parsePlayerMetrics(value),
     playerId: value.playerId,
     gamesPlayed: value.gamesPlayed,
     snaps: value.snaps,
@@ -956,7 +951,7 @@ export function parseTeamGameStats(value: unknown): TeamGameStats {
     throw new TypeError('Invalid Team Game Stats');
   return {
     ...identity,
-    ...parseTeamOffensiveStats(value),
+    ...parseTeamMetrics(value),
     points: value.points,
     pointsQ1: value.pointsQ1,
     pointsQ2: value.pointsQ2,

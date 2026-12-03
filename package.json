@@ -17,7 +17,7 @@
     "db:validate": "node scripts/check-db.ts",
     "git:record": "node scripts/log-git.ts",
     "examples:export": "node --test test/play-types-storage.test.ts",
-    "check:stats-generated": "node scripts/generate-offensive-stats.ts --check"
+    "check:stats-generated": "node scripts/generate-game-stat-metrics.ts --check"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",

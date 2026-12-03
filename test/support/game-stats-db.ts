@@ -1,6 +1,19 @@
+import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { type DuckDBConnection, DuckDBInstance, type DuckDBValue } from '@duckdb/node-api';
-import { eventToRow, gameStateToRow, gameToRow, playerToRow, playToRow } from '../../src/rows.ts';
+import { checkStoredDatabase } from '../../src/db-validation.ts';
+import { calculateGameStats } from '../../src/game-stats.ts';
+import {
+  eventToRow,
+  gameStateToRow,
+  gameToRow,
+  parsePlayerGameStatsRow,
+  parseTeamGameStatsRow,
+  playerGameStatsToRow,
+  playerToRow,
+  playToRow,
+  teamGameStatsToRow,
+} from '../../src/rows.ts';
 import type { buildClosingGameFixture } from './game-fixtures.ts';
 export async function insertRow(db: DuckDBConnection, table: string, row: Record<string, DuckDBValue>) {
   await db.run(
@@ -32,4 +45,31 @@ export async function withStoredGame(
     db.closeSync();
     instance.closeSync();
   }
+}
+
+export async function checkStatsRoundTrip(fixture: Parameters<typeof withStoredGame>[0]) {
+  await withStoredGame(fixture, async db => {
+    const expected = calculateGameStats(fixture);
+    const players = (
+      await db.runAndReadAll(readFileSync('database/calculate-player-game-stats.sql', 'utf8'))
+    ).getRowObjectsJson();
+    const teams = (
+      await db.runAndReadAll(readFileSync('database/calculate-team-game-stats.sql', 'utf8'))
+    ).getRowObjectsJson();
+    assert.deepEqual(players.map(parsePlayerGameStatsRow), expected.players);
+    assert.deepEqual(teams.map(parseTeamGameStatsRow), expected.teams);
+    for (const row of players)
+      await insertRow(db, 'fact_player_game_stats', { ...playerGameStatsToRow(parsePlayerGameStatsRow(row)) });
+    for (const row of teams)
+      await insertRow(db, 'fact_team_game_stats', { ...teamGameStatsToRow(parseTeamGameStatsRow(row)) });
+    const storedPlayers = (
+      await db.runAndReadAll('SELECT * FROM fact_player_game_stats ORDER BY player_id')
+    ).getRowObjectsJson();
+    assert.deepEqual(storedPlayers.map(parsePlayerGameStatsRow), expected.players);
+    assert.deepEqual(
+      JSON.parse(JSON.stringify(expected.players.map(playerGameStatsToRow))).map(parsePlayerGameStatsRow),
+      expected.players,
+    );
+    await checkStoredDatabase(db);
+  });
 }

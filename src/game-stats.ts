@@ -1,6 +1,6 @@
 import { checkGameRecords } from './game-records.ts';
+import { calculateMetrics } from './game-stat-calculation.ts';
 import type { GameState, PlayerGameStats, TeamGameStats } from './model.ts';
-import { calculateOffense } from './offensive-stats.ts';
 
 type GameStatsInput = Parameters<typeof checkGameRecords>[0];
 
@@ -13,7 +13,7 @@ export function calculateGameStats(input: GameStatsInput): { players: PlayerGame
   const states = [...input.states].sort((a, b) => a.playId - b.playId);
   const final = states.find(state => state.playId === 999);
   if (!final) throw new RangeError('Completed Game requires a final Game State');
-  const offense = calculateOffense(input);
+  const metrics = calculateMetrics(input);
   const periods: readonly GameState['period'][] = ['Q1', 'Q2', 'Q3', 'Q4', 'OT'];
   const teams = [game.homeTeamId, game.awayTeamId].map(teamId => {
     const score = (state: GameState) => (teamId === game.homeTeamId ? state.homeScore : state.awayScore);
@@ -28,7 +28,7 @@ export function calculateGameStats(input: GameStatsInput): { players: PlayerGame
       week: game.week,
       teamId,
       opponentTeamId: teamId === game.homeTeamId ? game.awayTeamId : game.homeTeamId,
-      ...offense.team(teamId),
+      ...metrics.team(teamId),
       points: score(final),
       pointsQ1: points[0],
       pointsQ2: points[1],
@@ -47,7 +47,7 @@ export function calculateGameStats(input: GameStatsInput): { players: PlayerGame
         playerId: player.playerId,
         teamId: player.teamId,
         opponentTeamId: player.teamId === game.homeTeamId ? game.awayTeamId : game.homeTeamId,
-        ...offense.player(player.playerId),
+        ...metrics.player(player.playerId),
         snaps: null,
       };
       const gamesPlayed = Object.entries(stats).some(

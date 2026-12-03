@@ -165,11 +165,13 @@ export function buildPlayTypeGameFixture({
   playType,
   branch,
   caseOptions,
+  initialYardsToGoal = 60,
 }: {
   game: Game;
   playType: PlayType;
   branch: readonly string[];
   caseOptions?: Parameters<typeof makePlayCase>[2];
+  initialYardsToGoal?: number;
 }): ClosingGameFixture {
   const conversion = playType === 'extraPoint' || playType === 'twoPointConversion';
   const target = makePlayCase(playType, branch, caseOptions);
@@ -239,7 +241,7 @@ export function buildPlayTypeGameFixture({
             yardsToDown: ['kickoff', 'onsideKick', 'extraPoint', 'twoPointConversion'].includes(play.playType)
               ? null
               : 10,
-            yardsToGoal: conversion && last ? 2 : 60,
+            yardsToGoal: conversion && last ? 2 : initialYardsToGoal,
             period: 'Q1',
             clockSecondsRemaining: conversion && last ? 0 : 30,
             clockRunStopStatus: conversion && last ? 'expired' : 'stopped',
@@ -745,6 +747,39 @@ export function buildTwoRushFixture({
   ];
   fixture.outcomes = [fixture.outcomes[0], { ...fixture.outcomes[0], playId: fixture.plays[1].playId }];
   fixture.finalSituation = { possessionTeamId: fixture.game.homeTeamId, yardsToGoal: 60 - firstYards - secondYards };
+  checkClosingGameFixture(fixture);
+  return fixture;
+}
+
+/** Historical interception and return are cancelled by an accepted offensive foul. */
+export function buildCancelledInterceptionFixture(): ClosingGameFixture {
+  const fixture = buildPlayTypeGameFixture({
+    game: parseGame({ gameId: 'gm0001', seasonId: 'TEST', week: 1, homeTeamId: 'CLE', awayTeamId: 'NE' }),
+    playType: 'interception',
+    branch: ['snap', 'dropback', 'interception', 'possessionChange', 'interceptionReturn', 'tackleInbounds'],
+  });
+  const penalty = buildPenaltyGameFixture();
+  const flag = penalty.events.find(e => e.eventName === 'flag');
+  const accepted = penalty.events.find(e => e.eventName === 'penaltyAccepted');
+  assert.ok(flag && accepted);
+  fixture.plays = fixture.plays.map(p =>
+    parsePlay({
+      ...p,
+      playType: 'penalty',
+      mainPlayerId: 'pl1002',
+      relatedPlayerId: null,
+      relatedPlayerTeamId: null,
+      yardGain: -10,
+    }),
+  );
+  fixture.events = [flag, ...fixture.events.map(e => parseEvent({ ...e, isRecorded: false })), accepted].map(
+    (e, i, all) => parseEvent({ ...e, eventOrder: i + 1, isPlayStart: i === 0, isPlayEnd: i === all.length - 1 }),
+  );
+  fixture.states = fixture.states.map(s =>
+    s.playId === 999 ? parseGameState({ ...s, possessionTeamId: fixture.game.homeTeamId, yardsToGoal: 70 }) : s,
+  );
+  fixture.outcomes = fixture.outcomes.map(o => ({ ...o, possessionTeamIdAfterPlay: fixture.game.homeTeamId }));
+  fixture.finalSituation = { possessionTeamId: fixture.game.homeTeamId, yardsToGoal: 70 };
   checkClosingGameFixture(fixture);
   return fixture;
 }

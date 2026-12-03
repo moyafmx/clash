@@ -214,7 +214,7 @@ CREATE TABLE fact_player_game_stats (
     opponent_team_id varchar(3) NOT NULL REFERENCES dim_teams (team_id),
     games_played integer NOT NULL CHECK (games_played IN (0, 1)),
     snaps integer CHECK (snaps IS NULL),
-    -- BEGIN player-offensive-stats
+    -- BEGIN player-game-metrics
     pass_attempts integer NOT NULL CHECK (pass_attempts >= 0),
     pass_completions integer NOT NULL CHECK (pass_completions >= 0),
     pass_yards integer NOT NULL,
@@ -234,7 +234,26 @@ CREATE TABLE fact_player_game_stats (
     rush_long integer NOT NULL,
     fumbles integer NOT NULL CHECK (fumbles >= 0),
     fumbles_lost integer NOT NULL CHECK (fumbles_lost >= 0),
-    -- END player-offensive-stats
+    kick_returns integer NOT NULL CHECK (kick_returns >= 0),
+    kick_return_yards integer NOT NULL,
+    kick_return_touchdowns integer NOT NULL CHECK (kick_return_touchdowns >= 0),
+    kick_return_long integer NOT NULL,
+    punt_returns integer NOT NULL CHECK (punt_returns >= 0),
+    punt_return_yards integer NOT NULL,
+    punt_return_touchdowns integer NOT NULL CHECK (punt_return_touchdowns >= 0),
+    punt_return_long integer NOT NULL,
+    interception_return_yards integer NOT NULL,
+    interception_return_touchdowns integer NOT NULL CHECK (interception_return_touchdowns >= 0),
+    interception_return_long integer NOT NULL,
+    fumble_returns integer NOT NULL CHECK (fumble_returns >= 0),
+    fumble_return_yards integer NOT NULL,
+    fumble_return_touchdowns integer NOT NULL CHECK (fumble_return_touchdowns >= 0),
+    fumble_return_long integer NOT NULL,
+    field_goal_returns integer NOT NULL CHECK (field_goal_returns >= 0),
+    field_goal_return_yards integer NOT NULL,
+    field_goal_return_touchdowns integer NOT NULL CHECK (field_goal_return_touchdowns >= 0),
+    field_goal_return_long integer NOT NULL,
+    -- END player-game-metrics
     PRIMARY KEY (game_id, player_id),
     FOREIGN KEY (player_id, team_id) REFERENCES dim_players (player_id, team_id),
     CHECK (team_id <> opponent_team_id)
@@ -251,7 +270,7 @@ CREATE TABLE fact_team_game_stats (
     points_q3 integer NOT NULL CHECK (points_q3 >= 0),
     points_q4 integer NOT NULL CHECK (points_q4 >= 0),
     points_ot integer NOT NULL CHECK (points_ot >= 0),
-    -- BEGIN team-offensive-stats
+    -- BEGIN team-game-metrics
     pass_attempts integer NOT NULL CHECK (pass_attempts >= 0),
     pass_completions integer NOT NULL CHECK (pass_completions >= 0),
     pass_yards integer NOT NULL,
@@ -266,6 +285,25 @@ CREATE TABLE fact_team_game_stats (
     rush_long integer NOT NULL,
     fumbles integer NOT NULL CHECK (fumbles >= 0),
     fumbles_lost integer NOT NULL CHECK (fumbles_lost >= 0),
+    kick_returns integer NOT NULL CHECK (kick_returns >= 0),
+    kick_return_yards integer NOT NULL,
+    kick_return_touchdowns integer NOT NULL CHECK (kick_return_touchdowns >= 0),
+    kick_return_long integer NOT NULL,
+    punt_returns integer NOT NULL CHECK (punt_returns >= 0),
+    punt_return_yards integer NOT NULL,
+    punt_return_touchdowns integer NOT NULL CHECK (punt_return_touchdowns >= 0),
+    punt_return_long integer NOT NULL,
+    interception_return_yards integer NOT NULL,
+    interception_return_touchdowns integer NOT NULL CHECK (interception_return_touchdowns >= 0),
+    interception_return_long integer NOT NULL,
+    fumble_returns integer NOT NULL CHECK (fumble_returns >= 0),
+    fumble_return_yards integer NOT NULL,
+    fumble_return_touchdowns integer NOT NULL CHECK (fumble_return_touchdowns >= 0),
+    fumble_return_long integer NOT NULL,
+    field_goal_returns integer NOT NULL CHECK (field_goal_returns >= 0),
+    field_goal_return_yards integer NOT NULL,
+    field_goal_return_touchdowns integer NOT NULL CHECK (field_goal_return_touchdowns >= 0),
+    field_goal_return_long integer NOT NULL,
     unassigned_pass_attempts integer NOT NULL CHECK (unassigned_pass_attempts >= 0),
     unassigned_pass_completions integer NOT NULL CHECK (unassigned_pass_completions >= 0),
     unassigned_pass_yards integer NOT NULL,
@@ -280,14 +318,33 @@ CREATE TABLE fact_team_game_stats (
     unassigned_rush_long integer,
     unassigned_fumbles integer NOT NULL CHECK (unassigned_fumbles >= 0),
     unassigned_fumbles_lost integer NOT NULL CHECK (unassigned_fumbles_lost >= 0),
+    unassigned_kick_returns integer NOT NULL CHECK (unassigned_kick_returns >= 0),
+    unassigned_kick_return_yards integer NOT NULL,
+    unassigned_kick_return_touchdowns integer NOT NULL CHECK (unassigned_kick_return_touchdowns >= 0),
+    unassigned_kick_return_long integer,
+    unassigned_punt_returns integer NOT NULL CHECK (unassigned_punt_returns >= 0),
+    unassigned_punt_return_yards integer NOT NULL,
+    unassigned_punt_return_touchdowns integer NOT NULL CHECK (unassigned_punt_return_touchdowns >= 0),
+    unassigned_punt_return_long integer,
+    unassigned_interception_return_yards integer NOT NULL,
+    unassigned_interception_return_touchdowns integer NOT NULL CHECK (unassigned_interception_return_touchdowns >= 0),
+    unassigned_interception_return_long integer,
+    unassigned_fumble_returns integer NOT NULL CHECK (unassigned_fumble_returns >= 0),
+    unassigned_fumble_return_yards integer NOT NULL,
+    unassigned_fumble_return_touchdowns integer NOT NULL CHECK (unassigned_fumble_return_touchdowns >= 0),
+    unassigned_fumble_return_long integer,
+    unassigned_field_goal_returns integer NOT NULL CHECK (unassigned_field_goal_returns >= 0),
+    unassigned_field_goal_return_yards integer NOT NULL,
+    unassigned_field_goal_return_touchdowns integer NOT NULL CHECK (unassigned_field_goal_return_touchdowns >= 0),
+    unassigned_field_goal_return_long integer,
     net_pass_yards integer NOT NULL,
     total_yards integer NOT NULL,
     turnovers integer NOT NULL CHECK (turnovers >= 0),
-    -- END team-offensive-stats
+    -- END team-game-metrics
     PRIMARY KEY (game_id, team_id),
     CHECK (team_id <> opponent_team_id)
 );
--- BEGIN generated-offensive-views
+-- BEGIN generated-game-stat-views
 CREATE VIEW offensive_stat_credits AS
 -- Independent SQL attribution. Ignore bookkeeping when finding the preceding action.
 WITH actions AS (
@@ -330,18 +387,59 @@ UNION ALL SELECT game_id, play_id, possession_team_id, passer, 'pass_touchdowns'
 UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'receiving_touchdowns', 1 FROM context WHERE event_name = 'touchdown' AND completed = 1
 UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'rush_touchdowns', 1 FROM context WHERE event_name = 'touchdown' AND completed = 0 AND rushing = 1;
 
-CREATE VIEW offensive_stat_values AS
+CREATE VIEW return_stat_credits AS
+-- Independent attribution of recorded non-conversion returns and their own-Team recoveries.
+WITH actions AS (
+    SELECT e.*, CASE e.event_name
+        WHEN 'kickoffReturn' THEN 'kick_return' WHEN 'onsideKickReturn' THEN 'kick_return'
+        WHEN 'puntReturn' THEN 'punt_return' WHEN 'interceptionReturn' THEN 'interception_return'
+        WHEN 'fumbleReturn' THEN 'fumble_return' WHEN 'fieldGoalReturn' THEN 'field_goal_return'
+    END AS return_family
+    FROM fact_events e
+    JOIN fact_plays p ON p.game_id = e.game_id AND p.play_id = e.play_id
+    WHERE e.is_recorded AND p.play_type NOT IN ('extraPoint', 'twoPointConversion')
+), segments AS (
+    SELECT *, SUM(CASE WHEN event_name = 'possessionChange' THEN 1 ELSE 0 END)
+        OVER (PARTITION BY game_id, play_id ORDER BY event_order ROWS UNBOUNDED PRECEDING) AS segment
+    FROM actions
+), return_orders AS (
+    SELECT *, MAX(CASE WHEN return_family IS NOT NULL THEN event_order END)
+        OVER (PARTITION BY game_id, play_id, segment ORDER BY event_order ROWS UNBOUNDED PRECEDING) AS return_order
+    FROM segments
+), attributed AS (
+    SELECT e.*, r.return_family AS family,
+        CAST(e.play_id AS VARCHAR) || ':' || CAST(e.return_order AS VARCHAR) AS action_id
+    FROM return_orders e
+    JOIN actions r ON r.game_id = e.game_id AND r.play_id = e.play_id AND r.event_order = e.return_order
+)
+SELECT game_id, action_id, possession_team_id AS team_id,
+    CASE WHEN event_name = 'fumbleRecovered' THEN related_player_id ELSE main_player_id END AS player_id,
+    family || '_yards' AS metric, event_yards AS value
+FROM attributed WHERE event_order = return_order OR event_name = 'fumbleRecovered'
+UNION ALL
+SELECT game_id, action_id, possession_team_id, main_player_id,
+    CASE family WHEN 'kick_return' THEN 'kick_returns' WHEN 'punt_return' THEN 'punt_returns'
+        WHEN 'fumble_return' THEN 'fumble_returns' ELSE 'field_goal_returns' END, 1
+FROM attributed WHERE event_order = return_order AND family <> 'interception_return'
+UNION ALL
+SELECT game_id, action_id, possession_team_id, main_player_id, family || '_touchdowns', 1
+FROM attributed WHERE event_name = 'touchdown';
+
+CREATE VIEW game_stat_credits AS
+SELECT game_id, CAST(action_id AS VARCHAR) AS action_id, team_id, player_id, metric, value FROM offensive_stat_credits
+UNION ALL
+SELECT game_id, action_id, team_id, player_id, metric, value FROM return_stat_credits;
+
+CREATE VIEW game_stat_values AS
 SELECT game_id, team_id, player_id, metric, SUM(value) AS value
-FROM offensive_stat_credits
+FROM game_stat_credits
 GROUP BY game_id, team_id, player_id, metric
 UNION ALL
-SELECT game_id, team_id, player_id,
-       CASE metric WHEN 'pass_yards' THEN 'pass_long' WHEN 'receiving_yards' THEN 'receiving_long' ELSE 'rush_long' END,
-       MAX(value)
+SELECT game_id, team_id, player_id, CASE metric WHEN 'pass_yards' THEN 'pass_long' WHEN 'receiving_yards' THEN 'receiving_long' WHEN 'rush_yards' THEN 'rush_long' WHEN 'kick_return_yards' THEN 'kick_return_long' WHEN 'punt_return_yards' THEN 'punt_return_long' WHEN 'interception_return_yards' THEN 'interception_return_long' WHEN 'fumble_return_yards' THEN 'fumble_return_long' WHEN 'field_goal_return_yards' THEN 'field_goal_return_long' END, MAX(value)
 FROM (
     SELECT game_id, team_id, player_id, action_id, metric, SUM(value) AS value
-    FROM offensive_stat_credits
-    WHERE metric IN ('pass_yards', 'receiving_yards', 'rush_yards')
+    FROM game_stat_credits
+    WHERE metric IN ('pass_yards', 'receiving_yards', 'rush_yards', 'kick_return_yards', 'punt_return_yards', 'interception_return_yards', 'fumble_return_yards', 'field_goal_return_yards')
     GROUP BY game_id, team_id, player_id, action_id, metric
 ) action_distances
 GROUP BY game_id, team_id, player_id, metric;
@@ -381,4 +479,4 @@ SELECT game_id, week, team_id, opponent_team_id, points,
 FROM period_points
 GROUP BY game_id, week, team_id, opponent_team_id, points, team_order
 ORDER BY game_id, team_order;
--- END generated-offensive-views
+-- END generated-game-stat-views

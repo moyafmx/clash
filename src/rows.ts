@@ -1,3 +1,11 @@
+import {
+  type PlayerMetricRow,
+  playerMetricsFromRow,
+  playerMetricsToRow,
+  type TeamMetricRow,
+  teamMetricsFromRow,
+  teamMetricsToRow,
+} from './game-stat-metrics.ts';
 import type {
   BaseRatings,
   Event,
@@ -28,14 +36,6 @@ import {
   parseTeamGameStats,
   ratingKeys,
 } from './model.ts';
-import {
-  type OffensiveStatsRow,
-  offensiveStatsFromRow,
-  offensiveStatsToRow,
-  type TeamOffensiveStatsRow,
-  teamOffensiveStatsFromRow,
-  teamOffensiveStatsToRow,
-} from './offensive-metrics.ts';
 
 export interface TeamRow {
   team_id: TeamId;
@@ -311,12 +311,12 @@ export interface GameStatsIdentityRow {
   team_id: TeamId;
   opponent_team_id: TeamId;
 }
-export interface PlayerGameStatsRow extends GameStatsIdentityRow, OffensiveStatsRow {
+export interface PlayerGameStatsRow extends GameStatsIdentityRow, PlayerMetricRow {
   player_id: PlayerId;
   games_played: PlayerGameStats['gamesPlayed'];
   snaps: PlayerGameStats['snaps'];
 }
-export interface TeamGameStatsRow extends GameStatsIdentityRow, TeamOffensiveStatsRow {
+export interface TeamGameStatsRow extends GameStatsIdentityRow, TeamMetricRow {
   points: number;
   points_q1: number;
   points_q2: number;
@@ -331,7 +331,7 @@ export function playerGameStatsToRow(stats: PlayerGameStats): PlayerGameStatsRow
     team_id: stats.teamId,
     opponent_team_id: stats.opponentTeamId,
     player_id: stats.playerId,
-    ...offensiveStatsToRow(stats),
+    ...playerMetricsToRow(stats),
     games_played: stats.gamesPlayed,
     snaps: stats.snaps,
   };
@@ -342,7 +342,7 @@ export function teamGameStatsToRow(stats: TeamGameStats): TeamGameStatsRow {
     week: stats.week,
     team_id: stats.teamId,
     opponent_team_id: stats.opponentTeamId,
-    ...teamOffensiveStatsToRow(stats),
+    ...teamMetricsToRow(stats),
     points: stats.points,
     points_q1: stats.pointsQ1,
     points_q2: stats.pointsQ2,
@@ -359,7 +359,7 @@ export function parsePlayerGameStatsRow(value: unknown): PlayerGameStats {
     teamId: data.team_id,
     opponentTeamId: data.opponent_team_id,
     playerId: data.player_id,
-    ...offensiveStatsFromRow(data),
+    ...playerMetricsFromRow(data),
     gamesPlayed: data.games_played,
     snaps: data.snaps,
   });
@@ -371,7 +371,7 @@ export function parseTeamGameStatsRow(value: unknown): TeamGameStats {
     week: data.week,
     teamId: data.team_id,
     opponentTeamId: data.opponent_team_id,
-    ...teamOffensiveStatsFromRow(data),
+    ...teamMetricsFromRow(data),
     points: data.points,
     pointsQ1: data.points_q1,
     pointsQ2: data.points_q2,

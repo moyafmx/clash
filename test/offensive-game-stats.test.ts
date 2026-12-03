@@ -17,7 +17,7 @@ import {
   buildTurnoverSplitFixture,
   buildTwoRushFixture,
 } from './support/game-fixtures.ts';
-import { insertRow, withStoredGame } from './support/game-stats-db.ts';
+import { checkStatsRoundTrip, insertRow, withStoredGame } from './support/game-stats-db.ts';
 import { caseGame } from './support/play-cases.ts';
 
 test('completed passing action credits the passer and receiver and reconciles Team offense', () => {
@@ -131,36 +131,9 @@ test('ordinary rushes, kneels, incompletions, sacks, and interceptions retain th
       example.expected,
     );
     if (example.team) assert.partialDeepStrictEqual(stats.teams[0], example.team);
-    await checkSql(fixture);
+    await checkStatsRoundTrip(fixture);
   }
 });
-
-async function checkSql(fixture: ReturnType<typeof buildPlayTypeGameFixture>) {
-  await withStoredGame(fixture, async db => {
-    const expected = calculateGameStats(fixture);
-    const players = (
-      await db.runAndReadAll(readFileSync('database/calculate-player-game-stats.sql', 'utf8'))
-    ).getRowObjectsJson();
-    const teams = (
-      await db.runAndReadAll(readFileSync('database/calculate-team-game-stats.sql', 'utf8'))
-    ).getRowObjectsJson();
-    assert.deepEqual(players.map(parsePlayerGameStatsRow), expected.players);
-    assert.deepEqual(teams.map(parseTeamGameStatsRow), expected.teams);
-    for (const row of players)
-      await insertRow(db, 'fact_player_game_stats', { ...playerGameStatsToRow(parsePlayerGameStatsRow(row)) });
-    for (const row of teams)
-      await insertRow(db, 'fact_team_game_stats', { ...teamGameStatsToRow(parseTeamGameStatsRow(row)) });
-    const storedPlayers = (
-      await db.runAndReadAll('SELECT * FROM fact_player_game_stats ORDER BY player_id')
-    ).getRowObjectsJson();
-    assert.deepEqual(storedPlayers.map(parsePlayerGameStatsRow), expected.players);
-    assert.deepEqual(
-      JSON.parse(JSON.stringify(expected.players.map(playerGameStatsToRow))).map(parsePlayerGameStatsRow),
-      expected.players,
-    );
-    await checkStoredDatabase(db);
-  });
-}
 
 test('own recoveries continue offensive yards and touchdown families without extra attempts or receptions', async () => {
   const examples: {
@@ -218,7 +191,7 @@ test('own recoveries continue offensive yards and touchdown families without ext
       example.carrier,
     );
     if (example.team) assert.partialDeepStrictEqual(stats.teams[0], example.team);
-    await checkSql(fixture);
+    await checkStatsRoundTrip(fixture);
   }
   const fixture = buildPlayTypeGameFixture({
     game: caseGame,
@@ -246,7 +219,7 @@ test('own recoveries continue offensive yards and touchdown families without ext
     stats.players.find(p => p.playerId === 'pl1002'),
     { receivingYards: 52, receivingLong: 52, receptions: 0, targets: 0, receivingTouchdowns: 1, rushYards: 0 },
   );
-  await checkSql(fixture);
+  await checkStatsRoundTrip(fixture);
 });
 
 test('cancellation, conversions, and opponent returns do not inflate offensive production', async () => {
@@ -257,14 +230,14 @@ test('cancellation, conversions, and opponent returns do not inflate offensive p
     rushTouchdowns: 0,
     totalYards: 0,
   });
-  await checkSql(cancelled);
+  await checkStatsRoundTrip(cancelled);
   const conversion = buildClosingGameFixture({ conversion: 'twoPointConversion' });
   assert.partialDeepStrictEqual(calculateGameStats(conversion).teams[0], {
     rushAttempts: 1,
     rushYards: 80,
     rushTouchdowns: 1,
   });
-  await checkSql(conversion);
+  await checkStatsRoundTrip(conversion);
   const split = buildTurnoverSplitFixture();
   const stats = calculateGameStats(split);
   assert.partialDeepStrictEqual(stats.teams[0], {
@@ -281,7 +254,7 @@ test('cancellation, conversions, and opponent returns do not inflate offensive p
     rushYards: 0,
     totalYards: 0,
   });
-  await checkSql(split);
+  await checkStatsRoundTrip(split);
   const recovery = buildPlayTypeGameFixture({
     game: caseGame,
     playType: 'interception',
@@ -298,7 +271,7 @@ test('cancellation, conversions, and opponent returns do not inflate offensive p
     caseOptions: { eventYards: { 6: 6 }, namedRecoveryTackles: true },
   });
   assert.partialDeepStrictEqual(calculateGameStats(recovery).teams[1], { fumbles: 1, rushYards: 0, totalYards: 0 });
-  await checkSql(recovery);
+  await checkStatsRoundTrip(recovery);
 });
 
 test('Game longest combines movement within each action but never sums separate actions', async () => {
@@ -324,7 +297,7 @@ test('Game longest combines movement within each action but never sums separate 
       example.expected,
     );
     assert.partialDeepStrictEqual(stats.teams[0], example.expected);
-    await checkSql(example.fixture);
+    await checkStatsRoundTrip(example.fixture);
     assert.deepEqual(
       calculateGameStats({
         ...example.fixture,
@@ -354,7 +327,7 @@ test('incomplete depth, unnamed targets, and kick-travel distance never become o
     stats.players.reduce((n, p) => n + p.targets, 0),
     0,
   );
-  await checkSql(incomplete);
+  await checkStatsRoundTrip(incomplete);
   for (const example of [
     { playType: 'punt', branch: ['snap', 'punt', 'puntBlocked', 'puntRecovered', 'tackleInbounds'] },
     {
@@ -369,7 +342,7 @@ test('incomplete depth, unnamed targets, and kick-travel distance never become o
       rushLong: 0,
       totalYards: 0,
     });
-    await checkSql(fixture);
+    await checkStatsRoundTrip(fixture);
   }
 });
 
@@ -412,7 +385,7 @@ test('a later lost fumble belongs to its actual carrier while earlier passing cr
     { receivingYards: 5, receptions: 0, fumbles: 1, fumblesLost: 1 },
   );
   assert.partialDeepStrictEqual(stats.teams[0], { fumbles: 2, fumblesLost: 1, totalYards: 13, turnovers: 1 });
-  await checkSql(fixture);
+  await checkStatsRoundTrip(fixture);
   const negative = buildPlayTypeGameFixture({
     game: caseGame,
     playType: 'pass',
@@ -425,7 +398,7 @@ test('a later lost fumble belongs to its actual carrier while earlier passing cr
     negStats.players.find(p => p.playerId === 'pl1001'),
     { receivingYards: -2, receivingLong: -2 },
   );
-  await checkSql(negative);
+  await checkStatsRoundTrip(negative);
 });
 
 test('offensive properties preserve signed values and explicit unassigned credit through public row parsers', async () => {
@@ -438,9 +411,9 @@ test('offensive properties preserve signed values and explicit unassigned credit
   assert.deepEqual(parseTeamGameStatsRow(JSON.parse(JSON.stringify(row))), team);
   const player = stats.players[0];
   for (const change of [{ passAttempts: -1 }, { rushYards: 0.5 }, { receivingYards: null }, { passLong: null }])
-    assert.throws(() => parsePlayerGameStats({ ...player, ...change }), /Invalid offensive/);
+    assert.throws(() => parsePlayerGameStats({ ...player, ...change }), /Invalid game metric/);
   for (const change of [{ unassignedPassAttempts: -1 }, { unassignedRushLong: 0.5 }, { unassignedPassYards: null }])
-    assert.throws(() => parseTeamGameStats({ ...team, ...change }), /Invalid offensive/);
+    assert.throws(() => parseTeamGameStats({ ...team, ...change }), /Invalid game metric/);
   await withStoredGame(fixture, async db => {
     await insertRow(db, 'fact_team_game_stats', { ...row });
     await assert.rejects(checkStoredDatabase(db), /Game Stats/);

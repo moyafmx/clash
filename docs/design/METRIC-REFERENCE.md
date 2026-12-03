@@ -2,13 +2,13 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.2 | Draft | 2026/12/02 |
+| 0.3 | Draft | 2026/12/02 |
 
 This reference owns calculation formulas for Player Game Stats and Team Game Stats. Entity identity and relationships belong to the [conceptual model](CONCEPTUAL-MODEL.md); property names, storage, and constraints belong to the [logical model](LOGICAL-DATA-MODEL.md). Terms follow the [glossary](../../GLOSSARY.md).
 
 ## Implemented coverage
 
-Tickets 01 and 02 implement roster coverage, identity, provisional participation, Team scores, offensive production, and ball security. Returns, kicking, defense, penalties, advancement, Drives, and possession time will be added with their approved tickets. Their planned formulas are in the [feature specification](../../.scratch/game-stats/spec.md). Unimplemented metrics are not stored as placeholder zero columns.
+Tickets 01–03 implement roster coverage, identity, provisional participation, Team scores, offensive production, ball security, and returns. Kicking, defense, penalties, advancement, Drives, and possession time will be added with their approved tickets. Their planned formulas are in the [feature specification](../../.scratch/game-stats/spec.md). Unimplemented metrics are not stored as placeholder zero columns.
 
 ## Inputs and row coverage
 
@@ -59,7 +59,7 @@ Use passing, rushing, receiving, and returns. Own-Team recovery continues the or
 | `games_played` | `gamesPlayed` | 1 if any implemented counted numeric Player metric is nonzero; otherwise 0. Exclude identity and Week, this proxy itself, and pending snaps | Not stored |
 | `snaps` | `snaps` | null pending Players on Field | Not stored |
 
-The contribution proxy includes all implemented offensive Player metrics, including negative yardage and longest values. Numeric identity metadata never constitutes participation. A zero-net recovery contribution without any other statistic can still yield zero. The proxy remains provisional; later metric slices must include their new counted metrics in both implementations.
+The contribution proxy includes all implemented Player metrics, including negative yardage and longest values. Numeric identity metadata never constitutes participation. A zero-net recovery contribution without any other statistic can still yield zero. The proxy remains provisional; later metric slices must include their new counted metrics in both implementations.
 
 Future TODO: once Players on Field exists, replace the contribution proxy with participation in at least one Play and calculate snaps from actual snap participation. Cancelled action and Plays consuming no Clock time can still establish participation. Implementing this mechanism is out of scope here.
 
@@ -112,6 +112,45 @@ For every shared additive metric, the Team formula is the sum of Player credit p
 
 Recovery movement is already included in its family; never add it twice to total yards. Blocked-kick kicking-Team rushing advances are included, while opponent returns are excluded. Turnovers on downs are not part of `turnovers`.
 
+## Returns
+
+Only Recorded return action outside conversions counts. The initiating return Event starts the statistical action and names its first carrier as Main Player. A zero-yard recorded return is still an action. An own-Team recovery continues that action and category, crediting its Related Player's signed movement without another return count. An effective opponent possession change ends the category; an explicit subsequent `fumbleReturn` starts a fumble-return action. Stored continuation Plays preserve those possession boundaries rather than inventing an additional return for the previous carrier.
+
+For each shared additive return metric `x`, Team `x` is assigned Player credit plus explicit `unassigned_x`. Every return property listed below is shared with the Team. Each longest uses the maximum of qualifying credited Player and unassigned action distances, with null `unassigned_*_long` when no unassigned action exists. Current return grammar requires named carriers, so these examples retain zero unassigned sums and null unassigned longest values.
+
+| Metric | Player formula | Team formula |
+| --- | --- | --- |
+| `kick_returns` | Count `kickoffReturn` and `onsideKickReturn`, Main | Assigned sum + `unassigned_kick_returns` |
+| `kick_return_yards` | Sum kick-return Event Yards, Main, plus continuing own-Team recovery movement for its carrier | Assigned sum + `unassigned_kick_return_yards` |
+| `kick_return_touchdowns` | Count touchdowns scored by the Player in the continuing kick-return category | Assigned sum + `unassigned_kick_return_touchdowns` |
+| `kick_return_long` | Maximum of the Player's signed movement in one kick-return action across the Game | Maximum qualifying assigned and `unassigned_kick_return_long` distances |
+| `punt_returns` | Count `puntReturn`, Main, including opponent blocked-punt returns | Assigned sum + `unassigned_punt_returns` |
+| `punt_return_yards` | Sum punt-return Event Yards, Main, plus continuing own-Team recovery movement for its carrier | Assigned sum + `unassigned_punt_return_yards` |
+| `punt_return_touchdowns` | Count touchdowns scored by the Player in the continuing punt-return category | Assigned sum + `unassigned_punt_return_touchdowns` |
+| `punt_return_long` | Maximum of the Player's signed movement in one punt-return action across the Game | Maximum qualifying assigned and `unassigned_punt_return_long` distances |
+| `interception_return_yards` | Sum `interceptionReturn` Event Yards, Main, plus continuing own-Team recovery movement for its carrier | Assigned sum + `unassigned_interception_return_yards` |
+| `interception_return_touchdowns` | Count touchdowns scored by the Player in the continuing interception-return category | Assigned sum + `unassigned_interception_return_touchdowns` |
+| `interception_return_long` | Maximum of the Player's signed movement in one interception-return action across the Game | Maximum qualifying assigned and `unassigned_interception_return_long` distances |
+| `fumble_returns` | Count `fumbleReturn`, Main; recovery without a return action adds no count | Assigned sum + `unassigned_fumble_returns` |
+| `fumble_return_yards` | Sum fumble-return Event Yards, Main, plus continuing own-Team recovery movement for its carrier | Assigned sum + `unassigned_fumble_return_yards` |
+| `fumble_return_touchdowns` | Count touchdowns scored by the Player in the continuing fumble-return category | Assigned sum + `unassigned_fumble_return_touchdowns` |
+| `fumble_return_long` | Maximum of the Player's signed movement in one fumble-return action across the Game | Maximum qualifying assigned and `unassigned_fumble_return_long` distances |
+| `field_goal_returns` | Count `fieldGoalReturn`, Main, whether blocked or an unblocked miss | Assigned sum + `unassigned_field_goal_returns` |
+| `field_goal_return_yards` | Sum field-goal-return Event Yards, Main, plus continuing own-Team recovery movement for its carrier | Assigned sum + `unassigned_field_goal_return_yards` |
+| `field_goal_return_touchdowns` | Count touchdowns scored by the Player in the continuing field-goal-return category | Assigned sum + `unassigned_field_goal_return_touchdowns` |
+| `field_goal_return_long` | Maximum of the Player's signed movement in one field-goal-return action across the Game | Maximum qualifying assigned and `unassigned_field_goal_return_long` distances |
+
+### Return exceptions and worked examples
+
+- A Player returns 20 yards, fumbles, recovers, and gains another 5: one return, 25 yards, longest 25. If a teammate gains the last 5, their line has no additional return, 5 yards, and longest 5; the first carrier retains 20 yards and longest 20. Team longest follows the agreed maximum of Player values rather than combining different carriers.
+- A 20-yard interception return followed by a teammate's 35-yard recovery touchdown gives Team 55 return yards and longest 35. The teammate receives the return touchdown; neither receives a rushing or receiving touchdown.
+- A returner losing a fumble starts a continuation Fumble Play. A subsequent opponent `fumbleReturn` credits the new Team and family. It does not extend the former interception, kick, punt, or field-goal return. Even if the original offense regains the ball, this movement remains returns.
+- A recovery followed by a playerless ending without a return Event earns no return count. Kickoff touchbacks and punt fair catches likewise add no return. A recorded zero-yard return still counts where a return-count property exists.
+- Interception returns have the three specified movement/scoring properties; there is no separate `interception_returns` column. The defensive `interceptions` count belongs to its later ticket. A zero-yard interception return alone can therefore leave provisional games played at zero until defensive metrics are implemented.
+- Onside-kick returns share kickoff-return properties. Their Event grammar excludes fumbles; this feature does not broaden that grammar. Own-Team recovery rules apply where the underlying Play Type supports them.
+- Fair catches and kicking totals remain for ticket 04. Accepted conversion penalties remain for the penalty ticket. No return statistics come from Extra Point or Two Point Conversion action.
+- Opponent blocked-punt returns count as punt returns. Blocked and unblocked missed field goals share field-goal-return properties. Kicking-Team recovery without a recorded advance creates no return movement, and kick-travel distance is never used as return yards.
+
 ## Team scoring metrics
 
 Let `score(team, state)` select `home_score` for the home Team or `away_score` for the away Team. State order is Play identity, including final marker 999; it is independent of input array order and Clock value.
@@ -131,11 +170,12 @@ Exception for valid closing-sequence examples: existing fixture builders can rep
 
 ## Execution and verification
 
-The TypeScript entry point is `calculateGameStats`. The [Player SQL query](../../database/calculate-player-game-stats.sql) and [Team SQL query](../../database/calculate-team-game-stats.sql) calculate rows from source tables, independently of stored summary rows. They do not call TypeScript. The [completed-Game tests](../../test/game-stats.test.ts) compare expected results, execute SQL against in-memory DuckDB, and verify JSON and stored-row round trips. The stored-database audit permits Games without materialized summaries; if any summary exists for a Game, it requires both complete result sets to match their source Game and roster records.
+The TypeScript entry point is `calculateGameStats`. The [Player SQL query](../../database/calculate-player-game-stats.sql) and [Team SQL query](../../database/calculate-team-game-stats.sql) calculate rows from source tables, independently of stored summary rows. They do not call TypeScript. The [completed-Game tests](../../test/game-stats.test.ts), [offensive tests](../../test/offensive-game-stats.test.ts), and [return tests](../../test/return-game-stats.test.ts) compare expected results, execute SQL against in-memory DuckDB, and verify JSON and stored-row round trips. The stored-database audit permits Games without materialized summaries; if any summary exists for a Game, it requires both complete result sets to match their source Game and roster records.
 
 ## Appendix: Revision History
 
 | Version | Date | Summary of Changes |
 | --- | --- | --- |
+| 0.3 | 2026/12/02 | Implement five return families, recovery and turnover attribution, return counts and touchdowns, signed longest values, and explicit unassigned Team properties. |
 | 0.2 | 2026/12/02 | Implement offensive and ball-security formulas, explicit unassigned credit, signed longest, recovery-family rules, and derived Team metrics. |
 | 0.1 | 2026/12/02 | Define the shared statistical contract and ticket 01 roster, participation, and scoring formulas with TypeScript and SQL evidence. |
