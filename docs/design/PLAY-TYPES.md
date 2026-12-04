@@ -2,9 +2,9 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.68        | Draft  | 2026/12/04   |
+| 0.69        | Draft  | 2026/12/04   |
 
-This design follows the [glossary](../../GLOSSARY.md), [conceptual model](./CONCEPTUAL-MODEL.md), and [data-first approach](./01-A-data-first-approach-to-domain-modeling.md). It defines the confirmed Event sequences, participant assignments, Yard Gain conventions, and Drive grouping for eleven Play Types. Generation algorithms and probabilities remain deferred.
+This design follows the [glossary](../../GLOSSARY.md), [conceptual model](./CONCEPTUAL-MODEL.md), and [data-first approach](./01-A-data-first-approach-to-domain-modeling.md). It defines the confirmed Event sequences, participant assignments, Yard Gain conventions, and Drive grouping for each Play Type. Generation algorithms and probabilities remain deferred.
 
 ## Scope
 
@@ -601,7 +601,7 @@ The supported Foul Names and unnamed Team variants are defined in the [logical m
 
 ## Implementation boundary
 
-The eleven Play Types, their tables, penalty catalogue, and Drive grouping rules are confirmed. The model parsers, SQL, row mapping, completed-batch validation, and stored-database audit implement this contract.
+The Play Types, their tables, penalty catalogue, and Drive grouping rules are confirmed. The model parsers, SQL, row mapping, completed-batch validation, and stored-database audit implement this contract.
 
 The catalogue uses `rush` with kneel as a branch and includes `onsideKick`. Transition grouping is paired null; the [logical model](./LOGICAL-DATA-MODEL.md) contains the current representations. Completed validation accepts supplied situational facts for touchback awards and actual Field Goal distance; stored auditing reconstructs field-position context from Game States. Random generation, probabilities, and Play Sheet selection details remain deferred.
 
@@ -609,6 +609,7 @@ The catalogue uses `rush` with kneel as a branch and includes `onsideKick`. Tran
 
 | Version | Date | Summary of changes |
 | --- | --- | --- |
+| 0.69 | 2026/12/04 | Stop stating a fixed number of Play Types, since more may be added. |
 | 0.68 | 2026/12/04 | Rename foul category and foul type to Foul Name, the glossary term. |
 | 0.67 | 2026/12/03 | Merge `tackleOutbounds` into `playerOutbounds`, which names an optional opponent who forced the exit; drop the `tackleOutbounds` branch rows. |
 | 0.66 | 2026/12/03 | End blocked punts and Field Goals at the block: the opponent takes the ball at the punter's 15-yard or holder's 7-yard depth, or the kicking Team's 1-yard line. |

@@ -24,7 +24,7 @@ The methodology separates record design from the behavior that generates records
 
 The first milestone, initial data structure design, is complete. It establishes Team, Season, League, Player, Scheduled Game, Game, Play, Event, and Game State models across TypeScript, SQL, and JSON, with validation and persistence tests. Seed data and database tooling support the model. The glossary and model documents retain Draft status as the domain evolves.
 
-Simulation execution remains deferred, including Play Type generation, probability-based selection, Play Sheet selection, and Rulebook behavior. Eleven Play Types have recorded Event sequence rules and validated examples. These examples validate data representations without running a simulation.
+Simulation execution remains deferred, including Play Type generation, probability-based selection, Play Sheet selection, and Rulebook behavior. Each Play Type has recorded Event sequence rules and validated examples. These examples validate data representations without running a simulation.
 
 No production code stores Games yet. `npm run db:rebuild` loads only seed data. Tests write Game records through `test/support/stored-game.ts`, which runs the TypeScript and SQL checks on every write.
 
