@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import type { DuckDBConnection } from '@duckdb/node-api';
+import { checkOneGamePerTeamPerWeek } from './football-entities.ts';
 import { checkGameRecords, type GameRecords, type GameStatsCalculator, type GameStatsResult } from './game-records.ts';
 import {
   parseEventRow,
@@ -9,6 +10,7 @@ import {
   parsePlayerGameStatsRow,
   parsePlayerRow,
   parsePlayRow,
+  parseScheduledGameRow,
   parseTeamGameStatsRow,
 } from './rows.ts';
 
@@ -40,6 +42,7 @@ export async function checkStoredDatabaseStructure(connection: DuckDBConnection)
     return (await connection.runAndReadAll(`SELECT * FROM ${table}`)).getRowObjectsJson().map(parse);
   }
   const games = await rows('dim_games', parseGameRow);
+  checkOneGamePerTeamPerWeek(await rows('dim_scheduled_games', parseScheduledGameRow));
   const players = await rows('dim_players', parsePlayerRow);
   const plays = await rows('fact_plays', parsePlayRow);
   const events = await rows('fact_events', parseEventRow);
@@ -55,7 +58,7 @@ export async function checkStoredDatabaseStructure(connection: DuckDBConnection)
       plays: gamePlays,
       states: gameStates,
       events: events.filter(event => event.gameId === game.gameId),
-      players,
+      players: players.filter(player => player.seasonId === game.seasonId),
       periodSeconds: null,
       isComplete: gameStates.some(state => state.playId === 999),
       kickoffReceivingTeamIds: new Map(
@@ -71,26 +74,34 @@ export async function checkStoredDatabaseStructure(connection: DuckDBConnection)
       .sort((a, b) => a.teamId.localeCompare(b.teamId));
     if (storedPlayers.length || storedTeams.length) {
       if (!records.isComplete) throw new RangeError('Game Stats require a final Game State');
-      const roster = players
+      const roster = records.players
         .filter(player => player.teamId === game.homeTeamId || player.teamId === game.awayTeamId)
         .sort((a, b) => a.playerId.localeCompare(b.playerId));
       const identity = (teamId: GameStatsResult['teams'][number]['teamId']) => ({
         gameId: game.gameId,
+        leagueId: game.leagueId,
+        seasonId: game.seasonId,
         week: game.week,
         teamId,
         opponentTeamId: teamId === game.homeTeamId ? game.awayTeamId : game.homeTeamId,
       });
       const expectedPlayers = roster.map(player => ({ ...identity(player.teamId), playerId: player.playerId }));
       const expectedTeams = [game.homeTeamId, game.awayTeamId].sort().map(identity);
-      const identities = storedPlayers.map(({ gameId, week, teamId, opponentTeamId, playerId }) => ({
+      const identities = storedPlayers.map(
+        ({ gameId, leagueId, seasonId, week, teamId, opponentTeamId, playerId }) => ({
+          gameId,
+          leagueId,
+          seasonId,
+          week,
+          teamId,
+          opponentTeamId,
+          playerId,
+        }),
+      );
+      const teamIdentities = storedTeams.map(({ gameId, leagueId, seasonId, week, teamId, opponentTeamId }) => ({
         gameId,
-        week,
-        teamId,
-        opponentTeamId,
-        playerId,
-      }));
-      const teamIdentities = storedTeams.map(({ gameId, week, teamId, opponentTeamId }) => ({
-        gameId,
+        leagueId,
+        seasonId,
         week,
         teamId,
         opponentTeamId,

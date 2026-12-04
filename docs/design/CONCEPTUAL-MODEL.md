@@ -2,19 +2,34 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.28        | Draft  | 2026/12/03   |
+| 0.32        | Draft  | 2026/12/03   |
 
 This initial model describes the record of a football game. It uses the language in the [Clash glossary](../../GLOSSARY.md). Play Type scripts and Rulebook behavior are outside this model.
 
+## Season and League design
+
+- The 32 Teams are shared across all Seasons and Leagues.
+- A Season defines its available Players and their starting Teams and Base Ratings. A Player has identity within a Season. A later Season may have a different version of the same NFL Player, and Clash requires no persistent identity linking the versions.
+- A Season defines its schedule through Scheduled Games. Each Scheduled Game belongs to one Season and provides the Week, home Team, and away Team. A Team has at most one Scheduled Game in a Week.
+- Each League starts and ends in exactly one Season. A Season can supply the same Players and schedule to multiple Leagues. Future changes to Player state during simulation belong to that League. Each Player stays on the Team assigned by the Season for the duration of the League.
+- A Game belongs to one League and comes from a Scheduled Game in that League’s Season. Plays, Events, Game States, Player Game Stats, and Team Game Stats belong to that Game.
+
+A League has at most one Game per Scheduled Game. The schedule provides upcoming matchups, and a Game is created when simulation starts. Retrying a failed simulation uses the same Game identity. A League’s starting Player data and schedule stay stable once the League starts. Retained test Games follow the same relationships, including when a custom Season’s schedule has only one matchup.
+
+See [ADR-0005](../adr/0005-leagues-simulate-one-season.md) for the scope of a League.
+
 ## Entities and identity
 
-Each Team, Player, Game, Play, Event, Game State, Player Game Stats, and Team Game Stats has its own identity. Correcting its details does not make it a different entity. This model does not prescribe an ID format or storage scheme.
+Each Team, Season, League, Player, Scheduled Game, Game, Play, Event, Game State, Player Game Stats, and Team Game Stats has its own identity. Correcting its details does not make it a different entity. This model does not prescribe an ID format or storage scheme.
 
 | Entity | Attributes and references |
 |---|---|
 | **Team** | `teamId`; `teamCode`; `teamName`; `region`. |
-| **Player** | `playerId`; `playerName`; `teamId` of the current Team; Detailed Position, which determines Player Position and Player Unit; age; injury status; Base Ratings. |
-| **Game** | `gameId`; `seasonId` of its Season; `week` in that Season; `homeTeamId` and `awayTeamId` for the two participating Teams. |
+| **Season** | `seasonId`. |
+| **League** | `leagueId`; `seasonId` of its Season. |
+| **Player** | `playerId` within its Season; `playerName`; `teamId` of the current Team; Detailed Position, which determines Player Position and Player Unit; age; injury status; Base Ratings. |
+| **Scheduled Game** | `scheduledGameId` within its Season; Week and two participating Teams. |
+| **Game** | `gameId`; a League and a Scheduled Game in that League’s Season. |
 | **Play** | Composite identity `(gameId, playId)`; optional `driveNumber` grouping and `playOrder` within the group; `playType`; `playDurationSeconds`; `clockRunStopAfterPlay` (running, stopped, or expired); Possession Team; optional Main Player, Related Player and its Team, and Yard Gain. |
 | **Event** | Composite identity `(gameId, playId, eventId)`; `eventName`; `eventOrder` in its Play; optional `eventDetails` qualifier; `isRecorded` result status. Possession Team; optional Main Player, Related Player and its Team, and Event Yards; Play Start and Play End markers. |
 | **Game State** | Composite identity: its Game and Play (or the reserved final-state marker); state sequence matching the Play number; home and away Teams, scores, possession, down, Yards To Down, Yards To Goal, Period, remaining Clock seconds and running/stopped/expired status, and timeouts. |
@@ -29,24 +44,22 @@ A Team has two identifiers, `teamId` and `teamCode`; each is unique and never ch
 
 A Team's `teamName` excludes its geographic `region`. Every Team has a nonblank `teamName` and `region`, with surrounding whitespace removed. Team names are unique without regard to capitalization; multiple Teams may share a region. Neither field has a specified maximum length.
 
-Season is not yet an entity: every Game records the name of its Season, and `seasonId` is named as an identity so that it can later be referenced by other entities. A Season modeled after an NFL Season is named by that season's starting year; any other Season, such as a test Season, is named by a label. A Week is a Game's numbered round within its Season. Only regular-season Weeks are modeled.
-
-Teams and Players do not yet depend on a Season. A Game in any Season uses the current Players of its Teams; Players are expected to gain a Season later.
+A Season modeled after an NFL Season is named by that season’s starting year. A custom Season is named by a label. Only regular-season Weeks are modeled.
 
 A Play's type classifies its action, effective turnover, penalty, or scoring context. A QB scramble after a dropback is Rush; sacks and own-recovered dropback fumbles remain Pass. An effective interception or lost fumble reclassifies the original action as Interception or Fumble. A subsequent lost fumble during a return starts a separate continuation Fumble Play at the fumble Event. Two Point Conversion retains its conversion classification, terminates an interception as a failed attempt without a defensive return, and excludes fumbles. Play Type is not an entity in this model; generation scripts are maintained and versioned in code.
 
 ## Relationships and cardinalities
 
-- A Team has zero or more Players, its Team Roster; each Player belongs to exactly one Team at a time. A change of Team does not change the Player's identity.
+- In a Season, a Team has zero or more Players in its Team Roster. Each Player belongs to exactly one Team in that Season.
 - A Game has exactly two Teams; each Drive is assigned to one of those teams.
-- Every Game belongs to exactly one Season and one Week of that Season. Within a Season, a Team plays at most one Game per Week; a Week without a Game is that Team's bye.
+- A Team has a bye in a Week when the Season has no Scheduled Game for it.
 - A Game has zero or more ordered Plays; each Play belongs to exactly one Game.
 - Drive is an optional grouping property of Play, not an entity. Plays in the same Game can share a drive number to form a Drive. Transition Plays belong to no Drive and have no order within a Drive. Play numbers include all Plays and are consecutive from 1 within a Game; Drive numbers count only actual Drives, and Play order is consecutive from 1 within each Drive. All Plays in a Drive have the same starting Possession Team. Continuation Fumble and post-turnover enforcement Plays belong to no Drive; a tack-on Penalty without a turnover stays in the existing Drive and takes the next order.
 - A Play has one or more ordered Events; each Event belongs to exactly one Play. Event identity stays stable independently of ordering; IDs may have gaps, while Event order is unique and consecutive from 1 within a Play. Plays and their Events are normally recorded together and cardinality is validated over the complete batch.
 - Each Play has exactly one Initial Game State, and each Initial Game State is associated with exactly one Play. It belongs to the same Game as the Play.
 - Every Game State belongs to exactly one Game. An incomplete Game has no final Game State; a completed Game has exactly one final Game State. The final Game State has no associated Play.
 
-A completed Game's generated statistical summaries contain one Player Game Stats for every Player in either participating Team Roster, including unavailable and nonparticipating Players, and exactly two Team Game Stats. Each summary belongs to its Game and identifies its Team and opponent. Calculations use current membership, assumed unchanged throughout a Season. Materialized summaries may be absent until calculated; an incomplete Game has none.
+A completed Game's generated statistical summaries contain one Player Game Stats for every Player in either participating Team Roster, including unavailable and nonparticipating Players, and exactly two Team Game Stats. Each summary belongs to its Game and identifies its Team and opponent. Calculations use the participating Team Rosters for the Game’s Season. Materialized summaries may be absent until calculated; an incomplete Game has none.
 
 The final Game State retains possession and field position, has no Down or Yards To Down, and has an expired Clock with zero seconds remaining except that OT may end with a stopped Clock and time remaining. Its Clock equals the last Play’s ending Clock; completion consumes no additional time. Down and Yards To Down are also absent for Kickoff, Onside Kick, and conversion Plays. Initial Game States have positive Clock time except eligible zero-clock Conversions following an expiring touchdown.
 
@@ -105,6 +118,10 @@ The Rulebook decides whether the Game ends after the touchdown or a Conversion i
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.32 | 2026/12/03 | Integrate Season and League into the entity identities and relationships. |
+| 0.31 | 2026/12/03 | Define fixed Team assignments, Game retry identity, and first implementation scope. |
+| 0.30 | 2026/12/03 | Define Game creation, one Game per League and Scheduled Game, stable starting data, and test Games. |
+| 0.29 | 2026/12/03 | Record the agreed Season, League, Player, and Scheduled Game relationships. |
 | 0.28 | 2026/12/03 | End blocked punts and Field Goals at the block. |
 | 0.27 | 2026/12/03 | Exclude fumbles from Two Point Conversion. |
 | 0.26 | 2026/12/02 | Classify recovery statistics by continuing action family and link offensive summary rules. |

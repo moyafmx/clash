@@ -5,6 +5,8 @@ import { caseGame, casePlayers, makePlayCase } from './support/play-cases.ts';
 
 function penaltyEvent(name: string, order: number, details: string | null, yards: number | null) {
   return parseEvent({
+    leagueId: caseGame.leagueId,
+    seasonId: caseGame.seasonId,
     gameId: caseGame.gameId,
     playId: 1,
     eventId: 200 + order,

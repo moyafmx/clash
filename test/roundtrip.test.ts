@@ -4,7 +4,16 @@ import { test } from 'node:test';
 import type { DuckDBValue } from '@duckdb/node-api';
 import { DuckDBInstance } from '@duckdb/node-api';
 import { checkOneGamePerTeamPerWeek, parseGame, parsePlayer, parseTeam, ratingKeys } from '../src/football-entities.ts';
-import { gameToRow, parseGameRow, parsePlayerRow, parseTeamRow, playerToRow, teamToRow } from '../src/rows.ts';
+import {
+  gameToRow,
+  parseGameRow,
+  parsePlayerRow,
+  parseScheduledGameRow,
+  parseTeamRow,
+  playerToRow,
+  scheduledGameToRow,
+  teamToRow,
+} from '../src/rows.ts';
 
 type Row = Record<string, unknown>;
 
@@ -36,10 +45,12 @@ async function throughDuckDb(tables: [table: string, rows: object[]][]): Promise
   }
 }
 
-test('Team, Game, and Player survive a JSON and DuckDB round trip', async () => {
+test('Team, Scheduled Game, Game, and Player survive a JSON and DuckDB round trip', async () => {
   const home = parseTeam({ teamId: 'CLE', teamCode: 'tm01', teamName: ' Browns ', region: ' Cleveland ' });
   const away = parseTeam({ teamId: 'NE', teamCode: 'tm02', teamName: 'Patriots', region: 'New England' });
   const game = parseGame({
+    leagueId: 'TEST',
+    scheduledGameId: 'gm0001',
     gameId: 'gm0001',
     seasonId: 'TEST',
     week: 18,
@@ -47,6 +58,7 @@ test('Team, Game, and Player survive a JSON and DuckDB round trip', async () => 
     awayTeamId: away.teamId,
   });
   const player = parsePlayer({
+    seasonId: 'TEST',
     playerId: 'pl1000',
     playerName: 'Example Player',
     teamId: home.teamId,
@@ -59,61 +71,74 @@ test('Team, Game, and Player survive a JSON and DuckDB round trip', async () => 
   });
   const output = await throughDuckDb([
     ['dim_teams', [teamToRow(home), teamToRow(away)]],
+    ['dim_seasons', [{ season_id: game.seasonId }]],
+    ['dim_leagues', [{ league_id: game.leagueId, season_id: game.seasonId }]],
+    ['dim_scheduled_games', [scheduledGameToRow(game)]],
     ['dim_games', [gameToRow(game)]],
     ['dim_players', [playerToRow(player)]],
   ]);
   assert.deepEqual(output.dim_teams.map(parseTeamRow), [home, away]);
   assert.deepEqual(output.dim_games.map(parseGameRow), [game]);
+  assert.deepEqual(output.dim_scheduled_games.map(parseScheduledGameRow).map(scheduledGameToRow), [
+    scheduledGameToRow(game),
+  ]);
   assert.deepEqual(output.dim_players.map(parsePlayerRow), [player]);
 });
 
-test('the database rejects invalid Season and Week values and a second home or away Game in a Week', async () => {
+test('the database rejects invalid Seasons and duplicate home or away Scheduled Games', async () => {
   const teams = ['CLE', 'NE', 'KC'].map((teamId, index) => ({
     team_id: teamId,
     team_code: `tm0${index + 1}`,
     team_name: `Team ${teamId}`,
     region: `Region ${teamId}`,
   }));
-  const game = { game_id: 'gm0001', season_id: '2026', week: 1, home_team_id: 'CLE', away_team_id: 'NE' };
+  const game = { scheduled_game_id: 'gm0001', season_id: '2026', week: 1, home_team_id: 'CLE', away_team_id: 'NE' };
   const load = (games: object[]) =>
     throughDuckDb([
       ['dim_teams', teams],
-      ['dim_games', games],
+      ['dim_seasons', [{ season_id: '2026' }]],
+      ['dim_scheduled_games', games],
     ]);
-  await load([game, { ...game, game_id: 'gm0002', home_team_id: 'KC', away_team_id: 'CLE' }]);
-  for (const bad of [{ season_id: 'test' }, { season_id: 'A'.repeat(21) }, { week: 0 }, { week: 19 }])
+  for (const season_id of ['test', 'A'.repeat(21)])
+    await assert.rejects(throughDuckDb([['dim_seasons', [{ season_id }]]]), /Constraint Error/);
+  for (const bad of [{ season_id: 'UNKNOWN' }, { week: 0 }, { week: 19 }])
     await assert.rejects(load([{ ...game, ...bad }]), /Constraint Error/);
-  await assert.rejects(load([game, { ...game, game_id: 'gm0002', away_team_id: 'KC' }]), /Constraint Error/);
-  await assert.rejects(load([game, { ...game, game_id: 'gm0002', home_team_id: 'KC' }]), /Constraint Error/);
+  await assert.rejects(load([game, { ...game, scheduled_game_id: 'gm0002', away_team_id: 'KC' }]), /Constraint Error/);
+  await assert.rejects(load([game, { ...game, scheduled_game_id: 'gm0002', home_team_id: 'KC' }]), /Constraint Error/);
 });
 
-test('every seeded Team, Player, and Game loads with resolved references', async () => {
+function readScheduleSeed() {
+  const rows: Array<Row & { game_id: string }> = JSON.parse(readFileSync('data/games.json', 'utf8'));
+  return rows.map(({ game_id, ...row }) => parseScheduledGameRow({ ...row, scheduled_game_id: game_id }));
+}
+
+test('every seeded Team, Player, and Scheduled Game loads with resolved references', async () => {
   const teamRows: Row[] = JSON.parse(readFileSync('data/teams.json', 'utf8'));
   const playerRows: Row[] = JSON.parse(readFileSync('data/players.json', 'utf8'));
-  const gameRows: Row[] = JSON.parse(readFileSync('data/games.json', 'utf8'));
   // References hold the legible team ID, never a former tm-format code.
   assert.deepEqual(
     playerRows.filter(row => /^tm/.test(String(row.team_id))),
     [],
   );
   const teams = teamRows.map(parseTeamRow);
-  const players = playerRows.map(parsePlayerRow);
-  const games = gameRows.map(parseGameRow);
+  const players = playerRows.map(row => parsePlayerRow({ ...row, season_id: '2026' }));
+  const games = readScheduleSeed();
   checkOneGamePerTeamPerWeek(games);
   assert.equal(teams.length, 32);
   assert.ok(players.length > 0);
   const output = await throughDuckDb([
     ['dim_teams', teams.map(teamToRow)],
+    ['dim_seasons', [{ season_id: '2026' }]],
     ['dim_players', players.map(playerToRow)],
-    ['dim_games', games.map(gameToRow)],
+    ['dim_scheduled_games', games.map(scheduledGameToRow)],
   ]);
   assert.equal(output.dim_teams.length, 32);
   assert.equal(output.dim_players.length, players.length);
-  assert.deepEqual(output.dim_games.map(parseGameRow), games);
+  assert.deepEqual(output.dim_scheduled_games.map(parseScheduledGameRow), games);
 });
 
 test('the 2026 Season has 18 Weeks in which every Team plays 17 Games and has one bye', () => {
-  const games = (JSON.parse(readFileSync('data/games.json', 'utf8')) as Row[]).map(parseGameRow);
+  const games = readScheduleSeed();
   const season = games.filter(game => game.seasonId === '2026');
   assert.equal(season.length, 272);
   const teamIds = (JSON.parse(readFileSync('data/teams.json', 'utf8')) as Row[]).map(row => row.team_id);

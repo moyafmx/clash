@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseEvent } from '../src/football-entities.ts';
+import { parseEvent, parseGame } from '../src/football-entities.ts';
 import { eventToRow, parseEventRow } from '../src/rows.ts';
+import { insertStoredGame } from './support/stored-game.ts';
 
 const input = {
+  leagueId: 'TEST',
+  seasonId: 'TEST',
   gameId: 'gm0001',
   playId: 1,
   eventId: 1,
@@ -85,6 +88,8 @@ test('outcome Play types round-trip independently of action selection', async ()
   const { parsePlayRow, playToRow } = await import('../src/rows.ts');
   const base = {
     gameId: 'gm0001',
+    leagueId: 'TEST',
+    seasonId: 'TEST',
     playId: 1,
     driveNumber: 1,
     playOrder: 1,
@@ -114,9 +119,20 @@ test('DuckDB stores explicit penalty metadata and rejects mismatched qualifiers'
     await connection.run(
       "INSERT INTO dim_teams VALUES ('CLE','tm01','Browns','Cleveland'),('NE','tm02','Patriots','New England')",
     );
-    await connection.run("INSERT INTO dim_games VALUES ('gm0001','TEST',1,'CLE','NE')");
+    await insertStoredGame(
+      connection,
+      parseGame({
+        gameId: 'gm0001',
+        leagueId: 'TEST',
+        seasonId: 'TEST',
+        scheduledGameId: 'gm0001',
+        week: 1,
+        homeTeamId: 'CLE',
+        awayTeamId: 'NE',
+      }),
+    );
     await connection.run(
-      "INSERT INTO fact_plays VALUES ('gm0001',1,1,1,'penalty',0,'stopped','CLE',NULL,NULL,NULL,-10)",
+      "INSERT INTO fact_plays VALUES ('gm0001','TEST','TEST',1,1,1,'penalty',0,'stopped','CLE',NULL,NULL,NULL,-10)",
     );
     const row = eventToRow(parseEvent(input));
     const insert = async (value: Record<string, string | number | boolean | null>) =>
@@ -154,16 +170,27 @@ test('stored copied Initial Game States are allowed only for proven continuation
     await connection.run(
       "INSERT INTO dim_teams VALUES ('CLE','tm01','Browns','Cleveland'),('NE','tm02','Patriots','New England')",
     );
-    await connection.run("INSERT INTO dim_games VALUES ('gm0001','TEST',1,'CLE','NE')");
-    await connection.run(
-      "INSERT INTO fact_plays VALUES ('gm0001',1,1,1,'interception',8,'running','CLE',NULL,NULL,NULL,-5),('gm0001',2,NULL,NULL,'fumble',3,'stopped','NE',NULL,NULL,NULL,-7)",
+    await insertStoredGame(
+      connection,
+      parseGame({
+        gameId: 'gm0001',
+        leagueId: 'TEST',
+        seasonId: 'TEST',
+        scheduledGameId: 'gm0001',
+        week: 1,
+        homeTeamId: 'CLE',
+        awayTeamId: 'NE',
+      }),
     );
     await connection.run(
-      "INSERT INTO fact_game_states VALUES ('gm0001',1,1,'CLE','NE','CLE',0,0,3,3,1,10,70,'Q1',600,'stopped'),('gm0001',2,2,'CLE','NE','CLE',0,0,3,3,1,10,70,'Q1',600,'stopped')",
+      "INSERT INTO fact_plays VALUES ('gm0001','TEST','TEST',1,1,1,'interception',8,'running','CLE',NULL,NULL,NULL,-5),('gm0001','TEST','TEST',2,NULL,NULL,'fumble',3,'stopped','NE',NULL,NULL,NULL,-7)",
+    );
+    await connection.run(
+      "INSERT INTO fact_game_states VALUES ('gm0001','TEST','TEST',1,1,'CLE','NE','CLE',0,0,3,3,1,10,70,'Q1',600,'stopped'),('gm0001','TEST','TEST',2,2,'CLE','NE','CLE',0,0,3,3,1,10,70,'Q1',600,'stopped')",
     );
     await assert.rejects(checkStoredPlayStates(connection), /possession_mismatch/);
     await connection.run(
-      "INSERT INTO fact_events (game_id,play_id,event_id,event_order,event_name,is_play_start,is_play_end,possession_team_id,event_yards,event_details,is_recorded) VALUES ('gm0001',1,9,1,'interceptionReturn',TRUE,TRUE,'NE',20,NULL,TRUE),('gm0001',2,1,1,'fumble',TRUE,TRUE,'NE',NULL,NULL,TRUE)",
+      "INSERT INTO fact_events (game_id,league_id,season_id,play_id,event_id,event_order,event_name,is_play_start,is_play_end,possession_team_id,event_yards,event_details,is_recorded) VALUES ('gm0001','TEST','TEST',1,9,1,'interceptionReturn',TRUE,TRUE,'NE',20,NULL,TRUE),('gm0001','TEST','TEST',2,1,1,'fumble',TRUE,TRUE,'NE',NULL,NULL,TRUE)",
     );
     await checkStoredPlayStates(connection);
     await connection.run('UPDATE fact_game_states SET yards_to_goal=69 WHERE play_id=2');
@@ -196,12 +223,24 @@ test('DuckDB distinguishes unnamed Team fouls from named Player fouls', async ()
     await connection.run(
       "INSERT INTO dim_teams VALUES ('CLE','tm01','Browns','Cleveland'),('NE','tm02','Patriots','New England')",
     );
-    await connection.run("INSERT INTO dim_games VALUES ('gm0001','TEST',1,'CLE','NE')");
+    await insertStoredGame(
+      connection,
+      parseGame({
+        gameId: 'gm0001',
+        leagueId: 'TEST',
+        seasonId: 'TEST',
+        scheduledGameId: 'gm0001',
+        week: 1,
+        homeTeamId: 'CLE',
+        awayTeamId: 'NE',
+      }),
+    );
     for (const [playerId, teamId] of [
       ['pl1000', 'CLE'],
       ['pl1001', 'NE'],
     ]) {
       const player = parsePlayer({
+        seasonId: 'TEST',
         playerId,
         teamId,
         playerName: playerId,
@@ -215,7 +254,7 @@ test('DuckDB distinguishes unnamed Team fouls from named Player fouls', async ()
       await insert('dim_players', { ...playerToRow(player) });
     }
     await connection.run(
-      "INSERT INTO fact_plays VALUES ('gm0001',1,1,1,'penalty',0,'stopped','CLE',NULL,NULL,NULL,-10)",
+      "INSERT INTO fact_plays VALUES ('gm0001','TEST','TEST',1,1,1,'penalty',0,'stopped','CLE',NULL,NULL,NULL,-10)",
     );
     const flag = eventToRow(
       parseEvent({ ...input, eventName: 'flag', eventDetails: 'holding', eventYards: null, mainPlayerId: 'pl1000' }),

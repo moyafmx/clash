@@ -3,7 +3,9 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { DuckDBConnection } from '@duckdb/node-api';
 import { DuckDBInstance } from '@duckdb/node-api';
+import { parseGame } from '../src/football-entities.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
+import { insertStoredGame } from './support/stored-game.ts';
 
 async function withDb(run: (connection: DuckDBConnection) => Promise<void>): Promise<void> {
   const instance = await DuckDBInstance.create(':memory:');
@@ -13,7 +15,30 @@ async function withDb(run: (connection: DuckDBConnection) => Promise<void>): Pro
     await connection.run(
       "INSERT INTO dim_teams VALUES ('CLE','tm01','Browns','Cleveland'),('NE','tm02','Patriots','New England'),('KC','tm03','Chiefs','Kansas City')",
     );
-    await connection.run("INSERT INTO dim_games VALUES ('gm0001','TEST',1,'CLE','NE'),('gm0002','TEST',2,'CLE','NE')");
+    await insertStoredGame(
+      connection,
+      parseGame({
+        gameId: 'gm0001',
+        leagueId: 'TEST',
+        seasonId: 'TEST',
+        scheduledGameId: 'gm0001',
+        week: 1,
+        homeTeamId: 'CLE',
+        awayTeamId: 'NE',
+      }),
+    );
+    await insertStoredGame(
+      connection,
+      parseGame({
+        gameId: 'gm0002',
+        leagueId: 'TEST',
+        seasonId: 'TEST',
+        scheduledGameId: 'gm0002',
+        week: 2,
+        homeTeamId: 'CLE',
+        awayTeamId: 'NE',
+      }),
+    );
     await run(connection);
   } finally {
     connection.closeSync();
@@ -37,6 +62,8 @@ import { buildClosingGameFixture, checkClosingGameFixture } from './support/game
 
 const row = {
   game_id: 'gm0001',
+  league_id: 'TEST',
+  season_id: 'TEST',
   play_id: 1,
   game_state_sequence: 1,
   home_team_id: 'CLE',
@@ -129,6 +156,8 @@ test('SQL rejects invalid Game State values including partial null pairs', async
 });
 
 const initialInput = {
+  leagueId: 'TEST',
+  seasonId: 'TEST',
   gameId: 'gm0001',
   playId: 1,
   gameStateSequence: 1,
@@ -146,7 +175,7 @@ const initialInput = {
   clockSecondsRemaining: 900,
   clockRunStopStatus: 'stopped',
 };
-test('maps all sixteen fields and rejects malformed rows while preserving explicit nulls', () => {
+test('maps all Game State fields and rejects malformed rows while preserving explicit nulls', () => {
   assert.deepEqual(gameStateToRow(parseGameState(initialInput)), row);
   assert.deepEqual(parseGameStateRow(row), parseGameState(initialInput));
   assert.deepEqual(gameStateToRow(parseGameStateRow(final)), final);
@@ -209,7 +238,7 @@ test('initial, kickoff, conversion, and final states survive DuckDB and JSON wit
       const jsonRows: unknown[] = JSON.parse(text);
       const restored = jsonRows.map(parseGameStateRow);
       assert.deepEqual(restored, states);
-      assert.ok(rows.every(value => Object.keys(value).length === 16));
+      assert.ok(rows.every(value => Object.keys(value).length === 18));
       const restoredPlays = (await connection.runAndReadAll('SELECT * FROM fact_plays ORDER BY play_id'))
         .getRowObjectsJson()
         .map(parsePlayRow);
@@ -262,14 +291,18 @@ test('SQL validates both directions of the one-to-one relationship using the ful
     // Final states have no Play and must not be reported as orphans.
     await insert(connection, final);
     await checkStoredPlayStates(connection);
-    await connection.run("INSERT INTO fact_plays VALUES ('gm0001',1,1,1,'rush',6,'running','CLE',NULL,NULL,NULL,NULL)");
+    await connection.run(
+      "INSERT INTO fact_plays VALUES ('gm0001','TEST','TEST',1,1,1,'rush',6,'running','CLE',NULL,NULL,NULL,NULL)",
+    );
     await assert.rejects(checkStoredPlayStates(connection), /gm0001.*1.*missing_initial_game_state/);
     await insert(connection, row);
     await checkStoredPlayStates(connection);
     await insert(connection, { ...row, play_id: 2, game_state_sequence: 2 });
     await assert.rejects(checkStoredPlayStates(connection), /gm0001.*2.*missing_play/);
     await connection.run("DELETE FROM fact_game_states WHERE game_id='gm0001' AND play_id=2");
-    await connection.run("INSERT INTO fact_plays VALUES ('gm0002',1,1,1,'rush',6,'running','CLE',NULL,NULL,NULL,NULL)");
+    await connection.run(
+      "INSERT INTO fact_plays VALUES ('gm0002','TEST','TEST',1,1,1,'rush',6,'running','CLE',NULL,NULL,NULL,NULL)",
+    );
     await assert.rejects(checkStoredPlayStates(connection), /gm0002.*1.*missing_initial_game_state/);
     await insert(connection, { ...row, game_id: 'gm0002' });
     await checkStoredPlayStates(connection);
@@ -277,7 +310,9 @@ test('SQL validates both directions of the one-to-one relationship using the ful
     await assert.rejects(insert(connection, row), /Constraint Error/);
     await assert.rejects(insert(connection, final), /Constraint Error/);
     await assert.rejects(
-      connection.run("INSERT INTO fact_plays VALUES ('gm0001',1,1,1,'rush',6,'running','CLE',NULL,NULL,NULL,NULL)"),
+      connection.run(
+        "INSERT INTO fact_plays VALUES ('gm0001','TEST','TEST',1,1,1,'rush',6,'running','CLE',NULL,NULL,NULL,NULL)",
+      ),
       /Constraint Error/,
     );
     // Matching counts in different Games do not constitute a relationship.

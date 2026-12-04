@@ -1,6 +1,6 @@
 {
   "baseline": "5332677a3e3c622af8033debb92ffbb549051228",
-  "schemaSha256": "ea6d4f44a6fc5d27db61e33ebf1a59f17aaac5fd78fbad1275c3022d3773e0b8",
+  "schemaSha256": "f7c5a913910ed6aca16495b22b1a8f72c113ca96400c0aaf0f93d9b7d8d6dd10",
   "signedMetrics": [
     "passYards",
     "passLong",
@@ -27,6 +27,8 @@
   ],
   "player": {
     "game_id": "gm0001",
+    "league_id": "TEST",
+    "season_id": "TEST",
     "player_id": "pl1000",
     "week": 1,
     "team_id": "CLE",
@@ -108,6 +110,8 @@
   },
   "team": {
     "game_id": "gm0001",
+    "league_id": "TEST",
+    "season_id": "TEST",
     "team_id": "CLE",
     "week": 1,
     "opponent_team_id": "NE",

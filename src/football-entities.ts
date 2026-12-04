@@ -7,6 +7,8 @@ import { checkPenaltyGroups, checkPlayType, isContinuationFumble } from './play-
 export type TeamId = string & { readonly __brand: 'TeamId' };
 export type TeamCode = string & { readonly __brand: 'TeamCode' };
 export type GameId = string & { readonly __brand: 'GameId' };
+export type LeagueId = string & { readonly __brand: 'LeagueId' };
+export type ScheduledGameId = string & { readonly __brand: 'ScheduledGameId' };
 export type SeasonId = string & { readonly __brand: 'SeasonId' };
 export type Week = number & { readonly __brand: 'Week' };
 export type PlayerId = string & { readonly __brand: 'PlayerId' };
@@ -19,13 +21,19 @@ export interface Team {
   teamName: string;
   region: string;
 }
-export interface Game {
-  gameId: GameId;
+export interface ScheduledGame {
+  scheduledGameId: ScheduledGameId;
   seasonId: SeasonId;
   week: Week;
   homeTeamId: TeamId;
   awayTeamId: TeamId;
 }
+export interface Game extends ScheduledGame {
+  gameId: GameId;
+  leagueId: LeagueId;
+}
+type GameIdentity = Pick<Game, 'gameId' | 'leagueId' | 'seasonId'>;
+
 export type PlayerPosition =
   | { position: 'QB'; detailedPosition: 'QB'; playerUnit: 'offense' }
   | { position: 'RB'; detailedPosition: 'RB'; playerUnit: 'offense' }
@@ -62,6 +70,7 @@ export interface BaseRatings {
 }
 export interface PlayerFields {
   playerId: PlayerId;
+  seasonId: SeasonId;
   playerName: string;
   teamId: TeamId;
   age: PlayerAge;
@@ -109,6 +118,20 @@ function isGameId(value: unknown): value is GameId {
 function isSeasonId(value: unknown): value is SeasonId {
   return typeof value === 'string' && value.length <= 20 && /^[A-Z0-9][A-Z0-9-]*$/.test(value);
 }
+function isLeagueId(value: unknown): value is LeagueId {
+  return isSeasonId(value);
+}
+function isScheduledGameId(value: unknown): value is ScheduledGameId {
+  return isGameId(value);
+}
+function parseGameIdentity(value: Record<string, unknown>): GameIdentity {
+  if (!isGameId(value.gameId) || !isLeagueId(value.leagueId) || !isSeasonId(value.seasonId))
+    throw new TypeError('Invalid Game identity');
+  return { gameId: value.gameId, leagueId: value.leagueId, seasonId: value.seasonId };
+}
+function sameGame(a: GameIdentity, b: GameIdentity): boolean {
+  return a.gameId === b.gameId && a.leagueId === b.leagueId && a.seasonId === b.seasonId;
+}
 function isWeek(value: unknown): value is Week {
   return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 18;
 }
@@ -150,43 +173,48 @@ export function parseTeam(value: unknown): Team {
   if (!teamName || !region) throw new TypeError('Invalid Team');
   return { teamId: value.teamId, teamCode: value.teamCode, teamName, region };
 }
-export function parseGame(value: unknown): Game {
+export function parseScheduledGame(value: unknown): ScheduledGame {
   if (
     !isRecord(value) ||
-    !isGameId(value.gameId) ||
+    !isScheduledGameId(value.scheduledGameId) ||
     !isSeasonId(value.seasonId) ||
     !isWeek(value.week) ||
     !isTeamId(value.homeTeamId) ||
     !isTeamId(value.awayTeamId) ||
     value.homeTeamId === value.awayTeamId
   )
-    throw new TypeError('Invalid Game');
+    throw new TypeError('Invalid Scheduled Game');
   return {
-    gameId: value.gameId,
+    scheduledGameId: value.scheduledGameId,
     seasonId: value.seasonId,
     week: value.week,
     homeTeamId: value.homeTeamId,
     awayTeamId: value.awayTeamId,
   };
 }
+export function parseGame(value: unknown): Game {
+  if (!isRecord(value)) throw new TypeError('Invalid Game');
+  return { ...parseGameIdentity(value), ...parseScheduledGame(value) };
+}
 /** Rejects a schedule in which a Team plays more than one Game in the same Week of a Season. */
-export function checkOneGamePerTeamPerWeek(games: readonly Game[]): void {
-  const seen = new Map<string, GameId>();
+export function checkOneGamePerTeamPerWeek(games: readonly ScheduledGame[]): void {
+  const seen = new Map<string, ScheduledGameId>();
   for (const game of games)
     for (const teamId of [game.homeTeamId, game.awayTeamId]) {
       const key = JSON.stringify([game.seasonId, game.week, teamId]);
       const other = seen.get(key);
       if (other)
         throw new RangeError(
-          `Team ${teamId} plays both ${other} and ${game.gameId} in Season ${game.seasonId}, Week ${game.week}`,
+          `Team ${teamId} plays both ${other} and ${game.scheduledGameId} in Season ${game.seasonId}, Week ${game.week}`,
         );
-      seen.set(key, game.gameId);
+      seen.set(key, game.scheduledGameId);
     }
 }
 export function parsePlayer(value: unknown): Player {
   if (
     !isRecord(value) ||
     !isPlayerId(value.playerId) ||
+    !isSeasonId(value.seasonId) ||
     typeof value.playerName !== 'string' ||
     !/\S/u.test(value.playerName) ||
     [...value.playerName].length > 60 ||
@@ -230,6 +258,7 @@ export function parsePlayer(value: unknown): Player {
   return {
     ...position,
     playerId: value.playerId,
+    seasonId: value.seasonId,
     playerName: value.playerName,
     teamId: value.teamId,
     age: value.age,
@@ -303,7 +332,10 @@ export function checkActionDetails({
     [action.mainPlayerId, action.possessionTeamId],
     [action.relatedPlayerId, action.relatedPlayerTeamId],
   ]) {
-    if (id !== null && !players.some(player => player.playerId === id && player.teamId === team))
+    if (
+      id !== null &&
+      !players.some(player => player.seasonId === game.seasonId && player.playerId === id && player.teamId === team)
+    )
       throw new RangeError('Player reference or current Team membership is invalid');
   }
 }
@@ -311,8 +343,8 @@ export function checkActionDetails({
 export type DriveGrouping = { driveNumber: number; playOrder: number } | { driveNumber: null; playOrder: null };
 
 export type Play = ActionDetails &
-  DriveGrouping & {
-    gameId: GameId;
+  DriveGrouping &
+  GameIdentity & {
     playId: PlayId;
     yardGain: number | null;
     playType: PlayType;
@@ -354,7 +386,6 @@ function parseDriveGrouping(value: Record<string, unknown>): DriveGrouping {
 export function parsePlay(value: unknown): Play {
   if (
     !isRecord(value) ||
-    !isGameId(value.gameId) ||
     !isPlayId(value.playId) ||
     !isPlayType(value.playType) ||
     !isInteger(value.playDurationSeconds, 0) ||
@@ -372,7 +403,7 @@ export function parsePlay(value: unknown): Play {
   )
     throw new TypeError('Invalid Drive grouping for Play Type');
   return {
-    gameId: value.gameId,
+    ...parseGameIdentity(value),
     playId: value.playId,
     ...grouping,
     playType: value.playType,
@@ -511,8 +542,7 @@ export function checkPlays({
     if (!playKeys.has(id)) throw new RangeError(`Missing Play reference for Initial Game State: ${id}`);
 }
 
-export interface GameState {
-  gameId: GameId;
+export interface GameState extends GameIdentity {
   playId: PlayId | 999;
   gameStateSequence: number;
   homeTeamId: TeamId;
@@ -538,7 +568,6 @@ function isPeriod(value: unknown): value is GameState['period'] {
 export function parseGameState(value: unknown): GameState {
   if (
     !isRecord(value) ||
-    !isGameId(value.gameId) ||
     (!isPlayId(value.playId) && value.playId !== 999) ||
     !isInteger(value.gameStateSequence, 1, 999) ||
     value.gameStateSequence !== value.playId ||
@@ -572,7 +601,7 @@ export function parseGameState(value: unknown): GameState {
   )
     throw new TypeError('Invalid Game State Clock or final state');
   return {
-    gameId: value.gameId,
+    ...parseGameIdentity(value),
     playId: value.playId,
     gameStateSequence: value.gameStateSequence,
     homeTeamId: value.homeTeamId,
@@ -616,7 +645,7 @@ export function checkGameStates({
 }: GameStateRecords): void {
   const byPlay = new Map<number, Play>();
   for (const play of plays) {
-    if (play.gameId !== game.gameId) throw new RangeError('Play belongs to another Game');
+    if (!sameGame(play, game)) throw new RangeError('Play belongs to another Game');
     if (byPlay.has(play.playId)) throw new RangeError('Duplicate Play');
     byPlay.set(play.playId, play);
   }
@@ -626,7 +655,7 @@ export function checkGameStates({
     throw new RangeError('Game has at most one OT Period and cannot leave OT');
   const seen = new Set<number>();
   for (const state of states) {
-    if (state.gameId !== game.gameId) throw new RangeError('Game State belongs to another Game');
+    if (!sameGame(state, game)) throw new RangeError('Game State belongs to another Game');
     if (seen.has(state.playId)) throw new RangeError('Duplicate Game State');
     seen.add(state.playId);
     if (state.homeTeamId !== game.homeTeamId || state.awayTeamId !== game.awayTeamId)
@@ -690,8 +719,7 @@ export function checkGameStates({
 export type EventId = number & { readonly __brand: 'EventId' };
 export type ActionEventName = string & { readonly __brand: 'ActionEventName' };
 export type EventName = ActionEventName | 'flag' | 'penaltyAccepted' | 'penaltyDeclined' | 'penaltiesOffset';
-type EventIdentity = {
-  gameId: GameId;
+type EventIdentity = GameIdentity & {
   playId: PlayId;
   eventId: EventId;
   eventOrder: number;
@@ -732,7 +760,6 @@ function isActionEventName(value: unknown): value is ActionEventName {
 export function parseEvent(value: unknown): Event {
   if (
     !isRecord(value) ||
-    !isGameId(value.gameId) ||
     !isPlayId(value.playId) ||
     !isEventId(value.eventId) ||
     !isInteger(value.eventOrder, 1) ||
@@ -747,7 +774,7 @@ export function parseEvent(value: unknown): Event {
   const players = parseActionDetails(value);
   const eventYards = parseDistance(value.eventYards);
   const common = {
-    gameId: value.gameId,
+    ...parseGameIdentity(value),
     playId: value.playId,
     eventId: value.eventId,
     eventOrder: value.eventOrder,
@@ -832,7 +859,7 @@ export function checkEvents({
       throw new RangeError('Invalid supplied Play situation');
   }
   for (const action of [...plays, ...events]) {
-    const game = games.find(game => game.gameId === action.gameId);
+    const game = games.find(game => sameGame(game, action));
     if (!game) throw new RangeError('Missing Game reference');
     checkActionDetails({ action, game, players });
   }
@@ -890,8 +917,7 @@ export function checkEvents({
   return outcomes;
 }
 
-export interface GameStatsIdentity {
-  gameId: GameId;
+export interface GameStatsIdentity extends GameIdentity {
   week: Week;
   teamId: TeamId;
   opponentTeamId: TeamId;
@@ -913,14 +939,13 @@ export interface TeamGameStats extends GameStatsIdentity, TeamMetrics {
 function parseGameStatsIdentity(value: unknown): GameStatsIdentity {
   if (
     !isRecord(value) ||
-    !isGameId(value.gameId) ||
     !isWeek(value.week) ||
     !isTeamId(value.teamId) ||
     !isTeamId(value.opponentTeamId) ||
     value.teamId === value.opponentTeamId
   )
     throw new TypeError('Invalid Game Stats identity');
-  return { gameId: value.gameId, week: value.week, teamId: value.teamId, opponentTeamId: value.opponentTeamId };
+  return { ...parseGameIdentity(value), week: value.week, teamId: value.teamId, opponentTeamId: value.opponentTeamId };
 }
 export function parsePlayerGameStats(value: unknown): PlayerGameStats {
   const identity = parseGameStatsIdentity(value);

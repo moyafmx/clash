@@ -130,19 +130,28 @@ test('mixed Game rows reconcile every shared additive metric with summed Player 
   }
 });
 
-test('SQL recomputation isolates two completed Games sharing Players and Play identifiers', async () => {
+test('SQL statistics isolate Leagues sharing a Scheduled Game and exclude other Season Players', async () => {
   const first = buildClosingGameFixture();
   const original = buildTurnoverSplitFixture();
+  const identity = { gameId: 'gm0002', leagueId: 'OTHER-LEAGUE', seasonId: first.game.seasonId };
   const second = {
     ...original,
-    game: parseGame({ ...original.game, gameId: 'gm0002', week: 2 }),
-    plays: original.plays.map(p => parsePlay({ ...p, gameId: 'gm0002' })),
-    events: original.events.map(e => parseEvent({ ...e, gameId: 'gm0002' })),
-    states: original.states.map(s => parseGameState({ ...s, gameId: 'gm0002' })),
+    game: parseGame({ ...first.game, ...identity }),
+    plays: original.plays.map(p => parsePlay({ ...p, ...identity })),
+    events: original.events.map(e => parseEvent({ ...e, ...identity })),
+    states: original.states.map(s => parseGameState({ ...s, ...identity })),
   };
   checkClosingGameFixture(second);
   const expected = [calculateGameStats(first), calculateGameStats(second)];
   await withStoredGame(first, async db => {
+    await insertRow(db, 'dim_seasons', { season_id: 'OTHER-SEASON' });
+    await db.run(
+      `INSERT INTO dim_players
+      SELECT * REPLACE ('OTHER-SEASON' AS season_id)
+      FROM dim_players WHERE season_id = ? AND player_id = 'pl1001'`,
+      [first.game.seasonId],
+    );
+    await insertRow(db, 'dim_leagues', { league_id: second.game.leagueId, season_id: second.game.seasonId });
     await insertRow(db, 'dim_games', { ...gameToRow(second.game) });
     for (const p of second.plays) await insertRow(db, 'fact_plays', { ...playToRow(p) });
     for (const e of second.events) await insertRow(db, 'fact_events', { ...eventToRow(e) });

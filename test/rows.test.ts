@@ -5,7 +5,15 @@ import { gameToRow, parseGameRow, parsePlayerRow, parseTeamRow, playerToRow, tea
 
 test('maps team and game rows both ways and rejects bad values', () => {
   const team = { team_id: 'CLE', team_code: 'tm01', team_name: 'Browns', region: 'Cleveland' };
-  const game = { game_id: 'gm0001', season_id: '2026', week: 1, home_team_id: 'CLE', away_team_id: 'NE' };
+  const game = {
+    game_id: 'gm0001',
+    league_id: 'DEFAULT',
+    scheduled_game_id: 'gm0001',
+    season_id: '2026',
+    week: 1,
+    home_team_id: 'CLE',
+    away_team_id: 'NE',
+  };
   assert.deepEqual(teamToRow(parseTeamRow(team)), team);
   assert.deepEqual(teamToRow(parseTeamRow({ ...team, team_name: ' Browns ', region: ' Cleveland ' })), team);
   assert.deepEqual(gameToRow(parseGameRow(game)), game);
@@ -23,6 +31,7 @@ test('maps every player rating and rejects missing or invalid row values', () =>
   const ratings = Object.fromEntries(ratingKeys.map((key, i) => [key, i]));
   const row = {
     player_id: 'pl1000',
+    season_id: '2026',
     player_name: 'Example',
     team_id: 'CLE',
     age: 25,
@@ -45,4 +54,11 @@ test('rejects input that is not a row at all', () => {
     assert.throws(() => parseGameRow(notARow), /Invalid row/);
     assert.throws(() => parsePlayerRow(notARow), /Invalid row/);
   }
+});
+
+test('a stored Game row requires a League and Scheduled Game', () => {
+  const game = { game_id: 'gm0001', season_id: '2026', week: 1, home_team_id: 'CLE', away_team_id: 'NE' };
+  assert.throws(() => parseGameRow(game), /Invalid Game/);
+  const scheduled = { ...game, league_id: 'DEFAULT', scheduled_game_id: 'gm0002' };
+  assert.deepEqual(gameToRow(parseGameRow(scheduled)), scheduled);
 });

@@ -6,13 +6,14 @@ import { checkStoredDatabase } from '../src/db-validation.ts';
 import { parseEvent, parseGameState, parsePlay } from '../src/football-entities.ts';
 import { checkGameRecords } from '../src/game-records.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
-import { eventToRow, gameStateToRow, gameToRow, playerToRow, playToRow } from '../src/rows.ts';
+import { eventToRow, gameStateToRow, playerToRow, playToRow } from '../src/rows.ts';
 import {
   buildClosingGameFixture,
   buildImplicitTurnoverFixture,
   buildOvertimeFinishFixture,
   checkClosingGameFixture,
 } from './support/game-fixtures.ts';
+import { insertStoredGame } from './support/stored-game.ts';
 
 type Fixture = ReturnType<typeof buildClosingGameFixture>;
 async function checkPersisted(fixture: Fixture) {
@@ -31,7 +32,7 @@ async function checkPersisted(fixture: Fixture) {
     await db.run(
       "INSERT INTO dim_teams VALUES ('CLE','tm01','Browns','Cleveland'),('NE','tm02','Patriots','New England')",
     );
-    await insert('dim_games', { ...gameToRow(fixture.game) });
+    await insertStoredGame(db, fixture.game);
     for (const p of fixture.players) await insert('dim_players', { ...playerToRow(p) });
     for (const p of fixture.plays) await insert('fact_plays', { ...playToRow(p) });
     for (const s of fixture.states) await insert('fact_game_states', { ...gameStateToRow(s) });

@@ -10,7 +10,6 @@ import { calculateGameStats } from '../src/game-stats.ts';
 import {
   eventToRow,
   gameStateToRow,
-  gameToRow,
   parseEventRow,
   parseGameStateRow,
   parsePlayRow,
@@ -26,6 +25,7 @@ import {
 } from './support/game-fixtures.ts';
 import { modelAdjustmentCases } from './support/model-adjustment-cases.ts';
 import { caseGame, casePlayers, documentedBranches } from './support/play-cases.ts';
+import { insertStoredGame } from './support/stored-game.ts';
 
 test('every confirmed branch survives real DuckDB and JSON and the stored audit enforces football rules', async () => {
   const instance = await DuckDBInstance.create(':memory:');
@@ -45,6 +45,7 @@ test('every confirmed branch survives real DuckDB and JSON and the stored audit 
     await db.run(
       "INSERT INTO dim_teams VALUES ('CLE','tm01','Browns','Cleveland'),('NE','tm02','Patriots','New England')",
     );
+    await db.run("INSERT INTO dim_seasons VALUES ('TEST')");
     for (const p of casePlayers) await insert('dim_players', { ...playerToRow(p) });
     let count = 0;
     const types: PlayType[] = [
@@ -67,10 +68,10 @@ test('every confirmed branch survives real DuckDB and JSON and the stored audit 
         const game = parseGame({
           ...caseGame,
           gameId: `gm${String(++count).padStart(4, '0')}`,
-          seasonId: `CASE${count}`,
+          leagueId: `CASE${count}`,
         });
         const fixture = buildPlayTypeGameFixture({ game, playType: type, branch, caseOptions });
-        await insert('dim_games', { ...gameToRow(game) });
+        await insertStoredGame(db, game);
         for (const play of fixture.plays) {
           await insert('fact_plays', { ...playToRow(play) });
           expectedPlays.push(play);
@@ -170,32 +171,63 @@ test('every confirmed branch survives real DuckDB and JSON and the stored audit 
     await assert.rejects(checkStoredDatabase(db, calculateGameStats), /final.*possession/i);
     await db.run("UPDATE fact_game_states SET possession_team_id='CLE' WHERE game_id='gm0001' AND play_id=999");
     await db.run('BEGIN TRANSACTION');
-    await db.run("INSERT INTO dim_games VALUES ('gm0998','CLOCK',1,'CLE','NE')");
+    await insertStoredGame(
+      db,
+      parseGame({
+        gameId: 'gm0998',
+        leagueId: 'CLOCK',
+        seasonId: 'TEST',
+        scheduledGameId: 'gm0001',
+        week: 1,
+        homeTeamId: 'CLE',
+        awayTeamId: 'NE',
+      }),
+    );
     await insert('fact_plays', {
       ...playToRow(expectedPlays[0]),
       game_id: 'gm0998',
+      league_id: 'CLOCK',
       play_duration_seconds: 25,
       clock_run_stop_after_play: 'stopped',
     });
     for (const e of expectedEvents.filter(e => e.gameId === 'gm0001'))
-      await insert('fact_events', { ...eventToRow(e), game_id: 'gm0998' });
+      await insert('fact_events', { ...eventToRow(e), game_id: 'gm0998', league_id: 'CLOCK' });
     for (const state of (
       await db.runAndReadAll("SELECT * FROM fact_game_states WHERE game_id='gm0001'")
     ).getRowObjectsJson())
-      await insert('fact_game_states', { ...gameStateToRow(parseGameStateRow(state)), game_id: 'gm0998' });
+      await insert('fact_game_states', {
+        ...gameStateToRow(parseGameStateRow(state)),
+        game_id: 'gm0998',
+        league_id: 'CLOCK',
+      });
     await assert.rejects(checkStoredDatabase(db, calculateGameStats), /final.*Clock/i);
     await db.run('ROLLBACK');
     await db.run("UPDATE fact_events SET event_name='notAFootballEvent' WHERE game_id='gm0001' AND event_order=1");
     await assert.rejects(checkStoredDatabase(db, calculateGameStats), RangeError);
     await db.run("UPDATE fact_events SET event_name='kickoff' WHERE game_id='gm0001' AND event_order=1");
-    await db.run("INSERT INTO dim_games VALUES ('gm0997','BAD',1,'CLE','NE')");
-    await insert('fact_plays', { ...playToRow(expectedPlays[0]), game_id: 'gm0997', yard_gain: 0 });
+    await insertStoredGame(
+      db,
+      parseGame({
+        gameId: 'gm0997',
+        leagueId: 'BAD',
+        seasonId: 'TEST',
+        scheduledGameId: 'gm0001',
+        week: 1,
+        homeTeamId: 'CLE',
+        awayTeamId: 'NE',
+      }),
+    );
+    await insert('fact_plays', { ...playToRow(expectedPlays[0]), game_id: 'gm0997', league_id: 'BAD', yard_gain: 0 });
     for (const event of expectedEvents.filter(e => e.gameId === 'gm0001'))
-      await insert('fact_events', { ...eventToRow(event), game_id: 'gm0997' });
+      await insert('fact_events', { ...eventToRow(event), game_id: 'gm0997', league_id: 'BAD' });
     for (const state of (
       await db.runAndReadAll("SELECT * FROM fact_game_states WHERE game_id='gm0001'")
     ).getRowObjectsJson())
-      await insert('fact_game_states', { ...gameStateToRow(parseGameStateRow(state)), game_id: 'gm0997' });
+      await insert('fact_game_states', {
+        ...gameStateToRow(parseGameStateRow(state)),
+        game_id: 'gm0997',
+        league_id: 'BAD',
+      });
     await assert.rejects(checkStoredDatabase(db, calculateGameStats), /Yard Gain/);
     await assert.rejects(db.run("UPDATE fact_plays SET drive_number=1 WHERE game_id='gm0001'"), /Constraint/);
   } finally {
@@ -222,7 +254,7 @@ test('stored Rulebook outcomes permit turnover on downs and an unblocked missed 
       await db.run(
         "INSERT INTO dim_teams VALUES ('CLE','tm01','Browns','Cleveland'),('NE','tm02','Patriots','New England')",
       );
-      await insert('dim_games', { ...gameToRow(fixture.game) });
+      await insertStoredGame(db, fixture.game);
       for (const p of fixture.players) await insert('dim_players', { ...playerToRow(p) });
       for (const p of fixture.plays) await insert('fact_plays', { ...playToRow(p) });
       for (const e of fixture.events) await insert('fact_events', { ...eventToRow(e) });
@@ -259,7 +291,7 @@ test('stored penalties and split turnovers retain cancellation, copied states, a
       await db.run(
         "INSERT INTO dim_teams VALUES ('CLE','tm01','Browns','Cleveland'),('NE','tm02','Patriots','New England')",
       );
-      await insert('dim_games', { ...gameToRow(fixture.game) });
+      await insertStoredGame(db, fixture.game);
       for (const p of fixture.players) await insert('dim_players', { ...playerToRow(p) });
       for (const p of fixture.plays) await insert('fact_plays', { ...playToRow(p) });
       for (const e of fixture.events) await insert('fact_events', { ...eventToRow(e) });

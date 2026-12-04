@@ -26,8 +26,17 @@ import {
 } from '../src/rows.ts';
 import { buildKickoffTouchbackFixture } from './support/game-fixtures.ts';
 import { makePlayCase } from './support/play-cases.ts';
+import { insertStoredGame } from './support/stored-game.ts';
 
-const game = parseGame({ gameId: 'gm0001', seasonId: 'TEST', week: 1, homeTeamId: 'CLE', awayTeamId: 'NE' });
+const game = parseGame({
+  leagueId: 'TEST',
+  scheduledGameId: 'gm0001',
+  gameId: 'gm0001',
+  seasonId: 'TEST',
+  week: 1,
+  homeTeamId: 'CLE',
+  awayTeamId: 'NE',
+});
 const players = [
   ['pl1000', 'CLE'],
   ['pl1001', 'CLE'],
@@ -35,6 +44,7 @@ const players = [
   ['pl1003', 'BUF'],
 ].map(([playerId, teamId]) =>
   parsePlayer({
+    seasonId: 'TEST',
     playerId,
     teamId,
     playerName: playerId,
@@ -53,6 +63,8 @@ const details = {
   relatedPlayerTeamId: null,
 };
 const playInput = {
+  leagueId: game.leagueId,
+  seasonId: game.seasonId,
   ...details,
   yardGain: null,
   gameId: game.gameId,
@@ -64,6 +76,8 @@ const playInput = {
   clockRunStopAfterPlay: 'stopped',
 };
 const eventInput = {
+  leagueId: game.leagueId,
+  seasonId: game.seasonId,
   ...details,
   eventYards: null,
   gameId: game.gameId,
@@ -185,7 +199,18 @@ test('real DuckDB and JSON preserve Players, signed distances, and Booleans and 
     await connection.run(
       "INSERT INTO dim_teams VALUES ('CLE','tm01','Browns','Cleveland'),('NE','tm02','Patriots','New England'),('BUF','tm03','Bills','Buffalo')",
     );
-    await connection.run("INSERT INTO dim_games VALUES ('gm0001','TEST',1,'CLE','NE')");
+    await insertStoredGame(
+      connection,
+      parseGame({
+        gameId: 'gm0001',
+        leagueId: 'TEST',
+        seasonId: 'TEST',
+        scheduledGameId: 'gm0001',
+        week: 1,
+        homeTeamId: 'CLE',
+        awayTeamId: 'NE',
+      }),
+    );
     for (const player of players) await insert('dim_players', { ...playerToRow(player) });
     const play = parsePlay({
       ...playInput,
@@ -260,7 +285,7 @@ test('real DuckDB and JSON preserve Players, signed distances, and Booleans and 
     await connection.run('DELETE FROM fact_events WHERE play_id=2');
     await connection.run('DELETE FROM fact_plays WHERE play_id=2');
     await connection.run(
-      "INSERT INTO fact_game_states VALUES ('gm0001',1,1,'CLE','NE','NE',0,0,3,3,1,10,75,'Q1',900,'stopped')",
+      "INSERT INTO fact_game_states VALUES ('gm0001','TEST','TEST',1,1,'CLE','NE','NE',0,0,3,3,1,10,75,'Q1',900,'stopped')",
     );
     await assert.rejects(checkStoredPlayStates(connection), /possession_mismatch/);
     await connection.run("UPDATE fact_game_states SET possession_team_id='CLE'");
@@ -289,7 +314,18 @@ test('kickoff and touchback retain the kicker without a Main Player across TypeS
     await connection.run(
       "INSERT INTO dim_teams VALUES ('CLE','tm01','Browns','Cleveland'),('NE','tm02','Patriots','New England')",
     );
-    await connection.run("INSERT INTO dim_games VALUES ('gm0001','TEST',1,'CLE','NE')");
+    await insertStoredGame(
+      connection,
+      parseGame({
+        gameId: 'gm0001',
+        leagueId: 'TEST',
+        seasonId: 'TEST',
+        scheduledGameId: 'gm0001',
+        week: 1,
+        homeTeamId: 'CLE',
+        awayTeamId: 'NE',
+      }),
+    );
     await insert('dim_players', { ...playerToRow(fixture.players[0]) });
     const playRow = playToRow(fixture.plays[0]);
     const kickoffRow = eventToRow(fixture.events[0]);

@@ -3,8 +3,18 @@ import { test } from 'node:test';
 import { checkEvents, checkPlays, parseEvent, parseGame, parsePlay, parsePlayer } from '../src/football-entities.ts';
 import { documentedBranches, makePlayCase } from './support/play-cases.ts';
 
-const game = parseGame({ gameId: 'gm0001', seasonId: 'TEST', week: 1, homeTeamId: 'CLE', awayTeamId: 'NE' });
+const game = parseGame({
+  leagueId: 'TEST',
+  scheduledGameId: 'gm0001',
+  gameId: 'gm0001',
+  seasonId: 'TEST',
+  week: 1,
+  homeTeamId: 'CLE',
+  awayTeamId: 'NE',
+});
 const input = {
+  leagueId: game.leagueId,
+  seasonId: game.seasonId,
   gameId: game.gameId,
   playId: 1,
   driveNumber: null,

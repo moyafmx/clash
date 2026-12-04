@@ -16,7 +16,8 @@ type MetricCredit = {
 export function calculateGameStats(input: GameRecords): GameStatsResult {
   checkGameRecords({ ...input, isComplete: true });
   const { game } = input;
-  if (new Set(input.players.map(player => player.playerId)).size !== input.players.length)
+  const seasonPlayers = input.players.filter(player => player.seasonId === game.seasonId);
+  if (new Set(seasonPlayers.map(player => player.playerId)).size !== seasonPlayers.length)
     throw new RangeError('Duplicate Player in Team Rosters');
   const states = [...input.states].sort((a, b) => a.playId - b.playId);
   const final = states.find(state => state.playId === 999);
@@ -36,6 +37,8 @@ export function calculateGameStats(input: GameRecords): GameStatsResult {
     });
     return {
       gameId: game.gameId,
+      leagueId: game.leagueId,
+      seasonId: game.seasonId,
       week: game.week,
       teamId,
       opponentTeamId: teamId === game.homeTeamId ? game.awayTeamId : game.homeTeamId,
@@ -52,12 +55,14 @@ export function calculateGameStats(input: GameRecords): GameStatsResult {
       pointsOt: points[4],
     };
   });
-  const players = input.players
+  const players = seasonPlayers
     .filter(player => player.teamId === game.homeTeamId || player.teamId === game.awayTeamId)
     .sort((a, b) => a.playerId.localeCompare(b.playerId))
     .map(player => {
       const stats = {
         gameId: game.gameId,
+        leagueId: game.leagueId,
+        seasonId: game.seasonId,
         week: game.week,
         playerId: player.playerId,
         teamId: player.teamId,

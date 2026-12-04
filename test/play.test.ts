@@ -4,6 +4,8 @@ import type { Play, PlayContext } from '../src/football-entities.ts';
 import { checkPlays, parseGame, parsePlay } from '../src/football-entities.ts';
 
 const input = {
+  leagueId: 'TEST',
+  seasonId: 'TEST',
   possessionTeamId: 'CLE',
   mainPlayerId: null,
   relatedPlayerId: null,
@@ -59,7 +61,15 @@ test('parses all Play fields and rejects invalid values', () => {
     assert.throws(() => parsePlay(bad), TypeError);
 });
 
-const game = parseGame({ gameId: 'gm0001', seasonId: 'TEST', week: 1, homeTeamId: 'CLE', awayTeamId: 'NE' });
+const game = parseGame({
+  leagueId: 'TEST',
+  scheduledGameId: 'gm0001',
+  gameId: 'gm0001',
+  seasonId: 'TEST',
+  week: 1,
+  homeTeamId: 'CLE',
+  awayTeamId: 'NE',
+});
 const plays = [
   [1, null, null, 'kickoff'],
   [2, 1, 1, 'rush'],

@@ -4,7 +4,8 @@ WITH metrics AS (
     FROM game_stat_values
     GROUP BY game_id, team_id
 )
-SELECT s.*,
+SELECT s.game_id, g.league_id, g.season_id, s.week, s.team_id, s.opponent_team_id,
+       s.points, s.points_q1, s.points_q2, s.points_q3, s.points_q4, s.points_ot,
 {{TEAM_PROJECTION}},
        COALESCE(m.pass_yards, 0) - COALESCE(m.sacked_yards, 0) AS net_pass_yards,
        COALESCE(m.pass_yards, 0) - COALESCE(m.sacked_yards, 0) + COALESCE(m.rush_yards, 0) AS total_yards,

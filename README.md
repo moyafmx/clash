@@ -22,9 +22,11 @@ The methodology separates record design from the behavior that generates records
 
 ## Current status
 
-The first milestone, initial data structure design, is complete. It establishes Team, Player, Game, Play, Event, and Game State models across TypeScript, SQL, and JSON, with validation and persistence tests. Seed data and database tooling support the model. The glossary and model documents retain Draft status as the domain evolves.
+The first milestone, initial data structure design, is complete. It establishes Team, Season, League, Player, Scheduled Game, Game, Play, Event, and Game State models across TypeScript, SQL, and JSON, with validation and persistence tests. Seed data and database tooling support the model. The glossary and model documents retain Draft status as the domain evolves.
 
 Simulation execution remains deferred, including Play Type generation, probability-based selection, Play Sheet selection, and Rulebook behavior. Eleven Play Types have recorded Event sequence rules and validated examples. These examples validate data representations without running a simulation.
+
+The storage workflow uses `getOrCreateGame` to obtain a League’s Game for a Scheduled Game and `storeCompletedGame` to save validated Plays, Events, Game States, and statistics in one transaction. Retrying Game creation returns the same ID. A save retry preserves the completed record.
 
 ## Browse gameplay examples
 
@@ -43,7 +45,7 @@ The exports come from the validated test database before rejection tests deliber
 | `src/` | Domain types, parsers, row mappings, and database validation support. |
 | `sql/` | SQL schema, schema contract, validation queries, and statistics queries. See [sql/README.md](sql/README.md). |
 | `local-only/` | Gitignored local data: the DuckDB database, its rebuild backup, and other uncommitted files. |
-| `data/` | Team, Player, and Game seed rows in JSON. |
+| `data/` | Team and Player seed rows and the 2026 schedule in JSON. |
 | `test/` | Model and persistence tests, including shared gameplay fixtures. |
 | `scripts/` | Repository checks, test runner, and database tooling. |
 | `docs/design/` | Modeling approach and conceptual and logical models. |

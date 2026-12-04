@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Game } from '../src/football-entities.ts';
-import { checkOneGamePerTeamPerWeek, parseGame, parsePlayer, parseTeam, ratingKeys } from '../src/football-entities.ts';
+import {
+  checkOneGamePerTeamPerWeek,
+  parseGame,
+  parsePlayer,
+  parseScheduledGame,
+  parseTeam,
+  ratingKeys,
+} from '../src/football-entities.ts';
 
 test('team names and regions are required and trimmed', () => {
   assert.deepEqual(parseTeam({ teamId: 'KC', teamCode: 'tm01', teamName: '  Chiefs  ', region: '\tKansas City\n' }), {
@@ -22,8 +28,17 @@ test('validates team and game identities and distinct participants', () => {
   assert.equal(parseTeam({ teamId: 'CLE', teamCode: 'tm01', teamName: 'Browns', region: 'Cleveland' }).teamId, 'CLE');
   assert.throws(() => parseTeam({ teamId: 'CLE', teamCode: 'tm00', teamName: 'Browns', region: 'Cleveland' }));
   assert.throws(
-    () => parseGame({ gameId: 'gm0001', seasonId: '2026', week: 1, homeTeamId: 'CLE', awayTeamId: 'CLE' }),
-    /Invalid Game/,
+    () =>
+      parseGame({
+        leagueId: 'TEST',
+        scheduledGameId: 'gm0001',
+        gameId: 'gm0001',
+        seasonId: '2026',
+        week: 1,
+        homeTeamId: 'CLE',
+        awayTeamId: 'CLE',
+      }),
+    /Invalid Scheduled Game/,
   );
 });
 
@@ -40,27 +55,57 @@ test('team ID is a legible abbreviation and team code is the former ID', () => {
 
 test('game IDs use the gm prefix and reference team IDs', () => {
   for (const gameId of ['gm0001', 'gm9999'])
-    assert.equal(parseGame({ gameId, seasonId: '2026', week: 1, homeTeamId: 'CLE', awayTeamId: 'NE' }).gameId, gameId);
+    assert.equal(
+      parseGame({
+        leagueId: 'TEST',
+        scheduledGameId: gameId,
+        gameId,
+        seasonId: '2026',
+        week: 1,
+        homeTeamId: 'CLE',
+        awayTeamId: 'NE',
+      }).gameId,
+      gameId,
+    );
   for (const gameId of ['gm0000', 'gm10000', 'gm0001\n', 'sg0001'])
-    assert.throws(() => parseGame({ gameId, seasonId: '2026', week: 1, homeTeamId: 'CLE', awayTeamId: 'NE' }));
+    assert.throws(() =>
+      parseGame({
+        leagueId: 'TEST',
+        scheduledGameId: gameId,
+        gameId,
+        seasonId: '2026',
+        week: 1,
+        homeTeamId: 'CLE',
+        awayTeamId: 'NE',
+      }),
+    );
   assert.throws(() =>
-    parseGame({ gameId: 'gm0001', seasonId: '2026', week: 1, homeTeamId: 'tm01', awayTeamId: 'tm02' }),
+    parseGame({
+      leagueId: 'TEST',
+      scheduledGameId: 'gm0001',
+      gameId: 'gm0001',
+      seasonId: '2026',
+      week: 1,
+      homeTeamId: 'tm01',
+      awayTeamId: 'tm02',
+    }),
   );
 });
 
-test('a Game requires a Season label and a Week from 1 to 18', () => {
-  const game = { gameId: 'gm0001', seasonId: '2026', week: 1, homeTeamId: 'CLE', awayTeamId: 'NE' };
+test('a Scheduled Game requires a Season label and a Week from 1 to 18', () => {
+  const game = { scheduledGameId: 'gm0001', seasonId: '2026', week: 1, homeTeamId: 'CLE', awayTeamId: 'NE' };
   for (const seasonId of ['2026', 'TEST', '2026-TEST', '9', 'A'.repeat(20)])
-    assert.equal(parseGame({ ...game, seasonId }).seasonId, seasonId);
+    assert.equal(parseScheduledGame({ ...game, seasonId }).seasonId, seasonId);
   for (const seasonId of ['', 'test', '-TEST', 'TEST 2', 'A'.repeat(21), 'TEST\n', 2026, undefined])
-    assert.throws(() => parseGame({ ...game, seasonId }), /Invalid Game/);
-  for (const week of [1, 18]) assert.equal(parseGame({ ...game, week }).week, week);
-  for (const week of [0, 19, 1.5, '1', undefined]) assert.throws(() => parseGame({ ...game, week }), /Invalid Game/);
+    assert.throws(() => parseScheduledGame({ ...game, seasonId }), /Invalid Scheduled Game/);
+  for (const week of [1, 18]) assert.equal(parseScheduledGame({ ...game, week }).week, week);
+  for (const week of [0, 19, 1.5, '1', undefined])
+    assert.throws(() => parseScheduledGame({ ...game, week }), /Invalid Scheduled Game/);
 });
 
-test('a Team plays at most one Game per Week of a Season', () => {
-  const game = (gameId: string, homeTeamId: string, awayTeamId: string, week = 1, seasonId = '2026'): Game =>
-    parseGame({ gameId, seasonId, week, homeTeamId, awayTeamId });
+test('a Team has at most one Scheduled Game per Week of a Season', () => {
+  const game = (scheduledGameId: string, homeTeamId: string, awayTeamId: string, week = 1, seasonId = '2026') =>
+    parseScheduledGame({ scheduledGameId, seasonId, week, homeTeamId, awayTeamId });
   checkOneGamePerTeamPerWeek([
     game('gm0001', 'CLE', 'NE'),
     game('gm0002', 'KC', 'DEN'),
@@ -77,6 +122,7 @@ test('a Team plays at most one Game per Week of a Season', () => {
 
 test('accepts long snapper and rejects invalid position and ratings', () => {
   const player = {
+    seasonId: 'TEST',
     playerId: 'pl1000',
     playerName: 'Example Player',
     teamId: 'CLE',
@@ -102,6 +148,7 @@ test('accepts long snapper and rejects invalid position and ratings', () => {
 test('checks documented primitive boundaries and all position combinations', () => {
   const baseRatings = Object.fromEntries(ratingKeys.map(key => [key, 0]));
   const player = {
+    seasonId: 'TEST',
     playerId: 'pl1000',
     playerName: 'Player',
     teamId: 'NE',

@@ -4,6 +4,8 @@ import type { GameState } from '../src/football-entities.ts';
 import { checkGameStates, checkPlays, parseGame, parseGameState, parsePlay } from '../src/football-entities.ts';
 
 const input = {
+  leagueId: 'TEST',
+  seasonId: 'TEST',
   gameId: 'gm0001',
   playId: 1,
   gameStateSequence: 1,
@@ -31,10 +33,10 @@ const finalInput = {
   clockRunStopStatus: 'expired',
 };
 
-test('parses self-contained initial and final Game States with all 16 fields', () => {
+test('parses self-contained initial and final Game States with all 18 fields', () => {
   assert.deepEqual(parseGameState(input), input);
   assert.deepEqual(parseGameState(finalInput), finalInput);
-  assert.equal(Object.keys(parseGameState(input)).length, 16);
+  assert.equal(Object.keys(parseGameState(input)).length, 18);
   for (const period of ['Q1', 'Q2', 'Q3', 'Q4', 'OT'])
     assert.equal(parseGameState({ ...input, period }).period, period);
   for (const playId of [1, 998])
@@ -92,8 +94,18 @@ test('rejects invalid Game State fields and contradictory Clock, identity, and d
   for (const bad of [null, [], 'state', {}]) assert.throws(() => parseGameState(bad), TypeError);
 });
 
-const game = parseGame({ gameId: 'gm0001', seasonId: 'TEST', week: 1, homeTeamId: 'CLE', awayTeamId: 'NE' });
+const game = parseGame({
+  leagueId: 'TEST',
+  scheduledGameId: 'gm0001',
+  gameId: 'gm0001',
+  seasonId: 'TEST',
+  week: 1,
+  homeTeamId: 'CLE',
+  awayTeamId: 'NE',
+});
 const play = parsePlay({
+  leagueId: game.leagueId,
+  seasonId: game.seasonId,
   possessionTeamId: 'CLE',
   mainPlayerId: null,
   relatedPlayerId: null,

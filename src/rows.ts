@@ -4,12 +4,14 @@ import type {
   Game,
   GameId,
   GameState,
+  LeagueId,
   Play,
   Player,
   PlayerAge,
   PlayerGameStats,
   PlayerId,
   PlayerPosition,
+  ScheduledGame,
   SeasonId,
   Team,
   TeamCode,
@@ -24,6 +26,7 @@ import {
   parsePlay,
   parsePlayer,
   parsePlayerGameStats,
+  parseScheduledGame,
   parseTeam,
   parseTeamGameStats,
   ratingKeys,
@@ -43,15 +46,22 @@ export interface TeamRow {
   team_name: string;
   region: string;
 }
-export interface GameRow {
+export interface GameIdentityRow {
   game_id: GameId;
+  league_id: LeagueId;
+  season_id: SeasonId;
+}
+export interface ScheduledGameRow {
+  scheduled_game_id: ScheduledGame['scheduledGameId'];
   season_id: SeasonId;
   week: Week;
   home_team_id: TeamId;
   away_team_id: TeamId;
 }
+export type GameRow = GameIdentityRow & ScheduledGameRow;
 export type PlayerRow = BaseRatings & {
   player_id: PlayerId;
+  season_id: SeasonId;
   player_name: string;
   team_id: TeamId;
   age: PlayerAge;
@@ -77,6 +87,18 @@ export function parseGameRow(value: unknown): Game {
   const data = row(value);
   return parseGame({
     gameId: data.game_id,
+    leagueId: data.league_id,
+    scheduledGameId: data.scheduled_game_id,
+    seasonId: data.season_id,
+    week: data.week,
+    homeTeamId: data.home_team_id,
+    awayTeamId: data.away_team_id,
+  });
+}
+export function parseScheduledGameRow(value: unknown): ScheduledGame {
+  const data = row(value);
+  return parseScheduledGame({
+    scheduledGameId: data.scheduled_game_id,
     seasonId: data.season_id,
     week: data.week,
     homeTeamId: data.home_team_id,
@@ -87,6 +109,7 @@ export function parsePlayerRow(value: unknown): Player {
   const data = row(value);
   return parsePlayer({
     playerId: data.player_id,
+    seasonId: data.season_id,
     playerName: data.player_name,
     teamId: data.team_id,
     age: data.age,
@@ -101,8 +124,11 @@ export function teamToRow(team: Team): TeamRow {
   return { team_id: team.teamId, team_code: team.teamCode, team_name: team.teamName, region: team.region };
 }
 export function gameToRow(game: Game): GameRow {
+  return { game_id: game.gameId, league_id: game.leagueId, ...scheduledGameToRow(game) };
+}
+export function scheduledGameToRow(game: ScheduledGame): ScheduledGameRow {
   return {
-    game_id: game.gameId,
+    scheduled_game_id: game.scheduledGameId,
     season_id: game.seasonId,
     week: game.week,
     home_team_id: game.homeTeamId,
@@ -112,6 +138,7 @@ export function gameToRow(game: Game): GameRow {
 export function playerToRow(player: Player): PlayerRow {
   return {
     player_id: player.playerId,
+    season_id: player.seasonId,
     player_name: player.playerName,
     team_id: player.teamId,
     age: player.age,
@@ -143,13 +170,12 @@ export function playerToRow(player: Player): PlayerRow {
   };
 }
 
-export interface PlayRow {
+export interface PlayRow extends GameIdentityRow {
   possession_team_id: Play['possessionTeamId'];
   main_player_id: Play['mainPlayerId'];
   related_player_id: Play['relatedPlayerId'];
   related_player_team_id: Play['relatedPlayerTeamId'];
   yard_gain: Play['yardGain'];
-  game_id: GameId;
   play_id: Play['playId'];
   drive_number: number | null;
   play_order: number | null;
@@ -166,6 +192,8 @@ export function parsePlayRow(value: unknown): Play {
     relatedPlayerTeamId: data.related_player_team_id,
     yardGain: data.yard_gain,
     gameId: data.game_id,
+    leagueId: data.league_id,
+    seasonId: data.season_id,
     playId: data.play_id,
     driveNumber: data.drive_number,
     playOrder: data.play_order,
@@ -182,6 +210,8 @@ export function playToRow(play: Play): PlayRow {
     related_player_team_id: play.relatedPlayerTeamId,
     yard_gain: play.yardGain,
     game_id: play.gameId,
+    league_id: play.leagueId,
+    season_id: play.seasonId,
     play_id: play.playId,
     drive_number: play.driveNumber,
     play_order: play.playOrder,
@@ -191,8 +221,7 @@ export function playToRow(play: Play): PlayRow {
   };
 }
 
-export interface GameStateRow {
-  game_id: GameState['gameId'];
+export interface GameStateRow extends GameIdentityRow {
   play_id: GameState['playId'];
   game_state_sequence: GameState['gameStateSequence'];
   home_team_id: GameState['homeTeamId'];
@@ -213,6 +242,8 @@ export function parseGameStateRow(value: unknown): GameState {
   const data = row(value);
   return parseGameState({
     gameId: data.game_id,
+    leagueId: data.league_id,
+    seasonId: data.season_id,
     playId: data.play_id,
     gameStateSequence: data.game_state_sequence,
     homeTeamId: data.home_team_id,
@@ -233,6 +264,8 @@ export function parseGameStateRow(value: unknown): GameState {
 export function gameStateToRow(state: GameState): GameStateRow {
   return {
     game_id: state.gameId,
+    league_id: state.leagueId,
+    season_id: state.seasonId,
     play_id: state.playId,
     game_state_sequence: state.gameStateSequence,
     home_team_id: state.homeTeamId,
@@ -251,7 +284,7 @@ export function gameStateToRow(state: GameState): GameStateRow {
   };
 }
 
-export interface EventRow {
+export interface EventRow extends GameIdentityRow {
   possession_team_id: Event['possessionTeamId'];
   main_player_id: Event['mainPlayerId'];
   related_player_id: Event['relatedPlayerId'];
@@ -259,7 +292,6 @@ export interface EventRow {
   event_yards: Event['eventYards'];
   event_details: Event['eventDetails'];
   is_recorded: Event['isRecorded'];
-  game_id: Event['gameId'];
   play_id: Event['playId'];
   event_id: Event['eventId'];
   event_order: Event['eventOrder'];
@@ -278,6 +310,8 @@ export function parseEventRow(value: unknown): Event {
     eventDetails: data.event_details,
     isRecorded: data.is_recorded,
     gameId: data.game_id,
+    leagueId: data.league_id,
+    seasonId: data.season_id,
     playId: data.play_id,
     eventId: data.event_id,
     eventOrder: data.event_order,
@@ -296,6 +330,8 @@ export function eventToRow(event: Event): EventRow {
     event_details: event.eventDetails,
     is_recorded: event.isRecorded,
     game_id: event.gameId,
+    league_id: event.leagueId,
+    season_id: event.seasonId,
     play_id: event.playId,
     event_id: event.eventId,
     event_order: event.eventOrder,
@@ -305,8 +341,7 @@ export function eventToRow(event: Event): EventRow {
   };
 }
 
-export interface GameStatsIdentityRow {
-  game_id: GameId;
+export interface GameStatsIdentityRow extends GameIdentityRow {
   week: Week;
   team_id: TeamId;
   opponent_team_id: TeamId;
@@ -327,6 +362,8 @@ export interface TeamGameStatsRow extends GameStatsIdentityRow, TeamMetricRow {
 export function playerGameStatsToRow(stats: PlayerGameStats): PlayerGameStatsRow {
   return {
     game_id: stats.gameId,
+    league_id: stats.leagueId,
+    season_id: stats.seasonId,
     week: stats.week,
     team_id: stats.teamId,
     opponent_team_id: stats.opponentTeamId,
@@ -339,6 +376,8 @@ export function playerGameStatsToRow(stats: PlayerGameStats): PlayerGameStatsRow
 export function teamGameStatsToRow(stats: TeamGameStats): TeamGameStatsRow {
   return {
     game_id: stats.gameId,
+    league_id: stats.leagueId,
+    season_id: stats.seasonId,
     week: stats.week,
     team_id: stats.teamId,
     opponent_team_id: stats.opponentTeamId,
@@ -355,6 +394,8 @@ export function parsePlayerGameStatsRow(value: unknown): PlayerGameStats {
   const data = row(value);
   return parsePlayerGameStats({
     gameId: data.game_id,
+    leagueId: data.league_id,
+    seasonId: data.season_id,
     week: data.week,
     teamId: data.team_id,
     opponentTeamId: data.opponent_team_id,
@@ -368,6 +409,8 @@ export function parseTeamGameStatsRow(value: unknown): TeamGameStats {
   const data = row(value);
   return parseTeamGameStats({
     gameId: data.game_id,
+    leagueId: data.league_id,
+    seasonId: data.season_id,
     week: data.week,
     teamId: data.team_id,
     opponentTeamId: data.opponent_team_id,

@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import type { DuckDBConnection } from '@duckdb/node-api';
 import { DuckDBInstance } from '@duckdb/node-api';
 import { calculateGameStats } from '../src/game-stats.ts';
+import { insertStoredGame } from './support/stored-game.ts';
 
 async function withDb(run: (connection: DuckDBConnection) => Promise<void>): Promise<void> {
   const instance = await DuckDBInstance.create(':memory:');
@@ -13,7 +14,30 @@ async function withDb(run: (connection: DuckDBConnection) => Promise<void>): Pro
     await connection.run(
       "INSERT INTO dim_teams VALUES ('CLE','tm01','Browns','Cleveland'),('NE','tm02','Patriots','New England')",
     );
-    await connection.run("INSERT INTO dim_games VALUES ('gm0001','TEST',1,'CLE','NE'),('gm0002','TEST',2,'CLE','NE')");
+    await insertStoredGame(
+      connection,
+      parseGame({
+        gameId: 'gm0001',
+        leagueId: 'TEST',
+        seasonId: 'TEST',
+        scheduledGameId: 'gm0001',
+        week: 1,
+        homeTeamId: 'CLE',
+        awayTeamId: 'NE',
+      }),
+    );
+    await insertStoredGame(
+      connection,
+      parseGame({
+        gameId: 'gm0002',
+        leagueId: 'TEST',
+        seasonId: 'TEST',
+        scheduledGameId: 'gm0002',
+        week: 2,
+        homeTeamId: 'CLE',
+        awayTeamId: 'NE',
+      }),
+    );
     await run(connection);
   } finally {
     connection.closeSync();
@@ -34,6 +58,8 @@ const row = {
   is_play_start: true,
   is_play_end: true,
   game_id: 'gm0001',
+  league_id: 'TEST',
+  season_id: 'TEST',
   play_id: 1,
   event_id: 20,
   event_order: 1,
@@ -54,7 +80,7 @@ async function insert(
 }
 async function addPlays(connection: DuckDBConnection): Promise<void> {
   await connection.run(
-    "INSERT INTO fact_plays VALUES ('gm0001',1,1,1,'rush',5,'running','CLE',NULL,NULL,NULL,NULL),('gm0001',2,1,2,'rush',5,'running','CLE',NULL,NULL,NULL,NULL),('gm0002',1,1,1,'rush',5,'running','CLE',NULL,NULL,NULL,NULL)",
+    "INSERT INTO fact_plays VALUES ('gm0001','TEST','TEST',1,1,1,'rush',5,'running','CLE',NULL,NULL,NULL,NULL),('gm0001','TEST','TEST',2,1,2,'rush',5,'running','CLE',NULL,NULL,NULL,NULL),('gm0002','TEST','TEST',1,1,1,'rush',5,'running','CLE',NULL,NULL,NULL,NULL)",
   );
 }
 test('SQL stores ordered Events with independent identities scoped to their Play and Game', async () => {
@@ -160,6 +186,8 @@ test('Event fields survive TypeScript, real DuckDB, and flat JSON in Event order
     assert.deepEqual(parsed.map(parseEventRow), events);
     const plays = [
       parsePlay({
+        leagueId: 'TEST',
+        seasonId: 'TEST',
         possessionTeamId: 'CLE',
         mainPlayerId: null,
         relatedPlayerId: null,
@@ -174,6 +202,8 @@ test('Event fields survive TypeScript, real DuckDB, and flat JSON in Event order
         clockRunStopAfterPlay: 'running',
       }),
       parsePlay({
+        leagueId: 'TEST',
+        seasonId: 'TEST',
         possessionTeamId: 'CLE',
         mainPlayerId: null,
         relatedPlayerId: null,
@@ -188,6 +218,8 @@ test('Event fields survive TypeScript, real DuckDB, and flat JSON in Event order
         clockRunStopAfterPlay: 'running',
       }),
       parsePlay({
+        leagueId: 'TEST',
+        seasonId: 'TEST',
         possessionTeamId: 'CLE',
         mainPlayerId: null,
         relatedPlayerId: null,
@@ -207,6 +239,8 @@ test('Event fields survive TypeScript, real DuckDB, and flat JSON in Event order
         checkEvents({
           games: ['gm0001', 'gm0002'].map(gameId =>
             parseGame({
+              leagueId: 'TEST',
+              scheduledGameId: gameId,
               gameId,
               seasonId: 'TEST',
               week: gameId === 'gm0001' ? 1 : 2,
@@ -226,6 +260,8 @@ test('Event row mapping preserves all fields and reuses input validation', () =>
   assert.deepEqual(
     eventToRow(
       parseEvent({
+        leagueId: 'TEST',
+        seasonId: 'TEST',
         possessionTeamId: 'CLE',
         mainPlayerId: null,
         relatedPlayerId: null,

@@ -124,9 +124,7 @@ test('stored summaries require complete, matching Games and full result coverage
     for (const p of stats.players) await insertRow(db, 'fact_player_game_stats', { ...playerGameStatsToRow(p) });
     for (const t of stats.teams) await insertRow(db, 'fact_team_game_stats', { ...teamGameStatsToRow(t) });
     await checkStoredDatabase(db, calculateGameStats);
-    await db.run('UPDATE fact_team_game_stats SET week = 18');
-    await assert.rejects(checkStoredDatabase(db, calculateGameStats), /Game Stats/);
-    await db.run('UPDATE fact_team_game_stats SET week = ?', [fixture.game.week]);
+    await assert.rejects(db.run('UPDATE fact_team_game_stats SET week = 18'), /Constraint/);
     await db.run('UPDATE fact_team_game_stats SET points_q4 = 9');
     await assert.rejects(checkStoredDatabase(db, calculateGameStats), /Game Stats/);
     await db.run('DELETE FROM fact_team_game_stats');

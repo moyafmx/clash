@@ -29,7 +29,7 @@ No generator invocation is needed before executing the committed query. It uses 
 
 The SELECT returns rows; it does not insert them into `fact_player_game_stats`. Applications may explicitly materialize the returned rows after validation. Player statistics retain the current contribution-based games-played proxy and null snaps.
 
-The seed-only local rebuild loads Teams, Players, and Games, but no completed Plays, Events, or Game States. It therefore produces no Player statistics until validated completed-Game records have been inserted. Tests execute the SQL against real in-memory DuckDB databases containing validated shared fixtures.
+The seed-only local rebuild loads shared Teams, a Season, the default League, Players, and Scheduled Games. Game tables start empty. It therefore produces no Player statistics until validated completed-Game records have been inserted. Tests execute the SQL against real in-memory DuckDB databases containing validated shared fixtures.
 
 ## Complete Team calculation
 

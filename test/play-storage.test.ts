@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { DuckDBConnection } from '@duckdb/node-api';
 import { DuckDBInstance } from '@duckdb/node-api';
+import { insertStoredGame } from './support/stored-game.ts';
 
 async function withDb(run: (connection: DuckDBConnection) => Promise<void>): Promise<void> {
   const instance = await DuckDBInstance.create(':memory:');
@@ -12,8 +13,29 @@ async function withDb(run: (connection: DuckDBConnection) => Promise<void>): Pro
     await connection.run(
       "INSERT INTO dim_teams VALUES ('CLE', 'tm01', 'Browns', 'Cleveland'), ('NE', 'tm02', 'Patriots', 'New England')",
     );
-    await connection.run(
-      "INSERT INTO dim_games VALUES ('gm0001', 'TEST', 1, 'CLE', 'NE'), ('gm0002', 'TEST', 2, 'CLE', 'NE')",
+    await insertStoredGame(
+      connection,
+      parseGame({
+        gameId: 'gm0001',
+        leagueId: 'TEST',
+        seasonId: 'TEST',
+        scheduledGameId: 'gm0001',
+        week: 1,
+        homeTeamId: 'CLE',
+        awayTeamId: 'NE',
+      }),
+    );
+    await insertStoredGame(
+      connection,
+      parseGame({
+        gameId: 'gm0002',
+        leagueId: 'TEST',
+        seasonId: 'TEST',
+        scheduledGameId: 'gm0002',
+        week: 2,
+        homeTeamId: 'CLE',
+        awayTeamId: 'NE',
+      }),
     );
     await run(connection);
   } finally {
@@ -32,6 +54,8 @@ const row = {
   related_player_team_id: null,
   yard_gain: null,
   game_id: 'gm0001',
+  league_id: 'TEST',
+  season_id: 'TEST',
   play_id: 1,
   drive_number: 1,
   play_order: 1,
@@ -75,7 +99,15 @@ test('SQL stores Plays and enforces composite identity, order, references, and r
 });
 
 test('all valid Play Type and Clock combinations survive TypeScript, DuckDB, and JSON', async () => {
-  const game = parseGame({ gameId: 'gm0001', seasonId: 'TEST', week: 1, homeTeamId: 'CLE', awayTeamId: 'NE' });
+  const game = parseGame({
+    leagueId: 'TEST',
+    scheduledGameId: 'gm0001',
+    gameId: 'gm0001',
+    seasonId: 'TEST',
+    week: 1,
+    homeTeamId: 'CLE',
+    awayTeamId: 'NE',
+  });
   for (const playType of [
     'kickoff',
     'pass',
@@ -90,6 +122,8 @@ test('all valid Play Type and Clock combinations survive TypeScript, DuckDB, and
       const conversion = playType === 'extraPoint' || playType === 'twoPointConversion';
       if (conversion && clockRunStopAfterPlay === 'running') continue;
       const play = parsePlay({
+        leagueId: game.leagueId,
+        seasonId: game.seasonId,
         possessionTeamId: 'CLE',
         mainPlayerId: null,
         relatedPlayerId: null,
@@ -140,13 +174,15 @@ test('all valid Play Type and Clock combinations survive TypeScript, DuckDB, and
         ).getRowObjectsJson();
         const restored = stored.map(value => parsePlayRow(JSON.parse(JSON.stringify(value))));
         assert.deepEqual(restored, sequence);
-        assert.equal(Object.keys(stored[0]).length, 12);
+        assert.equal(Object.keys(stored[0]).length, 14);
         checkPlays({ plays: restored, contexts });
       });
     }
 });
 test('row mapping rejects malformed Play rows and preserves the exact field names', () => {
   const play = parsePlay({
+    leagueId: 'TEST',
+    seasonId: 'TEST',
     possessionTeamId: 'CLE',
     mainPlayerId: null,
     relatedPlayerId: null,

@@ -3,7 +3,15 @@ import type { PlayerId, PlayType, TeamId } from '../../src/football-entities.ts'
 import { parseEvent, parseGame, parsePlay, parsePlayer, ratingKeys } from '../../src/football-entities.ts';
 
 const roles = { qb: 0, runner: 1, center: 2, kicker: 3, punter: 4, holder: 5, tackler: 6, snapper: 7 };
-export const caseGame = parseGame({ gameId: 'gm0001', seasonId: 'TEST', week: 1, homeTeamId: 'CLE', awayTeamId: 'NE' });
+export const caseGame = parseGame({
+  leagueId: 'TEST',
+  scheduledGameId: 'gm0001',
+  gameId: 'gm0001',
+  seasonId: 'TEST',
+  week: 1,
+  homeTeamId: 'CLE',
+  awayTeamId: 'NE',
+});
 const home = caseGame.homeTeamId;
 const away = caseGame.awayTeamId;
 const opposite = (team: TeamId) => (team === home ? away : home);
@@ -18,6 +26,7 @@ export const casePlayers = [home, away].flatMap(team =>
             ? 'RB'
             : 'QB';
     return parsePlayer({
+      seasonId: 'TEST',
       playerId: `pl${(team === home ? 1000 : 1100) + offset}`,
       teamId: team,
       playerName: `${team} ${role}`,
@@ -241,6 +250,8 @@ export function makePlayCase(
     else if (name !== 'twoPointConversionFailed') throw new Error(`Unsupported test Event ${name}`);
     if (options.eventYards && index in options.eventYards) gain = options.eventYards[index];
     const event = parseEvent({
+      leagueId: caseGame.leagueId,
+      seasonId: caseGame.seasonId,
       eventDetails: null,
       isRecorded: true,
       gameId: caseGame.gameId,
@@ -289,6 +300,8 @@ export function makePlayCase(
     related = firstTurnover.eventName === 'fumbleLost' ? firstTurnover.relatedPlayerId : null;
   }
   const play = parsePlay({
+    leagueId: caseGame.leagueId,
+    seasonId: caseGame.seasonId,
     gameId: caseGame.gameId,
     playId: 1,
     playType: finalType,

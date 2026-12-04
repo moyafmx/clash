@@ -4,10 +4,20 @@ import { checkEvents, parseEvent, parseGame, parsePlay } from '../src/football-e
 import { makePlayCase } from './support/play-cases.ts';
 
 const games = ['gm0001', 'gm0002'].map(gameId =>
-  parseGame({ gameId, seasonId: 'TEST', week: gameId === 'gm0001' ? 1 : 2, homeTeamId: 'CLE', awayTeamId: 'NE' }),
+  parseGame({
+    leagueId: 'TEST',
+    scheduledGameId: gameId,
+    gameId,
+    seasonId: 'TEST',
+    week: gameId === 'gm0001' ? 1 : 2,
+    homeTeamId: 'CLE',
+    awayTeamId: 'NE',
+  }),
 );
 
 const input = {
+  leagueId: 'TEST',
+  seasonId: 'TEST',
   possessionTeamId: 'CLE',
   mainPlayerId: null,
   relatedPlayerId: null,
@@ -26,7 +36,7 @@ const input = {
 
 test('parses all Event fields, trimming names and preserving camelCase', () => {
   assert.deepEqual(parseEvent({ ...input, eventName: '  possessionChange\n' }), input);
-  assert.equal(Object.keys(parseEvent(input)).length, 14);
+  assert.equal(Object.keys(parseEvent(input)).length, 16);
   for (const eventName of ['a', 'a'.repeat(60), 'passTD', 'event2'])
     assert.equal(parseEvent({ ...input, eventName }).eventName, eventName);
   assert.equal(parseEvent({ ...input, eventId: 2147483647, eventOrder: 2147483647 }).eventId, 2147483647);

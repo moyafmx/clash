@@ -14,33 +14,55 @@ CREATE TABLE dim_teams (
 -- DuckDB requires an expression index for case-insensitive uniqueness.
 CREATE UNIQUE INDEX dim_teams_team_name_ci ON dim_teams (LOWER(team_name));
 
-CREATE TABLE dim_games (
-    game_id varchar(6) PRIMARY KEY,
-    season_id varchar(20) NOT NULL,
-    week integer NOT NULL,
+CREATE TABLE dim_seasons (
+    season_id varchar(20) PRIMARY KEY
+        CHECK (season_id SIMILAR TO '[A-Z0-9][A-Z0-9-]{0,19}')
+);
+
+CREATE TABLE dim_leagues (
+    league_id varchar(20) PRIMARY KEY
+        CHECK (league_id SIMILAR TO '[A-Z0-9][A-Z0-9-]{0,19}'),
+    season_id varchar(20) NOT NULL REFERENCES dim_seasons (season_id),
+    UNIQUE (league_id, season_id)
+);
+
+CREATE TABLE dim_scheduled_games (
+    scheduled_game_id varchar(6) NOT NULL
+        CHECK (scheduled_game_id SIMILAR TO 'gm[0-9]{4}' AND scheduled_game_id <> 'gm0000'),
+    season_id varchar(20) NOT NULL REFERENCES dim_seasons (season_id),
+    week integer NOT NULL CHECK (week BETWEEN 1 AND 18),
     home_team_id varchar(3) NOT NULL REFERENCES dim_teams (team_id),
     away_team_id varchar(3) NOT NULL REFERENCES dim_teams (team_id),
-    CONSTRAINT dim_games_game_id_format
+    CHECK (home_team_id <> away_team_id),
+    PRIMARY KEY (season_id, scheduled_game_id),
+    UNIQUE (season_id, scheduled_game_id, week, home_team_id, away_team_id),
+    UNIQUE (season_id, week, home_team_id),
+    UNIQUE (season_id, week, away_team_id)
+);
+
+CREATE TABLE dim_games (
+    game_id varchar(6) PRIMARY KEY
         CHECK (game_id SIMILAR TO 'gm[0-9]{4}' AND game_id <> 'gm0000'),
-    CONSTRAINT dim_games_season_id_format
-        CHECK (season_id SIMILAR TO '[A-Z0-9][A-Z0-9-]{0,19}'),
-    CONSTRAINT dim_games_week_range
-        CHECK (week BETWEEN 1 AND 18),
-    CONSTRAINT dim_games_distinct_teams
-        CHECK (home_team_id <> away_team_id),
-    -- Partial: a Team that is home in one Game and away in another in the same Week
-    -- is caught by checkOneGamePerTeamPerWeek in src/football-entities.ts, not here.
-    CONSTRAINT dim_games_one_home_game_per_week
-        UNIQUE (season_id, week, home_team_id),
-    CONSTRAINT dim_games_one_away_game_per_week
-        UNIQUE (season_id, week, away_team_id),
-    CONSTRAINT dim_games_state_team_reference
-        UNIQUE (game_id, home_team_id, away_team_id)
+    league_id varchar(20) NOT NULL,
+    season_id varchar(20) NOT NULL,
+    scheduled_game_id varchar(6) NOT NULL,
+    week integer NOT NULL,
+    home_team_id varchar(3) NOT NULL,
+    away_team_id varchar(3) NOT NULL,
+    FOREIGN KEY (league_id, season_id) REFERENCES dim_leagues (league_id, season_id),
+    FOREIGN KEY (season_id, scheduled_game_id, week, home_team_id, away_team_id)
+        REFERENCES dim_scheduled_games (season_id, scheduled_game_id, week, home_team_id, away_team_id),
+    UNIQUE (league_id, scheduled_game_id),
+    UNIQUE (game_id, league_id, season_id),
+    UNIQUE (game_id, league_id, season_id, home_team_id, away_team_id),
+    UNIQUE (game_id, league_id, season_id, week)
 );
 
 CREATE TABLE dim_players (
-    player_id varchar(6) PRIMARY KEY,
-    UNIQUE (player_id, team_id),
+    player_id varchar(6) NOT NULL,
+    season_id varchar(20) NOT NULL REFERENCES dim_seasons (season_id),
+    PRIMARY KEY (season_id, player_id),
+    UNIQUE (season_id, player_id, team_id),
     player_name varchar(60) NOT NULL,
     team_id varchar(3) NOT NULL REFERENCES dim_teams (team_id),
     age integer NOT NULL CHECK (age >= 0),
@@ -84,7 +106,9 @@ CREATE TABLE dim_players (
 );
 
 CREATE TABLE fact_plays (
-    game_id varchar(6) NOT NULL REFERENCES dim_games (game_id),
+    game_id varchar(6) NOT NULL,
+    league_id varchar(20) NOT NULL,
+    season_id varchar(20) NOT NULL,
     play_id integer NOT NULL CHECK (play_id BETWEEN 1 AND 998),
     drive_number integer CHECK (drive_number > 0),
     play_order integer CHECK (play_order > 0),
@@ -100,8 +124,8 @@ CREATE TABLE fact_plays (
     related_player_id varchar(6),
     related_player_team_id varchar(3),
     yard_gain integer,
-    FOREIGN KEY (main_player_id, possession_team_id) REFERENCES dim_players (player_id, team_id),
-    FOREIGN KEY (related_player_id, related_player_team_id) REFERENCES dim_players (player_id, team_id),
+    FOREIGN KEY (season_id, main_player_id, possession_team_id) REFERENCES dim_players (season_id, player_id, team_id),
+    FOREIGN KEY (season_id, related_player_id, related_player_team_id) REFERENCES dim_players (season_id, player_id, team_id),
     CHECK ((related_player_id IS NULL AND related_player_team_id IS NULL) OR
            (related_player_id IS NOT NULL AND related_player_team_id IS NOT NULL)),
     CHECK (main_player_id <> related_player_id),
@@ -110,12 +134,16 @@ CREATE TABLE fact_plays (
     CHECK (CASE WHEN play_type IN ('kickoff', 'onsideKick') THEN drive_number IS NULL
                 WHEN play_type IN ('extraPoint', 'twoPointConversion', 'penalty', 'fumble') THEN TRUE
                 ELSE drive_number IS NOT NULL END),
+    FOREIGN KEY (game_id, league_id, season_id) REFERENCES dim_games (game_id, league_id, season_id),
+    UNIQUE (game_id, play_id, league_id, season_id),
     UNIQUE (game_id, drive_number, play_order)
 );
 
 
 CREATE TABLE fact_game_states (
     game_id varchar(6) NOT NULL,
+    league_id varchar(20) NOT NULL,
+    season_id varchar(20) NOT NULL,
     play_id integer NOT NULL CHECK (play_id BETWEEN 1 AND 999),
     game_state_sequence integer NOT NULL,
     home_team_id varchar(3) NOT NULL,
@@ -132,8 +160,8 @@ CREATE TABLE fact_game_states (
     clock_seconds_remaining integer NOT NULL CHECK (clock_seconds_remaining >= 0),
     clock_run_stop_status varchar(7) NOT NULL,
     PRIMARY KEY (game_id, play_id),
-    FOREIGN KEY (game_id, home_team_id, away_team_id)
-        REFERENCES dim_games (game_id, home_team_id, away_team_id),
+    FOREIGN KEY (game_id, league_id, season_id, home_team_id, away_team_id)
+        REFERENCES dim_games (game_id, league_id, season_id, home_team_id, away_team_id),
     CHECK (game_state_sequence = play_id),
     CHECK (home_team_id <> away_team_id),
     CHECK (possession_team_id IN (home_team_id, away_team_id)),
@@ -157,6 +185,8 @@ CREATE TABLE fact_game_states (
 
 CREATE TABLE fact_events (
     game_id varchar(6) NOT NULL,
+    league_id varchar(20) NOT NULL,
+    season_id varchar(20) NOT NULL,
     play_id integer NOT NULL,
     event_id integer NOT NULL CHECK (event_id > 0),
     event_order integer NOT NULL CHECK (event_order > 0),
@@ -173,13 +203,13 @@ CREATE TABLE fact_events (
     event_yards integer,
     event_details varchar,
     is_recorded boolean NOT NULL,
-    FOREIGN KEY (main_player_id, possession_team_id) REFERENCES dim_players (player_id, team_id),
-    FOREIGN KEY (related_player_id, related_player_team_id) REFERENCES dim_players (player_id, team_id),
+    FOREIGN KEY (season_id, main_player_id, possession_team_id) REFERENCES dim_players (season_id, player_id, team_id),
+    FOREIGN KEY (season_id, related_player_id, related_player_team_id) REFERENCES dim_players (season_id, player_id, team_id),
     CHECK ((related_player_id IS NULL AND related_player_team_id IS NULL) OR
            (related_player_id IS NOT NULL AND related_player_team_id IS NOT NULL)),
     CHECK (main_player_id <> related_player_id),
     PRIMARY KEY (game_id, play_id, event_id),
-    FOREIGN KEY (game_id, play_id) REFERENCES fact_plays (game_id, play_id),
+    FOREIGN KEY (game_id, play_id, league_id, season_id) REFERENCES fact_plays (game_id, play_id, league_id, season_id),
     UNIQUE (game_id, play_id, event_order),
     CHECK (event_name SIMILAR TO '[a-z][A-Za-z0-9]*'),
     CHECK (CHAR_LENGTH(event_name) <= 60),
@@ -207,7 +237,9 @@ CREATE TABLE fact_events (
 );
 
 CREATE TABLE fact_player_game_stats (
-    game_id varchar(6) NOT NULL REFERENCES dim_games (game_id),
+    game_id varchar(6) NOT NULL,
+    league_id varchar(20) NOT NULL,
+    season_id varchar(20) NOT NULL,
     player_id varchar(6) NOT NULL,
     week integer NOT NULL CHECK (week BETWEEN 1 AND 18),
     team_id varchar(3) NOT NULL REFERENCES dim_teams (team_id),
@@ -289,12 +321,15 @@ CREATE TABLE fact_player_game_stats (
     safeties integer NOT NULL CHECK (safeties >= 0),
     -- END player-game-metrics
     PRIMARY KEY (game_id, player_id),
-    FOREIGN KEY (player_id, team_id) REFERENCES dim_players (player_id, team_id),
+    FOREIGN KEY (season_id, player_id, team_id) REFERENCES dim_players (season_id, player_id, team_id),
+    FOREIGN KEY (game_id, league_id, season_id, week) REFERENCES dim_games (game_id, league_id, season_id, week),
     CHECK (team_id <> opponent_team_id)
 );
 
 CREATE TABLE fact_team_game_stats (
-    game_id varchar(6) NOT NULL REFERENCES dim_games (game_id),
+    game_id varchar(6) NOT NULL,
+    league_id varchar(20) NOT NULL,
+    season_id varchar(20) NOT NULL,
     team_id varchar(3) NOT NULL REFERENCES dim_teams (team_id),
     week integer NOT NULL CHECK (week BETWEEN 1 AND 18),
     opponent_team_id varchar(3) NOT NULL REFERENCES dim_teams (team_id),
@@ -392,5 +427,6 @@ CREATE TABLE fact_team_game_stats (
     time_of_possession integer NOT NULL CHECK (time_of_possession >= 0),
     -- END team-game-metrics
     PRIMARY KEY (game_id, team_id),
+    FOREIGN KEY (game_id, league_id, season_id, week) REFERENCES dim_games (game_id, league_id, season_id, week),
     CHECK (team_id <> opponent_team_id)
 );

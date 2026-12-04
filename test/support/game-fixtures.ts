@@ -96,6 +96,8 @@ export function buildClosingGameFixture({
   const score = conversion === 'extraPoint' ? 7 : 8;
   const before = {
     gameId: game.gameId,
+    leagueId: game.leagueId,
+    seasonId: game.seasonId,
     homeTeamId: game.homeTeamId,
     awayTeamId: game.awayTeamId,
     period: 'Q4',
@@ -217,18 +219,24 @@ export function buildPlayTypeGameFixture({
     const play = parsePlay({
       ...c.plays[0],
       gameId: game.gameId,
+      leagueId: game.leagueId,
+      seasonId: game.seasonId,
       playId: i + 1,
       playOrder: conversion ? i + 1 : c.plays[0].playOrder,
       playDurationSeconds: conversion ? (last ? 0 : 30) : last ? 30 : 0,
       clockRunStopAfterPlay: continuation && !last ? 'running' : 'expired',
     });
-    const actions = c.events.map(e => parseEvent({ ...e, gameId: game.gameId, playId: play.playId }));
+    const actions = c.events.map(e =>
+      parseEvent({ ...e, gameId: game.gameId, leagueId: game.leagueId, seasonId: game.seasonId, playId: play.playId }),
+    );
     plays.push(play);
     events.push(...actions);
     const state =
       continuation && last
         ? parseGameState({ ...states[0], playId: play.playId, gameStateSequence: play.playId })
         : parseGameState({
+            leagueId: game.leagueId,
+            seasonId: game.seasonId,
             gameId: game.gameId,
             playId: play.playId,
             gameStateSequence: play.playId,
@@ -286,7 +294,7 @@ export function buildPlayTypeGameFixture({
     events,
     states,
     outcomes,
-    players: structuredClone(casePlayers),
+    players: casePlayers.map(player => ({ ...structuredClone(player), seasonId: game.seasonId })),
     periodSeconds: { Q1: 900, Q2: 900, Q3: 900, Q4: 900, OT: 600 },
     isComplete: true,
     kickoffReceivingTeamIds: new Map(
@@ -348,8 +356,17 @@ export function buildImplicitTurnoverFixture({ missedFieldGoal = false } = {}): 
 
 /** A recorded kickoff and touchback; generation and Play participant selection remain outside this fixture. */
 export function buildKickoffTouchbackFixture() {
-  const game = parseGame({ gameId: 'gm0001', seasonId: 'TEST', week: 1, homeTeamId: 'CLE', awayTeamId: 'NE' });
+  const game = parseGame({
+    leagueId: 'TEST',
+    scheduledGameId: 'gm0001',
+    gameId: 'gm0001',
+    seasonId: 'TEST',
+    week: 1,
+    homeTeamId: 'CLE',
+    awayTeamId: 'NE',
+  });
   const kicker = parsePlayer({
+    seasonId: 'TEST',
     playerId: 'pl1002',
     playerName: 'Example Kicker',
     teamId: game.awayTeamId,
@@ -361,6 +378,8 @@ export function buildKickoffTouchbackFixture() {
     baseRatings: Object.fromEntries(ratingKeys.map(key => [key, 50])),
   });
   const play = parsePlay({
+    leagueId: game.leagueId,
+    seasonId: game.seasonId,
     gameId: game.gameId,
     playId: 1,
     driveNumber: null,
@@ -375,6 +394,8 @@ export function buildKickoffTouchbackFixture() {
     clockRunStopAfterPlay: 'stopped',
   });
   const state = parseGameState({
+    leagueId: game.leagueId,
+    seasonId: game.seasonId,
     gameId: game.gameId,
     playId: 1,
     gameStateSequence: 1,
@@ -560,6 +581,8 @@ export function buildTurnoverSplitFixture({
     }),
   ];
   const initial = parseGameState({
+    leagueId: game.leagueId,
+    seasonId: game.seasonId,
     gameId: game.gameId,
     playId: 1,
     gameStateSequence: 1,
@@ -643,6 +666,8 @@ export function buildPenaltyGameFixture({
   );
   const flag = (defense: boolean) =>
     parseEvent({
+      leagueId: game.leagueId,
+      seasonId: game.seasonId,
       gameId: game.gameId,
       playId: first.playId,
       eventId: defense ? 501 : 500,
@@ -665,6 +690,8 @@ export function buildPenaltyGameFixture({
     ...(offset && !unknownOffset ? [flag(true)] : []),
     ...actions.slice(2),
     parseEvent({
+      leagueId: game.leagueId,
+      seasonId: game.seasonId,
       gameId: game.gameId,
       playId: first.playId,
       eventId: 502,
@@ -720,7 +747,15 @@ export function buildTwoRushFixture({
   secondYards?: number;
 } = {}): ClosingGameFixture {
   const fixture = buildPlayTypeGameFixture({
-    game: parseGame({ gameId: 'gm0001', seasonId: 'TEST', week: 1, homeTeamId: 'CLE', awayTeamId: 'NE' }),
+    game: parseGame({
+      leagueId: 'TEST',
+      scheduledGameId: 'gm0001',
+      gameId: 'gm0001',
+      seasonId: 'TEST',
+      week: 1,
+      homeTeamId: 'CLE',
+      awayTeamId: 'NE',
+    }),
     playType: 'rush',
     branch: ['snap', 'handoff', 'run', 'tackleInbounds'],
     caseOptions: { eventYards: { 2: firstYards } },
@@ -758,7 +793,15 @@ export function buildTwoRushFixture({
 /** Historical interception and return are cancelled by an accepted offensive foul. */
 export function buildCancelledInterceptionFixture(): ClosingGameFixture {
   const fixture = buildPlayTypeGameFixture({
-    game: parseGame({ gameId: 'gm0001', seasonId: 'TEST', week: 1, homeTeamId: 'CLE', awayTeamId: 'NE' }),
+    game: parseGame({
+      leagueId: 'TEST',
+      scheduledGameId: 'gm0001',
+      gameId: 'gm0001',
+      seasonId: 'TEST',
+      week: 1,
+      homeTeamId: 'CLE',
+      awayTeamId: 'NE',
+    }),
     playType: 'interception',
     branch: ['snap', 'dropback', 'interception', 'possessionChange', 'interceptionReturn', 'tackleInbounds'],
   });
@@ -791,7 +834,15 @@ export function buildCancelledInterceptionFixture(): ClosingGameFixture {
 /** Same final spot, with enforcement either linked to the punt or a new false start. */
 export function buildPuntPenaltyFixture({ linkedToPunt = true }: { linkedToPunt?: boolean } = {}): ClosingGameFixture {
   const fixture = buildPlayTypeGameFixture({
-    game: parseGame({ gameId: 'gm0001', seasonId: 'TEST', week: 1, homeTeamId: 'CLE', awayTeamId: 'NE' }),
+    game: parseGame({
+      leagueId: 'TEST',
+      scheduledGameId: 'gm0001',
+      gameId: 'gm0001',
+      seasonId: 'TEST',
+      week: 1,
+      homeTeamId: 'CLE',
+      awayTeamId: 'NE',
+    }),
     playType: 'punt',
     branch: ['snap', 'punt', 'possessionChange', 'puntReturn', 'tackleInbounds'],
   });

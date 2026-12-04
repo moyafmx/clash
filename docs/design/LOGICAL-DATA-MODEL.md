@@ -2,9 +2,57 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.42        | Draft  | 2026/12/03   |
+| 0.50        | Draft  | 2026/12/03   |
 
 This model defines Teams, Games, Players, Plays, Game States, Events, Player Game Stats, and Team Game Stats, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). The [Play Type design](./PLAY-TYPES.md) defines the confirmed sequence, participant, and Yard Gain rules; completed-batch validation and stored-database auditing enforce those rules. Remaining details of Teams and Players are deferred. Drive is an optional grouping property of Play, not an entity.
+
+## Season and League logical design
+
+Prefer modest denormalization when it makes a row easier to read and avoids routine joins, consistent with [ADR-0001](../adr/0001-legibility-over-star-schema-purity.md). For example, a Game row must store `game_id`, `league_id`, and `season_id` directly. Repeated values must agree with their referenced rows. Review and authorize the proposed columns, keys, and consistency rules for each entity before implementation.
+
+| Entity | Identity and references |
+|---|---|
+| Season | `seasonId`, using the existing Season identifier format. |
+| Team | Existing `teamId`, shared across all Seasons and Leagues. |
+| Player | `(seasonId, playerId)`, with a Team reference and the Season’s Player attributes and Base Ratings. The same `playerId` in two Seasons implies no identity relationship. |
+| Scheduled Game | `(seasonId, scheduledGameId)`, with Week and home and away Team references. Both Teams must be distinct, and a Team may appear only once per Week in a Season across both home and away slots. |
+| League | `leagueId`, associated with exactly one `seasonId`. The association and the starting data for that League are stable once the League starts. |
+| Game | `gameId`, with references to its League and Scheduled Game. The two references must resolve to the same Season. The pair `(leagueId, scheduledGameId)` is unique. The Game takes its Week and Teams from its Scheduled Game. |
+
+### Approved core table changes
+
+| Entity | Table | Approved columns and constraints |
+|---|---|---|
+| Team | `dim_teams` | Keep the existing columns and keys, including primary key `team_id`. |
+| Season | `dim_seasons` | Primary key `season_id`, using the existing Season identifier format. |
+| Player | `dim_players` | Add required `season_id` referencing Season. Use primary key `(season_id, player_id)`. Keep `team_id`, starting `injury_status`, Base Ratings, and the other Player attributes on the row. |
+| Scheduled Game | `dim_scheduled_games` | Store `season_id`, `scheduled_game_id`, `week`, `home_team_id`, and `away_team_id`. Primary key `(season_id, scheduled_game_id)`. Both Team references must be distinct. Enforce at most one appearance per Team and Week in the Season, counting home and away together. |
+| League | `dim_leagues` | Primary key `league_id` and required `season_id` referencing the League’s fixed Season. |
+| Game | `dim_games` | Keep primary key `game_id`. Store `league_id`, `season_id`, `scheduled_game_id`, `week`, `home_team_id`, and `away_team_id`. The Season must agree with the League. The Season, Week, and Teams must agree with the Scheduled Game. Require unique `(league_id, scheduled_game_id)`. |
+
+### Approved Game record table changes
+
+Each table below stores required `league_id` and `season_id` alongside `game_id`. The three IDs must identify the same Game.
+
+| Entity | Table | Retained primary key | Additional consistency rules |
+|---|---|---|---|
+| Play | `fact_plays` | `(game_id, play_id)` | Resolve Main and Related Players within the stored Season and preserve existing Team checks. |
+| Event | `fact_events` | `(game_id, play_id, event_id)` | Match the League and Season of the parent Play and apply the same Player and Team checks as Play. |
+| Game State | `fact_game_states` | `(game_id, play_id)` | Preserve the existing home and away Team checks against the Game. |
+| Player Game Stats | `fact_player_game_stats` | `(game_id, player_id)` | Match the Player and Team to the Season roster and require the existing Week to match the Game. |
+| Team Game Stats | `fact_team_game_stats` | `(game_id, team_id)` | Require the Team, opponent, and existing Week to match the Game. |
+
+Tracking League-specific Player status across Weeks is deferred. The approved Player table stores the Season’s starting injury status.
+
+A Game is created when simulation starts. A retry resolves the same League and Scheduled Game pair to the existing Game identity. A League can display unplayed matchups directly from the Season schedule. A custom Season may supply a single Scheduled Game for a retained test Game.
+
+Plays, Events, Game States, Player Game Stats, and Team Game Stats retain their Game-based identities. A Player reference in any of those records resolves within the Game’s Season. Game statistics use the Season’s Team assignments, which stay fixed throughout the League. Future League-specific Player state belongs to the League and must preserve other Leagues’ state and the Season’s starting Player data.
+
+The first implementation covers the approved table changes above. Protected column groups require explicit scope in the implementation spec. The acceptance case uses one Scheduled Game and two Leagues of its Season, then verifies that each simulated Game has its own records and results.
+
+### Seed-only cutover
+
+Initialize the new model from seed data. Load the shared Teams and the 2026 Season, assign the existing Player seed to that Season, and create one 2026 Scheduled Game for each of the 272 current Game seed rows in [data/games.json](../../data/games.json), which represents the official 2026 NFL regular-season schedule. Preserve each row’s Week, home Team, and away Team exactly. Verify a one-to-one match on those fields between the old Game seed and the new Scheduled Game seed. Seed one default League for the 2026 Season with zero Games so the existing simulation workflow can run on a fresh database. Start with empty simulation history. The cutover does not import existing Games, Plays, Events, Game States, or Game statistics.
 
 ## Database portability
 
@@ -20,14 +68,17 @@ Tables use star-schema naming: each table name is `dim_` or `fact_` plus the sna
 | --- | --- | --- | --- |
 | Team | `Team` | `dim_teams` | `data/teams.json` |
 | Player | `Player` | `dim_players` | `data/players.json` |
-| Game | `Game` | `dim_games` | `data/games.json` |
+| Season | `SeasonId` | `dim_seasons` | Seeded by the rebuild |
+| League | `LeagueId` | `dim_leagues` | Default League seeded by the rebuild |
+| Scheduled Game | `ScheduledGame` | `dim_scheduled_games` | Derived from `data/games.json` |
+| Game | `Game` | `dim_games` | Created for a League at simulation start |
 | Game State | `GameState` | `fact_game_states` | Generated rows; flat JSON representation |
 | Play | `Play` | `fact_plays` | Generated rows; flat JSON representation |
 | Event | `Event` | `fact_events` | Generated rows; flat JSON representation |
 | Player Game Stats | `PlayerGameStats` | `fact_player_game_stats` | Calculated rows; flat JSON representation |
 | Team Game Stats | `TeamGameStats` | `fact_team_game_stats` | Calculated rows; flat JSON representation |
 
-`dim_teams`, `dim_players`, and `dim_games` are fixed dimension tables: they are loaded only from their JSON rows by a database rebuild, and the engine reads them but never writes to them. Change their data by editing the JSON rows and rebuilding.
+The rebuild loads Teams, the 2026 Season, the default League, Players, and Scheduled Games. A new Game is created through the League’s schedule. The current schedule file retains its original identifiers and the rebuild uses them as Scheduled Game identifiers.
 
 The SQL examples below use PostgreSQL-specific syntax where noted. They describe the data constraints and are not a guarantee that every engine enforces them identically. Verify the constraints on the selected database engine.
 
@@ -37,6 +88,8 @@ The SQL examples below use PostgreSQL-specific syntax where noted. They describe
 type TeamId = string & { readonly __brand: "TeamId" };
 type TeamCode = string & { readonly __brand: "TeamCode" };
 type GameId = string & { readonly __brand: "GameId" };
+type LeagueId = string & { readonly __brand: "LeagueId" };
+type ScheduledGameId = string & { readonly __brand: "ScheduledGameId" };
 type SeasonId = string & { readonly __brand: "SeasonId" };
 type Week = number & { readonly __brand: "Week" };
 
@@ -47,24 +100,31 @@ interface Team {
   region: string;
 }
 
-interface Game {
-  gameId: GameId;
+interface ScheduledGame {
+  scheduledGameId: ScheduledGameId;
   seasonId: SeasonId;
   week: Week;
   homeTeamId: TeamId;
   awayTeamId: TeamId;
 }
+interface Game extends ScheduledGame {
+  gameId: GameId;
+  leagueId: LeagueId;
+}
+type GameIdentity = Pick<Game, "gameId" | "leagueId" | "seasonId">;
 ```
 
-The branded types are strings at runtime but cannot be interchanged in TypeScript. Application code assigns IDs and validates values before treating them as branded types. External JSON and database rows must be validated at the boundary. The interfaces alone do not enforce that a game's team IDs differ or refer to existing teams, or that a Team plays at most one Game per Week.
+The branded types are strings at runtime but cannot be interchanged in TypeScript. Application code assigns IDs and validates values before treating them as branded types. External JSON and database rows must be validated at the boundary. The interfaces alone do not enforce that a game's team IDs differ or refer to existing teams, or that a Team appears in at most one Scheduled Game per Week.
 
 - `TeamId`: two or three uppercase letters, such as `CLE` or `NE`, abbreviating the NFL Team the Team is modeled after. It is the primary key, and every reference to a Team uses it ([ADR-0002](../adr/0002-natural-key-for-teams.md)). Team IDs do not change, including when a franchise relocates. This slice has no separate NFL Team ID.
 - `TeamCode`: `tm01` through `tm32`. It is required and unique, but nothing references it. Team codes do not change.
 - `GameId`: `gm0001` through `gm9999`. The format must change if more IDs are needed.
-- `SeasonId`: 1 to 20 characters of uppercase letters, digits, and hyphens, starting with a letter or digit, such as `2026`, `TEST`, or `2026-TEST`. A Season modeled after an NFL Season uses its four-digit starting year; nothing checks that a numeric value is a real year. Season is not yet an entity: `seasonId` is a required Game attribute with no Season table behind it. It is named as an identity so that it can become a reference without a rename when a Season table is added.
+- `SeasonId`: 1 to 20 characters of uppercase letters, digits, and hyphens, starting with a letter or digit, such as `2026`, `TEST`, or `2026-TEST`. A Season modeled after an NFL Season uses its four-digit starting year; nothing checks that a numeric value is a real year.
+- `LeagueId`: the same format as `SeasonId`, with an independent identity. The seeded League uses `DEFAULT`.
+- `ScheduledGameId`: the same format as `GameId`, with an independent identity scoped to its Season.
 - `Week`: a required integer from 1 to 18, the same range for every Season. Only regular-season Weeks are modeled.
 
-Within a Season, a Team plays at most one Game per Week, whether home or away. The application checks this across a set of Games with `checkOneGamePerTeamPerWeek` before loading them.
+Within a Season, a Team appears in at most one Scheduled Game per Week across both home and away slots. The schedule loader checks incoming and existing matchups together. The stored-database audit also checks the schedule.
 
 `teamName` is the Team name without the geographic region, such as `Chiefs`. `region` is its geographic name, such as `Kansas City`. Both are required strings with at least one non-whitespace character. Remove leading and trailing whitespace before storing either value. Team names are unique when their lowercase forms are compared; regions need not be unique. Neither field has a specified maximum length.
 
@@ -114,6 +174,7 @@ interface BaseRatings {
 
 interface PlayerFields {
   playerId: PlayerId;
+  seasonId: SeasonId;
   playerName: string;
   teamId: TeamId;
   age: PlayerAge;
@@ -126,7 +187,7 @@ type Player = PlayerFields & PlayerPosition;
 
 `Player` combines common fields with a union of valid position combinations, so TypeScript can reject conflicting combinations. `position` is the default simplified position; `detailedPosition` determines both it and `playerUnit`. A long snapper is `OL` / `LS` / `kicking`. Punt, Extra Point, and Field Goal snaps accept any same-Team Player with `position: "OL"`, including offense-unit linemen and kicking-unit long snappers. Snap eligibility does not change the Player’s classification. For Punt, Field Goal, Extra Point, Kickoff, and Onside Kick, the kicking Player may have Detailed Position K or P, without injury or roster-shortage conditions. Both retain Player Position K and Player Unit kicking. Kicker and punter in participant tables describe the action performed. Punt still requires the kicking Player to receive the snap; Field Goal and Extra Point retain their holder and same-Team OL snapper rules. Returner roles are not modeled.
 
-`PlayerId` is `pl1000` through `pl9999` and stays with the Player when their team changes. `teamId` refers to the current team; transfer history is outside this slice. `playerName` is required and must contain a non-whitespace character. Player names need not be unique; a Player name is not a guaranteed unique identifier for an NFL Player. The initial model has no separate NFL Player ID.
+`PlayerId` is `pl1000` through `pl9999` within a Season. `teamId` refers to the Player’s Team for that Season. `playerName` is required and must contain a non-whitespace character. Player names need not be unique; a Player name is not a guaranteed unique identifier for an NFL Player. The initial model has no separate NFL Player ID.
 
 Each of the 21 Base Ratings, including `hgt`, is a required integer from 0 to 100. `hgt` is a rating, not a height measurement. Age is a nonnegative whole number. Validate IDs, ages, ratings, names, and position combinations at data boundaries. The selected database engine may limit the range of its integer type. Values written to it must fit that range; no domain-specific upper age limit is defined.
 
@@ -135,8 +196,7 @@ Each of the 21 Base Ratings, including `hgt`, is a required integer from 0 to 10
 ```ts
 type PlayId = number & { readonly __brand: "PlayId" };
 
-interface GameState {
-  gameId: GameId;
+interface GameState extends GameIdentity {
   playId: PlayId | 999;
   gameStateSequence: number;
   homeTeamId: TeamId;
@@ -193,9 +253,8 @@ type DriveGrouping =
   | { driveNumber: number; playOrder: number }
   | { driveNumber: null; playOrder: null };
 
-type Play = ActionDetails & DriveGrouping & {
+type Play = ActionDetails & DriveGrouping & GameIdentity & {
   yardGain: number | null;
-  gameId: GameId;
   playId: PlayId;
   playType: PlayType;
   playDurationSeconds: number;
@@ -228,7 +287,7 @@ All keys are present. The permitted Player combinations are:
 | null | Player ID | Team ID |
 | Player ID | Different Player ID | Team ID |
 
-Player IDs reference existing Players. The Main Player belongs to the Possession Team; the Related Player belongs to `relatedPlayerTeamId`. The Related Player may belong to either Game Team and does not require a Main Player. When both Players are present, their IDs differ. Membership is checked against the current roster. Play participant-selection rules remain deferred.
+Player IDs reference existing Players. The Main Player belongs to the Possession Team; the Related Player belongs to `relatedPlayerTeamId`. The Related Player may belong to either Game Team and does not require a Main Player. When both Players are present, their IDs differ. Membership is checked against the roster for the Game’s Season. Play participant-selection rules remain deferred.
 
 `yardGain` on Play and `eventYards` on Event are distinct required properties whose values may be null. Both accept signed whole numbers in the SQL integer range, −2147483648 through 2147483647. Event Yards is measured in its Possession Team's direction. Rush, Pass, Interception, and Fumble Play Yard Gain records net movement in the starting Team's direction, including direct dropback fumble loss and signed own-recovery movement. Kneel Event Yards and Play Yard Gain match and are exactly −1 or −2; kneels reaching the offense's own goal line are excluded. A good Field Goal records NFL kick distance on the Play. Penalty Play Yard Gain equals actual enforced yards, or zero for offsetting. Other Field Goal outcomes and other kick or conversion Play Types record null Play Yard Gain.
 
@@ -240,7 +299,7 @@ An optional `tackleAssist` immediately precedes a named inbounds or outbounds ta
 
 Play Yard Gain is not a universal sum of Event values. Touchback net distance uses supplied initial and awarded field position; stored auditing obtains the award from the next Game State. A supplied actual Field Goal distance can validate successful kick length without assuming a fixed holder offset. Do not require ordinary Play movement to equal next-Game-State field position: the Rulebook adjudicates the award, including penalties.
 
-Boundary parsers validate formats, integer values, null combinations, and distinct Player IDs. `checkActionDetails` validates Game participation and current Player membership. `checkEvents` applies those checks to the complete Play and Event batch using supplied Games and Players. `checkPlays` and `checkGameStates` enforce Play/Initial Game State agreement except the explicitly copied continuation state. Its distinct identity and copied values remain validated without assuming a mid-action snapshot. `checkEvents` validates historical Event order and returns effective possession and the recorded touchdown-scoring Team. Cancelled turnover and scoring Events remain historical records but do not award possession or points. Post-Play contexts separately carry Rulebook-adjudicated possession: the database audit uses the next Game State for implicit fourth-down or unblocked missed-Field-Goal outcomes, without inventing possession-change Events. It also checks final possession and Clock against the last Play and same-Period Clock continuity. Formations and Play participant selection remain deferred.
+Boundary parsers validate formats, integer values, null combinations, and distinct Player IDs. `checkActionDetails` validates Game participation and Player membership in the Game’s Season. `checkEvents` applies those checks to the complete Play and Event batch using supplied Games and Players. `checkPlays` and `checkGameStates` enforce Play/Initial Game State agreement except the explicitly copied continuation state. Its distinct identity and copied values remain validated without assuming a mid-action snapshot. `checkEvents` validates historical Event order and returns effective possession and the recorded touchdown-scoring Team. Cancelled turnover and scoring Events remain historical records but do not award possession or points. Post-Play contexts separately carry Rulebook-adjudicated possession: the database audit uses the next Game State for implicit fourth-down or unblocked missed-Field-Goal outcomes, without inventing possession-change Events. It also checks final possession and Clock against the last Play and same-Period Clock continuity. Formations and Play participant selection remain deferred.
 
 ### Event
 
@@ -253,8 +312,7 @@ type EventDetails = FoulType | EnforcementSpot;
 type EventId = number & { readonly __brand: 'EventId' };
 type ActionEventName = string & { readonly __brand: 'ActionEventName' };
 type EventName = ActionEventName | 'flag' | 'penaltyAccepted' | 'penaltyDeclined' | 'penaltiesOffset';
-type EventIdentity = {
-  gameId: GameId;
+type EventIdentity = GameIdentity & {
   playId: PlayId;
   eventId: EventId;
   eventOrder: number;
@@ -360,8 +418,7 @@ Statistical definitions and formulas are owned by the [Metric Reference](METRIC-
 | TeamGameStats | Game and Team | Week, opponent Team, final points, Q1–Q4 and OT points, shared production metrics, Team-only penalties and penalty yards, net passing yards, total yards, turnovers |
 
 ```ts
-interface GameStatsIdentity {
-  gameId: GameId;
+interface GameStatsIdentity extends GameIdentity {
   week: Week;
   teamId: TeamId;
   opponentTeamId: TeamId;
@@ -381,59 +438,70 @@ interface TeamGameStats extends GameStatsIdentity, TeamMetrics {
 }
 ```
 
-SQL and JSON use snake_case. Summary tables enforce their composite primary keys, Game/Team references, Player membership, distinct Team/opponent values, Week range, nonnegative integer scores, binary games played, and null snaps. The stored-database audit enforces source Game Week and opponent membership, completed-Game status, full roster coverage, exactly two Team rows, and equality with recalculated values whenever either summary set has been materialized. Games with no materialized summaries remain valid.
+SQL and JSON use snake_case. Summary tables enforce their composite primary keys, Game/Team references, Player membership, distinct Team/opponent values, Week range, nonnegative integer scores, binary games played, and null snaps. The Game foreign keys enforce source Game Week. The stored-database audit checks opponent membership, completed-Game status, full roster coverage, exactly two Team rows, and equality with recalculated values whenever either summary set has been materialized. Games with no materialized summaries remain valid.
 
 The completed-Game calculator reuses whole-Game validation, requires the final Game State, and rejects duplicate roster identities. SQL calculations select completed Games from validated stored records and do not depend on materialized summary tables. The contribution proxy includes every implemented Player metric, including negative values. A Player named on an accepted foul also counts as playing. Scores are Team-only.
 
 ## SQL schema examples
 
-These examples use PostgreSQL syntax for regular-expression checks. Their constraints express the logical model; use ANSI SQL where possible and verify the implementation on DuckDB. DuckDB does not enforce the length specified in `VARCHAR(n)`, so the implementation must enforce length limits separately. DuckDB 2.0 treats `~` as a partial match, as PostgreSQL does, so these checks behave as written; DuckDB 1.5 treated it as a full-string match. The implementation uses the ANSI `SIMILAR TO` operator with full-string patterns instead of `~`.
+The [DuckDB schema](../../sql/schema.sql) is the executable definition. These examples show how composite keys keep repeated values consistent. DuckDB does not enforce the length specified in `VARCHAR(n)`, so identifier checks enforce those limits.
 
 ```sql
-CREATE TABLE dim_teams (
-    team_id varchar(3) PRIMARY KEY,
-    team_code varchar(4) NOT NULL UNIQUE,
-    team_name varchar NOT NULL,
-    region varchar NOT NULL,
-    CONSTRAINT dim_teams_team_id_format
-        CHECK (team_id ~ '^[A-Z]{2,3}$'),
-    CONSTRAINT dim_teams_team_code_format
-        CHECK (team_code ~ '^tm(0[1-9]|[12][0-9]|3[0-2])$')
+CREATE TABLE dim_seasons (
+    season_id varchar(20) PRIMARY KEY
+        CHECK (season_id SIMILAR TO '[A-Z0-9][A-Z0-9-]{0,19}')
+);
+
+CREATE TABLE dim_leagues (
+    league_id varchar(20) PRIMARY KEY
+        CHECK (league_id SIMILAR TO '[A-Z0-9][A-Z0-9-]{0,19}'),
+    season_id varchar(20) NOT NULL REFERENCES dim_seasons (season_id),
+    UNIQUE (league_id, season_id)
+);
+
+CREATE TABLE dim_scheduled_games (
+    scheduled_game_id varchar(6) NOT NULL
+        CHECK (scheduled_game_id SIMILAR TO 'gm[0-9]{4}' AND scheduled_game_id <> 'gm0000'),
+    season_id varchar(20) NOT NULL REFERENCES dim_seasons (season_id),
+    week integer NOT NULL CHECK (week BETWEEN 1 AND 18),
+    home_team_id varchar(3) NOT NULL REFERENCES dim_teams (team_id),
+    away_team_id varchar(3) NOT NULL REFERENCES dim_teams (team_id),
+    CHECK (home_team_id <> away_team_id),
+    PRIMARY KEY (season_id, scheduled_game_id),
+    UNIQUE (season_id, scheduled_game_id, week, home_team_id, away_team_id),
+    UNIQUE (season_id, week, home_team_id),
+    UNIQUE (season_id, week, away_team_id)
 );
 
 CREATE TABLE dim_games (
-    game_id varchar(6) PRIMARY KEY,
+    game_id varchar(6) PRIMARY KEY
+        CHECK (game_id SIMILAR TO 'gm[0-9]{4}' AND game_id <> 'gm0000'),
+    league_id varchar(20) NOT NULL,
     season_id varchar(20) NOT NULL,
+    scheduled_game_id varchar(6) NOT NULL,
     week integer NOT NULL,
-    home_team_id varchar(3) NOT NULL REFERENCES dim_teams (team_id),
-    away_team_id varchar(3) NOT NULL REFERENCES dim_teams (team_id),
-    CONSTRAINT dim_games_game_id_format
-        CHECK (game_id ~ '^gm[0-9]{4}$' AND game_id <> 'gm0000'),
-    CONSTRAINT dim_games_season_id_format
-        CHECK (season_id ~ '^[A-Z0-9][A-Z0-9-]{0,19}$'),
-    CONSTRAINT dim_games_week_range
-        CHECK (week BETWEEN 1 AND 18),
-    CONSTRAINT dim_games_distinct_teams
-        CHECK (home_team_id <> away_team_id),
-    CONSTRAINT dim_games_one_home_game_per_week
-        UNIQUE (season_id, week, home_team_id),
-    CONSTRAINT dim_games_one_away_game_per_week
-        UNIQUE (season_id, week, away_team_id)
+    home_team_id varchar(3) NOT NULL,
+    away_team_id varchar(3) NOT NULL,
+    FOREIGN KEY (league_id, season_id) REFERENCES dim_leagues (league_id, season_id),
+    FOREIGN KEY (season_id, scheduled_game_id, week, home_team_id, away_team_id)
+        REFERENCES dim_scheduled_games (season_id, scheduled_game_id, week, home_team_id, away_team_id),
+    UNIQUE (league_id, scheduled_game_id),
+    UNIQUE (game_id, league_id, season_id),
+    UNIQUE (game_id, league_id, season_id, home_team_id, away_team_id),
+    UNIQUE (game_id, league_id, season_id, week)
 );
 ```
 
-The two unique constraints enforce the one-Game-per-Week rule only in part: they reject a Team playing two home Games, or two away Games, in the same Week of a Season, but not a Team that is home in one Game and away in another. Catching that in SQL alone needs a trigger or a table with one row per Team per Game, so the application check covers it instead. The `season_id` pattern limits its length, because DuckDB does not enforce `varchar(20)`.
-
-The Team SQL example defines the new columns but does not enforce their nonblank, whitespace normalization, or lowercase name uniqueness rules. The implementation enforces these rules in DuckDB, using a PostgreSQL-compatible unique index on `LOWER(team_name)` as an exception to the ANSI SQL preference.
-
-Primary keys reject duplicate IDs. Foreign keys reject references to missing teams and prevent deleting or changing a team ID while it is referenced. If an ID allocation collides, the insert fails; the application is responsible for choosing another available ID. The database does not generate IDs or require exactly 32 team rows.
+The schedule’s two unique keys reject two home appearances or two away appearances for the same Team in a Week. The schedule loader checks both roles together before accepting a batch and serializes those batches with Game creation in the process. The database audit checks the same invariant for direct SQL writes. The Game foreign keys enforce the League’s Season and the Scheduled Game’s Week and Teams.
 
 ### Players
 
 ```sql
 CREATE TABLE dim_players (
-    player_id varchar(6) PRIMARY KEY,
-    UNIQUE (player_id, team_id),
+    player_id varchar(6) NOT NULL,
+    season_id varchar(20) NOT NULL REFERENCES dim_seasons (season_id),
+    PRIMARY KEY (season_id, player_id),
+    UNIQUE (season_id, player_id, team_id),
     player_name varchar(60) NOT NULL,
     team_id varchar(3) NOT NULL REFERENCES dim_teams (team_id),
     age integer NOT NULL CHECK (age >= 0),
@@ -462,8 +530,10 @@ CREATE TABLE dim_players (
     kac integer NOT NULL CHECK (kac BETWEEN 0 AND 100),
     ppw integer NOT NULL CHECK (ppw BETWEEN 0 AND 100),
     pac integer NOT NULL CHECK (pac BETWEEN 0 AND 100),
-    CONSTRAINT dim_players_player_id_format CHECK (player_id ~ '^pl[1-9][0-9]{3}$'),
-    CONSTRAINT dim_players_name_not_blank CHECK (player_name ~ '[^[:space:]]'),
+    CONSTRAINT dim_players_player_id_format CHECK (player_id SIMILAR TO 'pl[1-9][0-9]{3}'),
+    -- Non-ASCII whitespace: U+00A0, U+1680, U+2000-U+200A, U+2028, U+2029, U+202F, U+205F, U+3000, U+FEFF.
+    CONSTRAINT dim_players_name_not_blank CHECK (player_name NOT SIMILAR TO '[[:space:]                 　﻿]*'),
+    CONSTRAINT dim_players_name_max_length CHECK (CHAR_LENGTH(player_name) <= 60),
     CONSTRAINT dim_players_position_combination CHECK (
         (player_unit = 'offense' AND position = detailed_position AND position IN ('QB', 'RB', 'WR', 'TE')) OR
         (player_unit = 'offense' AND position = 'OL' AND detailed_position IN ('LT', 'LG', 'C', 'RG', 'RT')) OR
@@ -482,12 +552,10 @@ The foreign key points to the Player's current team and prevents deleting or cha
 `fact_game_states` contains simulation-generated rows. The additional unique key on `dim_games` enables a composite foreign key to enforce that copied Team IDs agree with their Game.
 
 ```sql
-ALTER TABLE dim_games
-    ADD CONSTRAINT dim_games_state_team_reference
-    UNIQUE (game_id, home_team_id, away_team_id);
-
 CREATE TABLE fact_game_states (
     game_id varchar(6) NOT NULL,
+    league_id varchar(20) NOT NULL,
+    season_id varchar(20) NOT NULL,
     play_id integer NOT NULL CHECK (play_id BETWEEN 1 AND 999),
     game_state_sequence integer NOT NULL,
     home_team_id varchar(3) NOT NULL,
@@ -504,8 +572,8 @@ CREATE TABLE fact_game_states (
     clock_seconds_remaining integer NOT NULL CHECK (clock_seconds_remaining >= 0),
     clock_run_stop_status varchar(7) NOT NULL,
     PRIMARY KEY (game_id, play_id),
-    FOREIGN KEY (game_id, home_team_id, away_team_id)
-        REFERENCES dim_games (game_id, home_team_id, away_team_id),
+    FOREIGN KEY (game_id, league_id, season_id, home_team_id, away_team_id)
+        REFERENCES dim_games (game_id, league_id, season_id, home_team_id, away_team_id),
     CHECK (game_state_sequence = play_id),
     CHECK (home_team_id <> away_team_id),
     CHECK (possession_team_id IN (home_team_id, away_team_id)),
@@ -523,12 +591,10 @@ CREATE TABLE fact_game_states (
         (play_id BETWEEN 1 AND 998 AND
          ((clock_seconds_remaining > 0 AND clock_run_stop_status IN ('running', 'stopped')) OR
           (clock_seconds_remaining = 0 AND clock_run_stop_status = 'expired')))
-        -- Completed-record auditing restricts zero-clock initial states to eligible Conversions.
+        -- The completed-record audit restricts zero-clock initial states to eligible conversions.
     )
 );
 ```
-
-For an implementation that cannot add a unique constraint with `ALTER TABLE`, declare that unique key when creating `dim_games`. These definitions describe the logical schema, not a migration to an existing database.
 
 Application validation checks that states numbered 1–998 reference existing Plays in the same Game; 999 is exempt. It also checks null down/distance for Kickoff, Onside Kick, and conversion Play Types, the Rulebook's Period-length limit, and that final-state existence agrees with completion. Standalone parsing and SQL row checks admit 0/expired because Game State has no Play Type or predecessor. Complete-record validation checks conversion eligibility, matching Period, and the expiring touchdown; PlayContext includes the existing Period and Clock status. The stored database audit applies those checks too. No new Game State field or type is needed. The primary key allows at most one final state per Game. SQL enforces the remaining value and relationship rules above.
 
@@ -538,7 +604,9 @@ The one-to-one Play/Initial Game State relationship uses the full `(game_id, pla
 
 ```sql
 CREATE TABLE fact_plays (
-    game_id varchar(6) NOT NULL REFERENCES dim_games (game_id),
+    game_id varchar(6) NOT NULL,
+    league_id varchar(20) NOT NULL,
+    season_id varchar(20) NOT NULL,
     play_id integer NOT NULL CHECK (play_id BETWEEN 1 AND 998),
     drive_number integer CHECK (drive_number > 0),
     play_order integer CHECK (play_order > 0),
@@ -554,8 +622,8 @@ CREATE TABLE fact_plays (
     related_player_id varchar(6),
     related_player_team_id varchar(3),
     yard_gain integer,
-    FOREIGN KEY (main_player_id, possession_team_id) REFERENCES dim_players (player_id, team_id),
-    FOREIGN KEY (related_player_id, related_player_team_id) REFERENCES dim_players (player_id, team_id),
+    FOREIGN KEY (season_id, main_player_id, possession_team_id) REFERENCES dim_players (season_id, player_id, team_id),
+    FOREIGN KEY (season_id, related_player_id, related_player_team_id) REFERENCES dim_players (season_id, player_id, team_id),
     CHECK ((related_player_id IS NULL AND related_player_team_id IS NULL) OR
            (related_player_id IS NOT NULL AND related_player_team_id IS NOT NULL)),
     CHECK (main_player_id <> related_player_id),
@@ -564,17 +632,21 @@ CREATE TABLE fact_plays (
     CHECK (CASE WHEN play_type IN ('kickoff', 'onsideKick') THEN drive_number IS NULL
                 WHEN play_type IN ('extraPoint', 'twoPointConversion', 'penalty', 'fumble') THEN TRUE
                 ELSE drive_number IS NOT NULL END),
+    FOREIGN KEY (game_id, league_id, season_id) REFERENCES dim_games (game_id, league_id, season_id),
+    UNIQUE (game_id, play_id, league_id, season_id),
     UNIQUE (game_id, drive_number, play_order)
 );
 ```
 
-SQL enforces required fields, row-level ranges, allowed values, the Game reference, and unique order within a drive group. Application validation checks consecutive numbering, a matching Initial Game State, duration and Clock consistency, and common possession within each drive group. There is no Drive table or Drive foreign key. Composite Player foreign keys reference `(player_id, team_id)` and enforce current membership; null combinations and distinct Players are checked per row. Game participation is checked after the batch by [the action-Team validation query](../../sql/validation/validate-action-teams.sql). Game State's existing conditional Play-reference validation remains in application code because its final-state marker 999 is exempt.
+SQL enforces required fields, row-level ranges, allowed values, the Game reference, and unique order within a drive group. Application validation checks consecutive numbering, a matching Initial Game State, duration and Clock consistency, and common possession within each drive group. There is no Drive table or Drive foreign key. Composite Player foreign keys reference `(season_id, player_id, team_id)` and enforce Season roster membership; null combinations and distinct Players are checked per row. Game participation is checked after the batch by [the action-Team validation query](../../sql/validation/validate-action-teams.sql). Game State's existing conditional Play-reference validation remains in application code because its final-state marker 999 is exempt.
 
 ### Events
 
 ```sql
 CREATE TABLE fact_events (
     game_id varchar(6) NOT NULL,
+    league_id varchar(20) NOT NULL,
+    season_id varchar(20) NOT NULL,
     play_id integer NOT NULL,
     event_id integer NOT NULL CHECK (event_id > 0),
     event_order integer NOT NULL CHECK (event_order > 0),
@@ -591,13 +663,13 @@ CREATE TABLE fact_events (
     event_yards integer,
     event_details varchar,
     is_recorded boolean NOT NULL,
-    FOREIGN KEY (main_player_id, possession_team_id) REFERENCES dim_players (player_id, team_id),
-    FOREIGN KEY (related_player_id, related_player_team_id) REFERENCES dim_players (player_id, team_id),
+    FOREIGN KEY (season_id, main_player_id, possession_team_id) REFERENCES dim_players (season_id, player_id, team_id),
+    FOREIGN KEY (season_id, related_player_id, related_player_team_id) REFERENCES dim_players (season_id, player_id, team_id),
     CHECK ((related_player_id IS NULL AND related_player_team_id IS NULL) OR
            (related_player_id IS NOT NULL AND related_player_team_id IS NOT NULL)),
     CHECK (main_player_id <> related_player_id),
     PRIMARY KEY (game_id, play_id, event_id),
-    FOREIGN KEY (game_id, play_id) REFERENCES fact_plays (game_id, play_id),
+    FOREIGN KEY (game_id, play_id, league_id, season_id) REFERENCES fact_plays (game_id, play_id, league_id, season_id),
     UNIQUE (game_id, play_id, event_order),
     CHECK (event_name SIMILAR TO '[a-z][A-Za-z0-9]*'),
     CHECK (CHAR_LENGTH(event_name) <= 60),
@@ -674,7 +746,7 @@ Example Game row referring to those Teams:
 <!-- model-example: Game -->
 
 ```json
-{"game_id": "gm0001", "season_id": "2026", "week": 1, "home_team_id": "CLE", "away_team_id": "NE"}
+{"game_id": "gm0001", "league_id": "DEFAULT", "scheduled_game_id": "gm0001", "season_id": "2026", "week": 1, "home_team_id": "CLE", "away_team_id": "NE"}
 ```
 
 Team and Game JSON values are strings, except `week`, which is an integer; `season_id` is a string even when it looks like a year. Validating an individual JSON object can check its fields and formats; uniqueness and the existence of referenced team rows depend on the database context.
@@ -688,6 +760,7 @@ The 21 ratings are top-level SQL columns and JSON fields. The application groups
 ```json
 {
   "player_id": "pl1007",
+  "season_id": "2026",
   "player_name": "Example Player",
   "team_id": "CLE",
   "age": 25,
@@ -728,6 +801,8 @@ Each flat JSON object contains all 16 fields using the SQL column names. Missing
 ```json
 {
   "game_id": "gm0001",
+  "league_id": "TEST",
+  "season_id": "TEST",
   "play_id": 51,
   "game_state_sequence": 51,
   "home_team_id": "CLE",
@@ -752,6 +827,8 @@ Example OT final state after a six-second Play starting at 6:47 (407 seconds): t
 ```json
 {
   "game_id": "gm0001",
+  "league_id": "TEST",
+  "season_id": "TEST",
   "play_id": 999,
   "game_state_sequence": 999,
   "home_team_id": "CLE",
@@ -777,6 +854,8 @@ Example final state (999 is a reserved marker, not a Play reference):
 ```json
 {
   "game_id": "gm0001",
+  "league_id": "TEST",
+  "season_id": "TEST",
   "play_id": 999,
   "game_state_sequence": 999,
   "home_team_id": "CLE",
@@ -804,6 +883,8 @@ One flat object represents one SQL row; values retain the agreed Play Type spell
 ```json
 {
   "game_id": "gm0001",
+  "league_id": "TEST",
+  "season_id": "TEST",
   "play_id": 51,
   "drive_number": 8,
   "play_order": 1,
@@ -828,6 +909,8 @@ An Event serializes as one flat SQL-row object. Names remain camelCase values wh
 [
   {
     "game_id": "gm0001",
+    "league_id": "TEST",
+    "season_id": "TEST",
     "play_id": 51,
     "possession_team_id": "CLE",
     "main_player_id": "pl1000",
@@ -844,6 +927,8 @@ An Event serializes as one flat SQL-row object. Names remain camelCase values wh
   },
   {
     "game_id": "gm0001",
+    "league_id": "TEST",
+    "season_id": "TEST",
     "play_id": 51,
     "possession_team_id": "CLE",
     "main_player_id": "pl1000",
@@ -860,6 +945,8 @@ An Event serializes as one flat SQL-row object. Names remain camelCase values wh
   },
   {
     "game_id": "gm0001",
+    "league_id": "TEST",
+    "season_id": "TEST",
     "play_id": 51,
     "possession_team_id": "CLE",
     "main_player_id": "pl1000",
@@ -895,6 +982,8 @@ The recorded Play uses zero game-clock seconds and leaves the Clock stopped. The
   "related_player_team_id": "NE",
   "yard_gain": null,
   "game_id": "gm0001",
+  "league_id": "TEST",
+  "season_id": "TEST",
   "play_id": 1,
   "drive_number": null,
   "play_order": null,
@@ -915,6 +1004,8 @@ The recorded Play uses zero game-clock seconds and leaves the Clock stopped. The
     "related_player_team_id": "NE",
     "event_yards": -65,
     "game_id": "gm0001",
+    "league_id": "TEST",
+    "season_id": "TEST",
     "play_id": 1,
     "event_id": 20,
     "event_order": 1,
@@ -931,6 +1022,8 @@ The recorded Play uses zero game-clock seconds and leaves the Clock stopped. The
     "related_player_team_id": "NE",
     "event_yards": null,
     "game_id": "gm0001",
+    "league_id": "TEST",
+    "season_id": "TEST",
     "play_id": 1,
     "event_id": 3,
     "event_order": 2,
@@ -953,6 +1046,8 @@ These action records follow the DuckDB export in `tmp/play-type-examples`, with 
 ```json
 {
   "game_id": "gm0102",
+  "league_id": "TEST",
+  "season_id": "TEST",
   "play_id": 1,
   "drive_number": 1,
   "play_order": 1,
@@ -972,6 +1067,8 @@ These action records follow the DuckDB export in `tmp/play-type-examples`, with 
 [
   {
     "game_id": "gm0102",
+    "league_id": "TEST",
+    "season_id": "TEST",
     "play_id": 1,
     "event_id": 100,
     "event_order": 1,
@@ -988,6 +1085,8 @@ These action records follow the DuckDB export in `tmp/play-type-examples`, with 
   },
   {
     "game_id": "gm0102",
+    "league_id": "TEST",
+    "season_id": "TEST",
     "play_id": 1,
     "event_id": 98,
     "event_order": 2,
@@ -1004,6 +1103,8 @@ These action records follow the DuckDB export in `tmp/play-type-examples`, with 
   },
   {
     "game_id": "gm0102",
+    "league_id": "TEST",
+    "season_id": "TEST",
     "play_id": 1,
     "event_id": 96,
     "event_order": 3,
@@ -1020,6 +1121,8 @@ These action records follow the DuckDB export in `tmp/play-type-examples`, with 
   },
   {
     "game_id": "gm0102",
+    "league_id": "TEST",
+    "season_id": "TEST",
     "play_id": 1,
     "event_id": 94,
     "event_order": 4,
@@ -1036,6 +1139,8 @@ These action records follow the DuckDB export in `tmp/play-type-examples`, with 
   },
   {
     "game_id": "gm0102",
+    "league_id": "TEST",
+    "season_id": "TEST",
     "play_id": 1,
     "event_id": 92,
     "event_order": 5,
@@ -1052,6 +1157,8 @@ These action records follow the DuckDB export in `tmp/play-type-examples`, with 
   },
   {
     "game_id": "gm0102",
+    "league_id": "TEST",
+    "season_id": "TEST",
     "play_id": 1,
     "event_id": 90,
     "event_order": 6,
@@ -1076,6 +1183,8 @@ The following incomplete-pass Events belong to separate example Plays. They illu
 [
   {
     "game_id": "gm0099",
+    "league_id": "TEST",
+    "season_id": "TEST",
     "play_id": 1,
     "event_id": 96,
     "event_order": 3,
@@ -1092,6 +1201,8 @@ The following incomplete-pass Events belong to separate example Plays. They illu
   },
   {
     "game_id": "gm0100",
+    "league_id": "TEST",
+    "season_id": "TEST",
     "play_id": 1,
     "event_id": 96,
     "event_order": 3,
@@ -1108,6 +1219,8 @@ The following incomplete-pass Events belong to separate example Plays. They illu
   },
   {
     "game_id": "gm0101",
+    "league_id": "TEST",
+    "season_id": "TEST",
     "play_id": 1,
     "event_id": 96,
     "event_order": 3,
@@ -1139,6 +1252,8 @@ The touchdown consumes the Period's remaining seconds. Its Extra Point stays in 
     "related_player_team_id": "CLE",
     "yard_gain": 80,
     "game_id": "gm0001",
+    "league_id": "TEST",
+    "season_id": "TEST",
     "play_id": 1,
     "drive_number": 1,
     "play_order": 1,
@@ -1153,6 +1268,8 @@ The touchdown consumes the Period's remaining seconds. Its Extra Point stays in 
     "related_player_team_id": null,
     "yard_gain": null,
     "game_id": "gm0001",
+    "league_id": "TEST",
+    "season_id": "TEST",
     "play_id": 2,
     "drive_number": 1,
     "play_order": 2,
@@ -1168,6 +1285,8 @@ The touchdown consumes the Period's remaining seconds. Its Extra Point stays in 
 [
   {
     "game_id": "gm0001",
+    "league_id": "TEST",
+    "season_id": "TEST",
     "play_id": 1,
     "game_state_sequence": 1,
     "home_team_id": "CLE",
@@ -1186,6 +1305,8 @@ The touchdown consumes the Period's remaining seconds. Its Extra Point stays in 
   },
   {
     "game_id": "gm0001",
+    "league_id": "TEST",
+    "season_id": "TEST",
     "play_id": 2,
     "game_state_sequence": 2,
     "home_team_id": "CLE",
@@ -1204,6 +1325,8 @@ The touchdown consumes the Period's remaining seconds. Its Extra Point stays in 
   },
   {
     "game_id": "gm0001",
+    "league_id": "TEST",
+    "season_id": "TEST",
     "play_id": 999,
     "game_state_sequence": 999,
     "home_team_id": "CLE",
@@ -1231,6 +1354,8 @@ These action records follow the DuckDB export, with required Event metadata made
 ```json
 {
   "game_id": "gm0057",
+  "league_id": "TEST",
+  "season_id": "TEST",
   "play_id": 1,
   "drive_number": 1,
   "play_order": 1,
@@ -1250,6 +1375,8 @@ These action records follow the DuckDB export, with required Event metadata made
 [
   {
     "game_id": "gm0057",
+    "league_id": "TEST",
+    "season_id": "TEST",
     "play_id": 1,
     "event_id": 100,
     "event_order": 1,
@@ -1266,6 +1393,8 @@ These action records follow the DuckDB export, with required Event metadata made
   },
   {
     "game_id": "gm0057",
+    "league_id": "TEST",
+    "season_id": "TEST",
     "play_id": 1,
     "event_id": 98,
     "event_order": 2,
@@ -1282,6 +1411,8 @@ These action records follow the DuckDB export, with required Event metadata made
   },
   {
     "game_id": "gm0057",
+    "league_id": "TEST",
+    "season_id": "TEST",
     "play_id": 1,
     "event_id": 96,
     "event_order": 3,
@@ -1298,6 +1429,8 @@ These action records follow the DuckDB export, with required Event metadata made
   },
   {
     "game_id": "gm0057",
+    "league_id": "TEST",
+    "season_id": "TEST",
     "play_id": 1,
     "event_id": 94,
     "event_order": 4,
@@ -1314,6 +1447,8 @@ These action records follow the DuckDB export, with required Event metadata made
   },
   {
     "game_id": "gm0057",
+    "league_id": "TEST",
+    "season_id": "TEST",
     "play_id": 1,
     "event_id": 92,
     "event_order": 5,
@@ -1330,6 +1465,8 @@ These action records follow the DuckDB export, with required Event metadata made
   },
   {
     "game_id": "gm0057",
+    "league_id": "TEST",
+    "season_id": "TEST",
     "play_id": 1,
     "event_id": 90,
     "event_order": 6,
@@ -1356,6 +1493,8 @@ This independent example assumes a CLE QB `pl1000`, CLE lineman `pl1001`, and NE
 ```json
 {
   "game_id": "gm0001",
+  "league_id": "TEST",
+  "season_id": "TEST",
   "play_id": 2,
   "drive_number": 1,
   "play_order": 1,
@@ -1376,6 +1515,8 @@ This independent example assumes a CLE QB `pl1000`, CLE lineman `pl1001`, and NE
 [
   {
     "game_id": "gm0001",
+    "league_id": "TEST",
+    "season_id": "TEST",
     "play_id": 2,
     "event_id": 1,
     "event_order": 1,
@@ -1392,6 +1533,8 @@ This independent example assumes a CLE QB `pl1000`, CLE lineman `pl1001`, and NE
   },
   {
     "game_id": "gm0001",
+    "league_id": "TEST",
+    "season_id": "TEST",
     "play_id": 2,
     "event_id": 2,
     "event_order": 2,
@@ -1408,6 +1551,8 @@ This independent example assumes a CLE QB `pl1000`, CLE lineman `pl1001`, and NE
   },
   {
     "game_id": "gm0001",
+    "league_id": "TEST",
+    "season_id": "TEST",
     "play_id": 2,
     "event_id": 3,
     "event_order": 3,
@@ -1424,6 +1569,8 @@ This independent example assumes a CLE QB `pl1000`, CLE lineman `pl1001`, and NE
   },
   {
     "game_id": "gm0001",
+    "league_id": "TEST",
+    "season_id": "TEST",
     "play_id": 2,
     "event_id": 4,
     "event_order": 4,
@@ -1440,6 +1587,8 @@ This independent example assumes a CLE QB `pl1000`, CLE lineman `pl1001`, and NE
   },
   {
     "game_id": "gm0001",
+    "league_id": "TEST",
+    "season_id": "TEST",
     "play_id": 2,
     "event_id": 5,
     "event_order": 5,
@@ -1564,6 +1713,8 @@ The standalone Player and Team SELECT queries embed query-local WITH components:
 ```json
 {
   "game_id": "gm0001",
+  "league_id": "TEST",
+  "season_id": "TEST",
   "player_id": "pl1000",
   "week": 1,
   "team_id": "CLE",
@@ -1651,6 +1802,8 @@ The standalone Player and Team SELECT queries embed query-local WITH components:
 ```json
 {
   "game_id": "gm0001",
+  "league_id": "TEST",
+  "season_id": "TEST",
   "team_id": "CLE",
   "week": 1,
   "opponent_team_id": "NE",
@@ -1752,6 +1905,14 @@ The standalone Player and Team SELECT queries embed query-local WITH components:
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.50 | 2026/12/03 | Align the schema examples and seed mappings with Season and League storage. |
+| 0.49 | 2026/12/03 | Require the 2026 Scheduled Game seed to match all current schedule rows exactly. |
+| 0.48 | 2026/12/03 | Seed a default 2026 League with zero Games. |
+| 0.47 | 2026/12/03 | Specify a seed-only cutover with empty simulation history. |
+| 0.46 | 2026/12/03 | Record approval for Game record table changes and defer Player status tracking across Weeks. |
+| 0.45 | 2026/12/03 | Record authorization for the six core table designs. |
+| 0.44 | 2026/12/03 | Record the preference for readable denormalized rows, required Game identifiers, and per-entity review. |
+| 0.43 | 2026/12/03 | Define target Season and League identities, same-Season references, and Game isolation. |
 | 0.42 | 2026/12/03 | Make penalties and penalty yards Team-only; remove Player penalty properties and `unassigned_penalties` and `unassigned_penalty_yards`. |
 | 0.41 | 2026/12/03 | Remove `unassigned_safeties`; blocked kicks end the action. |
 | 0.40 | 2026/12/03 | Exclude fumbles from Two Point Conversion. |

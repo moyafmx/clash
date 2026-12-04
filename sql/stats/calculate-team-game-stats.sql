@@ -459,7 +459,8 @@ metrics AS (
     FROM game_stat_values
     GROUP BY game_id, team_id
 )
-SELECT s.*,
+SELECT s.game_id, g.league_id, g.season_id, s.week, s.team_id, s.opponent_team_id,
+       s.points, s.points_q1, s.points_q2, s.points_q3, s.points_q4, s.points_ot,
        COALESCE(m.pass_attempts, 0) AS pass_attempts,
        COALESCE(m.pass_completions, 0) AS pass_completions,
        COALESCE(m.pass_yards, 0) AS pass_yards,

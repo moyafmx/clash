@@ -5,12 +5,13 @@ import { DuckDBInstance } from '@duckdb/node-api';
 import { checkStoredDatabase } from '../src/db-validation.ts';
 import { parseGameState, parsePlay } from '../src/football-entities.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
-import { eventToRow, gameStateToRow, gameToRow, parseGameStateRow, playerToRow, playToRow } from '../src/rows.ts';
+import { eventToRow, gameStateToRow, parseGameStateRow, playerToRow, playToRow } from '../src/rows.ts';
 import {
   buildClosingGameFixture,
   buildUntimedConversionFixture,
   checkClosingGameFixture,
 } from './support/game-fixtures.ts';
+import { insertStoredGame } from './support/stored-game.ts';
 
 test('either conversion at zero follows its expiring touchdown in every Period', () => {
   for (const conversion of ['extraPoint', 'twoPointConversion'] as const) {
@@ -111,7 +112,7 @@ test('DuckDB round trips zero-clock conversions and audits their eligibility in 
         await db.run(
           "INSERT INTO dim_teams VALUES ('CLE','tm01','Browns','Cleveland'),('NE','tm02','Patriots','New England')",
         );
-        await insert('dim_games', { ...gameToRow(fixture.game) });
+        await insertStoredGame(db, fixture.game);
         for (const p of fixture.players) await insert('dim_players', { ...playerToRow(p) });
         for (const p of fixture.plays) await insert('fact_plays', { ...playToRow(p) });
         for (const s of fixture.states) await insert('fact_game_states', { ...gameStateToRow(s) });

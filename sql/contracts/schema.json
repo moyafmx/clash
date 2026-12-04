@@ -2,7 +2,10 @@
   "schema": "main",
   "tables": [
     "dim_games",
+    "dim_leagues",
     "dim_players",
+    "dim_scheduled_games",
+    "dim_seasons",
     "dim_teams",
     "fact_events",
     "fact_game_states",

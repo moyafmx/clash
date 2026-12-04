@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.23        | Draft  | 2026/12/03   |
+| 0.25        | Draft  | 2026/12/03   |
 
 Clash is an American football simulation engine that generates game events through weighted random rolls.
 
@@ -35,7 +35,7 @@ _Avoid_: Simulated Team Roster
 A person who plays football for an NFL Team.
 
 **Player**:
-A player in the simulation, named and modeled after an NFL Player. Every Player belongs to exactly one Team at a time.
+The version of an NFL Player available in a particular Season, with that Season’s starting Team and Base Ratings. A Player stays on that Team throughout the League.
 
 **Player Unit**:
 A group of Players assigned to offense, defense, or kicking/punting. Each Player belongs to exactly one Player Unit according to their Detailed Position.
@@ -76,18 +76,24 @@ The final score and outcome of an NFL Game.
 The points an NFL Team has accumulated in an NFL Game.
 
 **Game**:
-A contest between two Teams, with at most one overtime Period. It does not require a corresponding NFL Game.
+A League’s instance of a Scheduled Game, with at most one overtime Period. It has its own simulation record.
 _Avoid_: SimGame, Simulated Game
 
 **NFL Season**:
 One year of NFL competition, named by the calendar year in which it starts.
 
 **Season**:
-A season in the simulation. A Season modeled after an NFL Season is named by that season's starting year; a Season not modeled after one, such as a test Season, is named by a label.
+The Player versions and schedule shared by Leagues that simulate the same season. A Season modeled after an NFL Season uses its starting year as its name, and a custom Season uses a label.
 _Avoid_: Simulated Season
 
+**League**:
+An independent simulation of exactly one Season, with its own Games and Player state.
+
+**Scheduled Game**:
+A matchup in a Season’s schedule that specifies the Week and the home and away Teams. Each League can simulate it as its own Game.
+
 **Week**:
-A numbered round of a Season's regular season. Each Team plays at most one Game in a Week; a Week without a Game is that Team's bye.
+A numbered round of a Season's regular season. Each Team has at most one Scheduled Game in a Week and has a bye when it has none.
 
 **Game State**:
 The situation in a Game at a point in time, including the teams, score, possession, down, field position, period, clock, timeouts, and whether the Game is complete. It contains the information needed to determine valid Play Types.

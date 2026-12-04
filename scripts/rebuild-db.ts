@@ -10,6 +10,7 @@ import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { DuckDBInstance } from '@duckdb/node-api';
 import { checkStoredDatabase } from '../src/db-validation.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
+import { loadScheduledGames } from '../src/league-games.ts';
 import { replaceDatabase } from './database-backup.ts';
 
 const DATABASE = 'local-only/nonstop.duckdb';
@@ -17,12 +18,6 @@ const TEMP = 'local-only/nonstop.rebuild.duckdb';
 const BACKUP = 'local-only/nonstop.backup.duckdb';
 mkdirSync('local-only', { recursive: true });
 const SCHEMA = 'sql/schema.sql';
-// Load order respects foreign keys: Teams before anything that references them.
-const SEEDS: [table: string, seed: string][] = [
-  ['dim_teams', 'data/teams.json'],
-  ['dim_players', 'data/players.json'],
-  ['dim_games', 'data/games.json'],
-];
 
 rmSync(TEMP, { force: true });
 rmSync(`${TEMP}.wal`, { force: true });
@@ -30,18 +25,21 @@ const instance = await DuckDBInstance.create(TEMP);
 const connection = await instance.connect();
 try {
   await connection.run(readFileSync(SCHEMA, 'utf8'));
-  for (const [table, seed] of SEEDS) {
-    const columns = (
-      await connection.runAndReadAll(
-        'SELECT column_name FROM information_schema.columns WHERE table_name = ? ORDER BY ordinal_position',
-        [table],
-      )
-    )
-      .getRows()
-      .map(([name]) => String(name));
-    await connection.run(`INSERT INTO ${table} SELECT ${columns.join(', ')} FROM read_json_auto(?)`, [seed]);
+  await connection.run(`INSERT INTO dim_teams BY NAME SELECT * FROM read_json_auto('data/teams.json');
+    INSERT INTO dim_seasons VALUES ('2026');
+    INSERT INTO dim_leagues VALUES ('DEFAULT', '2026');
+    INSERT INTO dim_players BY NAME SELECT '2026' AS season_id, * FROM read_json_auto('data/players.json');`);
+  const currentSchedule: unknown = JSON.parse(readFileSync('data/games.json', 'utf8'));
+  if (!Array.isArray(currentSchedule)) throw new TypeError('Expected the 2026 schedule to be an array');
+  const scheduledGames = currentSchedule.map((game: unknown) => {
+    if (typeof game !== 'object' || game === null || !('game_id' in game))
+      throw new TypeError('Expected a Game ID in each 2026 schedule entry');
+    return { ...game, scheduled_game_id: game.game_id };
+  });
+  await loadScheduledGames(connection, scheduledGames);
+  for (const table of ['dim_teams', 'dim_seasons', 'dim_leagues', 'dim_players', 'dim_scheduled_games']) {
     const [[count]] = (await connection.runAndReadAll(`SELECT count(*) FROM ${table}`)).getRows();
-    console.log(`${table}: ${count} rows from ${seed}`);
+    console.log(`${table}: ${count} seed rows`);
   }
   await checkStoredDatabase(connection, calculateGameStats);
 } finally {
