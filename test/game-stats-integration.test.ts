@@ -20,8 +20,8 @@ import {
   buildTurnoverSplitFixture,
   checkClosingGameFixture,
 } from './support/game-fixtures.ts';
-import { checkStatsRoundTrip, insertRow, withStoredGame } from './support/game-stats-db.ts';
 import { caseGame } from './support/play-cases.ts';
+import { checkStatsRoundTrip, insertUncheckedRow, withStoredGame } from './support/stored-game.ts';
 
 test('mixed scoring, kicking, returns and defense produce independently expected completed-Game totals', async () => {
   const fixture = buildClosingGameFixture();
@@ -144,18 +144,18 @@ test('SQL statistics isolate Leagues sharing a Scheduled Game and exclude other 
   checkClosingGameFixture(second);
   const expected = [calculateGameStats(first), calculateGameStats(second)];
   await withStoredGame(first, async db => {
-    await insertRow(db, 'dim_seasons', { season_id: 'OTHER-SEASON' });
+    await insertUncheckedRow(db, 'dim_seasons', { season_id: 'OTHER-SEASON' });
     await db.run(
       `INSERT INTO dim_players
       SELECT * REPLACE ('OTHER-SEASON' AS season_id)
       FROM dim_players WHERE season_id = ? AND player_id = 'pl1001'`,
       [first.game.seasonId],
     );
-    await insertRow(db, 'dim_leagues', { league_id: second.game.leagueId, season_id: second.game.seasonId });
-    await insertRow(db, 'dim_games', { ...gameToRow(second.game) });
-    for (const p of second.plays) await insertRow(db, 'fact_plays', { ...playToRow(p) });
-    for (const e of second.events) await insertRow(db, 'fact_events', { ...eventToRow(e) });
-    for (const s of second.states) await insertRow(db, 'fact_game_states', { ...gameStateToRow(s) });
+    await insertUncheckedRow(db, 'dim_leagues', { league_id: second.game.leagueId, season_id: second.game.seasonId });
+    await insertUncheckedRow(db, 'dim_games', { ...gameToRow(second.game) });
+    for (const p of second.plays) await insertUncheckedRow(db, 'fact_plays', { ...playToRow(p) });
+    for (const e of second.events) await insertUncheckedRow(db, 'fact_events', { ...eventToRow(e) });
+    for (const s of second.states) await insertUncheckedRow(db, 'fact_game_states', { ...gameStateToRow(s) });
     for (let repetition = 0; repetition < 2; repetition++) {
       const players = (await db.runAndReadAll(readFileSync('sql/stats/calculate-player-game-stats.sql', 'utf8')))
         .getRowObjectsJson()

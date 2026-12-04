@@ -9,13 +9,13 @@ import {
   buildPuntPenaltyFixture,
   buildTurnoverSplitFixture,
 } from './support/game-fixtures.ts';
-import { checkStatsRoundTrip } from './support/game-stats-db.ts';
 import { caseGame } from './support/play-cases.ts';
 import {
   buildRunningGapFixture,
   buildRunningPeriodExpiryFixture,
   buildTurnoverGapFixture,
 } from './support/possession-stat-fixtures.ts';
+import { checkStatsRoundTrip } from './support/stored-game.ts';
 
 test('Drives use their first field position and kick time belongs to receiving Teams', async () => {
   const fixture = buildClosingGameFixture();

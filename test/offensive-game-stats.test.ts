@@ -17,8 +17,8 @@ import {
   buildTurnoverSplitFixture,
   buildTwoRushFixture,
 } from './support/game-fixtures.ts';
-import { checkStatsRoundTrip, insertRow, withStoredGame } from './support/game-stats-db.ts';
 import { caseGame } from './support/play-cases.ts';
+import { checkStatsRoundTrip, insertUncheckedRow, withStoredGame } from './support/stored-game.ts';
 
 test('completed passing action credits the passer and receiver and reconciles Team offense', () => {
   const fixture = buildPlayTypeGameFixture({
@@ -410,12 +410,12 @@ test('offensive properties preserve signed values through public row parsers', a
   for (const change of [{ penalties: -1 }, { penalties: 0.5 }, { penaltyYards: null }])
     assert.throws(() => parseTeamGameStats({ ...team, ...change }), /Invalid game metric/);
   await withStoredGame(fixture, async db => {
-    await insertRow(db, 'fact_team_game_stats', { ...row });
+    await insertUncheckedRow(db, 'fact_team_game_stats', { ...row });
     await assert.rejects(checkStoredDatabase(db, calculateGameStats), /Game Stats/);
     await db.run('DELETE FROM fact_team_game_stats');
-    await assert.rejects(insertRow(db, 'fact_team_game_stats', { ...row, penalties: -1 }), /Constraint/);
+    await assert.rejects(insertUncheckedRow(db, 'fact_team_game_stats', { ...row, penalties: -1 }), /Constraint/);
     await assert.rejects(
-      insertRow(db, 'fact_player_game_stats', { ...playerGameStatsToRow(player), pass_attempts: -1 }),
+      insertUncheckedRow(db, 'fact_player_game_stats', { ...playerGameStatsToRow(player), pass_attempts: -1 }),
       /Constraint/,
     );
   });

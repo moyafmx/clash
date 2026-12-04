@@ -26,7 +26,7 @@ The first milestone, initial data structure design, is complete. It establishes 
 
 Simulation execution remains deferred, including Play Type generation, probability-based selection, Play Sheet selection, and Rulebook behavior. Eleven Play Types have recorded Event sequence rules and validated examples. These examples validate data representations without running a simulation.
 
-The storage workflow uses `getOrCreateGame` to obtain a League’s Game for a Scheduled Game and `storeCompletedGame` to save validated Plays, Events, Game States, and statistics in one transaction. Retrying Game creation returns the same ID. A save retry preserves the completed record.
+No production code stores Games yet. `npm run db:rebuild` loads only seed data. Tests write Game records through `test/support/stored-game.ts`, which runs the TypeScript and SQL checks on every write.
 
 ## Browse gameplay examples
 

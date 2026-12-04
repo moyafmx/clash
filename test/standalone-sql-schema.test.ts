@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { buildClosingGameFixture } from './support/game-fixtures.ts';
-import { withStoredGame } from './support/game-stats-db.ts';
 import { checkSchemaContract, readSchemaContract } from './support/schema-contract.ts';
+import { withStoredGame } from './support/stored-game.ts';
 
 const applicationTables = readSchemaContract().tables;
 

@@ -7,8 +7,8 @@ import {
   buildPlayTypeGameFixture,
   checkClosingGameFixture,
 } from './support/game-fixtures.ts';
-import { checkStatsRoundTrip } from './support/game-stats-db.ts';
 import { caseGame } from './support/play-cases.ts';
+import { checkStatsRoundTrip } from './support/stored-game.ts';
 
 test('solo and assisted tackles credit the named defenders and reconcile Team totals', async () => {
   for (const assisted of [false, true]) {

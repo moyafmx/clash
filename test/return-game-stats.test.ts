@@ -8,8 +8,8 @@ import {
   buildPlayTypeGameFixture,
   buildTurnoverSplitFixture,
 } from './support/game-fixtures.ts';
-import { checkStatsRoundTrip } from './support/game-stats-db.ts';
 import { caseGame } from './support/play-cases.ts';
+import { checkStatsRoundTrip } from './support/stored-game.ts';
 
 test('a recorded kickoff return credits its Player and Team without offensive yardage', () => {
   const fixture = buildPlayTypeGameFixture({

@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { DuckDBInstance } from '@duckdb/node-api';
 import { checkStoredDatabase } from '../src/db-validation.ts';
 import type { PlayType } from '../src/football-entities.ts';
 import { parseGame } from '../src/football-entities.ts';
@@ -25,26 +24,20 @@ import {
 } from './support/game-fixtures.ts';
 import { modelAdjustmentCases } from './support/model-adjustment-cases.ts';
 import { caseGame, casePlayers, documentedBranches } from './support/play-cases.ts';
-import { insertStoredGame } from './support/stored-game.ts';
+import { insertUncheckedGame, withTestDatabase } from './support/stored-game.ts';
 
 test('every confirmed branch survives real DuckDB and JSON and the stored audit enforces football rules', async () => {
-  const instance = await DuckDBInstance.create(':memory:');
-  const db = await instance.connect();
-  const expectedPlays = [];
-  const expectedEvents = [];
-  const insert = async (table: string, row: Record<string, string | number | boolean | null>) => {
-    await db.run(
-      `INSERT INTO ${table} (${Object.keys(row).join(',')}) VALUES (${Object.keys(row)
-        .map(() => '?')
-        .join(',')})`,
-      Object.values(row),
-    );
-  };
-  try {
-    await db.run(readFileSync('sql/schema.sql', 'utf8'));
-    await db.run(
-      "INSERT INTO dim_teams VALUES ('CLE','tm01','Browns','Cleveland'),('NE','tm02','Patriots','New England')",
-    );
+  await withTestDatabase(async db => {
+    const expectedPlays = [];
+    const expectedEvents = [];
+    const insert = async (table: string, row: Record<string, string | number | boolean | null>) => {
+      await db.run(
+        `INSERT INTO ${table} (${Object.keys(row).join(',')}) VALUES (${Object.keys(row)
+          .map(() => '?')
+          .join(',')})`,
+        Object.values(row),
+      );
+    };
     await db.run("INSERT INTO dim_seasons VALUES ('TEST')");
     for (const p of casePlayers) await insert('dim_players', { ...playerToRow(p) });
     let count = 0;
@@ -71,7 +64,7 @@ test('every confirmed branch survives real DuckDB and JSON and the stored audit 
           leagueId: `CASE${count}`,
         });
         const fixture = buildPlayTypeGameFixture({ game, playType: type, branch, caseOptions });
-        await insertStoredGame(db, game);
+        await insertUncheckedGame(db, game);
         for (const play of fixture.plays) {
           await insert('fact_plays', { ...playToRow(play) });
           expectedPlays.push(play);
@@ -171,7 +164,7 @@ test('every confirmed branch survives real DuckDB and JSON and the stored audit 
     await assert.rejects(checkStoredDatabase(db, calculateGameStats), /final.*possession/i);
     await db.run("UPDATE fact_game_states SET possession_team_id='CLE' WHERE game_id='gm0001' AND play_id=999");
     await db.run('BEGIN TRANSACTION');
-    await insertStoredGame(
+    await insertUncheckedGame(
       db,
       parseGame({
         gameId: 'gm0998',
@@ -205,7 +198,7 @@ test('every confirmed branch survives real DuckDB and JSON and the stored audit 
     await db.run("UPDATE fact_events SET event_name='notAFootballEvent' WHERE game_id='gm0001' AND event_order=1");
     await assert.rejects(checkStoredDatabase(db, calculateGameStats), RangeError);
     await db.run("UPDATE fact_events SET event_name='kickoff' WHERE game_id='gm0001' AND event_order=1");
-    await insertStoredGame(
+    await insertUncheckedGame(
       db,
       parseGame({
         gameId: 'gm0997',
@@ -230,40 +223,28 @@ test('every confirmed branch survives real DuckDB and JSON and the stored audit 
       });
     await assert.rejects(checkStoredDatabase(db, calculateGameStats), /Yard Gain/);
     await assert.rejects(db.run("UPDATE fact_plays SET drive_number=1 WHERE game_id='gm0001'"), /Constraint/);
-  } finally {
-    db.closeSync();
-    instance.closeSync();
-  }
+  });
 });
 
 test('stored Rulebook outcomes permit turnover on downs and an unblocked missed Field Goal', async () => {
   for (const missedFieldGoal of [false, true]) {
     const fixture = buildImplicitTurnoverFixture({ missedFieldGoal });
-    const instance = await DuckDBInstance.create(':memory:');
-    const db = await instance.connect();
-    async function insert(table: string, row: Record<string, string | number | boolean | null>) {
-      await db.run(
-        `INSERT INTO ${table} (${Object.keys(row).join(',')}) VALUES (${Object.keys(row)
-          .map(() => '?')
-          .join(',')})`,
-        Object.values(row),
-      );
-    }
-    try {
-      await db.run(readFileSync('sql/schema.sql', 'utf8'));
-      await db.run(
-        "INSERT INTO dim_teams VALUES ('CLE','tm01','Browns','Cleveland'),('NE','tm02','Patriots','New England')",
-      );
-      await insertStoredGame(db, fixture.game);
+    await withTestDatabase(async db => {
+      async function insert(table: string, row: Record<string, string | number | boolean | null>) {
+        await db.run(
+          `INSERT INTO ${table} (${Object.keys(row).join(',')}) VALUES (${Object.keys(row)
+            .map(() => '?')
+            .join(',')})`,
+          Object.values(row),
+        );
+      }
+      await insertUncheckedGame(db, fixture.game);
       for (const p of fixture.players) await insert('dim_players', { ...playerToRow(p) });
       for (const p of fixture.plays) await insert('fact_plays', { ...playToRow(p) });
       for (const e of fixture.events) await insert('fact_events', { ...eventToRow(e) });
       for (const s of fixture.states) await insert('fact_game_states', { ...gameStateToRow(s) });
       await checkStoredDatabase(db, calculateGameStats);
-    } finally {
-      db.closeSync();
-      instance.closeSync();
-    }
+    });
   }
 });
 
@@ -276,22 +257,16 @@ test('stored penalties and split turnovers retain cancellation, copied states, a
     buildTurnoverSplitFixture(),
   ];
   for (const fixture of examples) {
-    const instance = await DuckDBInstance.create(':memory:');
-    const db = await instance.connect();
-    const insert = async (table: string, row: Record<string, string | number | boolean | null>) => {
-      await db.run(
-        `INSERT INTO ${table} (${Object.keys(row).join(',')}) VALUES (${Object.keys(row)
-          .map(() => '?')
-          .join(',')})`,
-        Object.values(row),
-      );
-    };
-    try {
-      await db.run(readFileSync('sql/schema.sql', 'utf8'));
-      await db.run(
-        "INSERT INTO dim_teams VALUES ('CLE','tm01','Browns','Cleveland'),('NE','tm02','Patriots','New England')",
-      );
-      await insertStoredGame(db, fixture.game);
+    await withTestDatabase(async db => {
+      const insert = async (table: string, row: Record<string, string | number | boolean | null>) => {
+        await db.run(
+          `INSERT INTO ${table} (${Object.keys(row).join(',')}) VALUES (${Object.keys(row)
+            .map(() => '?')
+            .join(',')})`,
+          Object.values(row),
+        );
+      };
+      await insertUncheckedGame(db, fixture.game);
       for (const p of fixture.players) await insert('dim_players', { ...playerToRow(p) });
       for (const p of fixture.plays) await insert('fact_plays', { ...playToRow(p) });
       for (const e of fixture.events) await insert('fact_events', { ...eventToRow(e) });
@@ -326,9 +301,6 @@ test('stored penalties and split turnovers retain cancellation, copied states, a
         await db.run('UPDATE fact_game_states SET yards_to_goal=yards_to_goal-1 WHERE play_id=2');
         await assert.rejects(checkStoredDatabase(db, calculateGameStats), /copied|possession_mismatch/);
       }
-    } finally {
-      db.closeSync();
-      instance.closeSync();
-    }
+    });
   }
 });

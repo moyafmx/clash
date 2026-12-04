@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { DuckDBInstance } from '@duckdb/node-api';
 import { checkStoredDatabase, checkStoredEvents, checkStoredPlayStates } from '../src/db-validation.ts';
 import {
   checkActionDetails,
@@ -26,7 +24,7 @@ import {
 } from '../src/rows.ts';
 import { buildKickoffTouchbackFixture } from './support/game-fixtures.ts';
 import { makePlayCase } from './support/play-cases.ts';
-import { insertStoredGame } from './support/stored-game.ts';
+import { insertUncheckedGame, withTestDatabase } from './support/stored-game.ts';
 
 const game = parseGame({
   leagueId: 'TEST',
@@ -184,22 +182,16 @@ test('interception and return preserve possession before each Event and validate
 });
 
 test('real DuckDB and JSON preserve Players, signed distances, and Booleans and reject invalid relationships', async () => {
-  const instance = await DuckDBInstance.create(':memory:');
-  const connection = await instance.connect();
-  const insert = async (table: string, row: Record<string, string | number | boolean | null>) => {
-    await connection.run(
-      `INSERT INTO ${table} (${Object.keys(row).join(',')}) VALUES (${Object.keys(row)
-        .map(() => '?')
-        .join(',')})`,
-      Object.values(row),
-    );
-  };
-  try {
-    await connection.run(readFileSync('sql/schema.sql', 'utf8'));
-    await connection.run(
-      "INSERT INTO dim_teams VALUES ('CLE','tm01','Browns','Cleveland'),('NE','tm02','Patriots','New England'),('BUF','tm03','Bills','Buffalo')",
-    );
-    await insertStoredGame(
+  await withTestDatabase(async connection => {
+    const insert = async (table: string, row: Record<string, string | number | boolean | null>) => {
+      await connection.run(
+        `INSERT INTO ${table} (${Object.keys(row).join(',')}) VALUES (${Object.keys(row)
+          .map(() => '?')
+          .join(',')})`,
+        Object.values(row),
+      );
+    };
+    await insertUncheckedGame(
       connection,
       parseGame({
         gameId: 'gm0001',
@@ -291,30 +283,21 @@ test('real DuckDB and JSON preserve Players, signed distances, and Booleans and 
     await connection.run("UPDATE fact_game_states SET possession_team_id='CLE'");
     await checkStoredPlayStates(connection);
     await assert.rejects(checkStoredDatabase(connection, calculateGameStats), RangeError);
-  } finally {
-    connection.closeSync();
-    instance.closeSync();
-  }
+  });
 });
 
 test('kickoff and touchback retain the kicker without a Main Player across TypeScript, DuckDB, and JSON', async () => {
   const fixture = buildKickoffTouchbackFixture();
-  const instance = await DuckDBInstance.create(':memory:');
-  const connection = await instance.connect();
-  const insert = async (table: string, row: Record<string, string | number | boolean | null>) => {
-    await connection.run(
-      `INSERT INTO ${table} (${Object.keys(row).join(',')}) VALUES (${Object.keys(row)
-        .map(() => '?')
-        .join(',')})`,
-      Object.values(row),
-    );
-  };
-  try {
-    await connection.run(readFileSync('sql/schema.sql', 'utf8'));
-    await connection.run(
-      "INSERT INTO dim_teams VALUES ('CLE','tm01','Browns','Cleveland'),('NE','tm02','Patriots','New England')",
-    );
-    await insertStoredGame(
+  await withTestDatabase(async connection => {
+    const insert = async (table: string, row: Record<string, string | number | boolean | null>) => {
+      await connection.run(
+        `INSERT INTO ${table} (${Object.keys(row).join(',')}) VALUES (${Object.keys(row)
+          .map(() => '?')
+          .join(',')})`,
+        Object.values(row),
+      );
+    };
+    await insertUncheckedGame(
       connection,
       parseGame({
         gameId: 'gm0001',
@@ -381,8 +364,5 @@ test('kickoff and touchback retain the kicker without a Main Player across TypeS
     checkGameStates(restored);
     checkPlays(restored);
     checkEvents({ ...restored, games: [restored.game] });
-  } finally {
-    connection.closeSync();
-    instance.closeSync();
-  }
+  });
 });

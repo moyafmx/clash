@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { DuckDBInstance } from '@duckdb/node-api';
 import { checkStoredDatabase } from '../src/db-validation.ts';
 import { parseEvent, parseGameState, parsePlay } from '../src/football-entities.ts';
 import { checkGameRecords } from '../src/game-records.ts';
@@ -13,26 +11,20 @@ import {
   buildOvertimeFinishFixture,
   checkClosingGameFixture,
 } from './support/game-fixtures.ts';
-import { insertStoredGame } from './support/stored-game.ts';
+import { insertUncheckedGame, withTestDatabase } from './support/stored-game.ts';
 
 type Fixture = ReturnType<typeof buildClosingGameFixture>;
 async function checkPersisted(fixture: Fixture) {
-  const instance = await DuckDBInstance.create(':memory:');
-  const db = await instance.connect();
-  async function insert(table: string, row: Record<string, string | number | boolean | null>) {
-    await db.run(
-      `INSERT INTO ${table} (${Object.keys(row).join(',')}) VALUES (${Object.keys(row)
-        .map(() => '?')
-        .join(',')})`,
-      Object.values(row),
-    );
-  }
-  try {
-    await db.run(readFileSync('sql/schema.sql', 'utf8'));
-    await db.run(
-      "INSERT INTO dim_teams VALUES ('CLE','tm01','Browns','Cleveland'),('NE','tm02','Patriots','New England')",
-    );
-    await insertStoredGame(db, fixture.game);
+  await withTestDatabase(async db => {
+    async function insert(table: string, row: Record<string, string | number | boolean | null>) {
+      await db.run(
+        `INSERT INTO ${table} (${Object.keys(row).join(',')}) VALUES (${Object.keys(row)
+          .map(() => '?')
+          .join(',')})`,
+        Object.values(row),
+      );
+    }
+    await insertUncheckedGame(db, fixture.game);
     for (const p of fixture.players) await insert('dim_players', { ...playerToRow(p) });
     for (const p of fixture.plays) await insert('fact_plays', { ...playToRow(p) });
     for (const s of fixture.states) await insert('fact_game_states', { ...gameStateToRow(s) });
@@ -40,10 +32,7 @@ async function checkPersisted(fixture: Fixture) {
     await checkStoredDatabase(db, calculateGameStats);
     const stored = (await db.runAndReadAll('SELECT * FROM fact_game_states ORDER BY play_id')).getRowObjectsJson();
     assert.deepEqual(JSON.parse(JSON.stringify(stored)), fixture.states.map(gameStateToRow));
-  } finally {
-    db.closeSync();
-    instance.closeSync();
-  }
+  });
 }
 
 test('fixtures and stored Games share the same complete-record acceptance contract', async () => {

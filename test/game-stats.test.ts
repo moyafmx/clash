@@ -6,7 +6,7 @@ import { parseGameState, parsePlayer, parsePlayerGameStats, parseTeamGameStats }
 import { calculateGameStats } from '../src/game-stats.ts';
 import { parseTeamGameStatsRow, playerGameStatsToRow, teamGameStatsToRow } from '../src/rows.ts';
 import { buildClosingGameFixture, buildOvertimeFinishFixture } from './support/game-fixtures.ts';
-import { checkStatsRoundTrip, insertRow, withStoredGame } from './support/game-stats-db.ts';
+import { checkStatsRoundTrip, insertUncheckedRow, withStoredGame } from './support/stored-game.ts';
 
 test('completed-Game summaries include the full Team Rosters and final and Period scores', () => {
   const fixture = buildClosingGameFixture();
@@ -121,8 +121,9 @@ test('stored summaries require complete, matching Games and full result coverage
   const fixture = buildClosingGameFixture();
   await withStoredGame(fixture, async db => {
     const stats = calculateGameStats(fixture);
-    for (const p of stats.players) await insertRow(db, 'fact_player_game_stats', { ...playerGameStatsToRow(p) });
-    for (const t of stats.teams) await insertRow(db, 'fact_team_game_stats', { ...teamGameStatsToRow(t) });
+    for (const p of stats.players)
+      await insertUncheckedRow(db, 'fact_player_game_stats', { ...playerGameStatsToRow(p) });
+    for (const t of stats.teams) await insertUncheckedRow(db, 'fact_team_game_stats', { ...teamGameStatsToRow(t) });
     await checkStoredDatabase(db, calculateGameStats);
     await assert.rejects(db.run('UPDATE fact_team_game_stats SET week = 18'), /Constraint/);
     await db.run('UPDATE fact_team_game_stats SET points_q4 = 9');
@@ -139,7 +140,7 @@ test('stored summaries require complete, matching Games and full result coverage
       );
     }
     const p = calculateGameStats(fixture).players[0];
-    await insertRow(db, 'fact_player_game_stats', { ...playerGameStatsToRow(p) });
+    await insertUncheckedRow(db, 'fact_player_game_stats', { ...playerGameStatsToRow(p) });
     await assert.rejects(checkStoredDatabase(db, calculateGameStats), /final state|final Game State/);
   });
 });
@@ -154,15 +155,18 @@ test('summary parsing and SQL enforce participation, score, key, and opponent co
   for (const change of [{ points: -1 }, { pointsOt: 1.5 }, { teamId: team.opponentTeamId }])
     assert.throws(() => parseTeamGameStats({ ...team, ...change }), /Invalid/);
   await withStoredGame(fixture, async db => {
-    await insertRow(db, 'fact_player_game_stats', { ...playerGameStatsToRow(player) });
-    await assert.rejects(insertRow(db, 'fact_player_game_stats', { ...playerGameStatsToRow(player) }), /Constraint/);
+    await insertUncheckedRow(db, 'fact_player_game_stats', { ...playerGameStatsToRow(player) });
+    await assert.rejects(
+      insertUncheckedRow(db, 'fact_player_game_stats', { ...playerGameStatsToRow(player) }),
+      /Constraint/,
+    );
     for (const change of [{ snaps: 1 }, { games_played: 2 }, { week: 0 }, { team_id: player.opponentTeamId }])
       await assert.rejects(
-        insertRow(db, 'fact_player_game_stats', { ...playerGameStatsToRow(stats.players[1]), ...change }),
+        insertUncheckedRow(db, 'fact_player_game_stats', { ...playerGameStatsToRow(stats.players[1]), ...change }),
         /Constraint/,
       );
     await assert.rejects(
-      insertRow(db, 'fact_team_game_stats', { ...teamGameStatsToRow(team), points: -1 }),
+      insertUncheckedRow(db, 'fact_team_game_stats', { ...teamGameStatsToRow(team), points: -1 }),
       /Constraint/,
     );
   });

@@ -10,8 +10,8 @@ import {
   buildTwoRushFixture,
   checkClosingGameFixture,
 } from './support/game-fixtures.ts';
-import { checkStatsRoundTrip } from './support/game-stats-db.ts';
 import { caseGame } from './support/play-cases.ts';
+import { checkStatsRoundTrip } from './support/stored-game.ts';
 
 test('offensive touchdowns earn first downs and conversions are Team-only', async () => {
   const fixture = buildClosingGameFixture({ conversion: 'twoPointConversion' });

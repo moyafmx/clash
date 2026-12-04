@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseEvent, parseGame } from '../src/football-entities.ts';
 import { eventToRow, parseEventRow } from '../src/rows.ts';
-import { insertStoredGame } from './support/stored-game.ts';
+import { insertUncheckedGame, withTestDatabase } from './support/stored-game.ts';
 
 const input = {
   leagueId: 'TEST',
@@ -110,16 +110,8 @@ test('outcome Play types round-trip independently of action selection', async ()
 });
 
 test('DuckDB stores explicit penalty metadata and rejects mismatched qualifiers', async () => {
-  const { DuckDBInstance } = await import('@duckdb/node-api');
-  const { readFileSync } = await import('node:fs');
-  const instance = await DuckDBInstance.create(':memory:');
-  const connection = await instance.connect();
-  try {
-    await connection.run(readFileSync('sql/schema.sql', 'utf8'));
-    await connection.run(
-      "INSERT INTO dim_teams VALUES ('CLE','tm01','Browns','Cleveland'),('NE','tm02','Patriots','New England')",
-    );
-    await insertStoredGame(
+  await withTestDatabase(async connection => {
+    await insertUncheckedGame(
       connection,
       parseGame({
         gameId: 'gm0001',
@@ -153,24 +145,13 @@ test('DuckDB stores explicit penalty metadata and rejects mismatched qualifiers'
     await insert({ ...row });
     const stored = (await connection.runAndReadAll('SELECT * FROM fact_events')).getRowObjectsJson()[0];
     assert.deepEqual(parseEventRow(stored), parseEvent(input));
-  } finally {
-    connection.closeSync();
-    instance.closeSync();
-  }
+  });
 });
 
 test('stored copied Initial Game States are allowed only for proven continuation Fumbles', async () => {
-  const { DuckDBInstance } = await import('@duckdb/node-api');
-  const { readFileSync } = await import('node:fs');
   const { checkStoredPlayStates } = await import('../src/db-validation.ts');
-  const instance = await DuckDBInstance.create(':memory:');
-  const connection = await instance.connect();
-  try {
-    await connection.run(readFileSync('sql/schema.sql', 'utf8'));
-    await connection.run(
-      "INSERT INTO dim_teams VALUES ('CLE','tm01','Browns','Cleveland'),('NE','tm02','Patriots','New England')",
-    );
-    await insertStoredGame(
+  await withTestDatabase(async connection => {
+    await insertUncheckedGame(
       connection,
       parseGame({
         gameId: 'gm0001',
@@ -198,32 +179,21 @@ test('stored copied Initial Game States are allowed only for proven continuation
     await connection.run('UPDATE fact_game_states SET yards_to_goal=70 WHERE play_id=2');
     await connection.run("UPDATE fact_events SET event_name='run' WHERE play_id=1");
     await assert.rejects(checkStoredPlayStates(connection), /possession_mismatch/);
-  } finally {
-    connection.closeSync();
-    instance.closeSync();
-  }
+  });
 });
 
 test('DuckDB distinguishes unnamed Team fouls from named Player fouls', async () => {
-  const { DuckDBInstance } = await import('@duckdb/node-api');
-  const { readFileSync } = await import('node:fs');
   const { parsePlayer, ratingKeys } = await import('../src/football-entities.ts');
   const { playerToRow } = await import('../src/rows.ts');
-  const instance = await DuckDBInstance.create(':memory:');
-  const connection = await instance.connect();
-  const insert = async (table: string, value: Record<string, string | number | boolean | null>) =>
-    connection.run(
-      `INSERT INTO ${table} (${Object.keys(value).join(',')}) VALUES (${Object.keys(value)
-        .map(() => '?')
-        .join(',')})`,
-      Object.values(value),
-    );
-  try {
-    await connection.run(readFileSync('sql/schema.sql', 'utf8'));
-    await connection.run(
-      "INSERT INTO dim_teams VALUES ('CLE','tm01','Browns','Cleveland'),('NE','tm02','Patriots','New England')",
-    );
-    await insertStoredGame(
+  await withTestDatabase(async connection => {
+    const insert = async (table: string, value: Record<string, string | number | boolean | null>) =>
+      connection.run(
+        `INSERT INTO ${table} (${Object.keys(value).join(',')}) VALUES (${Object.keys(value)
+          .map(() => '?')
+          .join(',')})`,
+        Object.values(value),
+      );
+    await insertUncheckedGame(
       connection,
       parseGame({
         gameId: 'gm0001',
@@ -290,8 +260,5 @@ test('DuckDB distinguishes unnamed Team fouls from named Player fouls', async ()
       (await connection.runAndReadAll('SELECT count(*) AS n FROM fact_events')).getRowObjectsJson()[0].n,
       '3',
     );
-  } finally {
-    connection.closeSync();
-    instance.closeSync();
-  }
+  });
 });

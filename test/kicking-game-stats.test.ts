@@ -10,8 +10,8 @@ import {
   buildTurnoverSplitFixture,
   buildTwoFieldGoalFixture,
 } from './support/game-fixtures.ts';
-import { checkStatsRoundTrip } from './support/game-stats-db.ts';
 import { caseGame } from './support/play-cases.ts';
+import { checkStatsRoundTrip } from './support/stored-game.ts';
 
 test('a made field goal uses recorded kick distance for its band and longest', () => {
   const fixture = buildPlayTypeGameFixture({

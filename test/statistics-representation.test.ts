@@ -62,6 +62,8 @@ test('representation generation, imports, and typechecking work with calculation
           !/generate-stat-calculations\.ts$/.test(source),
       });
     }
+    mkdirSync(join(directory, 'data'));
+    cpSync('data/teams.json', join(directory, 'data/teams.json'));
     cpSync('biome.json', join(directory, 'biome.json'));
     cpSync('.gitignore', join(directory, '.gitignore'));
     symlinkSync(resolve('node_modules'), join(directory, 'node_modules'));

@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { DuckDBInstance } from '@duckdb/node-api';
 import { checkStoredDatabase } from '../src/db-validation.ts';
 import { parseGameState, parsePlay } from '../src/football-entities.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
@@ -11,7 +9,7 @@ import {
   buildUntimedConversionFixture,
   checkClosingGameFixture,
 } from './support/game-fixtures.ts';
-import { insertStoredGame } from './support/stored-game.ts';
+import { insertUncheckedGame, withTestDatabase } from './support/stored-game.ts';
 
 test('either conversion at zero follows its expiring touchdown in every Period', () => {
   for (const conversion of ['extraPoint', 'twoPointConversion'] as const) {
@@ -97,22 +95,16 @@ test('DuckDB round trips zero-clock conversions and audits their eligibility in 
   for (const conversion of ['extraPoint', 'twoPointConversion'] as const) {
     for (const period of ['Q1', 'Q2', 'Q3', 'Q4', 'OT'] as const) {
       const fixture = buildUntimedConversionFixture({ conversion, period });
-      const instance = await DuckDBInstance.create(':memory:');
-      const db = await instance.connect();
-      async function insert(table: string, row: Record<string, string | number | boolean | null>) {
-        await db.run(
-          `INSERT INTO ${table} (${Object.keys(row).join(',')}) VALUES (${Object.keys(row)
-            .map(() => '?')
-            .join(',')})`,
-          Object.values(row),
-        );
-      }
-      try {
-        await db.run(readFileSync('sql/schema.sql', 'utf8'));
-        await db.run(
-          "INSERT INTO dim_teams VALUES ('CLE','tm01','Browns','Cleveland'),('NE','tm02','Patriots','New England')",
-        );
-        await insertStoredGame(db, fixture.game);
+      await withTestDatabase(async db => {
+        async function insert(table: string, row: Record<string, string | number | boolean | null>) {
+          await db.run(
+            `INSERT INTO ${table} (${Object.keys(row).join(',')}) VALUES (${Object.keys(row)
+              .map(() => '?')
+              .join(',')})`,
+            Object.values(row),
+          );
+        }
+        await insertUncheckedGame(db, fixture.game);
         for (const p of fixture.players) await insert('dim_players', { ...playerToRow(p) });
         for (const p of fixture.plays) await insert('fact_plays', { ...playToRow(p) });
         for (const s of fixture.states) await insert('fact_game_states', { ...gameStateToRow(s) });
@@ -145,10 +137,7 @@ test('DuckDB round trips zero-clock conversions and audits their eligibility in 
         );
         await replacePlays(fixture.plays.map(p => (p.playId === 1 ? parsePlay({ ...p, playDurationSeconds: 0 }) : p)));
         await assert.rejects(checkStoredDatabase(db, calculateGameStats), /Clock/);
-      } finally {
-        db.closeSync();
-        instance.closeSync();
-      }
+      });
     }
   }
 });

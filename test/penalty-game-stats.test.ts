@@ -8,8 +8,8 @@ import {
   buildPuntPenaltyFixture,
   checkClosingGameFixture,
 } from './support/game-fixtures.ts';
-import { checkStatsRoundTrip } from './support/game-stats-db.ts';
 import { buildDeclinedPenaltyFixture, buildPenaltyAttributionFixture } from './support/penalty-stat-fixtures.ts';
+import { checkStatsRoundTrip } from './support/stored-game.ts';
 
 /** The fouler's only recorded involvement is the accepted foul. */
 function assertFoulOnlyParticipation(stats: ReturnType<typeof calculateGameStats>, playerId: string) {

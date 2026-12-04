@@ -1,20 +1,12 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { DuckDBConnection } from '@duckdb/node-api';
-import { DuckDBInstance } from '@duckdb/node-api';
 import { calculateGameStats } from '../src/game-stats.ts';
-import { insertStoredGame } from './support/stored-game.ts';
+import { insertUncheckedGame, withTestDatabase } from './support/stored-game.ts';
 
 async function withDb(run: (connection: DuckDBConnection) => Promise<void>): Promise<void> {
-  const instance = await DuckDBInstance.create(':memory:');
-  const connection = await instance.connect();
-  try {
-    await connection.run(readFileSync('sql/schema.sql', 'utf8'));
-    await connection.run(
-      "INSERT INTO dim_teams VALUES ('CLE','tm01','Browns','Cleveland'),('NE','tm02','Patriots','New England')",
-    );
-    await insertStoredGame(
+  await withTestDatabase(async connection => {
+    await insertUncheckedGame(
       connection,
       parseGame({
         gameId: 'gm0001',
@@ -26,7 +18,7 @@ async function withDb(run: (connection: DuckDBConnection) => Promise<void>): Pro
         awayTeamId: 'NE',
       }),
     );
-    await insertStoredGame(
+    await insertUncheckedGame(
       connection,
       parseGame({
         gameId: 'gm0002',
@@ -39,10 +31,7 @@ async function withDb(run: (connection: DuckDBConnection) => Promise<void>): Pro
       }),
     );
     await run(connection);
-  } finally {
-    connection.closeSync();
-    instance.closeSync();
-  }
+  });
 }
 
 import { checkStoredDatabase, checkStoredEvents } from '../src/db-validation.ts';
