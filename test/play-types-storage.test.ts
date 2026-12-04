@@ -41,7 +41,7 @@ test('every confirmed branch survives real DuckDB and JSON and the stored audit 
     );
   };
   try {
-    await db.run(readFileSync('database/schema.sql', 'utf8'));
+    await db.run(readFileSync('sql/schema.sql', 'utf8'));
     await db.run(
       "INSERT INTO dim_teams VALUES ('CLE','tm01','Browns','Cleveland'),('NE','tm02','Patriots','New England')",
     );
@@ -218,7 +218,7 @@ test('stored Rulebook outcomes permit turnover on downs and an unblocked missed 
       );
     }
     try {
-      await db.run(readFileSync('database/schema.sql', 'utf8'));
+      await db.run(readFileSync('sql/schema.sql', 'utf8'));
       await db.run(
         "INSERT INTO dim_teams VALUES ('CLE','tm01','Browns','Cleveland'),('NE','tm02','Patriots','New England')",
       );
@@ -255,7 +255,7 @@ test('stored penalties and split turnovers retain cancellation, copied states, a
       );
     };
     try {
-      await db.run(readFileSync('database/schema.sql', 'utf8'));
+      await db.run(readFileSync('sql/schema.sql', 'utf8'));
       await db.run(
         "INSERT INTO dim_teams VALUES ('CLE','tm01','Browns','Cleveland'),('NE','tm02','Patriots','New England')",
       );

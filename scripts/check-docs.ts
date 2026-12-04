@@ -7,7 +7,7 @@ import { checkLogicalModelExamples } from './model-examples.ts';
 
 const HISTORY_HEADING = /^##\s+Appendix:\s*Revision History\s*$/im;
 const FROZEN = new Set(['docs/design/00-clash-engine-project-description.md']);
-const SCANNED = ['src', 'test', 'scripts', 'database', 'docs/design', 'docs/adr', 'GLOSSARY.md'];
+const SCANNED = ['src', 'test', 'scripts', 'sql', 'docs/design', 'docs/adr', 'GLOSSARY.md'];
 const SOURCE_OR_DOC = /\.(tsx?|sql|md)$/;
 
 function files(path: string): string[] {

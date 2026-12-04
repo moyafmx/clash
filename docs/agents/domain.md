@@ -22,7 +22,7 @@ The domain is described in layers. Each layer owns one kind of fact and links to
 | `docs/design/CONCEPTUAL-MODEL.md` | Entities, identity, and relationships |
 | `docs/design/LOGICAL-DATA-MODEL.md` | Attributes, keys, constraints, and storage shape |
 | `docs/adr/` | Hard-to-reverse decisions behind the models |
-| `src/`, `database/`, `test/` | The implementation of the logical model |
+| `src/`, `sql/`, `test/` | The implementation of the logical model |
 
 `docs/design/00-clash-engine-project-description.md` is a frozen historical brief. Read it for background only; never edit it or cite it as current.
 
@@ -32,13 +32,13 @@ When you change one layer, apply the change to every layer above it that it affe
 
 Mark each logical-model JSON example with `<!-- model-example: TYPE -->` immediately before its JSON code block. TYPE is Team, Player, Game, GameState, Play, or Event. Objects represent single rows; arrays represent several rows. The kickoff Play and Event examples also use `fixture=kickoff-touchback` in the marker to require equality with their tested records.
 
-After changing `database/schema.sql` or the seed files in `data/`, rebuild the local database with `npm run db:rebuild`. A rebuild loads only the seeds, so it empties any loaded games; it first copies the previous database to `database/nonstop.backup.duckdb`, replacing the last backup. To undo a rebuild, copy that file back over `database/nonstop.duckdb`. Do not run a rebuild as a routine check; `npm run db:validate` checks the database without changing it. One-off scripts that rewrite seed data for a model change are throwaway: run them from outside the repo and do not commit them.
+After changing `sql/schema.sql` or the seed files in `data/`, rebuild the local database with `npm run db:rebuild`. A rebuild loads only the seeds, so it empties any loaded games; it first copies the previous database to `local-only/nonstop.backup.duckdb`, replacing the last backup. To undo a rebuild, copy that file back over `local-only/nonstop.duckdb`. Do not run a rebuild as a routine check; `npm run db:validate` checks the database without changing it. One-off scripts that rewrite seed data for a model change are throwaway: run them from outside the repo and do not commit them.
 
 ## Approved persistence and reachability
 
 Before changing the data model, state the proposed persistent objects and protected property groups in the spec or ticket. Distinguish tables, views, functions/macros, executable queries, and reference examples. Reviewers compare the implementation with the approved scope, including additions that a broad implementation spec might otherwise conceal.
 
-The independent approved inventory is `database/contracts/schema.json`. The real-DuckDB schema test compares the actual tables, views, and functions with it through `test/support/schema-contract.ts`. The manifest is maintained by explicit approved design changes, not generated from the implementation. Run the existing project check pipeline; it already includes this contract test and negative regressions for unwanted views, tables, and macros. Column changes are pinned by the schema hash in `test/support/statistics-representation-contract.json`.
+The independent approved inventory is `sql/contracts/schema.json`. The real-DuckDB schema test compares the actual tables, views, and functions with it through `test/support/schema-contract.ts`. The manifest is maintained by explicit approved design changes, not generated from the implementation. Run the existing project check pipeline; it already includes this contract test and negative regressions for unwanted views, tables, and macros. Column changes are pinned by the schema hash in `test/support/statistics-representation-contract.json`.
 
 Exceptional or optional stored properties need a valid situation, the applicable validation/attribution rule, and a test with independently expected results. The existence of a generally nullable Player field does not establish reachability for a particular Event. Intentionally reserved future properties require explicit approval rather than automatic expansion of the current model.
 

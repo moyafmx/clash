@@ -41,7 +41,8 @@ The exports come from the validated test database before rejection tests deliber
 | Path | Contents |
 | --- | --- |
 | `src/` | Domain types, parsers, row mappings, and database validation support. |
-| `database/` | SQL schema and batch validation queries. |
+| `sql/` | SQL schema, schema contract, validation queries, and statistics queries. See [sql/README.md](sql/README.md). |
+| `local-only/` | Gitignored local data: the DuckDB database, its rebuild backup, and other uncommitted files. |
 | `data/` | Team, Player, and Game seed rows in JSON. |
 | `test/` | Model and persistence tests, including shared gameplay fixtures. |
 | `scripts/` | Repository checks, test runner, and database tooling. |

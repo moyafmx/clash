@@ -181,7 +181,7 @@ test('real DuckDB and JSON preserve Players, signed distances, and Booleans and 
     );
   };
   try {
-    await connection.run(readFileSync('database/schema.sql', 'utf8'));
+    await connection.run(readFileSync('sql/schema.sql', 'utf8'));
     await connection.run(
       "INSERT INTO dim_teams VALUES ('CLE','tm01','Browns','Cleveland'),('NE','tm02','Patriots','New England'),('BUF','tm03','Bills','Buffalo')",
     );
@@ -285,7 +285,7 @@ test('kickoff and touchback retain the kicker without a Main Player across TypeS
     );
   };
   try {
-    await connection.run(readFileSync('database/schema.sql', 'utf8'));
+    await connection.run(readFileSync('sql/schema.sql', 'utf8'));
     await connection.run(
       "INSERT INTO dim_teams VALUES ('CLE','tm01','Browns','Cleveland'),('NE','tm02','Patriots','New England')",
     );

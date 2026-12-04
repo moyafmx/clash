@@ -1,21 +1,22 @@
-// Rebuild database/nonstop.duckdb from database/schema.sql and the seed files in data/.
+// Rebuild local-only/nonstop.duckdb from sql/schema.sql and the seed files in data/.
 //
 // Usage: npm run db:rebuild
 //
 // The database is built in a temporary file and only replaces the existing one if every
 // row loads, so a failed rebuild leaves the old database untouched. Before the swap the old
-// database is copied to database/nonstop.backup.duckdb, overwriting the previous backup.
+// database is copied to local-only/nonstop.backup.duckdb, overwriting the previous backup.
 // Close any open DuckDB session on the file first.
-import { readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { DuckDBInstance } from '@duckdb/node-api';
 import { checkStoredDatabase } from '../src/db-validation.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
 import { replaceDatabase } from './database-backup.ts';
 
-const DATABASE = 'database/nonstop.duckdb';
-const TEMP = 'database/nonstop.rebuild.duckdb';
-const BACKUP = 'database/nonstop.backup.duckdb';
-const SCHEMA = 'database/schema.sql';
+const DATABASE = 'local-only/nonstop.duckdb';
+const TEMP = 'local-only/nonstop.rebuild.duckdb';
+const BACKUP = 'local-only/nonstop.backup.duckdb';
+mkdirSync('local-only', { recursive: true });
+const SCHEMA = 'sql/schema.sql';
 // Load order respects foreign keys: Teams before anything that references them.
 const SEEDS: [table: string, seed: string][] = [
   ['dim_teams', 'data/teams.json'],

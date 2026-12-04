@@ -38,7 +38,7 @@ function sql(file: string) {
   return readFileSync(file, 'utf8').trim().replace(/;$/, '');
 }
 function sqlTemplate(file: string, substitutions: Readonly<Record<string, string>>) {
-  return readFileSync(`database/templates/${file}`, 'utf8').replace(/\{\{([A-Z_]+)\}\}/g, (_, name: string) => {
+  return readFileSync(`sql/stats/templates/${file}`, 'utf8').replace(/\{\{([A-Z_]+)\}\}/g, (_, name: string) => {
     const value = substitutions[name];
     if (value === undefined) throw new Error(`Unknown calculation substitution: ${name}`);
     return value;
@@ -53,16 +53,22 @@ const yardColumns = fields
   .map(([, column]) => `'${column.replace(/_long$/, '_yards')}'`)
   .join(', ');
 const components = {
-  offensive_stat_credits: { query: sql('database/offensive-stat-credits.sql'), dependencies: [] },
-  return_stat_credits: { query: sql('database/return-stat-credits.sql'), dependencies: [] },
-  kicking_stat_credits: { query: sql('database/kicking-stat-credits.sql'), dependencies: [] },
-  accepted_fouls: { query: sql('database/accepted-fouls.sql'), dependencies: [] },
-  penalty_stat_credits: { query: sql('database/penalty-stat-credits.sql'), dependencies: ['accepted_fouls'] },
-  defense_stat_credits: { query: sql('database/defense-stat-credits.sql'), dependencies: [] },
-  team_possession_stats: { query: sql('database/team-possession-stats.sql'), dependencies: [] },
-  team_advancement_stats: { query: sql('database/team-advancement-stats.sql'), dependencies: ['accepted_fouls'] },
+  offensive_stat_credits: { query: sql('sql/stats/credits/offensive-stat-credits.sql'), dependencies: [] },
+  return_stat_credits: { query: sql('sql/stats/credits/return-stat-credits.sql'), dependencies: [] },
+  kicking_stat_credits: { query: sql('sql/stats/credits/kicking-stat-credits.sql'), dependencies: [] },
+  accepted_fouls: { query: sql('sql/stats/credits/accepted-fouls.sql'), dependencies: [] },
+  penalty_stat_credits: {
+    query: sql('sql/stats/credits/penalty-stat-credits.sql'),
+    dependencies: ['accepted_fouls'],
+  },
+  defense_stat_credits: { query: sql('sql/stats/credits/defense-stat-credits.sql'), dependencies: [] },
+  team_possession_stats: { query: sql('sql/stats/credits/team-possession-stats.sql'), dependencies: [] },
+  team_advancement_stats: {
+    query: sql('sql/stats/credits/team-advancement-stats.sql'),
+    dependencies: ['accepted_fouls'],
+  },
   game_stat_credits: {
-    query: sql('database/game-stat-credits.sql'),
+    query: sql('sql/stats/credits/game-stat-credits.sql'),
     dependencies: [
       'offensive_stat_credits',
       'return_stat_credits',
@@ -78,7 +84,7 @@ const components = {
     }),
     dependencies: ['game_stat_credits'],
   },
-  game_score_stats: { query: sql('database/team-game-score-stats.sql'), dependencies: [] },
+  game_score_stats: { query: sql('sql/stats/credits/team-game-score-stats.sql'), dependencies: [] },
 } satisfies Record<string, SqlComponent>;
 const playerColumns = fields
   .map(
@@ -97,7 +103,7 @@ const teamColumns = [...shared, ...teamOnly]
   )
   .join(',\n');
 generated(
-  'database/calculate-player-game-stats.sql',
+  'sql/stats/calculate-player-game-stats.sql',
   composeStatSql({
     components,
     dependencies: ['game_stat_values'],
@@ -111,7 +117,7 @@ generated(
   }),
 );
 generated(
-  'database/calculate-team-game-stats.sql',
+  'sql/stats/calculate-team-game-stats.sql',
   composeStatSql({
     components,
     dependencies: ['game_stat_values', 'game_score_stats', 'team_possession_stats', 'team_advancement_stats'],
@@ -137,10 +143,10 @@ const playerExamples = [
   ['penalties', 'penalty_stat_credits'],
   ['defense', 'defense_stat_credits'],
 ];
-if (!process.argv.includes('--check')) mkdirSync('database/examples', { recursive: true });
+if (!process.argv.includes('--check')) mkdirSync('sql/stats/examples', { recursive: true });
 for (const [family, component] of playerExamples) {
   generated(
-    `database/examples/${family}.sql`,
+    `sql/stats/examples/${family}.sql`,
     composeStatSql({
       components,
       dependencies: [component],
@@ -169,7 +175,7 @@ const teamExamples = [
 ];
 for (const [family, component, query] of teamExamples) {
   generated(
-    `database/examples/${family}.sql`,
+    `sql/stats/examples/${family}.sql`,
     composeStatSql({
       components,
       dependencies: [component],
@@ -206,8 +212,8 @@ function evidence(column: string): [string, string] {
 const inventory = [...fields, ...teamOnly, ...derived]
   .map(([key, column, , team]) => {
     const [query, test] = evidence(column);
-    for (const file of [`database/${query}.sql`, `test/${test}.test.ts`]) readFileSync(file, 'utf8');
-    return `| ${key} | ${column} | ${fields.some(([candidate]) => candidate === key) ? (team ? 'Player; Team' : 'Player') : 'Team only'} | [SQL](../../database/${query}.sql), [tests](../../test/${test}.test.ts) |`;
+    for (const file of [`sql/stats/${query}.sql`, `test/${test}.test.ts`]) readFileSync(file, 'utf8');
+    return `| ${key} | ${column} | ${fields.some(([candidate]) => candidate === key) ? (team ? 'Player; Team' : 'Player') : 'Team only'} | [SQL](../../sql/stats/${query}.sql), [tests](../../test/${test}.test.ts) |`;
   })
   .join('\n');
 generated(

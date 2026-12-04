@@ -103,7 +103,7 @@ test('Period scoring uses boundary scores and stopped overtime can finish with t
     assert.deepEqual([home.pointsQ1, home.pointsQ2, home.pointsQ3, home.pointsQ4, home.pointsOt], expected.get(period));
     await withStoredGame(fixture, async db => {
       const rows = (
-        await db.runAndReadAll(readFileSync('database/calculate-team-game-stats.sql', 'utf8'))
+        await db.runAndReadAll(readFileSync('sql/stats/calculate-team-game-stats.sql', 'utf8'))
       ).getRowObjectsJson();
       assert.deepEqual(rows.map(parseTeamGameStatsRow), stats.teams);
     });
@@ -136,7 +136,7 @@ test('stored summaries require complete, matching Games and full result coverage
     await db.run('DELETE FROM fact_game_states WHERE play_id = 999');
     for (const file of ['player', 'team']) {
       assert.deepEqual(
-        (await db.runAndReadAll(readFileSync(`database/calculate-${file}-game-stats.sql`, 'utf8'))).getRows(),
+        (await db.runAndReadAll(readFileSync(`sql/stats/calculate-${file}-game-stats.sql`, 'utf8'))).getRows(),
         [],
       );
     }

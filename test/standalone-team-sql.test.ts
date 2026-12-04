@@ -57,7 +57,7 @@ test('standalone Team examples expose expected scoring, advancement, two-point, 
   ];
   for (const example of examples) {
     await withStoredGame(example.fixture, async db => {
-      const query = readFileSync(`database/examples/${example.family}.sql`, 'utf8');
+      const query = readFileSync(`sql/stats/examples/${example.family}.sql`, 'utf8');
       const rows = (await db.runAndReadAll(query)).getRowObjectsJson();
       assert.equal(rows.length, 2);
       assert.partialDeepStrictEqual(

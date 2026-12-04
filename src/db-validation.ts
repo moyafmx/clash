@@ -13,7 +13,7 @@ import {
 } from './rows.ts';
 
 async function checkRelationship(connection: DuckDBConnection, query: string, description: string): Promise<void> {
-  const sql = readFileSync(new URL(`../database/${query}`, import.meta.url), 'utf8');
+  const sql = readFileSync(new URL(`../sql/validation/${query}`, import.meta.url), 'utf8');
   const violations = (await connection.runAndReadAll(sql)).getRows();
   if (violations.length)
     throw new RangeError(`${description} relationship violations: ${violations.map(row => row.join(':')).join(', ')}`);

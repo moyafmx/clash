@@ -16,10 +16,10 @@ export async function checkStatsRoundTrip(fixture: Parameters<typeof withStoredG
   const expected = calculateGameStats(fixture);
   await withStoredGame(fixture, async db => {
     const players = (
-      await db.runAndReadAll(readFileSync('database/calculate-player-game-stats.sql', 'utf8'))
+      await db.runAndReadAll(readFileSync('sql/stats/calculate-player-game-stats.sql', 'utf8'))
     ).getRowObjectsJson();
     const teams = (
-      await db.runAndReadAll(readFileSync('database/calculate-team-game-stats.sql', 'utf8'))
+      await db.runAndReadAll(readFileSync('sql/stats/calculate-team-game-stats.sql', 'utf8'))
     ).getRowObjectsJson();
     assert.deepEqual(players.map(parsePlayerGameStatsRow), expected.players);
     assert.deepEqual(teams.map(parseTeamGameStatsRow), expected.teams);

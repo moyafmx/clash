@@ -1,6 +1,4 @@
 tmp/
-*.duckdb
-*.duckdb.wal
-database/*.json
+local-only/
 node_modules/
 .hidden

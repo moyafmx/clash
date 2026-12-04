@@ -15,7 +15,7 @@ function identifiers(value: unknown): string[] {
 }
 
 export function readSchemaContract() {
-  const data: unknown = JSON.parse(readFileSync('database/contracts/schema.json', 'utf8'));
+  const data: unknown = JSON.parse(readFileSync('sql/contracts/schema.json', 'utf8'));
   object(data);
   assert.ok(isIdentifier(data.schema), 'Invalid schema contract schema');
   return {

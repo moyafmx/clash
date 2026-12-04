@@ -110,7 +110,7 @@ test('DuckDB stores explicit penalty metadata and rejects mismatched qualifiers'
   const instance = await DuckDBInstance.create(':memory:');
   const connection = await instance.connect();
   try {
-    await connection.run(readFileSync('database/schema.sql', 'utf8'));
+    await connection.run(readFileSync('sql/schema.sql', 'utf8'));
     await connection.run(
       "INSERT INTO dim_teams VALUES ('CLE','tm01','Browns','Cleveland'),('NE','tm02','Patriots','New England')",
     );
@@ -150,7 +150,7 @@ test('stored copied Initial Game States are allowed only for proven continuation
   const instance = await DuckDBInstance.create(':memory:');
   const connection = await instance.connect();
   try {
-    await connection.run(readFileSync('database/schema.sql', 'utf8'));
+    await connection.run(readFileSync('sql/schema.sql', 'utf8'));
     await connection.run(
       "INSERT INTO dim_teams VALUES ('CLE','tm01','Browns','Cleveland'),('NE','tm02','Patriots','New England')",
     );
@@ -192,7 +192,7 @@ test('DuckDB distinguishes unnamed Team fouls from named Player fouls', async ()
       Object.values(value),
     );
   try {
-    await connection.run(readFileSync('database/schema.sql', 'utf8'));
+    await connection.run(readFileSync('sql/schema.sql', 'utf8'));
     await connection.run(
       "INSERT INTO dim_teams VALUES ('CLE','tm01','Browns','Cleveland'),('NE','tm02','Patriots','New England')",
     );

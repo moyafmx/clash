@@ -8,8 +8,7 @@ import { test } from 'node:test';
 function withDocs(run: (cwd: string) => void) {
   const cwd = mkdtempSync(join(tmpdir(), 'clash-doc-check-'));
   try {
-    for (const name of ['src', 'test', 'scripts', 'database', 'GLOSSARY.md'])
-      symlinkSync(resolve(name), join(cwd, name));
+    for (const name of ['src', 'test', 'scripts', 'sql', 'GLOSSARY.md']) symlinkSync(resolve(name), join(cwd, name));
     cpSync('docs', join(cwd, 'docs'), { recursive: true });
     run(cwd);
   } finally {

@@ -6,7 +6,7 @@ Tickets 05–08 add accepted-foul attribution, defensive production, advancement
 
 - [Metric Reference](../../docs/design/METRIC-REFERENCE.md): Player and Team formulas, shared attribution rules, and intentional Event-model limitations.
 - [Metric inventory](../../docs/design/GAME-STATS-INVENTORY.md): every catalog property, explicit unassigned property, nullable unassigned longest, and calculation/test family; generated alongside TypeScript interfaces and parsers, SQL schema/projections, and logical-model JSON examples.
-- [Public calculator](../../src/game-stats.ts), [Player SQL](../../database/calculate-player-game-stats.sql), and [Team SQL](../../database/calculate-team-game-stats.sql).
+- [Public calculator](../../src/game-stats.ts), [Player SQL](../../sql/stats/calculate-player-game-stats.sql), and [Team SQL](../../sql/stats/calculate-team-game-stats.sql).
 - [Mixed integration tests](../../test/game-stats-integration.test.ts): independently expected values, full roster and Team coverage, additive reconciliation, nonzero passing/receiving reconciliation, deterministic recomputation, JSON/storage round trips, and SQL isolation across Games sharing Player and Play identities.
 - Feature tests separately exercise penalties, defense, advancement, and possession using completed records validated by the shared Game fixture boundary. TypeScript and independently authored SQL execute against the same source records.
 
@@ -14,7 +14,7 @@ Tickets 05–08 add accepted-foul attribution, defensive production, advancement
 
 The public-seam tests create real in-memory DuckDB databases, insert validated source records, query both SQL summaries, compare TypeScript results and independent expectations, materialize summary rows, round-trip JSON, and run the stored-database audit. SQL never reads those materialized summaries to calculate its results.
 
-The persistent `database/nonstop.duckdb` rebuild is seed-only: 32 Teams, 1,664 Players, and 272 Games. It does not insert the generated completed-Game fixture records or summary examples. Persistent example statistics are not claimed. `db:validate` audits the rebuilt seed database separately.
+The persistent `sql/nonstop.duckdb` rebuild is seed-only: 32 Teams, 1,664 Players, and 272 Games. It does not insert the generated completed-Game fixture records or summary examples. Persistent example statistics are not claimed. `db:validate` audits the rebuilt seed database separately.
 
 ## Review findings addressed
 

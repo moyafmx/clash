@@ -148,10 +148,10 @@ test('SQL recomputation isolates two completed Games sharing Players and Play id
     for (const e of second.events) await insertRow(db, 'fact_events', { ...eventToRow(e) });
     for (const s of second.states) await insertRow(db, 'fact_game_states', { ...gameStateToRow(s) });
     for (let repetition = 0; repetition < 2; repetition++) {
-      const players = (await db.runAndReadAll(readFileSync('database/calculate-player-game-stats.sql', 'utf8')))
+      const players = (await db.runAndReadAll(readFileSync('sql/stats/calculate-player-game-stats.sql', 'utf8')))
         .getRowObjectsJson()
         .map(parsePlayerGameStatsRow);
-      const teams = (await db.runAndReadAll(readFileSync('database/calculate-team-game-stats.sql', 'utf8')))
+      const teams = (await db.runAndReadAll(readFileSync('sql/stats/calculate-team-game-stats.sql', 'utf8')))
         .getRowObjectsJson()
         .map(parseTeamGameStatsRow);
       assert.deepEqual(

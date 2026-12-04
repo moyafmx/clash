@@ -80,7 +80,7 @@ test('family SQL examples expose independently expected contributions with no he
   ];
   for (const example of examples) {
     await withStoredGame(example.fixture, async db => {
-      const query = readFileSync(`database/examples/${example.family}.sql`, 'utf8');
+      const query = readFileSync(`sql/stats/examples/${example.family}.sql`, 'utf8');
       const rows = (await db.runAndReadAll(query)).getRowObjectsJson();
       const values = rows
         .filter(row => row.player_id === example.player && row.metric === example.metric)

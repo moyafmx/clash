@@ -9,7 +9,7 @@ async function withDb(run: (connection: DuckDBConnection) => Promise<void>): Pro
   const instance = await DuckDBInstance.create(':memory:');
   const connection = await instance.connect();
   try {
-    await connection.run(readFileSync('database/schema.sql', 'utf8'));
+    await connection.run(readFileSync('sql/schema.sql', 'utf8'));
     await connection.run(
       "INSERT INTO dim_teams VALUES ('CLE','tm01','Browns','Cleveland'),('NE','tm02','Patriots','New England')",
     );

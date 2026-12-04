@@ -13,7 +13,7 @@ async function throughDuckDb(tables: [table: string, rows: object[]][]): Promise
   const instance = await DuckDBInstance.create(':memory:');
   const connection = await instance.connect();
   try {
-    await connection.run(readFileSync('database/schema.sql', 'utf8'));
+    await connection.run(readFileSync('sql/schema.sql', 'utf8'));
     const output: Record<string, Row[]> = {};
     for (const [table, rows] of tables) {
       const columns = Object.keys(rows[0]);

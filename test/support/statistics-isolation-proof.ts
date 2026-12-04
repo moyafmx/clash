@@ -23,11 +23,11 @@ for (const [index, fixture] of [
   await withStoredGame(fixture, async db => {
     assert.deepEqual(await checkStoredDatabaseStructure(db), []);
     const calculate: GameStatsCalculator = async input => {
-      const players = (await db.runAndReadAll(readFileSync('database/calculate-player-game-stats.sql', 'utf8')))
+      const players = (await db.runAndReadAll(readFileSync('sql/stats/calculate-player-game-stats.sql', 'utf8')))
         .getRowObjectsJson()
         .map(parsePlayerGameStatsRow)
         .filter(row => row.gameId === input.game.gameId);
-      const teams = (await db.runAndReadAll(readFileSync('database/calculate-team-game-stats.sql', 'utf8')))
+      const teams = (await db.runAndReadAll(readFileSync('sql/stats/calculate-team-game-stats.sql', 'utf8')))
         .getRowObjectsJson()
         .map(parseTeamGameStatsRow)
         .filter(row => row.gameId === input.game.gameId);

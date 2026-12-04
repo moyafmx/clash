@@ -14,12 +14,12 @@ test('application schema contains only source and statistics tables and SQL calc
     for (const table of applicationTables)
       before.set(table, (await db.runAndReadAll(`SELECT * FROM ${table} ORDER BY ALL`)).getRowObjectsJson());
     const queries = [
-      'database/calculate-player-game-stats.sql',
-      'database/calculate-team-game-stats.sql',
-      ...readdirSync('database/examples')
+      'sql/stats/calculate-player-game-stats.sql',
+      'sql/stats/calculate-team-game-stats.sql',
+      ...readdirSync('sql/stats/examples')
         .filter(file => file.endsWith('.sql'))
         .sort()
-        .map(file => `database/examples/${file}`),
+        .map(file => `sql/stats/examples/${file}`),
     ];
     assert.equal(queries.length, 10);
     for (const file of queries) {

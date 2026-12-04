@@ -2,7 +2,7 @@ import { DuckDBInstance } from '@duckdb/node-api';
 import { checkStoredDatabase } from '../src/db-validation.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
 
-const instance = await DuckDBInstance.create(process.argv[2] ?? 'database/nonstop.duckdb', {
+const instance = await DuckDBInstance.create(process.argv[2] ?? 'local-only/nonstop.duckdb', {
   access_mode: 'READ_ONLY',
 });
 const connection = await instance.connect();

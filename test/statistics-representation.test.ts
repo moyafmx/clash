@@ -16,7 +16,7 @@ import {
 const contract = JSON.parse(readFileSync('test/support/statistics-representation-contract.json', 'utf8'));
 
 test('stored statistics preserve baseline fields, mappings, integer constraints, and schema', () => {
-  assert.equal(createHash('sha256').update(readFileSync('database/schema.sql')).digest('hex'), contract.schemaSha256);
+  assert.equal(createHash('sha256').update(readFileSync('sql/schema.sql')).digest('hex'), contract.schemaSha256);
   function check<T extends object>({
     row,
     parseRow,
@@ -53,7 +53,7 @@ test('stored statistics preserve baseline fields, mappings, integer constraints,
 test('representation generation, imports, and typechecking work with calculation modules unavailable', () => {
   const directory = mkdtempSync(join(tmpdir(), 'clash-stat-representation-'));
   try {
-    for (const folder of ['src', 'scripts', 'database', 'docs']) {
+    for (const folder of ['src', 'scripts', 'sql', 'docs']) {
       cpSync(folder, join(directory, folder), {
         recursive: true,
         filter: source =>
@@ -98,15 +98,11 @@ test('representation generation, imports, and typechecking work with calculation
     for (const file of readdirSync('test').filter(file => file.endsWith('.test.ts')))
       cpSync(`test/${file}`, join(directory, 'test', file));
     run(['scripts/generate-stat-calculations.ts', '--check']);
-    const representationFiles = [
-      'src/game-stat-metrics.ts',
-      'database/schema.sql',
-      'docs/design/LOGICAL-DATA-MODEL.md',
-    ];
+    const representationFiles = ['src/game-stat-metrics.ts', 'sql/schema.sql', 'docs/design/LOGICAL-DATA-MODEL.md'];
     const representation = representationFiles.map(file => readFileSync(join(directory, file), 'utf8'));
-    const queryPath = join(directory, 'database/calculate-player-game-stats.sql');
+    const queryPath = join(directory, 'sql/stats/calculate-player-game-stats.sql');
     const originalQuery = readFileSync(queryPath, 'utf8');
-    const templatePath = join(directory, 'database/templates/game-stat-values.sql.template');
+    const templatePath = join(directory, 'sql/stats/templates/game-stat-values.sql.template');
     const template = readFileSync(templatePath, 'utf8');
     assert.ok(template.includes('MAX(value)'));
     writeFileSync(templatePath, template.replace('MAX(value)', 'MIN(value)'));

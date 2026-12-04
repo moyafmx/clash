@@ -161,7 +161,7 @@ if (import.meta.main) {
       ? text.replace(before, section + before)
       : text.slice(0, index) + section + text.slice(text.indexOf(end, index) + end.length);
   }
-  let schema = readFileSync('database/schema.sql', 'utf8');
+  let schema = readFileSync('sql/schema.sql', 'utf8');
   for (const [name, list, key] of [
     ['player-game-metrics', fields, '    PRIMARY KEY (game_id, player_id),'],
     ['team-game-metrics', teamFields, '    PRIMARY KEY (game_id, team_id),'],
@@ -174,7 +174,7 @@ if (import.meta.main) {
     schema = block(schema, name, columns, key);
   }
 
-  generated('database/schema.sql', schema);
+  generated('sql/schema.sql', schema);
   let logical = readFileSync('docs/design/LOGICAL-DATA-MODEL.md', 'utf8');
   for (const [type, properties] of [
     ['PlayerGameStats', Object.fromEntries(fields.map(([, column]) => [column, 0]))],

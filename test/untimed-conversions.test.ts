@@ -107,7 +107,7 @@ test('DuckDB round trips zero-clock conversions and audits their eligibility in 
         );
       }
       try {
-        await db.run(readFileSync('database/schema.sql', 'utf8'));
+        await db.run(readFileSync('sql/schema.sql', 'utf8'));
         await db.run(
           "INSERT INTO dim_teams VALUES ('CLE','tm01','Browns','Cleveland'),('NE','tm02','Patriots','New England')",
         );
