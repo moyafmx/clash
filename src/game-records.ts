@@ -1,14 +1,15 @@
 import type {
   Event,
+  GameState,
   GameStateRecords,
   Play,
   PlayContext,
   Player,
   PlayerGameStats,
+  PlayTiming,
   TeamGameStats,
 } from './football-entities.ts';
 import { checkEvents, checkGameStates, checkPlays } from './football-entities.ts';
-import { isContinuationFumble } from './play-types.ts';
 
 export type GameOutcome = Pick<Play, 'playId'> & Omit<PlayContext, 'initialState'>;
 export type GameRecords = GameStateRecords & {
@@ -22,33 +23,48 @@ export interface GameStatsResult {
 }
 export type GameStatsCalculator = (input: GameRecords) => GameStatsResult | Promise<GameStatsResult>;
 
-/** Validate records together; supplied outcomes describe Rulebook adjudication, not new Events. */
-export function checkGameRecords(input: GameRecords): void {
+export interface PlayTimelineEntry extends PlayTiming<GameState> {
+  readonly followingState: GameState | undefined;
+  readonly events: readonly Event[];
+}
+
+export interface GameTimeline {
+  readonly plays: readonly PlayTimelineEntry[];
+  readonly states: readonly GameState[];
+}
+
+/** Validate a Game and return its timeline. Supplied outcomes describe Rulebook adjudication. */
+export function checkGameRecords(input: GameRecords): GameTimeline {
   checkGameStates(input);
-  const { game, plays, states, events, players } = input;
+  const { game, plays, events, players } = input;
+  const states = [...input.states].sort((a, b) => a.playId - b.playId);
+  const stateByPlay = new Map(states.map((state, index) => [state.playId, { state, next: states[index + 1] }]));
+  const playById = new Map<number, Play>(plays.map(play => [play.playId, play]));
   const situations = plays.map(play => {
-    const initial = states.find(s => s.playId === play.playId);
-    if (!initial) throw new RangeError('Missing Initial Game State');
-    const next = states
-      .filter(s => s.gameId === play.gameId && s.playId > play.playId)
-      .sort((a, b) => a.playId - b.playId)[0];
+    const link = stateByPlay.get(play.playId);
+    if (!link) throw new RangeError('Missing Initial Game State');
     return {
       gameId: play.gameId,
       playId: play.playId,
-      initialYardsToGoal: initial.yardsToGoal,
-      endingYardsToGoal: next?.yardsToGoal,
+      initialYardsToGoal: link.state.yardsToGoal,
+      endingYardsToGoal: link.next?.yardsToGoal,
     };
   });
   const outcomes = checkEvents({ games: [game], players, plays, events, situations });
+  const eventsByPlay = new Map<number, Event[]>();
+  for (const event of events) {
+    const group = eventsByPlay.get(event.playId);
+    if (group) group.push(event);
+    else eventsByPlay.set(event.playId, [event]);
+  }
+  for (const group of eventsByPlay.values()) group.sort((a, b) => a.eventOrder - b.eventOrder);
   const contexts = outcomes.map(outcome => {
-    const initialState = states.find(s => s.gameId === outcome.gameId && s.playId === outcome.playId);
-    const play = plays.find(p => p.gameId === outcome.gameId && p.playId === outcome.playId);
-    if (!initialState || !play) throw new RangeError('Missing Initial Game State or Play');
-    const actions = events.filter(e => e.gameId === play.gameId && e.playId === play.playId && e.isRecorded);
-    const next = states
-      .filter(s => s.gameId === play.gameId && s.playId > play.playId)
-      .sort((a, b) => a.playId - b.playId)[0];
-    const nextPlay = plays.find(p => p.gameId === play.gameId && p.playId === next?.playId);
+    const link = stateByPlay.get(outcome.playId);
+    const play = playById.get(outcome.playId);
+    if (!link || !play) throw new RangeError('Missing Initial Game State or Play');
+    const { state: initialState, next } = link;
+    const actions = eventsByPlay.get(play.playId)?.filter(event => event.isRecorded) ?? [];
+    const nextPlay = next && playById.get(next.playId);
     const implicitOutcome =
       outcome.touchdownTeamId === null &&
       ((play.playType === 'fieldGoal' &&
@@ -80,40 +96,24 @@ export function checkGameRecords(input: GameRecords): void {
         throw new RangeError('Supplied possession disagrees with Play outcome');
     }
   }
-  checkPlays({ plays, contexts, events });
-  const ordered = [...states].sort((a, b) => a.playId - b.playId);
-  const clockStarts = new Map<number, number>();
-  for (const [i, initial] of ordered.entries()) {
-    if (initial.playId === 999) continue;
-    const play = plays.find(p => p.gameId === game.gameId && p.playId === initial.playId);
-    const next = ordered[i + 1];
-    if (!play || !next) continue;
-    const scoringNames = ['touchdown', 'fieldGoalGood', 'extraPointGood', 'twoPointConversionGood', 'safety'];
-    const actionEvents = events.filter(e => e.gameId === play.gameId && e.playId === play.playId);
+  const timeline = checkPlays({ plays, contexts, events }).map(timing => ({
+    ...timing,
+    followingState: stateByPlay.get(timing.play.playId)?.next,
+    events: eventsByPlay.get(timing.play.playId) ?? [],
+  }));
+  const scoringNames = ['touchdown', 'fieldGoalGood', 'extraPointGood', 'twoPointConversionGood', 'safety'];
+  for (const [index, entry] of timeline.entries()) {
+    const { initialState: initial, followingState: next, play, events: actionEvents, endClock } = entry;
+    if (!next) continue;
     if (
       actionEvents.some(e => !e.isRecorded && scoringNames.includes(e.eventName)) &&
       !actionEvents.some(e => e.isRecorded && scoringNames.includes(e.eventName)) &&
       (next.homeScore !== initial.homeScore || next.awayScore !== initial.awayScore)
     )
       throw new RangeError('Cancelled scoring Events cannot change the score');
-    const endClock = (clockStarts.get(play.playId) ?? initial.clockSecondsRemaining) - play.playDurationSeconds;
-    const nextPlay = plays.find(p => p.playId === next.playId);
-    if (
-      nextPlay &&
-      isContinuationFumble({
-        play: nextPlay,
-        events: events.filter(e => e.playId === nextPlay.playId),
-        previousPlay: play,
-        previousEvents: events.filter(e => e.playId === play.playId),
-      })
-    ) {
-      clockStarts.set(nextPlay.playId, endClock);
-      continue;
-    }
+    if (timeline[index + 1]?.continuation) continue;
     if (next.playId === 999) {
-      const context = contexts.find(
-        c => c.initialState.gameId === game.gameId && c.initialState.playId === play.playId,
-      );
+      const context = contexts.find(c => c.initialState.playId === play.playId);
       if (next.possessionTeamId !== context?.possessionTeamIdAfterPlay)
         throw new RangeError('Final possession disagrees with last Play outcome');
       if (
@@ -131,4 +131,5 @@ export function checkGameRecords(input: GameRecords): void {
         throw new RangeError(`${play.clockRunStopAfterPlay} Clock continuity disagrees with prior Play`);
     }
   }
+  return { plays: timeline, states };
 }

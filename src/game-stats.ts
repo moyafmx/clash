@@ -1,8 +1,12 @@
 import type { Event, GameState, PlayerGameStats, PlayerId, TeamId } from './football-entities.ts';
-import { checkGameRecords, type GameRecords, type GameStatsResult } from './game-records.ts';
-import { emptyPlayerMetrics, type PlayerMetrics, type TeamMetrics } from './game-stat-metrics.ts';
+import { checkGameRecords, type GameRecords, type GameStatsResult, type GameTimeline } from './game-records.ts';
+import {
+  emptyPlayerMetrics,
+  type PlayerMetrics,
+  projectSharedTeamMetrics,
+  type TeamMetrics,
+} from './game-stat-metrics.ts';
 import { foulNames, isFoulName } from './penalties.ts';
-import { isContinuationFumble } from './play-types.ts';
 
 type MetricCredit = {
   metric: keyof PlayerMetrics;
@@ -14,15 +18,15 @@ type MetricCredit = {
 
 /** Calculate Player and Team metrics from one validated, completed Game and current rosters. */
 export function calculateGameStats(input: GameRecords): GameStatsResult {
-  checkGameRecords({ ...input, isComplete: true });
+  const gameTimeline = checkGameRecords({ ...input, isComplete: true });
+  const { states } = gameTimeline;
   const { game } = input;
   const seasonPlayers = input.players.filter(player => player.seasonId === game.seasonId);
   if (new Set(seasonPlayers.map(player => player.playerId)).size !== seasonPlayers.length)
     throw new RangeError('Duplicate Player in Team Rosters');
-  const states = [...input.states].sort((a, b) => a.playId - b.playId);
   const final = states.find(state => state.playId === 999);
   if (!final) throw new RangeError('Completed Game requires a final Game State');
-  const chronology = gameStatChronology(input);
+  const chronology = gameStatChronology(gameTimeline);
   const metrics = calculateMetrics(input, chronology);
   const advancement = calculateAdvancementStats(input, chronology);
   const possession = calculatePossessionStats(input, chronology);
@@ -98,9 +102,7 @@ const otherMovement = new Set([
 ]);
 
 function recordedMovement(recorded: readonly Event[]) {
-  const actions = recorded
-    .filter(event => !bookkeeping.has(event.eventName))
-    .sort((a, b) => a.eventOrder - b.eventOrder);
+  const actions = recorded.filter(event => !bookkeeping.has(event.eventName));
   let movement: Event | undefined;
   return actions.map((event, index) => {
     const previous = actions[index - 1];
@@ -122,43 +124,28 @@ function recordedMovement(recorded: readonly Event[]) {
   });
 }
 
-function gameStatChronology(input: GameRecords) {
-  const plays = [...input.plays].sort((a, b) => a.playId - b.playId);
-  const states = [...input.states].sort((a, b) => a.playId - b.playId);
-  const events = new Map<number, Event[]>();
-  for (const event of input.events) {
-    const group = events.get(event.playId);
-    if (group) group.push(event);
-    else events.set(event.playId, [event]);
-  }
-  const followingState = (id: number) => states.find(state => state.playId > id);
-  let endClock = 0;
-  const timeline = plays.map((play, index) => {
-    const previousPlay = plays[index - 1];
-    const all = events.get(play.playId) ?? [];
-    const previousEvents = events.get(previousPlay?.playId) ?? [];
-    const recorded = all.filter(event => event.isRecorded);
-    const continuation = isContinuationFumble({ play, events: all, previousPlay, previousEvents });
+function gameStatChronology({ plays }: GameTimeline) {
+  const byPlay = new Map<number, (typeof plays)[number]>(plays.map(entry => [entry.play.playId, entry]));
+  const timeline = plays.map((entry, index) => {
+    const { play, events } = entry;
+    const previousEvents = plays[index - 1]?.events;
+    const recorded = events.filter(event => event.isRecorded);
     const linkedEnforcement =
       play.playType === 'penalty' &&
       !recorded.some(event => event.eventName === 'flag') &&
-      previousEvents.some(event => event.isRecorded && event.eventName === 'flag');
-    const state = states.find(state => state.playId === play.playId);
-    if (!state) throw new RangeError(`Missing initial state for Play ${play.playId}`);
-    endClock = (continuation ? endClock : state.clockSecondsRemaining) - play.playDurationSeconds;
-    return { play, state, recorded, actions: recordedMovement(recorded), continuation, linkedEnforcement, endClock };
+      (previousEvents?.some(event => event.isRecorded && event.eventName === 'flag') ?? false);
+    return { ...entry, recorded, actions: recordedMovement(recorded), linkedEnforcement };
   });
   return {
     timeline,
-    followingState,
+    byPlay,
     puntAward(index: number) {
       let touchback = false;
       for (let cursor = index; ; cursor++) {
         const current = timeline[cursor];
         touchback ||= current.recorded.some(event => event.eventName === 'touchback');
         const next = timeline[cursor + 1];
-        if (!next?.continuation && !next?.linkedEnforcement)
-          return { touchback, awarded: followingState(current.play.playId) };
+        if (!next?.continuation && !next?.linkedEnforcement) return { touchback, awarded: current.followingState };
       }
     },
   };
@@ -210,7 +197,7 @@ function calculateMetrics(input: GameRecords, chronology: GameStatChronology) {
   }) => {
     credits.push({ metric, teamId, playerId, value, action });
   };
-  for (const [index, { play, recorded, state, actions }] of chronology.timeline.entries()) {
+  for (const [index, { play, recorded, initialState, actions }] of chronology.timeline.entries()) {
     for (const event of recorded) {
       if (event.eventName === 'extraPointKick' || event.eventName === 'extraPointGood') {
         credit({
@@ -264,7 +251,7 @@ function calculateMetrics(input: GameRecords, chronology: GameStatChronology) {
           credit({ metric: 'puntsInside20', event, playerId: event.mainPlayerId, value: 1 });
       } else if (event.eventName === 'fieldGoalKick') {
         const made = recorded.some(e => e.eventName === 'fieldGoalGood');
-        const initial = state;
+        const initial = initialState;
         const distance = made ? (play.yardGain ?? initial.yardsToGoal + 17) : initial.yardsToGoal + 17;
         const band =
           distance < 20
@@ -389,8 +376,12 @@ function calculateMetrics(input: GameRecords, chronology: GameStatChronology) {
     },
     team(teamId: TeamId) {
       const teamFouls = fouls.filter(foul => foul.teamId === teamId);
+      const total = summarize(credits.filter(c => c.teamId === teamId));
       return {
-        ...teamMetricTotals(summarize(credits.filter(c => c.teamId === teamId))),
+        ...projectSharedTeamMetrics(total),
+        netPassYards: total.passYards - total.sackedYards,
+        totalYards: total.passYards - total.sackedYards + total.rushYards,
+        turnovers: total.interceptionsThrown + total.fumblesLost,
         penalties: teamFouls.length,
         penaltyYards: teamFouls.reduce((sum, foul) => sum + foul.yards, 0),
       };
@@ -435,99 +426,6 @@ const yardLongMetrics: Partial<Record<keyof PlayerMetrics, keyof PlayerMetrics>>
   puntYards: 'puntLong',
 };
 const directLongMetrics: readonly (keyof PlayerMetrics)[] = ['fgLong'];
-function teamMetricTotals(
-  total: PlayerMetrics,
-): Omit<
-  TeamMetrics,
-  | 'penalties'
-  | 'penaltyYards'
-  | 'firstDowns'
-  | 'firstDownsRush'
-  | 'firstDownsPass'
-  | 'firstDownsPenalty'
-  | 'thirdDownAttempts'
-  | 'thirdDownConversions'
-  | 'fourthDownAttempts'
-  | 'fourthDownConversions'
-  | 'twoPointAttempts'
-  | 'twoPointMade'
-  | 'drives'
-  | 'driveStartYards'
-  | 'timeOfPossession'
-> {
-  return {
-    passAttempts: total.passAttempts,
-    passCompletions: total.passCompletions,
-    passYards: total.passYards,
-    passTouchdowns: total.passTouchdowns,
-    interceptionsThrown: total.interceptionsThrown,
-    passLong: total.passLong,
-    sacked: total.sacked,
-    sackedYards: total.sackedYards,
-    rushAttempts: total.rushAttempts,
-    rushYards: total.rushYards,
-    rushTouchdowns: total.rushTouchdowns,
-    rushLong: total.rushLong,
-    fumbles: total.fumbles,
-    fumblesLost: total.fumblesLost,
-    kickReturns: total.kickReturns,
-    kickReturnYards: total.kickReturnYards,
-    kickReturnTouchdowns: total.kickReturnTouchdowns,
-    kickReturnLong: total.kickReturnLong,
-    puntReturns: total.puntReturns,
-    puntReturnYards: total.puntReturnYards,
-    puntReturnTouchdowns: total.puntReturnTouchdowns,
-    puntReturnLong: total.puntReturnLong,
-    interceptionReturnYards: total.interceptionReturnYards,
-    interceptionReturnTouchdowns: total.interceptionReturnTouchdowns,
-    interceptionReturnLong: total.interceptionReturnLong,
-    fumbleReturns: total.fumbleReturns,
-    fumbleReturnYards: total.fumbleReturnYards,
-    fumbleReturnTouchdowns: total.fumbleReturnTouchdowns,
-    fumbleReturnLong: total.fumbleReturnLong,
-    fieldGoalReturns: total.fieldGoalReturns,
-    fieldGoalReturnYards: total.fieldGoalReturnYards,
-    fieldGoalReturnTouchdowns: total.fieldGoalReturnTouchdowns,
-    fieldGoalReturnLong: total.fieldGoalReturnLong,
-    fgAttempts0To19: total.fgAttempts0To19,
-    fgMade0To19: total.fgMade0To19,
-    fgAttempts20To29: total.fgAttempts20To29,
-    fgMade20To29: total.fgMade20To29,
-    fgAttempts30To39: total.fgAttempts30To39,
-    fgMade30To39: total.fgMade30To39,
-    fgAttempts40To49: total.fgAttempts40To49,
-    fgMade40To49: total.fgMade40To49,
-    fgAttempts50Plus: total.fgAttempts50Plus,
-    fgMade50Plus: total.fgMade50Plus,
-    fgBlocked: total.fgBlocked,
-    fgLong: total.fgLong,
-    xpAttempts: total.xpAttempts,
-    xpMade: total.xpMade,
-    kickoffs: total.kickoffs,
-    kickoffYards: total.kickoffYards,
-    kickoffTouchbacks: total.kickoffTouchbacks,
-    onsideKicks: total.onsideKicks,
-    onsideKicksRecovered: total.onsideKicksRecovered,
-    punts: total.punts,
-    puntYards: total.puntYards,
-    puntLong: total.puntLong,
-    puntsInside20: total.puntsInside20,
-    puntTouchbacks: total.puntTouchbacks,
-    puntsBlocked: total.puntsBlocked,
-    fairCatches: total.fairCatches,
-    tacklesSolo: total.tacklesSolo,
-    tacklesAssisted: total.tacklesAssisted,
-    tacklesForLoss: total.tacklesForLoss,
-    sacks: total.sacks,
-    interceptions: total.interceptions,
-    forcedFumbles: total.forcedFumbles,
-    fumbleRecoveries: total.fumbleRecoveries,
-    safeties: total.safeties,
-    netPassYards: total.passYards - total.sackedYards,
-    totalYards: total.passYards - total.sackedYards + total.rushYards,
-    turnovers: total.interceptionsThrown + total.fumblesLost,
-  };
-}
 
 interface AcceptedFoul {
   playId: number;
@@ -668,11 +566,10 @@ function calculateAdvancementStats(input: GameRecords, chronology: GameStatChron
   const home = empty();
   const away = empty();
   const team = (id: TeamId) => (id === input.game.homeTeamId ? home : away);
-  const initialState = (playId: number) => chronology.timeline.find(row => row.play.playId === playId)?.state;
-  const { followingState } = chronology;
+  const { byPlay } = chronology;
   const fouls = getAcceptedFouls(input);
   const actionAwards = new Set<number>();
-  for (const [index, { play, state: initial, actions }] of chronology.timeline.entries()) {
+  for (const [index, { play, initialState: initial, actions, followingState: next }] of chronology.timeline.entries()) {
     const stats = team(play.possessionTeamId);
     if (play.playType === 'twoPointConversion') {
       stats.twoPointAttempts++;
@@ -680,7 +577,6 @@ function calculateAdvancementStats(input: GameRecords, chronology: GameStatChron
       continue;
     }
     if (play.playType === 'extraPoint') continue;
-    const next = followingState(play.playId);
     if (!next) throw new RangeError('Missing following Game State');
     const nextPlay = chronology.timeline[index + 1]?.play;
     const changes = actions.some(({ event }) => event.eventName === 'possessionChange');
@@ -708,7 +604,7 @@ function calculateAdvancementStats(input: GameRecords, chronology: GameStatChron
     }
     const relatedFouls = fouls.filter(foul => foul.flagPlayId === play.playId || foul.playId === play.playId);
     const replayed = relatedFouls.some(foul => {
-      const award = followingState(foul.playId);
+      const award = byPlay.get(foul.playId)?.followingState;
       return (
         foul.teamId === play.possessionTeamId &&
         award?.possessionTeamId === play.possessionTeamId &&
@@ -745,8 +641,9 @@ function calculateAdvancementStats(input: GameRecords, chronology: GameStatChron
   }
   for (const foul of fouls) {
     if (foul.flagPlayId === foul.playId && actionAwards.has(foul.playId)) continue;
-    const initial = initialState(foul.playId);
-    const next = followingState(foul.playId);
+    const entry = byPlay.get(foul.playId);
+    const initial = entry?.initialState;
+    const next = entry?.followingState;
     if (
       !initial ||
       !next ||
@@ -783,7 +680,10 @@ function calculatePossessionStats(input: GameRecords, chronology: GameStatChrono
   };
   const drives = new Set<number>();
   let actionTeam = input.game.homeTeamId;
-  for (const [index, { play, state, continuation, linkedEnforcement, endClock }] of chronology.timeline.entries()) {
+  for (const [
+    index,
+    { play, initialState, continuation, linkedEnforcement, endClock },
+  ] of chronology.timeline.entries()) {
     if (!continuation && !linkedEnforcement) {
       actionTeam =
         play.playType === 'onsideKick'
@@ -798,13 +698,13 @@ function calculatePossessionStats(input: GameRecords, chronology: GameStatChrono
       const total = totals.find(row => row.teamId === play.possessionTeamId);
       if (total) {
         total.drives++;
-        total.driveStartYards += 100 - state.yardsToGoal;
+        total.driveStartYards += 100 - initialState.yardsToGoal;
       }
     }
     const next = chronology.timeline[index + 1];
     if (next && play.clockRunStopAfterPlay === 'running' && !next.continuation) {
-      const nextState = next.state;
-      const gap = state.period === nextState.period ? endClock - nextState.clockSecondsRemaining : endClock;
+      const nextState = next.initialState;
+      const gap = initialState.period === nextState.period ? endClock - nextState.clockSecondsRemaining : endClock;
       credit(next.linkedEnforcement ? actionTeam : nextState.possessionTeamId, gap);
     }
   }

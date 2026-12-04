@@ -9,6 +9,7 @@ import {
   buildClosingGameFixture,
   buildImplicitTurnoverFixture,
   buildOvertimeFinishFixture,
+  buildTurnoverSplitFixture,
   checkClosingGameFixture,
 } from './support/game-fixtures.ts';
 import { insertUncheckedGame, withTestDatabase } from './support/stored-game.ts';
@@ -86,6 +87,79 @@ test('fixtures and stored Games share the same complete-record acceptance contra
     assert.throws(() => checkGameRecords(fixture));
     assert.throws(() => checkClosingGameFixture(fixture));
     await assert.rejects(checkPersisted(fixture));
+  }
+});
+
+test('completed Game stats accept shuffled records and reject invalid Play links', () => {
+  const fixture = buildTurnoverSplitFixture();
+  const shuffled = {
+    ...fixture,
+    plays: [...fixture.plays].reverse(),
+    states: [...fixture.states].reverse(),
+    events: [...fixture.events].reverse(),
+  };
+  const timeline = checkGameRecords(shuffled);
+  assert.deepEqual(
+    timeline.states.map(state => state.playId),
+    [1, 2, 999],
+  );
+  assert.deepEqual(
+    timeline.plays.map(({ play, initialState, followingState, continuation, startClock, endClock, events }) => ({
+      playId: play.playId,
+      initialState: initialState.playId,
+      followingState: followingState?.playId,
+      continuation,
+      startClock,
+      endClock,
+      eventOrders: events.map(event => event.eventOrder),
+    })),
+    [
+      {
+        playId: 1,
+        initialState: 1,
+        followingState: 2,
+        continuation: false,
+        startClock: 8,
+        endClock: 3,
+        eventOrders: [1, 2, 3, 4, 5],
+      },
+      {
+        playId: 2,
+        initialState: 2,
+        followingState: 999,
+        continuation: true,
+        startClock: 3,
+        endClock: 0,
+        eventOrders: [1, 2, 3, 4, 5],
+      },
+    ],
+  );
+  assert.equal(timeline.plays[1].initialState.clockSecondsRemaining, 8);
+  const partial = checkGameRecords({
+    ...fixture,
+    isComplete: false,
+    states: fixture.states.filter(state => state.playId !== 999),
+  });
+  assert.equal(partial.plays.at(-1)?.followingState, undefined);
+  assert.deepEqual(calculateGameStats(shuffled), calculateGameStats(fixture));
+  for (const bad of [
+    { ...fixture, plays: [...fixture.plays, fixture.plays[0]] },
+    { ...fixture, states: fixture.states.slice(1) },
+    { ...fixture, states: [...fixture.states, fixture.states[0]] },
+    { ...fixture, events: fixture.events.filter(event => event.playId !== fixture.plays[0].playId) },
+    { ...fixture, events: [...fixture.events, fixture.events[0]] },
+    { ...fixture, plays: fixture.plays.map((play, i) => (i === 0 ? parsePlay({ ...play, gameId: 'gm9999' }) : play)) },
+    {
+      ...fixture,
+      states: fixture.states.map((state, i) => (i === 0 ? parseGameState({ ...state, gameId: 'gm9999' }) : state)),
+    },
+    {
+      ...fixture,
+      events: fixture.events.map((event, index) => (index === 0 ? parseEvent({ ...event, gameId: 'gm9999' }) : event)),
+    },
+  ]) {
+    assert.throws(() => checkGameRecords(bad), RangeError);
+    assert.throws(() => calculateGameStats(bad), RangeError);
   }
 });
 

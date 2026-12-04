@@ -124,10 +124,12 @@ if (import.meta.main) {
       .join('\n');
   const substitutions: Record<string, string> = {
     PLAYER_FIELDS: typeFields(fields),
-    TEAM_FIELDS: typeFields(teamFields),
+    SHARED_TEAM_FIELDS: typeFields(shared),
+    TEAM_FIELDS: typeFields([...teamOnly, ...derived]),
     PLAYER_COLUMNS: rowFields(fields),
     TEAM_COLUMNS: rowFields(teamFields),
     ZERO_FIELDS: fields.map(([key]) => `    ${key}: 0,`).join('\n'),
+    SHARED_TEAM_PROJECTION: shared.map(([key]) => `    ${key}: totals.${key},`).join('\n'),
     PLAYER_TO_ROW: fields.map(([key, column]) => `    ${column}: stats.${key},`).join('\n'),
     TEAM_TO_ROW: teamFields.map(([key, column]) => `    ${column}: stats.${key},`).join('\n'),
     PLAYER_FROM_ROW: fields.map(([key, column]) => `    ${key}: data.${column},`).join('\n'),

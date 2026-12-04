@@ -74,7 +74,7 @@ export interface PlayerMetrics {
   fumbleRecoveries: number;
   safeties: number;
 }
-export interface TeamMetrics {
+export interface SharedTeamMetrics {
   passAttempts: number;
   passCompletions: number;
   passYards: number;
@@ -142,6 +142,8 @@ export interface TeamMetrics {
   forcedFumbles: number;
   fumbleRecoveries: number;
   safeties: number;
+}
+export interface TeamMetrics extends SharedTeamMetrics {
   penalties: number;
   penaltyYards: number;
   netPassYards: number;
@@ -396,6 +398,77 @@ export function emptyPlayerMetrics(): PlayerMetrics {
     forcedFumbles: 0,
     fumbleRecoveries: 0,
     safeties: 0,
+  };
+}
+export function projectSharedTeamMetrics(totals: PlayerMetrics): SharedTeamMetrics {
+  return {
+    passAttempts: totals.passAttempts,
+    passCompletions: totals.passCompletions,
+    passYards: totals.passYards,
+    passTouchdowns: totals.passTouchdowns,
+    interceptionsThrown: totals.interceptionsThrown,
+    passLong: totals.passLong,
+    sacked: totals.sacked,
+    sackedYards: totals.sackedYards,
+    rushAttempts: totals.rushAttempts,
+    rushYards: totals.rushYards,
+    rushTouchdowns: totals.rushTouchdowns,
+    rushLong: totals.rushLong,
+    fumbles: totals.fumbles,
+    fumblesLost: totals.fumblesLost,
+    kickReturns: totals.kickReturns,
+    kickReturnYards: totals.kickReturnYards,
+    kickReturnTouchdowns: totals.kickReturnTouchdowns,
+    kickReturnLong: totals.kickReturnLong,
+    puntReturns: totals.puntReturns,
+    puntReturnYards: totals.puntReturnYards,
+    puntReturnTouchdowns: totals.puntReturnTouchdowns,
+    puntReturnLong: totals.puntReturnLong,
+    interceptionReturnYards: totals.interceptionReturnYards,
+    interceptionReturnTouchdowns: totals.interceptionReturnTouchdowns,
+    interceptionReturnLong: totals.interceptionReturnLong,
+    fumbleReturns: totals.fumbleReturns,
+    fumbleReturnYards: totals.fumbleReturnYards,
+    fumbleReturnTouchdowns: totals.fumbleReturnTouchdowns,
+    fumbleReturnLong: totals.fumbleReturnLong,
+    fieldGoalReturns: totals.fieldGoalReturns,
+    fieldGoalReturnYards: totals.fieldGoalReturnYards,
+    fieldGoalReturnTouchdowns: totals.fieldGoalReturnTouchdowns,
+    fieldGoalReturnLong: totals.fieldGoalReturnLong,
+    fgAttempts0To19: totals.fgAttempts0To19,
+    fgMade0To19: totals.fgMade0To19,
+    fgAttempts20To29: totals.fgAttempts20To29,
+    fgMade20To29: totals.fgMade20To29,
+    fgAttempts30To39: totals.fgAttempts30To39,
+    fgMade30To39: totals.fgMade30To39,
+    fgAttempts40To49: totals.fgAttempts40To49,
+    fgMade40To49: totals.fgMade40To49,
+    fgAttempts50Plus: totals.fgAttempts50Plus,
+    fgMade50Plus: totals.fgMade50Plus,
+    fgBlocked: totals.fgBlocked,
+    fgLong: totals.fgLong,
+    xpAttempts: totals.xpAttempts,
+    xpMade: totals.xpMade,
+    kickoffs: totals.kickoffs,
+    kickoffYards: totals.kickoffYards,
+    kickoffTouchbacks: totals.kickoffTouchbacks,
+    onsideKicks: totals.onsideKicks,
+    onsideKicksRecovered: totals.onsideKicksRecovered,
+    punts: totals.punts,
+    puntYards: totals.puntYards,
+    puntLong: totals.puntLong,
+    puntsInside20: totals.puntsInside20,
+    puntTouchbacks: totals.puntTouchbacks,
+    puntsBlocked: totals.puntsBlocked,
+    fairCatches: totals.fairCatches,
+    tacklesSolo: totals.tacklesSolo,
+    tacklesAssisted: totals.tacklesAssisted,
+    tacklesForLoss: totals.tacklesForLoss,
+    sacks: totals.sacks,
+    interceptions: totals.interceptions,
+    forcedFumbles: totals.forcedFumbles,
+    fumbleRecoveries: totals.fumbleRecoveries,
+    safeties: totals.safeties,
   };
 }
 export function playerMetricsToRow(stats: PlayerMetrics): PlayerMetricRow {

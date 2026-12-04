@@ -6,12 +6,17 @@
 | --- | --- | --- |
 | `schema.sql` | Application tables; metric columns are generated | Hand and `npm run stats:generate:representation` |
 | `contracts/schema.json` | Approved tables, views, and functions | Hand, for approved design changes |
-| `validation/` | Relationship and Clock validation queries used by `npm run db:validate` | Hand |
+| `validation/` | Standalone queries used by `npm run db:validate` | Hand or generator, as marked in each file |
+| `validation/templates/` | Shared copied-continuation rule and query templates | Hand |
 | `stats/credits/` | Statistics SQL source components | Hand |
 | `stats/templates/` | Aggregation and projection templates | Hand |
 | `stats/calculate-*.sql`, `stats/examples/` | Complete queries and runnable examples | `npm run stats:generate:calculations` only |
 
 Local data never lives here. The DuckDB database, its rebuild backup, and other uncommitted files belong in the gitignored `local-only/` folder at the repository root.
+
+## Validation SQL
+
+The Play State and Game Clock queries share the [copied-continuation rule](validation/templates/copied-continuations.sql). Edit the rule or the query templates in `validation/templates/`, then run `npm run db:generate:validation`. The generated queries run directly in DuckDB and need no helper database objects. `npm run check` detects stale generated queries.
 
 ## Statistics SQL
 
@@ -98,7 +103,7 @@ The calculator-unavailable isolation test loads representation, checks its gener
 
 ## How TypeScript interprets Game records
 
-The TypeScript calculator builds a chronology after validating the completed Game. Punt placement follows continuation Fumbles and linked penalty enforcement to the awarded Game State. Possession time uses the same links and carries the effective Clock through copied continuation snapshots.
+`checkGameRecords` validates the Game and returns its Play timeline. Each entry includes the Initial Game State, the following state when present, ordered Events, and the effective start and end Clock. The effective Clock carries elapsed time through copied continuation snapshots. The TypeScript calculator uses the timeline to attribute possession time and follows continuation Fumbles and linked penalty enforcement to determine punt placement.
 
 Each Play's Recorded Events supply shared movement facts, including own-Team recovery, a fumble after a dropback, and the movement preceding a tackle. Offensive, defensive, and advancement calculations apply their own credit rules to those facts.
 

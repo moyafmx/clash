@@ -3,7 +3,10 @@
 export interface PlayerMetrics {
 {{PLAYER_FIELDS}}
 }
-export interface TeamMetrics {
+export interface SharedTeamMetrics {
+{{SHARED_TEAM_FIELDS}}
+}
+export interface TeamMetrics extends SharedTeamMetrics {
 {{TEAM_FIELDS}}
 }
 export interface PlayerMetricRow {
@@ -15,6 +18,11 @@ export interface TeamMetricRow {
 export function emptyPlayerMetrics(): PlayerMetrics {
   return {
 {{ZERO_FIELDS}}
+  };
+}
+export function projectSharedTeamMetrics(totals: PlayerMetrics): SharedTeamMetrics {
+  return {
+{{SHARED_TEAM_PROJECTION}}
   };
 }
 export function playerMetricsToRow(stats: PlayerMetrics): PlayerMetricRow {

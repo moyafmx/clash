@@ -6,7 +6,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "check": "npm run -s check:sources && npm run -s check:stats-generated && npm run -s lint && npm run -s typecheck && npm run -s check:docs && npm test",
+    "check": "npm run -s check:sources && npm run -s check:stats-generated && npm run -s check:validation-sql && npm run -s lint && npm run -s typecheck && npm run -s check:docs && npm test",
     "test": "node scripts/run-tests.ts",
     "typecheck": "tsc --noEmit",
     "check:docs": "node scripts/check-docs.ts",
@@ -15,6 +15,8 @@
     "lint": "biome check",
     "format": "biome check --write",
     "db:validate": "node scripts/check-db.ts",
+    "db:generate:validation": "node scripts/generate-validation-sql.ts",
+    "check:validation-sql": "node scripts/generate-validation-sql.ts --check",
     "git:record": "node scripts/log-git.ts",
     "examples:export": "node --test test/play-types-storage.test.ts",
     "check:stats-generated": "npm run -s check:stats-representation && npm run -s check:stats-calculations",

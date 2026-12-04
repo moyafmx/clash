@@ -430,17 +430,25 @@ export interface PlayContext {
   touchdownTeamId: TeamId | null;
 }
 
-export function checkPlays({
+export interface PlayTiming<State extends PlayContext['initialState']> {
+  readonly play: Play;
+  readonly initialState: State;
+  readonly continuation: boolean;
+  readonly startClock: number;
+  readonly endClock: number;
+}
+
+export function checkPlays<State extends PlayContext['initialState']>({
   plays,
   contexts,
   events = [],
 }: {
   plays: readonly Play[];
-  contexts: readonly PlayContext[];
+  contexts: readonly (PlayContext & { initialState: State })[];
   events?: readonly Event[];
-}): void {
+}): readonly PlayTiming<State>[] {
   const key = (gameId: GameId, playId: number) => `${gameId}:${playId}`;
-  const byPlay = new Map<string, PlayContext>();
+  const byPlay = new Map<string, PlayContext & { initialState: State }>();
   for (const context of contexts) {
     const state = context.initialState;
     if (state.playId === 999) continue;
@@ -448,8 +456,9 @@ export function checkPlays({
     if (byPlay.has(id)) throw new RangeError(`Duplicate Initial Game State: ${id}`);
     byPlay.set(id, context);
   }
-  const previous = new Map<GameId, { play: Play; context: PlayContext; clockStart: number }>();
+  const previous = new Map<GameId, { play: Play; context: PlayContext; endClock: number }>();
   const drives = new Map<GameId, { number: number; order: number; team: TeamId; closed: boolean }>();
+  const timings: PlayTiming<State>[] = [];
   for (const play of [...plays].sort((a, b) => a.playId - b.playId)) {
     const context = byPlay.get(key(play.gameId, play.playId));
     if (!context) throw new RangeError('Missing matching Initial Game State');
@@ -468,15 +477,16 @@ export function checkPlays({
       state.period === prior.context.initialState.period &&
       state.clockSecondsRemaining === prior.context.initialState.clockSecondsRemaining &&
       state.clockRunStopStatus === prior.context.initialState.clockRunStopStatus;
-    const clockStart = copied ? prior.clockStart - prior.play.playDurationSeconds : state.clockSecondsRemaining;
+    const startClock = copied ? prior.endClock : state.clockSecondsRemaining;
+    const endClock = startClock - play.playDurationSeconds;
     if (!copied && play.possessionTeamId !== state.possessionTeamId)
       throw new RangeError('Play possession disagrees with Initial Game State');
     if (state.gameStateSequence !== play.playId) throw new RangeError('Game State sequence must match Play number');
     const conversion = play.playType === 'extraPoint' || play.playType === 'twoPointConversion';
     if (
-      !isInteger(clockStart, conversion ? 0 : 1) ||
-      play.playDurationSeconds > clockStart ||
-      (play.playDurationSeconds === clockStart) !== (play.clockRunStopAfterPlay === 'expired')
+      !isInteger(startClock, conversion ? 0 : 1) ||
+      play.playDurationSeconds > startClock ||
+      (play.playDurationSeconds === startClock) !== (play.clockRunStopAfterPlay === 'expired')
     )
       throw new RangeError('Play duration and Clock status disagree with Initial Game State Clock');
     if (play.playId !== (prior ? prior.play.playId + 1 : 1))
@@ -495,7 +505,7 @@ export function checkPlays({
       if (
         !prior ||
         state.period !== prior.context.initialState.period ||
-        state.clockSecondsRemaining !== prior.clockStart - prior.play.playDurationSeconds
+        state.clockSecondsRemaining !== prior.endClock
       )
         throw new RangeError('Conversion must follow the touchdown in the same Period at its ending Clock');
     }
@@ -535,11 +545,13 @@ export function checkPlays({
       play.possessionTeamId !== (conversion ? prior.context.touchdownTeamId : prior.context.possessionTeamIdAfterPlay)
     )
       throw new RangeError('Play possession disagrees with previous outcome');
-    previous.set(play.gameId, { play, context, clockStart });
+    previous.set(play.gameId, { play, context, endClock });
+    timings.push({ play, initialState: state, continuation, startClock, endClock });
   }
   const playKeys = new Set(plays.map(play => key(play.gameId, play.playId)));
   for (const id of byPlay.keys())
     if (!playKeys.has(id)) throw new RangeError(`Missing Play reference for Initial Game State: ${id}`);
+  return timings;
 }
 
 export interface GameState extends GameIdentity {
