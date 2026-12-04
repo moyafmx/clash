@@ -1,0 +1,1474 @@
+// biome-ignore-all lint/style/noNonNullAssertion: lookups into legacy data that must succeed; a miss is a translator bug
+import type { TeamId } from '../../src/football-entities.ts';
+
+// Translate one full legacy game (result.playByPlay) into new-model Play/Event/Game State rows.
+// Collects: per-play status, fidelity losses (legacy facts the new model cannot hold), and non-play legacy events.
+// Legacy JSON and the translated rows are untyped data; the Clash row parsers check the rows.
+// biome-ignore lint/suspicious/noExplicitAny: untyped legacy JSON
+export type LegacyRow = Record<string, any>;
+type L = LegacyRow;
+
+export interface Loss {
+  kind: string;
+  detail: string;
+}
+export interface PlayReport {
+  playId: number | null;
+  lines: string;
+  status: 'exact' | 'loss' | 'approximated' | 'untranslatable' | 'penalty';
+  playType?: string;
+  branch?: string;
+  losses: Loss[];
+  notes: string[];
+  untranslatable?: string;
+  playIds?: number[];
+  branches?: string[];
+  penalty?: unknown;
+  _awardedYtg?: number;
+}
+export interface GameResult {
+  game: L;
+  plays: L[];
+  events: L[];
+  states: L[];
+  reports: PlayReport[];
+  nonPlay: { type: string; count: number; examples: string[] }[];
+  kickoffReceiving: Map<number, TeamId>;
+}
+
+const ACTIONS = [
+  'kickoff',
+  'onsideKick',
+  'punt',
+  'dropback',
+  'handoff',
+  'run',
+  'kneel',
+  'extraPointAttempt',
+  'fieldGoalAttempt',
+  'twoPointConversion',
+];
+const PENALTY = ['flag', 'penalty', 'penaltyCount', 'removeLastScore'];
+// Rows that carry play actions, handled inside the play translation
+const PLAY_ROWS = new Set([
+  'kickoff',
+  'kickoffReturn',
+  'onsideKick',
+  'onsideKickRecovery',
+  'punt',
+  'puntReturn',
+  'dropback',
+  'handoff',
+  'run',
+  'kneel',
+  'passComplete',
+  'passIncomplete',
+  'sack',
+  'interception',
+  'interceptionReturn',
+  'fumble',
+  'fumbleRecovery',
+  'extraPointAttempt',
+  'extraPoint',
+  'fieldGoalAttempt',
+  'fieldGoal',
+  'twoPointConversion',
+  'twoPointConversionFailed',
+  'stat',
+  'clock',
+]);
+const PEN = new Set(['flag', 'penaltyAccepted', 'penaltyDeclined', 'penaltiesOffset']);
+const MOVE = new Set([
+  'run',
+  'kneel',
+  'passComplete',
+  'sack',
+  'interception',
+  'interceptionReturn',
+  'fumbleReturn',
+  'fumbleRecovered',
+  'kickoff',
+  'kickoffReturn',
+  'punt',
+  'puntReturn',
+  'onsideKick',
+  'onsideKickReturn',
+  'fumble',
+]);
+// Legacy penaltyName → Foul Name (catalogue in .scratch/penalties/penalty-catalogue.md)
+const FOULS: Record<string, string> = {
+  Holding: 'holding',
+  'False start': 'falseStart',
+  'Pass interference': 'passInterference',
+  'Unnecessary roughness': 'unnecessaryRoughness',
+  'Illegal block in the back': 'illegalBlockInTheBack',
+  'Neutral zone infraction': 'neutralZoneInfraction',
+  Offsides: 'offsides',
+  'Delay of game': 'delayOfGame',
+  'Roughing the passer': 'roughingThePasser',
+  'Illegal use of hands': 'illegalUseOfHands',
+  'Face mask': 'faceMask',
+  'Illegal formation': 'illegalFormation',
+  'Too many men on the field': 'tooManyMenOnField',
+  'Unsportsmanlike conduct': 'unsportsmanlikeConduct',
+  Encroachment: 'neutralZoneInfraction',
+  'Illegal shift': 'illegalMotion',
+  'Illegal contact': 'illegalContact',
+  Taunting: 'unsportsmanlikeConduct',
+  'Ineligible receiver downfield': 'ineligibleReceiverDownfield',
+  'Lowering the head to initiate contact': 'unnecessaryRoughness',
+  'Horse collar tackle': 'unnecessaryRoughness',
+  'Illegal motion': 'illegalMotion',
+  'Chop block': 'illegalBlock',
+  Tripping: 'unnecessaryRoughness',
+  'Ineligible man downfield': 'ineligibleKickingPlayerDownfield',
+  'Illegal blindside block': 'illegalBlock',
+  'Illegal low block': 'illegalBlock',
+  Clipping: 'illegalBlock',
+  'Illegal Substitution': 'illegalSubstitution',
+  'Illegal touching': 'illegalTouching',
+  'Illegal crackback block': 'illegalBlock',
+};
+const TEAM_FOULS = new Set([
+  'offensiveDelayOfGame',
+  'defensiveDelayOfGame',
+  'offensiveTooManyMenOnField',
+  'defensiveTooManyMenOnField',
+  'offensiveIllegalFormation',
+]);
+// Setup markers whose information the new model keeps elsewhere (Play Type, Rulebook) — not losses, not missing events
+const REDUNDANT = new Set(['puntTeam', 'goingForItOn4th', 'turnoverOnDowns']);
+
+export function translateGame(file: string, legacy: L, players: L[], games: L[], week = 1): GameResult {
+  const pbp: L[] = legacy.result.playByPlay;
+  const byId = new Map(players.map(p => [p.player_id as string, p]));
+  const fromPid = (pid: number) => {
+    const p = byId.get(`pl${pid + 1000}`);
+    if (!p) throw new Error(`${file}: pid ${pid} unresolved`);
+    return p.player_id as string;
+  };
+  const teamOf = (id: string | null) => (id ? (byId.get(id)!.team_id as string) : null);
+  const tTeam: Record<number, string> = {};
+  for (const r of pbp) if (r.type === 'stat' && r.pid !== undefined) tTeam[r.t] ??= teamOf(fromPid(r.pid))!;
+  const game = games.find(
+    g => g.week === week && [g.home_team_id, g.away_team_id].sort().join() === [tTeam[0], tTeam[1]].sort().join(),
+  )!;
+  const other = (t: string) => (t === game.home_team_id ? game.away_team_id : game.home_team_id);
+  const idx = (team: string) => (tTeam[0] === team ? 0 : 1);
+  const gameTeams = [tTeam[0], tTeam[1]];
+  const byName = (n: string, team?: string) => {
+    const m = players.filter(p => p.player_name === n && (team ? p.team_id === team : gameTeams.includes(p.team_id)));
+    if (m.length !== 1) throw new Error(`${file}: name ${n} matched ${m.length}`);
+    return m[0].player_id as string;
+  };
+  const nm = (id: string) => byId.get(id)!.player_name as string;
+
+  // Team-level defaults for kicks: most frequent on-field center, and the punter
+  const centerCount = new Map<string, number>();
+  for (const r of pbp)
+    if (r.type === 'stat' && (r.s === 'pba' || r.s === 'rba')) {
+      const id = fromPid(r.pid);
+      if (byId.get(id)!.detailed_position === 'C') centerCount.set(id, (centerCount.get(id) ?? 0) + 1);
+    }
+  const teamCenter = (team: string) => {
+    const best = [...centerCount].filter(([id]) => teamOf(id) === team).sort((a, b) => b[1] - a[1])[0];
+    return best ? best[0] : players.find(p => p.team_id === team && p.detailed_position === 'C')!.player_id;
+  };
+  const punterUsed = new Map<string, string>();
+  for (const r of pbp) if (r.type === 'punt') punterUsed.set(tTeam[r.t], byName(r.names[0], tTeam[r.t]));
+  const teamPunter = (team: string) =>
+    punterUsed.get(team) ?? players.find(p => p.team_id === team && p.detailed_position === 'P')!.player_id;
+
+  // ---- Segment by clock rows ----
+  type Seg = { rows: L[]; start: number; end: number };
+  const segs: Seg[] = [];
+  let cur: Seg | null = null;
+  pbp.forEach((r, i) => {
+    if (r.type === 'clock') {
+      if (cur) cur.end = i - 1;
+      cur = { rows: [], start: i, end: i };
+      segs.push(cur);
+    }
+    if (cur) cur.rows.push(r);
+  });
+  if (cur) (cur as Seg).end = pbp.length - 1;
+  const preamble = pbp.slice(0, segs[0].start); // init etc.
+
+  const nonPlay = new Map<string, { count: number; examples: string[] }>();
+  const addNonPlay = (type: string, example: string) => {
+    const e = nonPlay.get(type) ?? { count: 0, examples: [] };
+    e.count++;
+    if (e.examples.length < 3) e.examples.push(example);
+    nonPlay.set(type, e);
+  };
+  for (const r of preamble) addNonPlay(r.type, `${file} before first play`);
+
+  const reports: PlayReport[] = [];
+  const plays: L[] = [];
+  const events: L[] = [];
+  const states: L[] = [];
+  const kickoffReceiving = new Map<number, TeamId>();
+  const score: Record<string, number> = { [game.home_team_id]: 0, [game.away_team_id]: 0 };
+  let timeouts = [3, 3];
+  let period = 1;
+  let eventId = 0;
+  let driveNumber = 0;
+  let driveTeam: string | null = null;
+  let playOrder = 0;
+  let prevAfter = 'stopped';
+  const periodName = (p: number) => (p <= 4 ? `Q${p}` : 'OT');
+  const sec = (min: number) => Math.ceil(min * 60 - 1e-9);
+  let finalClock = 0;
+
+  // Precompute which segments are plays, and each segment's period
+  const segPeriod: number[] = [];
+  {
+    let p = 1;
+    for (const s of segs) {
+      segPeriod.push(p);
+      for (const r of s.rows) {
+        if (r.type === 'quarter') p = r.quarter;
+        if (r.type === 'overtime') p = 4 + r.overtimes;
+      }
+    }
+  }
+  const isPenalty = (s: Seg) => s.rows.some(r => PENALTY.includes(r.type));
+  const isPlay = (s: Seg) => s.rows.some(r => ACTIONS.includes(r.type));
+  const SNAPPED = ['kickoff', 'onsideKick', 'punt', 'dropback', 'handoff', 'run', 'kneel', 'fieldGoal', 'extraPoint'];
+  const snapped = (s: Seg) => s.rows.some(r => SNAPPED.includes(r.type));
+  const isConvSeg = (s: Seg) => s.rows.some(r => r.type === 'extraPointAttempt' || r.type === 'twoPointConversion');
+
+  for (const [si, seg] of segs.entries()) {
+    const lines = `${file}:${seg.start}–${seg.end}`;
+    const clockRow = seg.rows[0];
+    period = segPeriod[si];
+    const rows = seg.rows;
+    // Halftime: each Team's timeouts reset
+    if (si > 0 && segPeriod[si] === 3 && segPeriod[si - 1] === 2) timeouts = [3, 3];
+    if (si > 0 && segPeriod[si] >= 5 && segPeriod[si - 1] !== segPeriod[si]) timeouts = [2, 2];
+    const startScore = { ...score };
+    const startTimeouts = [...timeouts];
+    // Score and timeouts change after the play; apply them once this segment is handled
+    const applySegment = () => {
+      for (const r of rows) {
+        if (r.type === 'stat' && r.s === 'pts') score[tTeam[r.t]] += r.amt;
+        if (r.type === 'timeouts') timeouts = [...r.timeouts];
+      }
+    };
+    // Non-play legacy rows: catalogued as events the new model lacks
+    for (const r of rows)
+      if (!PLAY_ROWS.has(r.type) && !REDUNDANT.has(r.type) && !PENALTY.includes(r.type))
+        addNonPlay(r.type, `${lines} ${JSON.stringify(r).slice(0, 120)}`);
+    if (!isPlay(seg) && !isPenalty(seg)) {
+      reports.push({
+        playId: null,
+        lines,
+        status: 'penalty',
+        losses: [],
+        notes: [
+          rows
+            .filter(r => r.type === 'penalty')
+            .map(r => `${r.penaltyName} (${r.decision})`)
+            .join('; '),
+        ],
+      });
+      applySegment();
+      continue;
+    }
+    const playId = plays.length + 1;
+    const report: PlayReport & { penalty?: boolean } = {
+      playId,
+      lines,
+      status: 'exact',
+      losses: [],
+      notes: [],
+      penalty: isPenalty(seg),
+    };
+    reports.push(report);
+    const loss = (kind: string, detail: string) => report.losses.push({ kind, detail });
+    const note = (t: string) => report.notes.push(t);
+    let awardedTouchback = false;
+    let tdScored = false;
+    const statRows = rows.map((r, i) => ({ r, i })).filter(x => x.r.type === 'stat');
+    const used = new Set<number>(); // stat row positions consumed by an Event
+    const find = (t: string) => rows.find(r => r.type === t);
+    const findIdx = (t: string) => rows.findIndex(r => r.type === t);
+
+    // Tackles: choose for the ending of a phase starting after row index `from`, tackler team = `defTeam`
+    let lastAssist: string | null = null;
+    function tackler(defTeam: string, from: number, to = rows.length): string | null {
+      lastAssist = null;
+      const cands = statRows.filter(
+        x => x.i > from && x.i < to && !used.has(x.i) && tTeam[x.r.t] === defTeam && x.r.amt > 0,
+      );
+      const solo = cands.filter(x => x.r.s === 'defTckSolo');
+      const ast = cands.filter(x => x.r.s === 'defTckAst');
+      if (solo.length) {
+        used.add(solo[0].i);
+        for (const x of solo.slice(1)) {
+          used.add(x.i);
+          loss('extra tackler', `Additional solo tackle by ${nm(fromPid(x.r.pid))} not recorded`);
+        }
+        for (const x of ast) {
+          used.add(x.i);
+          loss(
+            'omitted extra tackler',
+            `Assisted tackle by ${nm(fromPid(x.r.pid))} alongside a solo tackle not recorded`,
+          );
+        }
+        return fromPid(solo[0].r.pid);
+      }
+      if (ast.length) {
+        used.add(ast[0].i);
+        if (ast[1]) {
+          used.add(ast[1].i);
+          lastAssist = fromPid(ast[1].r.pid);
+        }
+        for (const x of ast.slice(2)) {
+          used.add(x.i);
+          loss(
+            'omitted extra tackler',
+            `Third or later tackler ${nm(fromPid(x.r.pid))} not recorded (one assist per tackle)`,
+          );
+        }
+        return fromPid(ast[0].r.pid);
+      }
+      return null;
+    }
+    function dropTackles(from: number, to: number, why: string) {
+      for (const x of statRows)
+        if (
+          x.i > from &&
+          x.i < to &&
+          !used.has(x.i) &&
+          (x.r.s === 'defTckSolo' || x.r.s === 'defTckAst') &&
+          x.r.amt > 0
+        ) {
+          used.add(x.i);
+          loss(
+            'unrecordable tackle',
+            `${x.r.s === 'defTckSolo' ? 'Tackle' : 'Assisted tackle'} by ${nm(fromPid(x.r.pid))} ${why}`,
+          );
+        }
+    }
+    const blockers = new Set(statRows.filter(x => x.r.s === 'pba' || x.r.s === 'rba').map(x => fromPid(x.r.pid)));
+    function center(team: string): string {
+      const onField = [...blockers].filter(id => teamOf(id) === team && byId.get(id)!.detailed_position === 'C');
+      if (onField.length === 0) {
+        note(`No blocking stats; ${nm(teamCenter(team))} (team's most-used center) assumed as snapper`);
+        return teamCenter(team);
+      }
+      if (onField.length > 1) onField.sort((a, b) => byId.get(b)!.pbk - byId.get(a)!.pbk);
+      return onField[0];
+    }
+
+    const evs: L[] = [];
+    type Chunk = { evs: L[]; meta: L };
+    const extraChunks: Chunk[] = [];
+    let curEvs = evs;
+    const ev = (name: string, team: string, main: string | null, related: string | null, yg: number | null) =>
+      curEvs.push({ name, team, main, related, yg, rec: true, det: null });
+    const startChunk = (meta: L) => {
+      const c: Chunk = { evs: [], meta };
+      extraChunks.push(c);
+      curEvs = c.evs;
+      return c;
+    };
+    let playType = '';
+    let possession = '';
+    let ytg = 0;
+    let down: number | null = clockRow.down;
+    let toGo: number | null = clockRow.toGo;
+    let playMain: string | null = null;
+    let playRelated: string | null = null;
+    let playYg: number | null = null;
+    let net = 0;
+    let stops = false;
+    let endTeam = '';
+    let endYtg: number | null = null;
+    let fgDistance: number | undefined;
+    let endTeamOverride: string | undefined;
+    const kickOrigin = false;
+    let lastSecond = false;
+
+    function finish(team: string, carrier: string, td: boolean, from: number, allowTd = true) {
+      if (td && allowTd) {
+        ev('touchdown', team, carrier, null, null);
+        stops = true;
+        tdScored = true;
+        dropTackles(from, rows.length, 'on a touchdown play');
+        return 'touchdown';
+      }
+      const t = tackler(other(team), from);
+      if (t && lastAssist) ev('tackleAssist', team, carrier, lastAssist, null);
+      if (t) ev('tackleInbounds', team, carrier, t, null);
+      else {
+        ev('playerOutbounds', team, carrier, null, null);
+        note('No tackle stat → playerOutbounds');
+      }
+      return t ? 'tackleInbounds' : 'playerOutbounds';
+    }
+
+    const nonneg = (y: number | undefined, _who: string) => y ?? 0;
+    // Fumble during a return by team B's carrier; k = index of the fumble among the Play's fumbles
+    function returnFumble(
+      B: string,
+      carrier: string,
+      k: number,
+      prevIdx: number,
+    ): { team: string; yds: number; split?: boolean } {
+      const fumbles = rows.filter(r => r.type === 'fumble');
+      const recs = rows.filter(r => r.type === 'fumbleRecovery');
+      const f = fumbles[k];
+      const r = recs[k];
+      const fIdx = rows.indexOf(f);
+      dropTackles(prevIdx, fIdx, 'before the fumble (tackle that forced it)');
+      const forcer = f.names[1] ? byName(f.names[1], other(B)) : null;
+      const rec = byName(r.names[0], tTeam[r.t]);
+      if (r.lost) {
+        // Lost fumble during a return: a separate continuation Fumble Play starts at the fumble
+        const A = other(B);
+        if (fumbles.length > k + 1) throw new Error('third fumble after a lost return fumble not handled');
+        startChunk({
+          kind: 'continuation',
+          playType: 'fumble',
+          possession: B,
+          main: carrier,
+          related: rec,
+          yg: -(r.yds ?? 0),
+        });
+        ev('fumble', B, carrier, forcer, null);
+        ev('fumbleLost', B, null, rec, null);
+        ev('possessionChange', B, null, rec, null);
+        ev('fumbleReturn', A, rec, null, r.yds ?? 0);
+        if (finish(A, rec, r.td, fIdx) === 'touchdown') stops = true;
+        return { team: A, yds: r.yds ?? 0, split: true };
+      }
+      ev('fumble', B, carrier, forcer, null);
+      if (!r.lost) {
+        if (fumbles.length > k + 1)
+          throw new Error('third fumble or fumble after a return-fumble own recovery not handled');
+        const a = nonneg(r.yds, r.names[0]);
+        ev('fumbleRecovered', B, null, rec, a);
+        const hasTackle = statRows.some(
+          x =>
+            x.i > fIdx &&
+            !used.has(x.i) &&
+            (x.r.s === 'defTckSolo' || x.r.s === 'defTckAst') &&
+            x.r.amt > 0 &&
+            tTeam[x.r.t] === other(B),
+        );
+        if (a === 0 && !hasTackle && !r.td) ev('tackleInbounds', B, null, null, null);
+        else if (finish(B, rec, r.td, fIdx) === 'touchdown') stops = true;
+        return { team: B, yds: a };
+      }
+      ev('fumbleLost', B, null, rec, null);
+      ev('possessionChange', B, null, rec, null);
+      if (r.yds)
+        loss(
+          'return after a second possession change',
+          `Advance of ${r.yds} yds by ${r.names[0]} after the second possession change not recorded`,
+        );
+      dropTackles(fIdx, rows.length, 'after the second possession change (playerless tackle)');
+      ev('tackleInbounds', other(B), null, null, null);
+      return { team: other(B), yds: 0 };
+    }
+
+    try {
+      if (sec(clockRow.clock) <= 0 && !isConvSeg(seg))
+        throw new Error(
+          `Untimed play at 0:00 (${rows
+            .filter(r => ACTIONS.includes(r.type))
+            .map(r => r.type)
+            .join(',')}): a Game State for Plays 1–998 requires clock > 0`,
+        );
+      const isConversion = !!find('twoPointConversion');
+      if (!snapped(seg)) {
+        // Foul before the snap: a flag-only Penalty Play
+        playType = 'penalty';
+        possession = tTeam[clockRow.t];
+        ytg = 100 - clockRow.scrimmage;
+        if (clockRow.awaitingKickoff !== undefined || clockRow.awaitingAfterTouchdown) {
+          down = null;
+          toGo = null;
+        }
+        endTeam = possession;
+        endYtg = ytg;
+        stops = true;
+      } else if (find('kickoff')) {
+        playType = 'kickoff';
+        const k = find('kickoff')!;
+        const kicker = byName(k.names[0], tTeam[k.t]);
+        possession = other(tTeam[k.t]);
+        ytg = clockRow.scrimmage;
+        down = null;
+        toGo = null;
+        const travel = 100 - clockRow.scrimmage - k.yds;
+        ev('kickoff', possession, null, kicker, -travel);
+        playRelated = kicker;
+        if (k.touchback) {
+          ev('touchback', possession, null, kicker, null);
+          endYtg = null;
+        } else {
+          const ret = find('kickoffReturn')!;
+          const returner = byName(ret.names[0], possession);
+          playMain = returner;
+          ev('kickoffReturn', possession, returner, null, ret.yds);
+          if (find('fumble')) {
+            const res = returnFumble(possession, returner, 0, findIdx('kickoffReturn'));
+            endYtg =
+              res.team === possession ? ytg + travel - ret.yds - res.yds : 100 - (ytg + travel - ret.yds) - res.yds;
+            endTeamOverride = res.team;
+          } else {
+            finish(possession, returner, ret.td, findIdx('kickoff'));
+            endYtg = ytg + travel - ret.yds;
+          }
+        }
+        endTeam = endTeamOverride ?? possession;
+        kickoffReceiving.set(playId, possession as TeamId);
+      } else if (find('onsideKick')) {
+        playType = 'onsideKick';
+        const k = find('onsideKick')!;
+        const kicker = byName(k.names[0], tTeam[k.t]);
+        possession = tTeam[k.t];
+        ytg = 100 - clockRow.scrimmage;
+        down = null;
+        toGo = null;
+        const rec = find('onsideKickRecovery')!;
+        const recoverer = byName(rec.names[0], tTeam[rec.t]);
+        playMain = kicker;
+        if (rec.success) {
+          const nextS = segs.slice(si + 1).find(s => isPlay(s) || isPenalty(s))!;
+          const travel = nextS.rows[0].scrimmage - clockRow.scrimmage;
+          note(`Onside kick distance not in legacy; derived ${travel} yds from the next spot`);
+          const rel = recoverer === kicker ? null : recoverer;
+          ev('onsideKick', possession, null, kicker, travel);
+          ev('onsideKickSuccessful', possession, null, rel, null);
+          dropTackles(-1, rows.length, 'after a successful onside kick (playerless tackle)');
+          ev('tackleInbounds', possession, null, null, null);
+          playRelated = rel;
+          endTeam = possession;
+          endYtg = ytg - travel;
+          stops = true;
+        } else {
+          const retYds = statRows.find(x => x.r.s === 'krYds')?.r.amt ?? 0;
+          const next = segs.slice(si + 1).find(s => isPlay(s) || isPenalty(s));
+          const travel = 100 - clockRow.scrimmage - (next!.rows[0].scrimmage - retYds);
+          note(`Onside kick distance not in legacy; derived ${travel} yds from the next spot`);
+          ev('onsideKick', possession, null, kicker, travel);
+          ev('onsideKickFailed', possession, null, recoverer, null);
+          ev('possessionChange', possession, null, recoverer, null);
+          ev('onsideKickReturn', other(possession), recoverer, null, retYds);
+          playRelated = recoverer === kicker ? null : recoverer;
+          finish(other(possession), recoverer, rec.td, findIdx('onsideKick'));
+          endTeam = other(possession);
+          endYtg = 100 - (ytg - travel) - retYds;
+          stops = true;
+        }
+      } else if (find('punt')) {
+        playType = 'punt';
+        const p = find('punt')!;
+        const punter = byName(p.names[0], tTeam[p.t]);
+        possession = tTeam[p.t];
+        ytg = 100 - clockRow.scrimmage;
+        ev('snap', possession, punter, center(possession), null);
+        note('Long snapper not in legacy; center used');
+        playMain = punter;
+        stops = true;
+        if (p.touchback) {
+          ev('punt', possession, punter, null, ytg);
+          if (p.yds !== ytg)
+            loss('touchback kick depth', `Punt travelled ${p.yds} yds; recorded as ${ytg} (to the goal line)`);
+          ev('possessionChange', possession, null, null, null);
+          ev('touchback', other(possession), null, punter, null);
+          endYtg = null;
+        } else {
+          const ret = find('puntReturn')!;
+          const returner = byName(ret.names[0], other(possession));
+          ev('punt', possession, punter, null, p.yds);
+          ev('possessionChange', possession, null, returner, null);
+          ev('puntReturn', other(possession), returner, null, ret.yds);
+          playRelated = returner;
+          if (find('fumble')) {
+            const res = returnFumble(other(possession), returner, 0, findIdx('puntReturn'));
+            endYtg =
+              res.team === other(possession)
+                ? 100 - (ytg - p.yds) - ret.yds - res.yds
+                : ytg - p.yds + ret.yds - res.yds;
+            endTeamOverride = res.team;
+          } else {
+            finish(other(possession), returner, ret.td, findIdx('punt'));
+            endYtg = 100 - (ytg - p.yds) - ret.yds;
+          }
+        }
+        endTeam = endTeamOverride ?? other(possession);
+      } else if (find('extraPointAttempt') || find('fieldGoalAttempt')) {
+        const isFg = !!find('fieldGoalAttempt');
+        playType = isFg ? 'fieldGoal' : 'extraPoint';
+        const res = find(isFg ? 'fieldGoal' : 'extraPoint')!;
+        const kicker = byName(res.names[0], tTeam[res.t]);
+        possession = tTeam[res.t];
+        ytg = 100 - clockRow.scrimmage;
+        if (!isFg) {
+          down = null;
+          toGo = null;
+        }
+        const holder = teamPunter(possession);
+        note('Holder and long snapper not in legacy; punter holds, center snaps');
+        ev('snap', possession, holder, center(possession), null);
+        const pre = isFg ? 'fieldGoal' : 'extraPoint';
+        ev(`${pre}Kick`, possession, kicker, null, null);
+        ev(`${pre}${res.made ? 'Good' : 'Missed'}`, possession, kicker, null, null);
+        if (isFg && res.made) {
+          playYg = res.yds;
+          fgDistance = res.yds;
+        }
+        if (isFg && !res.made) note(`Missed FG distance ${res.yds} yds derivable from yards to goal + 17`);
+        playMain = kicker;
+        stops = true;
+        endTeam = isFg && !res.made ? other(possession) : possession;
+        endYtg = null;
+      } else {
+        // Scrimmage actions: rush, pass, kneel, and two-point conversions
+        const drop = find('dropback');
+        const hand = find('handoff');
+        const run = find('run');
+        const kneel = find('kneel');
+        const qbName = (kneel ?? drop ?? hand)!.names[0];
+        const qbTeam = tTeam[(kneel ?? drop ?? hand)!.t];
+        const qb = byName(qbName, qbTeam);
+        possession = qbTeam;
+        ytg = 100 - clockRow.scrimmage;
+        if (isConversion) {
+          down = null;
+          toGo = null;
+        }
+        ev('snap', possession, qb, center(possession), null);
+        playMain = qb;
+        let carrier = qb;
+        let sackAssist: string | null = null;
+        if (kneel) {
+          playType = 'rush';
+          ev('kneel', possession, qb, null, kneel.yds);
+          endTeam = possession;
+          endYtg = ytg - kneel.yds;
+          playYg = kneel.yds;
+        } else {
+          playType = isConversion ? 'twoPointConversion' : run ? 'rush' : 'pass';
+          let movement = 0;
+          let actionTd = false;
+          let actionIdx = -1;
+          if (run) {
+            if (drop) {
+              ev('dropback', possession, qb, null, null);
+              note('Scramble (dropback → QB run) classified Rush');
+            } else if (hand!.names.length > 1) {
+              carrier = byName(hand!.names[1], possession);
+              ev('handoff', possession, carrier, qb, null);
+              playMain = carrier;
+              playRelated = qb;
+            }
+            ev('run', possession, carrier, null, run.yds);
+            movement = run.yds;
+            actionTd = run.td;
+            actionIdx = findIdx('run');
+          } else {
+            ev('dropback', possession, qb, null, null);
+            const comp = find('passComplete');
+            const inc = find('passIncomplete');
+            const sack = find('sack');
+            const intc = find('interception');
+            if (comp) {
+              carrier = byName(comp.names[1], possession);
+              ev('passComplete', possession, qb, carrier, comp.yds);
+              playRelated = carrier;
+              movement = comp.yds;
+              actionTd = comp.td;
+              actionIdx = findIdx('passComplete');
+            } else if (inc) {
+              const rec = inc.names[1] ? byName(inc.names[1], possession) : null;
+              ev('passIncomplete', possession, qb, rec, inc.yds ?? null);
+              playRelated = rec;
+              stops = true;
+              for (const x of statRows)
+                if (x.r.s === 'defPssDef') {
+                  used.add(x.i);
+                  loss('pass defended', `Pass defended by ${nm(fromPid(x.r.pid))} not recorded`);
+                }
+              if (isConversion) ev('twoPointConversionFailed', possession, null, null, null);
+              endTeam = possession;
+              endYtg = ytg;
+              playYg = isConversion ? null : 0;
+            } else if (sack) {
+              const sacker = byName(sack.names[1], other(possession));
+              ev('sack', possession, qb, sacker, sack.yds);
+              playRelated = sacker;
+              movement = sack.yds;
+              actionIdx = findIdx('sack');
+              for (const x of statRows)
+                if (x.r.s === 'skAlw') {
+                  used.add(x.i);
+                  loss('sack allowed', `Sack allowed by ${nm(fromPid(x.r.pid))} not recorded`);
+                }
+              // sacker's tackle stat is represented by the sack itself
+              for (const x of statRows)
+                if ((x.r.s === 'defTckSolo' || x.r.s === 'defTckAst') && fromPid(x.r.pid) === sacker) used.add(x.i);
+              if (!find('fumble')) {
+                const others = statRows.filter(
+                  x => !used.has(x.i) && x.r.s === 'defTckAst' && x.r.amt > 0 && tTeam[x.r.t] === other(possession),
+                );
+                if (others[0]) {
+                  used.add(others[0].i);
+                  sackAssist = fromPid(others[0].r.pid);
+                }
+              }
+            } else if (intc) {
+              const ret = find('interceptionReturn')!;
+              const interceptor = byName(intc.names[0], tTeam[intc.t]);
+              playRelated = interceptor;
+              for (const x of statRows)
+                if (x.r.s === 'defPssDef') {
+                  used.add(x.i);
+                }
+              let iy = intc.yds;
+              if (iy > ytg) {
+                loss('interception depth', `Interception ${iy} yds downfield capped at goal line (${ytg})`);
+                iy = ytg;
+              }
+              ev('interception', possession, qb, interceptor, iy);
+              if (isConversion) {
+                if (ret.yds)
+                  loss('conversion return', `Interception return of ${ret.yds} yds on a two-point try not recorded`);
+                dropTackles(-1, rows.length, 'on a two-point interception return');
+                ev('twoPointConversionFailed', possession, null, null, null);
+                endTeam = possession;
+                endYtg = null;
+              } else {
+                ev('possessionChange', possession, null, interceptor, null);
+                const B = other(possession);
+                if (ret.touchback) {
+                  if (ret.yds) loss('touchback return', `Return of ${ret.yds} yds before touchback recorded as 0`);
+                  ev('interceptionReturn', B, interceptor, null, 0);
+                  ev('touchback', B, interceptor, null, null);
+                  dropTackles(-1, rows.length, 'on an interception touchback');
+                  awardedTouchback = true;
+                  endYtg = null;
+                } else {
+                  ev('interceptionReturn', B, interceptor, null, ret.yds);
+                  if (find('fumble')) {
+                    const res = returnFumble(B, interceptor, 0, findIdx('interceptionReturn'));
+                    endTeam = res.team;
+                    endYtg = res.team === B ? 100 - (ytg - iy) - ret.yds - res.yds : ytg - iy + ret.yds - res.yds;
+                    net = iy - ret.yds - (res.split ? 0 : res.yds);
+                  } else {
+                    finish(B, interceptor, ret.td, findIdx('interception'));
+                    endYtg = 100 - (ytg - iy) - ret.yds;
+                    endTeam = B;
+                    net = iy - ret.yds;
+                  }
+                }
+                if (ret.touchback) {
+                  endTeam = B;
+                  net = iy;
+                }
+                playYg = ret.touchback ? null : net; // touchback: Rulebook award computed by validator
+                stops = true;
+              }
+              actionIdx = -2; // fully handled
+            } else if (!find('fumble')) {
+              throw new Error(
+                `Unrecognised pass outcome: ${rows
+                  .filter(r => r.type !== 'stat')
+                  .map(r => r.type)
+                  .join(',')}`,
+              );
+            }
+          }
+          if (actionIdx === -2) {
+            // interception handled
+          } else if (find('fumble')) {
+            const fumbles = rows.filter(r => r.type === 'fumble');
+            const recs = rows.filter(r => r.type === 'fumbleRecovery');
+            const f1 = fumbles[0];
+            const r1 = recs[0];
+            const fIdx = findIdx('fumble');
+            dropTackles(-1, fIdx, 'before the fumble (tackle that forced it)');
+            const fumbler = byName(f1.names[0], possession);
+            const forcer = f1.names[1] ? byName(f1.names[1], other(possession)) : null;
+            const direct = !run && !find('passComplete') && !find('sack');
+            let spot: number | null = null;
+            if (direct) {
+              // direct dropback fumble: distance behind the line is recorded on the fumble Event (−10..−2)
+              const before: number = r1.ydsBefore ?? 0;
+              spot = Math.min(-2, Math.max(-10, before));
+              if (spot !== before)
+                loss('fumble spot', `Dropback fumble at ${before} yds is outside the allowed −10..−2 range`);
+              movement += spot;
+            }
+            ev('fumble', possession, fumbler, forcer, spot);
+            const recoverer = byName(r1.names[0], tTeam[r1.t]);
+            if (!r1.lost) {
+              let adv = nonneg(r1.yds, r1.names[0]);
+              ev('fumbleRecovered', possession, null, recoverer, adv);
+              let carrier2 = recoverer;
+              let lastIdx = fIdx;
+              let endPos = possession;
+              if (fumbles.length > 1) {
+                // second fumble by the recovering Player
+                const f2 = fumbles[1];
+                const r2 = recs[1];
+                const f2Idx = rows.indexOf(f2);
+                dropTackles(fIdx, f2Idx, 'before the second fumble (tackle that forced it)');
+                const forcer2 = f2.names[1] ? byName(f2.names[1], other(possession)) : null;
+                ev('fumble', possession, recoverer, forcer2, null);
+                const rec2 = byName(r2.names[0], tTeam[r2.t]);
+                if (!r2.lost) {
+                  const a2 = nonneg(r2.yds, r2.names[0]);
+                  ev('fumbleRecovered', possession, null, rec2, a2);
+                  carrier2 = rec2;
+                  adv += a2;
+                  lastIdx = f2Idx;
+                } else {
+                  ev('fumbleLost', possession, null, rec2, null);
+                  ev('possessionChange', possession, null, rec2, null);
+                  if (r2.yds)
+                    loss('second-fumble return', `Return of ${r2.yds} yds after a second fumble not recorded`);
+                  dropTackles(rows.indexOf(r2), rows.length, 'after a second-fumble recovery (playerless tackle)');
+                  ev('tackleInbounds', other(possession), null, null, null);
+                  endPos = other(possession);
+                  carrier2 = '';
+                }
+              }
+              const rLast = fumbles.length > 1 ? recs[1] : r1;
+              if (carrier2 === '') {
+                // second fumble lost: handled above
+              } else if (isConversion) {
+                if (rLast.td) {
+                  ev('twoPointConversionGood', possession, carrier2, null, null);
+                  dropTackles(lastIdx, rows.length, 'on a successful two-point try');
+                } else {
+                  const hasTackle = statRows.some(
+                    x =>
+                      x.i > lastIdx &&
+                      !used.has(x.i) &&
+                      (x.r.s === 'defTckSolo' || x.r.s === 'defTckAst') &&
+                      x.r.amt > 0,
+                  );
+                  if (adv === 0 && !hasTackle) ev('tackleInbounds', possession, null, null, null);
+                  else finish(possession, carrier2, false, lastIdx, false);
+                  ev('twoPointConversionFailed', possession, null, null, null);
+                }
+              } else {
+                const hasTackle = statRows.some(
+                  x =>
+                    x.i > lastIdx &&
+                    !used.has(x.i) &&
+                    (x.r.s === 'defTckSolo' || x.r.s === 'defTckAst') &&
+                    x.r.amt > 0 &&
+                    tTeam[x.r.t] === other(possession),
+                );
+                if (adv === 0 && !hasTackle && !rLast.td) ev('tackleInbounds', possession, null, null, null);
+                else if (finish(possession, carrier2, rLast.td, lastIdx) === 'touchdown') stops = true;
+              }
+              endTeam = endPos;
+              endYtg = endPos === possession ? ytg - movement - adv : null;
+              net = movement + adv;
+            } else {
+              ev('fumbleLost', possession, null, recoverer, null);
+              if (isConversion) {
+                if (r1.yds) loss('conversion return', `Fumble return of ${r1.yds} yds on a two-point try not recorded`);
+                dropTackles(fIdx, rows.length, 'after a two-point fumble recovery');
+                ev('tackleInbounds', possession, null, null, null);
+                ev('twoPointConversionFailed', possession, null, null, null);
+                endTeam = possession;
+              } else {
+                ev('possessionChange', possession, null, recoverer, null);
+                const B = other(possession);
+                ev('fumbleReturn', B, recoverer, null, r1.yds);
+                if (fumbles.length > 1) {
+                  const res = returnFumble(B, recoverer, 1, rows.indexOf(r1));
+                  endTeam = res.team;
+                  endYtg =
+                    res.team === B ? 100 - (ytg - movement) - r1.yds - res.yds : ytg - movement + r1.yds - res.yds;
+                  net = movement - r1.yds - (res.split ? 0 : res.yds);
+                } else {
+                  finish(B, recoverer, r1.td, fIdx);
+                  endTeam = B;
+                  endYtg = 100 - (ytg - movement) - r1.yds;
+                  net = movement - r1.yds;
+                }
+                stops = true;
+              }
+            }
+            playYg = isConversion ? null : net;
+          } else if (find('passIncomplete')) {
+            // done
+          } else {
+            // ordinary completion / run / sack ending
+            const isSack = !!find('sack');
+            let ending: string;
+            if (isConversion) {
+              if (actionTd) {
+                ev('twoPointConversionGood', possession, carrier, null, null);
+                dropTackles(-1, rows.length, 'on a successful two-point try');
+                ending = 'good';
+              } else {
+                if (isSack) {
+                  if (sackAssist) ev('tackleAssist', possession, qb, sackAssist, null);
+                  ev('tackleInbounds', possession, qb, playRelated!, null);
+                  dropTackles(-1, rows.length, 'beyond the sacker');
+                  ending = 'tackleInbounds';
+                } else ending = finish(possession, carrier, false, -1, false);
+                ev('twoPointConversionFailed', possession, null, null, null);
+              }
+              playYg = null;
+            } else {
+              if (isSack) {
+                const sacker = playRelated!;
+                if (sackAssist) ev('tackleAssist', possession, qb, sackAssist, null);
+                ev('tackleInbounds', possession, qb, sacker, null);
+                dropTackles(-1, rows.length, 'beyond the sacker');
+                ending = 'tackleInbounds';
+              } else ending = finish(possession, carrier, actionTd, -1);
+              playYg = movement;
+              if (ending === 'touchdown') stops = true;
+            }
+            endTeam = possession;
+            endYtg = actionTd ? null : ytg - movement;
+          }
+        }
+      }
+      if (isPenalty(seg)) {
+        const pens = rows.filter(r => r.type === 'penalty');
+        const pc = rows.find(r => r.type === 'penaltyCount');
+        const offset = pc?.offsetStatus === 'offset';
+        const accepted = pens.filter(p => p.decision === 'accept');
+        const declined = pens.filter(p => p.decision !== 'accept');
+        if (accepted.length > 1) throw new Error('Two accepted penalties on one play');
+        if (pens.length > 2) throw new Error('More than two fouls on one play');
+        const walk = (list: L[], recordedOnly: boolean, startTeam = possession, startY = ytg) => {
+          let team = startTeam;
+          let y = startY;
+          for (const e of list) {
+            if (recordedOnly && !e.rec) continue;
+            if (e.name === 'possessionChange') {
+              team = other(team);
+              y = 100 - y;
+            } else if (e.yg !== null && MOVE.has(e.name)) y -= e.yg;
+          }
+          return { team, y };
+        };
+        // Flags at the legacy position: after the first action Event (at the start when nothing was snapped)
+        const AFTER = [
+          'dropback',
+          'handoff',
+          'punt',
+          'kickoff',
+          'onsideKick',
+          'fieldGoalKick',
+          'extraPointKick',
+          'kneel',
+        ];
+        let pos = evs.findIndex(e => AFTER.includes(e.name));
+        pos = pos >= 0 ? pos + 1 : evs.length ? 1 : 0;
+        const flagTeam = walk(evs.slice(0, pos), false).team;
+        const foulDetails = (p: L) => {
+          const base = FOULS[p.penaltyName];
+          if (!base) throw new Error(`Unsupported foul ${p.penaltyName}`);
+          if (p.names?.length) return base;
+          const side = tTeam[p.t] === flagTeam ? 'offensive' : 'defensive';
+          const v = side + base[0].toUpperCase() + base.slice(1);
+          if (!TEAM_FOULS.has(v)) throw new Error(`Unnamed team foul ${v} not supported`);
+          return v;
+        };
+        const flagEvs = pens.map(p => {
+          const fouler = p.names?.length ? byName(p.names[0], tTeam[p.t]) : null;
+          const mine = fouler !== null && teamOf(fouler) === flagTeam;
+          return {
+            name: 'flag',
+            team: flagTeam,
+            main: mine ? fouler : null,
+            related: fouler && !mine ? fouler : null,
+            yg: null,
+            rec: true,
+            det: foulDetails(p),
+            _fouler: fouler,
+          };
+        });
+        evs.splice(pos, 0, ...flagEvs);
+        const named = flagEvs.map(f => f._fouler).filter((x): x is string => x !== null);
+        const slots = (team: string, offsetSlots: boolean, a?: L) => {
+          if (offsetSlots)
+            return {
+              main: named.find(id => teamOf(id) === team) ?? null,
+              related: named.find(id => teamOf(id) !== team) ?? null,
+            };
+          const pick = (a?.names?.length ? byName(a.names[0], tTeam[a.t]) : null) ?? named[0] ?? null;
+          if (!pick) return { main: null, related: null };
+          return teamOf(pick) === team ? { main: pick, related: null } : { main: null, related: pick };
+        };
+        const outcome = (name: string, list: L[], det: string | null, yg: number | null, startTeam = possession) =>
+          list.push({ name, team: walk(list, true, startTeam).team, main: null, related: null, yg, rec: true, det });
+        const basis = (a: L) => (a.tackOn ? 'tackOn' : a.spotFoul ? 'spotFoul' : 'scrimmage');
+        // Actual enforced yards from the effective spot to the legacy next spot; null when direction or team disagree
+        const enforced = (a: L, spot: { team: string; y: number }) => {
+          if (tTeam[a.possessionAfter] !== spot.team) return null;
+          const y = spot.y - (100 - a.scrimmageAfter);
+          const foulerHasBall = tTeam[a.t] === spot.team;
+          if (y !== 0 && (foulerHasBall ? y > 0 : y < 0)) return null;
+          return y;
+        };
+        const approx = (a: L, team: string) => {
+          if (a.yds < 0 && tTeam[a.t] !== team)
+            throw new Error(`Legacy enforced ${a.penaltyName} by the defense ${-a.yds} yd against the offended team`);
+          loss(
+            'penalty enforcement approximated',
+            `${a.penaltyName}: legacy next spot does not follow from the enforcement; recorded ${a.yds} yds`,
+          );
+          return (tTeam[a.t] === team ? -1 : 1) * a.yds;
+        };
+        const presnap = !snapped(seg);
+        const liveNext = segs.findIndex(
+          (s2, j) => j > si && (isPlay(s2) || isPenalty(s2)) && sec(s2.rows[0].clock) > 0,
+        );
+        const clockLeft = liveNext >= 0 && segPeriod[liveNext] === period;
+        const nextSeg = segs.slice(si + 1).find(s2 => isPlay(s2) || isPenalty(s2));
+        const nextPoss = nextSeg ? tTeam[nextSeg.rows[0].t] : undefined;
+        const keepTurnover =
+          offset && !presnap && playType === 'punt' && nextPoss !== undefined && nextPoss !== possession;
+        if (keepTurnover) {
+          // Offsetting fouls after the change of possession: the receiving team keeps the ball
+          const spot = walk(evs, true);
+          startChunk({
+            kind: 'penalty',
+            playType: 'penalty',
+            possession: spot.team,
+            ytg: spot.y,
+            ...slots(spot.team, true),
+            yg: 0,
+            drive: 'none',
+            downFrom: { down, toGo, gained: 0, sameTeam: false, kick: false },
+          });
+          outcome('penaltiesOffset', curEvs, null, null, spot.team);
+          if (!clockLeft)
+            throw new Error(
+              'Offsetting fouls after the action expired the Clock: a separate Penalty Play would start at 0:00',
+            );
+        } else if (offset) {
+          for (const e of evs) if (!PEN.has(e.name)) e.rec = false;
+          outcome('penaltiesOffset', evs, null, null);
+          playType = 'penalty';
+          ({ main: playMain, related: playRelated } = slots(possession, true));
+          playYg = 0;
+          endTeam = possession;
+          endYtg = ytg;
+          stops = true;
+          tdScored = false;
+        } else if (!accepted.length) {
+          if (presnap) throw new Error('Declined foul before the snap: neither action nor enforcement to record');
+          for (const _ of declined) outcome('penaltyDeclined', evs, null, null);
+        } else {
+          const a = accepted[0];
+          const afterTeam = tTeam[a.possessionAfter];
+          const kickoffish = playType === 'kickoff' || playType === 'onsideKick';
+          const chg = evs.some(e => e.name === 'possessionChange' && e.rec);
+          const endState = walk(evs, true);
+          const turnoverStands = kickoffish
+            ? afterTeam === possession
+            : (playType === 'punt' || chg) && afterTeam !== possession && afterTeam === endState.team;
+          const mode = presnap ? 'single' : a.tackOn ? 'keep' : turnoverStands ? 'returnCancel' : 'single';
+          if (mode === 'single') {
+            for (const e of evs) if (!PEN.has(e.name)) e.rec = false;
+            for (const _ of declined) outcome('penaltyDeclined', evs, null, null);
+            const y = enforced(a, { team: possession, y: ytg }) ?? approx(a, possession);
+            outcome('penaltyAccepted', evs, basis(a), y);
+            if (playType === 'kickoff' || playType === 'onsideKick')
+              throw new Error(
+                'Foul cancels a kickoff and forces a re-kick: a Penalty Play replacing a kickoff fits no Drive rule',
+              );
+            playType = 'penalty';
+            ({ main: playMain, related: playRelated } = slots(possession, false, a));
+            playYg = y;
+            tdScored = false;
+          } else {
+            if (mode === 'returnCancel') {
+              const rs = evs.findIndex((e, i) => i >= pos && /Return$/.test(e.name));
+              if (rs >= 0) for (let i = rs; i < evs.length; i++) if (!PEN.has(evs[i].name)) evs[i].rec = false;
+            }
+            let spot = walk(evs, true);
+            let y = enforced(a, spot);
+            if (
+              y === null &&
+              mode === 'returnCancel' &&
+              evs.some(e => !e.rec) &&
+              !evs.some(e => !e.rec && e.name === 'touchdown')
+            ) {
+              for (const e of evs) e.rec = true;
+              spot = walk(evs, true);
+              y = enforced(a, spot);
+              if (y !== null)
+                loss(
+                  'return kept despite spot foul',
+                  `${a.penaltyName}: legacy cancelled the return; kept so the enforcement direction stays valid`,
+                );
+            }
+            if (y === null) y = approx(a, spot.team);
+            // The action expired the Clock: it ends at 0:01 and the separate Penalty Play takes the last second
+            if (!clockLeft) lastSecond = true;
+            for (const _ of declined) outcome('penaltyDeclined', evs, null, null);
+            startChunk({
+              kind: 'penalty',
+              playType: 'penalty',
+              possession: spot.team,
+              ytg: spot.y,
+              ...slots(spot.team, false, a),
+              yg: y,
+              drive: kickoffish ? 'new' : spot.team !== possession ? 'none' : 'same',
+              downFrom: {
+                down,
+                toGo,
+                gained: ytg - spot.y,
+                sameTeam: spot.team === possession && !kickoffish,
+                kick: kickoffish,
+              },
+            });
+            outcome('penaltyAccepted', curEvs, basis(a), y, spot.team);
+          }
+          endTeam = afterTeam;
+          endYtg = 100 - a.scrimmageAfter;
+          stops = true;
+        }
+      }
+    } catch (e) {
+      // No new-model branch could be built: the play is dropped and the game continues
+      report.status = 'untranslatable';
+      report.untranslatable = (e as Error).message;
+      report.playId = null;
+      applySegment();
+      continue;
+    }
+    if (awardedTouchback) {
+      const n = segs.find((s, j) => j > si && (isPlay(s) || isPenalty(s)));
+      const awardedYtg = 100 - n!.rows[0].scrimmage; // receiving Team's yards to goal
+      playYg = ytg - (100 - awardedYtg);
+      (report as L)._awardedYtg = awardedYtg;
+    }
+
+    // Unused informative stats → fidelity losses
+    for (const x of statRows) {
+      if (used.has(x.i)) continue;
+      const s = x.r.s;
+      if (s === 'defTckSolo' || s === 'defTckAst') {
+        if (x.r.amt > 0) loss('unrecordable tackle', `${s} by ${nm(fromPid(x.r.pid))} not attached to any Event`);
+      } else if (s === 'defPssDef') loss('pass defended', `Pass defended by ${nm(fromPid(x.r.pid))} not recorded`);
+      else if (s === 'skAlw') loss('sack allowed', `Sack allowed by ${nm(fromPid(x.r.pid))} not recorded`);
+    }
+    const pb = statRows.filter(x => ['pba', 'rba'].includes(x.r.s)).length;
+    if (pb) loss('blocking participation', `${pb} blocking assignments (pba/rba with wins) not recorded`);
+    if (Math.abs(clockRow.clock * 60 - Math.round(clockRow.clock * 60)) > 1e-6)
+      loss('sub-second clock', `Clock ${(clockRow.clock * 60).toFixed(2)}s stored as ${sec(clockRow.clock)}s`);
+    if (report.untranslatable) report.status = 'approximated';
+    else {
+      const material = report.losses.filter(
+        l => !['blocking participation', 'sub-second clock', 'pass defended', 'omitted extra tackler'].includes(l.kind),
+      );
+      report.status = material.length ? 'loss' : 'exact';
+    }
+
+    // Field-position continuity against the next translated play
+    const nextIdx = segs.findIndex((s, j) => j > si && (isPlay(s) || isPenalty(s)));
+    const next = nextIdx >= 0 ? segs[nextIdx] : null;
+    const penaltyBetween = next ? segs.slice(si + 1, nextIdx).some(isPenalty) : false;
+    if (
+      next &&
+      !isPenalty(seg) &&
+      endYtg !== null &&
+      !tdScored &&
+      playType !== 'twoPointConversion' &&
+      !penaltyBetween &&
+      segPeriod[nextIdx] === period &&
+      playType !== 'extraPoint'
+    ) {
+      const nTeam = tTeam[next.rows[0].t];
+      const nYtg = 100 - next.rows[0].scrimmage;
+      const tod = rows.some(r => r.type === 'turnoverOnDowns');
+      const okSpot =
+        (nTeam === endTeam && nYtg === endYtg) || (tod && nTeam === other(endTeam) && nYtg === 100 - endYtg);
+      if (!okSpot) note(`Spot check: Events end ${endTeam} ${endYtg} to goal; legacy next spot ${nTeam} ${nYtg}`);
+    }
+
+    // Turnover reclassification: an effective interception or lost fumble re-types a Rush or Pass Play
+    if (playType === 'rush' || playType === 'pass') {
+      const eff = evs.filter(e => e.rec && !PEN.has(e.name));
+      const ti = eff.findIndex(
+        (e, i) =>
+          e.name === 'interception' ||
+          e.name === 'fumbleLost' ||
+          (e.name === 'fumble' && eff[i + 1]?.name === 'possessionChange'),
+      );
+      if (ti >= 0) {
+        const t = eff[ti];
+        if (t.name === 'interception') {
+          playType = 'interception';
+          playMain = t.main;
+          playRelated = t.related;
+        } else {
+          playType = 'fumble';
+          const f = eff
+            .slice(0, ti + 1)
+            .reverse()
+            .find(e => e.name === 'fumble')!;
+          playMain = f.main;
+          playRelated = t.name === 'fumbleLost' ? t.related : null;
+        }
+      }
+    }
+
+    // Drive grouping
+    let dn: number | null = null;
+    let po: number | null = null;
+    if (playType === 'kickoff' || playType === 'onsideKick' || kickOrigin) driveTeam = null;
+    else if (playType === 'extraPoint' || playType === 'twoPointConversion') {
+      if (driveTeam === possession) {
+        playOrder++;
+        dn = driveNumber;
+        po = playOrder;
+      } else note('Conversion after a defensive or transition touchdown: Transition Play (no Drive)');
+    } else {
+      if (driveTeam !== possession) {
+        driveNumber++;
+        driveTeam = possession;
+        playOrder = 0;
+      }
+      playOrder++;
+      dn = driveNumber;
+      po = playOrder;
+    }
+
+    // Clock for the whole legacy play
+    const clockSec = sec(clockRow.clock);
+    let duration: number;
+    let after: string;
+    const nextAny = segs.findIndex(
+      (s, j) => j > si && (isPlay(s) || isPenalty(s)) && (sec(s.rows[0].clock) > 0 || isConvSeg(s)),
+    );
+    const samePeriodNext = nextAny >= 0 && segPeriod[nextAny] === period;
+    const stoppedBy = rows.some(r => r.type === 'timeout' || r.type === 'twoMinuteWarning');
+    if (playType === 'extraPoint' || playType === 'twoPointConversion') {
+      duration = 0;
+      after = clockSec === 0 ? 'expired' : 'stopped';
+    } else if (samePeriodNext) {
+      duration = clockSec - sec(segs[nextAny].rows[0].clock);
+      after = sec(segs[nextAny].rows[0].clock) === 0 ? 'expired' : stops || stoppedBy ? 'stopped' : 'running';
+    } else {
+      // A Game decided in overtime keeps its remaining Clock (legacy gameOver row)
+      const over = rows.find(r => r.type === 'gameOver');
+      const left = over && periodName(period) === 'OT' ? sec(over.clock) : 0;
+      duration = clockSec - left;
+      after = left > 0 ? 'stopped' : 'expired';
+      if (left > 0) finalClock = left;
+    }
+    if (rows.some(r => r.type === 'twoMinuteWarning')) note('Two-minute warning after this play (no Event)');
+
+    // Output: the main Play plus split Plays (continuation Fumble, separate penalty enforcement)
+    const home = game.home_team_id;
+    const all: { evs: L[]; meta: L }[] = [
+      { evs, meta: { kind: 'main', playType, possession, main: playMain, related: playRelated, yg: playYg } },
+      ...extraChunks,
+    ];
+    report.playIds = [];
+    report.branches = [];
+    let lastState: L | null = null;
+    all.forEach((c, ci) => {
+      const id = plays.length + 1;
+      const nextC = all[ci + 1];
+      let d: number;
+      let a: string;
+      if (nextC?.meta.kind === 'continuation') {
+        d = 0;
+        a = 'running';
+      } else if (nextC?.meta.kind === 'penalty') {
+        d = lastSecond ? duration - 1 : duration;
+        a = lastSecond || after === 'running' ? 'stopped' : after;
+      } else if (c.meta.kind === 'penalty') {
+        d = lastSecond ? 1 : 0;
+        a = lastSecond || after === 'expired' ? 'expired' : 'stopped';
+      } else {
+        d = duration;
+        a = after;
+      }
+      let cdn = dn;
+      let cpo = po;
+      if (ci > 0) {
+        if (c.meta.kind === 'continuation' || c.meta.drive === 'none') {
+          cdn = null;
+          cpo = null;
+          driveTeam = null;
+        } else if (c.meta.drive === 'same') {
+          playOrder++;
+          cdn = driveNumber;
+          cpo = playOrder;
+        } else {
+          if (driveTeam !== c.meta.possession) {
+            driveNumber++;
+            driveTeam = c.meta.possession;
+            playOrder = 0;
+          }
+          playOrder++;
+          cdn = driveNumber;
+          cpo = playOrder;
+        }
+      }
+      const t = c.meta.playType;
+      plays.push({
+        game_id: game.game_id,
+        play_id: id,
+        drive_number: cdn,
+        play_order: cpo,
+        play_type: t,
+        play_duration_seconds: d,
+        clock_run_stop_after_play: a,
+        possession_team_id: c.meta.possession,
+        main_player_id: c.meta.main,
+        related_player_id: c.meta.related,
+        related_player_team_id: teamOf(c.meta.related),
+        yard_gain:
+          ['rush', 'pass', 'interception', 'fumble', 'penalty'].includes(t) || (t === 'fieldGoal' && c.meta.yg !== null)
+            ? c.meta.yg
+            : null,
+        _fieldGoalDistance: ci === 0 ? fgDistance : undefined,
+      });
+      c.evs.forEach((e, i) => {
+        events.push({
+          game_id: game.game_id,
+          play_id: id,
+          event_id: ++eventId,
+          event_order: i + 1,
+          event_name: e.name,
+          is_play_start: i === 0,
+          is_play_end: i === c.evs.length - 1,
+          possession_team_id: e.team,
+          main_player_id: e.main,
+          related_player_id: e.related,
+          related_player_team_id: teamOf(e.related),
+          event_yards: e.yg,
+          event_details: e.det,
+          is_recorded: e.rec,
+        });
+      });
+      let st: L;
+      if (ci === 0) {
+        st = {
+          game_id: game.game_id,
+          play_id: id,
+          game_state_sequence: id,
+          home_team_id: home,
+          away_team_id: game.away_team_id,
+          possession_team_id: possession,
+          home_score: startScore[home],
+          away_score: startScore[game.away_team_id],
+          home_timeouts: startTimeouts[idx(home)],
+          away_timeouts: startTimeouts[idx(game.away_team_id)],
+          down,
+          yards_to_down: toGo,
+          yards_to_goal: ytg,
+          period: periodName(period),
+          clock_seconds_remaining: clockSec,
+          clock_run_stop_status: clockSec === 0 ? 'expired' : prevAfter === 'running' ? 'running' : 'stopped',
+        };
+      } else if (c.meta.kind === 'continuation') {
+        st = { ...lastState!, play_id: id, game_state_sequence: id };
+      } else {
+        const df = c.meta.downFrom;
+        let pd: number | null = null;
+        let pt: number | null = null;
+        if (df.kick || (down !== null && !df.sameTeam)) {
+          pd = 1;
+          pt = Math.min(10, c.meta.ytg);
+        } else if (down !== null) {
+          if (df.gained >= df.toGo) {
+            pd = 1;
+            pt = Math.min(10, c.meta.ytg);
+          } else {
+            pd = Math.min(4, df.down + 1);
+            pt = df.toGo - df.gained;
+          }
+        }
+        const remain = clockSec - duration + (lastSecond ? 1 : 0);
+        st = {
+          ...lastState!,
+          play_id: id,
+          game_state_sequence: id,
+          possession_team_id: c.meta.possession,
+          down: pd,
+          yards_to_down: pt,
+          yards_to_goal: c.meta.ytg,
+          clock_seconds_remaining: remain,
+          clock_run_stop_status: remain === 0 ? 'expired' : 'stopped',
+        };
+      }
+      delete st._endTeam;
+      delete st._endYtg;
+      if (ci === all.length - 1) {
+        st._endTeam = endTeam;
+        st._endYtg = endYtg;
+      }
+      states.push(st);
+      lastState = st;
+      report.playIds ??= [];
+      report.branches ??= [];
+      report.playIds.push(id);
+      report.branches.push(`${t}: ${c.evs.map(e => (e.rec ? '' : '~') + e.name).join(' > ')}`);
+    });
+    report.playType = all[0].meta.playType;
+    report.branch = evs.map(e => e.name).join(' > ');
+    prevAfter = after === 'expired' ? 'stopped' : after;
+    applySegment();
+  }
+
+  // Final state 999
+  const last = states.at(-1)!;
+  const lastPlay = plays.at(-1)!;
+  states.push({
+    game_id: game.game_id,
+    play_id: 999,
+    game_state_sequence: 999,
+    home_team_id: game.home_team_id,
+    away_team_id: game.away_team_id,
+    possession_team_id: last._endTeam,
+    home_score: score[game.home_team_id],
+    away_score: score[game.away_team_id],
+    home_timeouts: timeouts[idx(game.home_team_id)],
+    away_timeouts: timeouts[idx(game.away_team_id)],
+    down: null,
+    yards_to_down: null,
+    yards_to_goal: last._endYtg ?? last.yards_to_goal,
+    period: last.period,
+    clock_seconds_remaining: finalClock,
+    clock_run_stop_status: finalClock > 0 ? 'stopped' : 'expired',
+  });
+  void lastPlay;
+  // Game records carry their League and Season (default 2026 League; Game ID = Scheduled Game ID)
+  const LEAGUE = 'DEFAULT';
+  const withIdentity = <T extends L>(r: T) => {
+    const { game_id, ...rest } = r;
+    return { game_id, league_id: LEAGUE, season_id: game.season_id, ...rest };
+  };
+  return {
+    game: {
+      game_id: game.game_id,
+      league_id: LEAGUE,
+      season_id: game.season_id,
+      scheduled_game_id: game.game_id,
+      week: game.week,
+      home_team_id: game.home_team_id,
+      away_team_id: game.away_team_id,
+    },
+    plays: plays.map(withIdentity),
+    events: events.map(withIdentity),
+    states: states.map(withIdentity),
+    reports,
+    nonPlay: [...nonPlay].map(([type, v]) => ({ type, ...v })),
+    kickoffReceiving,
+  };
+}

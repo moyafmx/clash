@@ -1,4 +1,5 @@
-// Rebuild local-only/nonstop.duckdb from sql/schema.sql and the seed files in data/.
+// Rebuild local-only/nonstop.duckdb from sql/schema.sql and the seed files in data/, then reload
+// the translated legacy Games from local-only/legacy-translation/translated when that folder exists.
 //
 // Usage: npm run db:rebuild
 //
@@ -6,12 +7,13 @@
 // row loads, so a failed rebuild leaves the old database untouched. Before the swap the old
 // database is copied to local-only/nonstop.backup.duckdb, overwriting the previous backup.
 // Close any open DuckDB session on the file first.
-import { mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { DuckDBInstance } from '@duckdb/node-api';
 import { checkStoredDatabase } from '../src/db-validation.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
 import { loadScheduledGames } from '../src/league-games.ts';
 import { replaceDatabase } from './database-backup.ts';
+import { loadTranslatedGames, TRANSLATED_GAMES } from './translated-games.ts';
 
 const DATABASE = 'local-only/nonstop.duckdb';
 const TEMP = 'local-only/nonstop.rebuild.duckdb';
@@ -41,6 +43,10 @@ try {
     const [[count]] = (await connection.runAndReadAll(`SELECT count(*) FROM ${table}`)).getRows();
     console.log(`${table}: ${count} seed rows`);
   }
+  if (existsSync(TRANSLATED_GAMES)) {
+    const games = await loadTranslatedGames(connection, TRANSLATED_GAMES);
+    console.log(`reloaded ${games} translated Games from ${TRANSLATED_GAMES}`);
+  } else console.log(`no ${TRANSLATED_GAMES} folder: no Games loaded`);
   await checkStoredDatabase(connection, calculateGameStats);
 } finally {
   connection.closeSync();

@@ -26,7 +26,7 @@ The first milestone, initial data structure design, is complete. It establishes 
 
 Simulation execution remains deferred, including Play Type generation, probability-based selection, Play Sheet selection, and Rulebook behavior. Each Play Type has recorded Event sequence rules and validated examples. These examples validate data representations without running a simulation.
 
-No production code stores Games yet. `npm run db:rebuild` loads only seed data. Tests write Game records through `test/support/stored-game.ts`, which runs the TypeScript and SQL checks on every write.
+No production code stores Games yet. `npm run db:rebuild` loads the seed data, plus the translated legacy Games in `local-only/legacy-translation/translated` when that local folder exists. Tests write Game records through `test/support/stored-game.ts`, which runs the TypeScript and SQL checks on every write.
 
 ## Browse gameplay examples
 
