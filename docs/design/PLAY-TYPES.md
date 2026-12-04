@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.67        | Draft  | 2026/12/03   |
+| 0.68        | Draft  | 2026/12/04   |
 
 This design follows the [glossary](../../GLOSSARY.md), [conceptual model](./CONCEPTUAL-MODEL.md), and [data-first approach](./01-A-data-first-approach-to-domain-modeling.md). It defines the confirmed Event sequences, participant assignments, Yard Gain conventions, and Drive grouping for eleven Play Types. Generation algorithms and probabilities remain deferred.
 
@@ -578,7 +578,7 @@ Penalty is an outcome Play Type, not a Play Sheet starting action. Before-snap a
 
 | Event | Main Player | Related Player | Event Details | Event Yards |
 |---|---|---|---|---|
-| `flag` | Fouler on Possession Team, if any | Opposing fouler, if any | Supported foul category | Null |
+| `flag` | Fouler on Possession Team, if any | Opposing fouler, if any | Supported Foul Name | Null |
 | `penaltyAccepted` | None | None | `scrimmage`, `spotFoul`, or `tackOn` | Actual signed enforced yards |
 | `penaltyDeclined` | None | None | Null | Null |
 | `penaltiesOffset` | None | None | Null | Null |
@@ -597,7 +597,7 @@ At most two flags and one acceptance apply across original action and enforcemen
 
 Every Event has recorded status. Flags and outcomes are always TRUE. Accepted penalties can cancel selected action Events, and offsetting can cancel action; FALSE Events contribute no result to stats, score, or effective possession. FALSE requires acceptance or offsetting in the same Play, or acceptance in the immediately following Penalty Play. Historical sequence remains intact and cancellation alone does not reverse elapsed time. A cancelled touchdown awards nothing.
 
-The supported foul categories and unnamed Team variants are defined in the [logical model](./LOGICAL-DATA-MODEL.md#penalty-event-details). Player fouls identify the Team through the named Player; unnamed Team fouls use explicit offensive or defensive categories. Generation and Rulebook decisions about acceptance, Down, awards, and timing remain outside this record model.
+The supported Foul Names and unnamed Team variants are defined in the [logical model](./LOGICAL-DATA-MODEL.md#penalty-event-details). Player fouls identify the Team through the named Player; unnamed Team fouls use explicit offensive or defensive categories. Generation and Rulebook decisions about acceptance, Down, awards, and timing remain outside this record model.
 
 ## Implementation boundary
 
@@ -609,6 +609,7 @@ The catalogue uses `rush` with kneel as a branch and includes `onsideKick`. Tran
 
 | Version | Date | Summary of changes |
 | --- | --- | --- |
+| 0.68 | 2026/12/04 | Rename foul category and foul type to Foul Name, the glossary term. |
 | 0.67 | 2026/12/03 | Merge `tackleOutbounds` into `playerOutbounds`, which names an optional opponent who forced the exit; drop the `tackleOutbounds` branch rows. |
 | 0.66 | 2026/12/03 | End blocked punts and Field Goals at the block: the opponent takes the ball at the punter's 15-yard or holder's 7-yard depth, or the kicking Team's 1-yard line. |
 | 0.65 | 2026/12/03 | Exclude fumbles from Two Point Conversion; conversion actions end directly in a tackle, boundary, incompletion, interception, or result Event. |

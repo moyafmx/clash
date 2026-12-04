@@ -1,5 +1,5 @@
 import type { ActionDetails, Event, Game, Play, Player, PlayerId, TeamId } from './football-entities.ts';
-import { foulTypes, isFoulType } from './penalties.ts';
+import { foulNames, isFoulName } from './penalties.ts';
 
 /** Facts adjudicated outside the record validator, not additional persisted Event fields. */
 export interface PlaySituation {
@@ -532,7 +532,7 @@ export function checkPenaltyGroups({ plays, events }: { plays: readonly Play[]; 
         accepted.eventYards !== 0 &&
         flags.length &&
         !flags.some(flag => {
-          const side = isFoulType(flag.eventDetails) ? foulTypes[flag.eventDetails] : undefined;
+          const side = isFoulName(flag.eventDetails) ? foulNames[flag.eventDetails] : undefined;
           const team =
             flag.mainPlayerId !== null
               ? flag.possessionTeamId

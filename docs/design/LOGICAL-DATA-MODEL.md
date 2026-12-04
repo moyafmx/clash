@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.50        | Draft  | 2026/12/03   |
+| 0.51        | Draft  | 2026/12/04   |
 
 This model defines Teams, Games, Players, Plays, Game States, Events, Player Game Stats, and Team Game Stats, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). The [Play Type design](./PLAY-TYPES.md) defines the confirmed sequence, participant, and Yard Gain rules; completed-batch validation and stored-database auditing enforce those rules. Remaining details of Teams and Players are deferred. Drive is an optional grouping property of Play, not an entity.
 
@@ -305,9 +305,9 @@ Boundary parsers validate formats, integer values, null combinations, and distin
 
 ```ts
 // Category keys are defined in src/penalties.ts.
-type FoulType = keyof typeof foulTypes;
+type FoulName = keyof typeof foulNames;
 type EnforcementSpot = "scrimmage" | "spotFoul" | "tackOn";
-type EventDetails = FoulType | EnforcementSpot;
+type EventDetails = FoulName | EnforcementSpot;
 
 type EventId = number & { readonly __brand: 'EventId' };
 type ActionEventName = string & { readonly __brand: 'ActionEventName' };
@@ -324,7 +324,7 @@ type Event = ActionDetails &
   EventIdentity &
   (
     | { eventName: ActionEventName; eventDetails: null; isRecorded: boolean; eventYards: number | null }
-    | { eventName: 'flag'; eventDetails: FoulType; isRecorded: true; eventYards: null }
+    | { eventName: 'flag'; eventDetails: FoulName; isRecorded: true; eventYards: null }
     | (NoEventPlayers & {
         eventName: 'penaltyAccepted';
         eventDetails: EnforcementSpot;
@@ -352,7 +352,7 @@ An interception Event records the passing Team as possessing, with the QB as Mai
 
 ### Penalty Event Details
 
-The canonical catalogue in [`src/penalties.ts`](../../src/penalties.ts) defines `FoulType`. Named-Player flags require exactly one fouler: Main Player on the Event Possession Team, or Related Player on the opponent with its Team. Unnamed Team variants require both Players and Related Player Team to be null; their prefix identifies the fouling side relative to Event possession. No fouling-Team column or flag reference is stored.
+The canonical catalogue in [`src/penalties.ts`](../../src/penalties.ts) defines `FoulName`. Named-Player flags require exactly one fouler: Main Player on the Event Possession Team, or Related Player on the opponent with its Team. Unnamed Team variants require both Players and Related Player Team to be null; their prefix identifies the fouling side relative to Event possession. No fouling-Team column or flag reference is stored.
 
 | Named-Player `eventDetails` | Legacy names represented |
 |---|---|
@@ -388,7 +388,7 @@ The canonical catalogue in [`src/penalties.ts`](../../src/penalties.ts) defines 
 
 | Event Name | `eventDetails` | `eventYards` | Players | `isRecorded` |
 |---|---|---|---|---|
-| `flag` | One supported foul category | null | As above | TRUE |
+| `flag` | One supported Foul Name | null | As above | TRUE |
 | `penaltyAccepted` | `scrimmage`, `spotFoul`, or `tackOn` | Actual signed enforcement | None | TRUE |
 | `penaltyDeclined` | null | null | None | TRUE |
 | `penaltiesOffset` | null | null | None | TRUE |
@@ -1905,6 +1905,7 @@ The standalone Player and Team SELECT queries embed query-local WITH components:
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.51 | 2026/12/04 | Rename foul category and foul type to Foul Name, the glossary term. |
 | 0.50 | 2026/12/03 | Align the schema examples and seed mappings with Season and League storage. |
 | 0.49 | 2026/12/03 | Require the 2026 Scheduled Game seed to match all current schedule rows exactly. |
 | 0.48 | 2026/12/03 | Seed a default 2026 League with zero Games. |

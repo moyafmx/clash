@@ -1,6 +1,6 @@
 import { type PlayerMetrics, parsePlayerMetrics, parseTeamMetrics, type TeamMetrics } from './game-stat-metrics.ts';
-import type { EnforcementSpot, FoulType } from './penalties.ts';
-import { foulTypes, isEnforcementSpot, isFoulType } from './penalties.ts';
+import type { EnforcementSpot, FoulName } from './penalties.ts';
+import { foulNames, isEnforcementSpot, isFoulName } from './penalties.ts';
 import type { PlayOutcome, PlaySituation } from './play-types.ts';
 import { checkPenaltyGroups, checkPlayType, isContinuationFumble } from './play-types.ts';
 
@@ -731,7 +731,7 @@ export type Event = ActionDetails &
   EventIdentity &
   (
     | { eventName: ActionEventName; eventDetails: null; isRecorded: boolean; eventYards: number | null }
-    | { eventName: 'flag'; eventDetails: FoulType; isRecorded: true; eventYards: null }
+    | { eventName: 'flag'; eventDetails: FoulName; isRecorded: true; eventYards: null }
     | (NoEventPlayers & {
         eventName: 'penaltyAccepted';
         eventDetails: EnforcementSpot;
@@ -783,9 +783,9 @@ export function parseEvent(value: unknown): Event {
     ...players,
   };
   if (eventName === 'flag') {
-    if (!isFoulType(value.eventDetails) || eventYards !== null || !value.isRecorded)
+    if (!isFoulName(value.eventDetails) || eventYards !== null || !value.isRecorded)
       throw new TypeError('Invalid flag');
-    if (foulTypes[value.eventDetails] === 'player') {
+    if (foulNames[value.eventDetails] === 'player') {
       if (
         (players.mainPlayerId === null) === (players.relatedPlayerId === null) ||
         (players.relatedPlayerId !== null && players.relatedPlayerTeamId === players.possessionTeamId)

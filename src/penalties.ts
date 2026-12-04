@@ -1,5 +1,5 @@
 /** Named Player fouls and the explicit side of unnamed Team fouls. */
-export const foulTypes = Object.freeze({
+export const foulNames = Object.freeze({
   holding: 'player',
   passInterference: 'player',
   unnecessaryRoughness: 'player',
@@ -28,16 +28,12 @@ export const foulTypes = Object.freeze({
   offensiveIllegalFormation: 'offense',
 } satisfies Record<string, 'player' | 'offense' | 'defense'>);
 
-export type FoulType = keyof typeof foulTypes;
+export type FoulName = keyof typeof foulNames;
 export type EnforcementSpot = 'scrimmage' | 'spotFoul' | 'tackOn';
-export type EventDetails = FoulType | EnforcementSpot;
-export const supportedFoulTypes = Object.freeze(Object.keys(foulTypes));
-export const teamFoulTypes = Object.freeze(
-  supportedFoulTypes.filter(name => isFoulType(name) && foulTypes[name] !== 'player'),
-);
+export type EventDetails = FoulName | EnforcementSpot;
 
-export function isFoulType(value: unknown): value is FoulType {
-  return typeof value === 'string' && Object.hasOwn(foulTypes, value);
+export function isFoulName(value: unknown): value is FoulName {
+  return typeof value === 'string' && Object.hasOwn(foulNames, value);
 }
 export function isEnforcementSpot(value: unknown): value is EnforcementSpot {
   return value === 'scrimmage' || value === 'spotFoul' || value === 'tackOn';

@@ -1,7 +1,7 @@
 import type { Event, GameState, PlayerGameStats, PlayerId, TeamId } from './football-entities.ts';
 import { checkGameRecords, type GameRecords, type GameStatsResult } from './game-records.ts';
 import { emptyPlayerMetrics, type PlayerMetrics, type TeamMetrics } from './game-stat-metrics.ts';
-import { foulTypes, isFoulType } from './penalties.ts';
+import { foulNames, isFoulName } from './penalties.ts';
 import { isContinuationFumble } from './play-types.ts';
 
 type MetricCredit = {
@@ -543,7 +543,7 @@ function getAcceptedFouls(input: GameRecords): AcceptedFoul[] {
   const flagTeam = (flag: Event): TeamId => {
     if (flag.mainPlayerId !== null) return flag.possessionTeamId;
     if (flag.relatedPlayerId !== null && flag.relatedPlayerTeamId !== null) return flag.relatedPlayerTeamId;
-    return isFoulType(flag.eventDetails) && foulTypes[flag.eventDetails] === 'defense'
+    return isFoulName(flag.eventDetails) && foulNames[flag.eventDetails] === 'defense'
       ? other(flag.possessionTeamId)
       : flag.possessionTeamId;
   };

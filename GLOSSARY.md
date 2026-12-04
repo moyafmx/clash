@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.25        | Draft  | 2026/12/03   |
+| 0.26        | Draft  | 2026/12/04   |
 
 Clash is an American football simulation engine that generates game events through weighted random rolls.
 
@@ -200,15 +200,25 @@ A scoring outcome that awards points to the opposing Team when the ball carrier 
 **Event Name**:
 The name of the action, outcome, or milestone recorded by an Event.
 
+**Event Branch**:
+One allowed ordered sequence of Events for a Play Type, which can grow larger when it includes an Interception, a Fumble, or Flags.
+
 **Snap**:
 The action that starts a scrimmage attempt. A stored continuation or Penalty Play can begin after the snap and therefore has no Snap Event.
 
 
+**Foul**:
+An infraction of the football rules by a Player or Team.
+
 **Flag**:
-An Event recording a called foul, attributed to a Player or Team at its position in the action sequence.
+An Event representing a Foul committed by a Player or Team, at its position in the action sequence.
+
+**Foul Name**:
+The name of the Foul a Flag represents, such as holding or offsides.
+_Avoid_: Foul Type, foul type, foul category, FoulType, foulType
 
 **Penalty**:
-A Play Type recording enforced foul yardage or an offsetting outcome, including action whose result the foul cancelled.
+A Play Type grouping one or more Flags, recording their actual consequence once the other Team has accepted or declined each Foul.
 
 **Interception**:
 A Play Type recording an opponent catching a forward pass and the resulting return, retaining the preceding passing action.
@@ -225,5 +235,5 @@ An Event whose result counts toward statistics, score, and effective possession.
 A Player's statistical summary for one completed Game. Every Player in either Team Roster has a summary, including Players who did not participate.
 
 **Team Game Stats**:
-A Team's statistical summary for one completed Game: the sum of its Players' contributions plus Team-only metrics. Penalties are Team-only: every accepted foul against the Team counts, whether or not its Flag names a Player.
+A Team's statistical summary for one completed Game: the sum of its Players' contributions plus Team-only metrics. Penalties are Team-only: every accepted Foul committed by the Team counts, whether or not its Flag names a Player.
 _Avoid_: Unassigned Team Credit, unassigned, Unassigned

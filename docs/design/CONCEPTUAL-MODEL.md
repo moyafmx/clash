@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.32        | Draft  | 2026/12/03   |
+| 0.33        | Draft  | 2026/12/04   |
 
 This initial model describes the record of a football game. It uses the language in the [Clash glossary](../../GLOSSARY.md). Play Type scripts and Rulebook behavior are outside this model.
 
@@ -91,7 +91,7 @@ For a Drive Play that changes possession, the Play belongs to the Drive of the T
 
 ## Penalties and effective outcomes
 
-A flag records the foul at its actual position, including around historical possession changes. A named fouler identifies the Team; an unnamed Team foul uses an explicit offensive or defensive foul type. Main Player always belongs to the Event or Play Possession Team. Offsetting Plays identify both foulers when known, one on each Team; unknown legacy offsetting outcomes need not invent flags or Players.
+A flag records the foul at its actual position, including around historical possession changes. A named fouler identifies the Team; an unnamed Team foul uses an explicit offensive or defensive Foul Name. Main Player always belongs to the Event or Play Possession Team. Offsetting Plays identify both foulers when known, one on each Team; unknown legacy offsetting outcomes need not invent flags or Players.
 
 Acceptance records its enforcement basis and actual yards; decline and offsetting record the outcome without yards. Individual outcomes do not link to flags. At most two flags and one acceptance apply across an original action and its following enforcement Play together; decline precedes acceptance when both occur.
 
@@ -118,6 +118,7 @@ The Rulebook decides whether the Game ends after the touchdown or a Conversion i
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.33 | 2026/12/04 | Rename foul category and foul type to Foul Name, the glossary term. |
 | 0.32 | 2026/12/03 | Integrate Season and League into the entity identities and relationships. |
 | 0.31 | 2026/12/03 | Define fixed Team assignments, Game retry identity, and first implementation scope. |
 | 0.30 | 2026/12/03 | Define Game creation, one Game per League and Scheduled Game, stable starting data, and test Games. |

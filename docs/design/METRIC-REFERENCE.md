@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.15 | Draft | 2026/12/03 |
+| 0.16 | Draft | 2026/12/04 |
 
 This reference owns calculation formulas for Player Game Stats and Team Game Stats. Entity identity and relationships belong to the [conceptual model](CONCEPTUAL-MODEL.md); property names, storage, and constraints belong to the [logical model](LOGICAL-DATA-MODEL.md). Terms follow the [glossary](../../GLOSSARY.md).
 
@@ -216,7 +216,7 @@ Penalties are Team-only metrics, as in the NFL Guide for Statisticians, which re
 
 An accepted outcome uses Recorded flags from its own Play. A Penalty Play without its own flag uses flags from the immediately preceding Play. Sort candidate flags by Event order. One candidate receives the foul. With multiple candidates, use the first flag whose Team the enforcement moves backwards; for zero-yard enforcement, use the first candidate. Credit one foul and all its enforced yards to that selected flag, even when several named flags belong to the same Team.
 
-A flag naming a Main Player belongs to its Possession Team. Otherwise, a named Related Player uses Related Player Team. For unnamed flags, a recognized defensive foul belongs to the opponent of the flag's Possession Team; other valid foul types belong to its Possession Team. The selected flag's Main Player, otherwise its Related Player, is the fouler; a flag naming neither Player is a Team foul.
+A flag naming a Main Player belongs to its Possession Team. Otherwise, a named Related Player uses Related Player Team. For unnamed flags, a recognized defensive foul belongs to the opponent of the flag's Possession Team; other valid Foul Names belong to its Possession Team. The selected flag's Main Player, otherwise its Related Player, is the fouler; a flag naming neither Player is a Team foul.
 
 This first-match rule is an intentional simplification: the Event model does not link an accepted outcome to one specific flag. It counts each accepted foul once, without fractional or duplicated credit. Enforcement yards remain positive penalty-yard totals, regardless of the signed movement in the Event.
 
@@ -315,6 +315,7 @@ The TypeScript entry point is `calculateGameStats`. The [Player SQL query](../..
 
 | Version | Date | Summary of Changes |
 | --- | --- | --- |
+| 0.16 | 2026/12/04 | Rename foul category and foul type to Foul Name, the glossary term. |
 | 0.15 | 2026/12/03 | Credit the named opponent on `playerOutbounds` with a tackle, replacing `tackleOutbounds`; safeties follow only `tackleInbounds`. |
 | 0.14 | 2026/12/03 | Make penalties Team-only metrics; remove Player penalty properties, unassigned Team properties, and reachability evidence. A Player named on an accepted foul still counts as playing. |
 | 0.13 | 2026/12/03 | Remove blocked-kick recovery and return credit and `unassigned_safeties`; blocked kicks end the action. |
