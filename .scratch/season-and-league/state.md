@@ -1,13 +1,16 @@
 # Season and League checkpoint
+Updated: 2026-12-03
 
 ## Scope and approved decisions
 
-The [spec](spec.md) is ready for implementation. The approved design includes six core entity shapes and five Game record table changes, a seed-only cutover, and a default 2026 League with the existing 272-matchup schedule and zero Games. Player status tracking across Weeks is deferred.
+The [spec](spec.md) and both tickets are resolved. The storage model includes Season-specific Players and Scheduled Games and independent League Game records. Player status tracking across Weeks remains deferred.
 
 ## Working state
 
-Spec published on `stats-sql-integration` at baseline `d0568ca`. Glossary and design docs were updated during review. Ticket 01 implemented on the storage branch and verified through focused DuckDB tests. Ticket 02 covers integration and the persistent cutover.
+Integration branch: `season-and-league-integration`. Implementation: `8442fbd`. The cutover used seeds only.
 
-## Verification and next action
+## Verification
 
-The design docs passed the documentation check. Temporary DuckDB acceptance checks passed. Run the full project check pipeline, integrate, then rebuild and inspect the persistent local database.
+The full project check passed with 226 tests. The temporary DuckDB checks covered independent completed records, retries, and rollback. The persistent database rebuild and validator passed. A direct query matched all 272 seeded Scheduled Games against the current schedule and found no Games, Plays, Events, Game States, or Game Stats. The current database has a default 2026 League and 1,664 Players.
+
+The implementation test report is in `tmp/test-results/2026-12-03_202101_coverage.txt`.

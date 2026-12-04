@@ -1,6 +1,6 @@
 # Season and League
 
-Status: ready-for-agent
+Status: resolved
 
 ## Problem Statement
 
