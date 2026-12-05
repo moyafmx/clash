@@ -83,14 +83,33 @@ test('Kickoff requires its distinct kick and outcome with the recorded kicker', 
     }),
   );
   assert.throws(() =>
-    checkEvents({ ...fixture, games: [fixture.game], events: [{ ...fixture.events[0], isPlayEnd: true }] }),
+    checkEvents({ ...fixture, games: [fixture.game], events: [parseEvent({ ...fixture.events[0], isPlayEnd: true })] }),
   );
 });
 
 test('every documented Kickoff branch validates its actual participants and ending', () => {
   const branches = documentedBranches('kickoff');
   assert.equal(branches.length, 5);
-  for (const branch of branches) checkEvents(makePlayCase('kickoff', branch));
+  for (const branch of branches) {
+    const fixture = makePlayCase('kickoff', branch);
+    checkEvents(fixture);
+    const [kickoff, ...outcome] = fixture.events;
+    const firstTouch = parseEvent({
+      ...kickoff,
+      eventId: Math.max(...fixture.events.map(event => event.eventId)) + 1,
+      eventOrder: 2,
+      eventName: 'kickFirstTouch',
+      eventDetails: 'landingZone',
+      eventYards: null,
+      relatedPlayerId: null,
+      relatedPlayerTeamId: null,
+      isPlayStart: false,
+    });
+    checkEvents({
+      ...fixture,
+      events: [kickoff, firstTouch, ...outcome.map(event => ({ ...event, eventOrder: event.eventOrder + 1 }))],
+    });
+  }
 });
 
 test('Rush supports bounded recovery branches and rejects wrong net Yard Gain', () => {

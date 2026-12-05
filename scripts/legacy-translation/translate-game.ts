@@ -507,6 +507,7 @@ export function translateGame(file: string, legacy: L, players: L[], games: L[],
         ev('kickoff', possession, null, kicker, -travel);
         playRelated = kicker;
         if (k.touchback) {
+          stops = true;
           ev('touchback', possession, null, kicker, null);
           endYtg = null;
         } else {

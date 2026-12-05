@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.69        | Draft  | 2026/12/04   |
+| 0.70        | Draft  | 2026/12/05   |
 
 This design follows the [glossary](../../GLOSSARY.md), [conceptual model](./CONCEPTUAL-MODEL.md), and [data-first approach](./01-A-data-first-approach-to-domain-modeling.md). It defines the confirmed Event sequences, participant assignments, Yard Gain conventions, and Drive grouping for each Play Type. Generation algorithms and probabilities remain deferred.
 
@@ -10,7 +10,7 @@ This design follows the [glossary](../../GLOSSARY.md), [conceptual model](./CONC
 
 The Play Types are Kickoff, Rush, Pass, Punt, Extra Point, Field Goal, Two Point Conversion, Onside Kick, Interception, Fumble, and Penalty.
 
-The sequences define stored actions and outcomes, including penalties and split turnover continuations. Generation and Rulebook adjudication remain deferred. The [penalties specification](../../.scratch/penalties/spec.md) records the accepted scope.
+The sequences define stored actions and outcomes, including penalties and split turnover continuations. See the [Rulebook design](./RULEBOOK.md) for adjudication. Generation remains deferred. The [penalties specification](../../.scratch/penalties/spec.md) records the accepted scope.
 
 `tmp/week-1-play-progressions.md` provides examples and inspiration. Its progressions are incomplete, and its Event names and shapes do not prescribe Clash's model.
 
@@ -87,6 +87,8 @@ Interception and Fumble use the Rulebook's awarded position for touchback Play Y
 
 Kickoff returners may lose fumbles into separate continuation Fumble Plays. Own-Team recoveries retain the Kickoff classification. Kickoff safeties remain excluded; possession changes caused by lost return fumbles belong to the following Fumble Play. Onside Kick is a separate Play Type with different rules, defined below.
 
+New Kickoffs insert `kickFirstTouch` immediately after `kickoff` in every branch. Historical records can omit it. See the [Rulebook design](./RULEBOOK.md) for the touchback awards.
+
 The basic receiving branches are `kickoff` followed by `touchback`, or `kickoff` followed by `kickoffReturn`. A return can gain zero yards. A bare `kickoff` is incomplete. Kickoff has no Snap. The receiving Team has possession from the Initial Game State.
 
 Return endings are explicit Events rather than details hidden in `kickoffReturn`. Touchdowns also use an explicit Event rather than the source's `td` flag.
@@ -106,6 +108,7 @@ All Events within the Kickoff row retain receiving-team possession; an effective
 | Event | Main Player | Related Player | Event Yards |
 | --- | --- | --- | --- |
 | `kickoff` | None | Kicker | Signed kick travel |
+| `kickFirstTouch` | None | None | Null |
 | `touchback` | None | Kicker | Null |
 | `fairCatch` | Receiver | None | Null |
 | `kickoffReturn` | Returner | None | Signed return distance |
@@ -609,6 +612,7 @@ The catalogue uses `rush` with kneel as a branch and includes `onsideKick`. Tran
 
 | Version | Date | Summary of changes |
 | --- | --- | --- |
+| 0.70 | 2026/12/05 | Add the first-touch Event to new Kickoff branches. |
 | 0.69 | 2026/12/04 | Stop stating a fixed number of Play Types, since more may be added. |
 | 0.68 | 2026/12/04 | Rename foul category and foul type to Foul Name, the glossary term. |
 | 0.67 | 2026/12/03 | Merge `tackleOutbounds` into `playerOutbounds`, which names an optional opponent who forced the exit; drop the `tackleOutbounds` branch rows. |

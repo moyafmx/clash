@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.26        | Draft  | 2026/12/04   |
+| 0.27        | Draft  | 2026/12/05   |
 
 Clash is an American football simulation engine that generates game events through weighted random rolls.
 
@@ -101,9 +101,7 @@ The situation in a Game at a point in time, including the teams, score, possessi
 Plays start before the Clock runs out, except an Extra Point or Two Point Conversion immediately following a touchdown that consumed the Period's remaining time. Such a conversion remains in the touchdown's Period.
 
 **Rulebook**:
-The entity that interprets and can judge or qualify a completed Play's Events, in order and in the context of the pre-Play Game State and information such as Play Duration. It determines the resulting field position, Down, and score, uses recorded possession-change Events to identify effective changes of possession, determines the Clock value at the end of the Play and whether it is running or stopped, and determines whether the Period has ended. It deterministically produces the next Game State and the set of valid Play Types for the next Play, without adding Events to the Play; the Game State contains the end-of-Play Clock value, and when the Clock is running, the Rulebook does not determine its value at the start of the next Play. It also determines valid Play Types for the initial Game State; a completed Game has no valid next Play Types.
-
-Future versions may handle more complex scenarios, while the Rulebook's main responsibility remains interpreting Plays to determine the resulting Game State and valid next Play Types.
+The entity that interprets the Events of a completed on-field action to produce its Play records, the resulting Game State, and the allowed Play Types for the next Play. See the [Rulebook design](docs/design/RULEBOOK.md).
 
 **Play Sheet**:
 The entity both Teams use to select the setup for the next Play, using the same selection logic for each Team. For each Play, it selects a valid Play Type as the intended starting action from the perspective of the Team with possession, then chooses each Team's Formation for that action and its Players on Field; the recorded Play Type describes the action or outcome that occurs. Penalty, Interception, and Fumble arise from the action rather than being selected starting actions. Selection uses weighted randomness influenced by the Down, Yards To Down, Yards To Goal, both Teams' scores, Period, Clock and its status, and both Teams' remaining timeouts. Formation selection depends only on the selected action; Player selection depends only on the Formation and Players' attributes and roles. Both selections can use weighted randomness, and injury status can make a Player unavailable.

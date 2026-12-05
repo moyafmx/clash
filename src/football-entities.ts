@@ -730,7 +730,13 @@ export function checkGameStates({
 
 export type EventId = number & { readonly __brand: 'EventId' };
 export type ActionEventName = string & { readonly __brand: 'ActionEventName' };
-export type EventName = ActionEventName | 'flag' | 'penaltyAccepted' | 'penaltyDeclined' | 'penaltiesOffset';
+export type EventName =
+  | ActionEventName
+  | 'kickFirstTouch'
+  | 'flag'
+  | 'penaltyAccepted'
+  | 'penaltyDeclined'
+  | 'penaltiesOffset';
 type EventIdentity = GameIdentity & {
   playId: PlayId;
   eventId: EventId;
@@ -743,6 +749,14 @@ export type Event = ActionDetails &
   EventIdentity &
   (
     | { eventName: ActionEventName; eventDetails: null; isRecorded: boolean; eventYards: number | null }
+    | (NoEventPlayers & {
+        eventName: 'kickFirstTouch';
+        eventDetails: 'landingZone' | null;
+        isRecorded: true;
+        eventYards: null;
+        isPlayStart: false;
+        isPlayEnd: false;
+      })
     | { eventName: 'flag'; eventDetails: FoulName; isRecorded: true; eventYards: null }
     | (NoEventPlayers & {
         eventName: 'penaltyAccepted';
@@ -766,7 +780,7 @@ function isActionEventName(value: unknown): value is ActionEventName {
     value.length >= 1 &&
     value.length <= 60 &&
     /^[a-z][A-Za-z0-9]*$/.test(value) &&
-    !['flag', 'penaltyAccepted', 'penaltyDeclined', 'penaltiesOffset'].includes(value)
+    !['kickFirstTouch', 'flag', 'penaltyAccepted', 'penaltyDeclined', 'penaltiesOffset'].includes(value)
   );
 }
 export function parseEvent(value: unknown): Event {
@@ -794,6 +808,30 @@ export function parseEvent(value: unknown): Event {
     isPlayEnd: value.isPlayEnd,
     ...players,
   };
+  if (eventName === 'kickFirstTouch') {
+    if (
+      (value.eventDetails !== 'landingZone' && value.eventDetails !== null) ||
+      eventYards !== null ||
+      !value.isRecorded ||
+      value.isPlayStart ||
+      value.isPlayEnd ||
+      players.mainPlayerId !== null ||
+      players.relatedPlayerId !== null
+    )
+      throw new TypeError('Invalid kickFirstTouch');
+    return {
+      ...common,
+      mainPlayerId: null,
+      relatedPlayerId: null,
+      relatedPlayerTeamId: null,
+      eventName,
+      eventDetails: value.eventDetails,
+      isRecorded: true,
+      eventYards: null,
+      isPlayStart: false,
+      isPlayEnd: false,
+    };
+  }
   if (eventName === 'flag') {
     if (!isFoulName(value.eventDetails) || eventYards !== null || !value.isRecorded)
       throw new TypeError('Invalid flag');

@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.51        | Draft  | 2026/12/04   |
+| 0.52        | Draft  | 2026/12/05   |
 
 This model defines Teams, Games, Players, Plays, Game States, Events, Player Game Stats, and Team Game Stats, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). The [Play Type design](./PLAY-TYPES.md) defines the confirmed sequence, participant, and Yard Gain rules; completed-batch validation and stored-database auditing enforce those rules. Remaining details of Teams and Players are deferred. Drive is an optional grouping property of Play, not an entity.
 
@@ -307,11 +307,11 @@ Boundary parsers validate formats, integer values, null combinations, and distin
 // Category keys are defined in src/penalties.ts.
 type FoulName = keyof typeof foulNames;
 type EnforcementSpot = "scrimmage" | "spotFoul" | "tackOn";
-type EventDetails = FoulName | EnforcementSpot;
+type EventDetails = FoulName | EnforcementSpot | 'landingZone';
 
 type EventId = number & { readonly __brand: 'EventId' };
 type ActionEventName = string & { readonly __brand: 'ActionEventName' };
-type EventName = ActionEventName | 'flag' | 'penaltyAccepted' | 'penaltyDeclined' | 'penaltiesOffset';
+type EventName = ActionEventName | 'kickFirstTouch' | 'flag' | 'penaltyAccepted' | 'penaltyDeclined' | 'penaltiesOffset';
 type EventIdentity = GameIdentity & {
   playId: PlayId;
   eventId: EventId;
@@ -324,6 +324,14 @@ type Event = ActionDetails &
   EventIdentity &
   (
     | { eventName: ActionEventName; eventDetails: null; isRecorded: boolean; eventYards: number | null }
+    | (NoEventPlayers & {
+        eventName: 'kickFirstTouch';
+        eventDetails: 'landingZone' | null;
+        eventYards: null;
+        isRecorded: true;
+        isPlayStart: false;
+        isPlayEnd: false;
+      })
     | { eventName: 'flag'; eventDetails: FoulName; isRecorded: true; eventYards: null }
     | (NoEventPlayers & {
         eventName: 'penaltyAccepted';
@@ -680,6 +688,10 @@ CREATE TABLE fact_events (
         WHEN event_name = 'penaltyAccepted' THEN
             event_details IS NOT NULL AND event_details IN ('scrimmage', 'spotFoul', 'tackOn')
             AND event_yards IS NOT NULL AND is_recorded
+            AND main_player_id IS NULL AND related_player_id IS NULL
+        WHEN event_name = 'kickFirstTouch' THEN
+            (event_details IS NULL OR event_details = 'landingZone')
+            AND event_yards IS NULL AND is_recorded AND NOT is_play_start AND NOT is_play_end
             AND main_player_id IS NULL AND related_player_id IS NULL
         WHEN event_name IN ('penaltyDeclined', 'penaltiesOffset') THEN
             event_details IS NULL AND event_yards IS NULL AND is_recorded
@@ -1905,6 +1917,7 @@ The standalone Player and Team SELECT queries embed query-local WITH components:
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.52 | 2026/12/05 | Define the first-touch Event for Kickoffs. |
 | 0.51 | 2026/12/04 | Rename foul category and foul type to Foul Name, the glossary term. |
 | 0.50 | 2026/12/03 | Align the schema examples and seed mappings with Season and League storage. |
 | 0.49 | 2026/12/03 | Require the 2026 Scheduled Game seed to match all current schedule rows exactly. |

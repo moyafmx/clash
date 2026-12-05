@@ -252,6 +252,7 @@ function checkActionType({
     const kicker = participant(kick, 'related', other(possession));
     specialist(kicker);
     movement('kickoff', null, kicker);
+    if (peek() === 'kickFirstTouch') setup('kickFirstTouch', null, null);
     summaryRelated = kicker;
     if (peek() === 'touchback') setup('touchback', null, kicker);
     else if (peek() === 'fairCatch') {
