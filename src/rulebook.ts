@@ -409,6 +409,28 @@ function assignGroups<G extends { events: readonly Event[] }>(groups: readonly G
   });
 }
 
+/** Regulation Period, an on-field Yards To Goal, and a possession Team that is one of the Game's Teams. */
+function isRegulationSpot({ period, yardsToGoal, possessionTeamId, homeTeamId, awayTeamId }: GameStateValues): boolean {
+  return (
+    period !== 'OT' &&
+    Number.isInteger(yardsToGoal) &&
+    yardsToGoal >= 1 &&
+    yardsToGoal < 100 &&
+    (possessionTeamId === homeTeamId || possessionTeamId === awayTeamId)
+  );
+}
+
+/** A Clock with time left, and a whole-second Duration within it. */
+function isTimedDuration({ clockSecondsRemaining }: GameStateValues, elapsedClockSeconds: number): boolean {
+  return (
+    Number.isInteger(clockSecondsRemaining) &&
+    clockSecondsRemaining > 0 &&
+    Number.isInteger(elapsedClockSeconds) &&
+    elapsedClockSeconds >= 0 &&
+    elapsedClockSeconds <= clockSecondsRemaining
+  );
+}
+
 /**
  * NFLRB 7-2, 7-3, 8-7 and 11-2: field position follows effective movement across every change of possession.
  * A failed fourth down awards the opponent the dead-ball spot (3-2-3(d)); any change of possession stops the Clock (4-4(i)).
@@ -417,26 +439,15 @@ function adjudicateScrimmage(input: ScrimmageInput): RulebookResult {
   const { initialState, elapsedClockSeconds, driveContext, lastUsedPlayId } = input;
   const { down, yardsToDown, yardsToGoal, possessionTeamId, clockSecondsRemaining } = initialState;
   if (
-    initialState.period === 'OT' ||
+    !isRegulationSpot(initialState) ||
     down === null ||
     yardsToDown === null ||
-    !Number.isInteger(yardsToGoal) ||
-    yardsToGoal < 1 ||
-    yardsToGoal >= 100 ||
     !Number.isInteger(yardsToDown) ||
     yardsToDown < 1 ||
-    yardsToDown > yardsToGoal ||
-    (possessionTeamId !== initialState.homeTeamId && possessionTeamId !== initialState.awayTeamId)
+    yardsToDown > yardsToGoal
   )
     throw new RangeError('Invalid Initial Game State for regulation scrimmage');
-  if (
-    !Number.isInteger(clockSecondsRemaining) ||
-    clockSecondsRemaining <= 0 ||
-    initialState.clockRunStopStatus === 'expired' ||
-    !Number.isInteger(elapsedClockSeconds) ||
-    elapsedClockSeconds < 0 ||
-    elapsedClockSeconds > clockSecondsRemaining
-  )
+  if (initialState.clockRunStopStatus === 'expired' || !isTimedDuration(initialState, elapsedClockSeconds))
     throw new RangeError('Invalid Clock or Duration for scrimmage');
 
   const { events } = recordSinglePossessionAction(input);
@@ -595,15 +606,7 @@ function tryDrivePlay(context: DriveContext | undefined, team: TeamId) {
 function adjudicateTry(input: TryInput): RulebookResult {
   const { initialState, elapsedClockSeconds, driveContext, startingPlayType } = input;
   const { possessionTeamId, yardsToGoal, clockSecondsRemaining, clockRunStopStatus } = initialState;
-  if (
-    initialState.period === 'OT' ||
-    initialState.down !== null ||
-    initialState.yardsToDown !== null ||
-    !Number.isInteger(yardsToGoal) ||
-    yardsToGoal < 1 ||
-    yardsToGoal >= 100 ||
-    (possessionTeamId !== initialState.homeTeamId && possessionTeamId !== initialState.awayTeamId)
-  )
+  if (!isRegulationSpot(initialState) || initialState.down !== null || initialState.yardsToDown !== null)
     throw new RangeError('Invalid Initial Game State for a regulation Try');
   if (
     !Number.isInteger(clockSecondsRemaining) ||
@@ -688,11 +691,7 @@ function adjudicateKick(input: FreeKickInput | ScrimmageKickInput): RulebookResu
   const { possessionTeamId: start, yardsToGoal, clockSecondsRemaining } = initialState;
   const freeKick = kind === 'kickoff' || kind === 'onsideKick';
   if (
-    initialState.period === 'OT' ||
-    !Number.isInteger(yardsToGoal) ||
-    yardsToGoal < 1 ||
-    yardsToGoal >= 100 ||
-    (start !== initialState.homeTeamId && start !== initialState.awayTeamId) ||
+    !isRegulationSpot(initialState) ||
     initialState.homeTeamId === initialState.awayTeamId ||
     (freeKick
       ? initialState.down !== null || initialState.yardsToDown !== null || initialState.clockRunStopStatus !== 'stopped'
@@ -703,13 +702,7 @@ function adjudicateKick(input: FreeKickInput | ScrimmageKickInput): RulebookResu
   )
     throw new RangeError(`Invalid Initial Game State for a regulation ${kind}`);
   if (lastUsedPlayId === 0 && yardsToGoal !== 35) throw new RangeError('Invalid Kickoff origin');
-  if (
-    !Number.isInteger(clockSecondsRemaining) ||
-    clockSecondsRemaining <= 0 ||
-    !Number.isInteger(elapsedClockSeconds) ||
-    elapsedClockSeconds < 0 ||
-    elapsedClockSeconds > clockSecondsRemaining
-  )
+  if (!isTimedDuration(initialState, elapsedClockSeconds))
     throw new RangeError(`Invalid Clock or Duration for a ${kind}`);
 
   const { events } = recordSinglePossessionAction(input);
