@@ -18,7 +18,7 @@ The methodology separates record design from the behavior that generates records
 1. **Domain modeling.** A [data-first approach](docs/design/01-A-data-first-approach-to-domain-modeling.md) establishes terminology, entities, relationships, and constraints before generation algorithms. The glossary and models define the TypeScript, SQL, and JSON representations.
 2. **Specification.** Specifications and tickets in `.scratch/` define scope, decisions, and verification requirements. Architectural decision records explain choices such as legible Team keys.
 3. **AI-assisted implementation.** The human confirms scope and design choices. Agents implement specified work under the [repository instructions](AGENTS.md). Tickets record implementation and verification results.
-4. **Verification.** Parsers, contextual validation, SQL constraints, and JSON and DuckDB round-trip tests check the model. Documentation checks validate model examples against parsers and shared fixtures. `npm run check` combines source checks, linting, type checking, documentation checks, and every test. `npm run check:fast`, which the pre-commit hook runs, makes the same checks but skips the tests that need DuckDB.
+4. **Verification.** Parsers, contextual validation, SQL constraints, and JSON and DuckDB round-trip tests check the model. Documentation checks validate model examples against parsers and shared fixtures. `npm run check` combines source checks, linting, type checking, documentation checks, and every test. `npm run check:fast`, which the pre-commit hook runs, makes the same checks but skips the tests that need DuckDB; the pre-push hook runs the full `npm run check`.
 
 ## Current status
 

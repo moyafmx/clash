@@ -1,11 +1,11 @@
 # Feature checkpoints
 
-Keep the current state of multi-step feature work in `.scratch/<feature-slug>/state.md`. Tickets own requirements and historical comments; the checkpoint owns the short recovery summary. Replace stale entries rather than accumulating a transcript.
+Keep the current state of work that spans more than one commit in `.scratch/<feature-slug>/state.md`. Tickets own requirements and historical comments; the checkpoint owns the short recovery summary. Replace stale entries rather than accumulating a transcript.
 
 ## Starting or resuming
 
 1. Read the feature checkpoint before exploring or asking the user to reconstruct prior work. Follow its pointers to the approved spec, tickets, and decisions as needed.
-2. Verify the recorded branch, baseline, and outstanding working changes against the live workspace using the project's Git-command recording policy. Preserve unrelated user files. Reconcile differences before acting on old instructions or verification results.
+2. Verify the recorded branch, baseline, and outstanding working changes against the live workspace. Preserve unrelated user files. Reconcile differences before acting on old instructions or verification results.
 3. Continue the next unblocked action. Carry forward explicit approvals and constraints; a context reset does not revoke them. A pending approval remains pending.
 
 ## Updating

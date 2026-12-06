@@ -18,7 +18,7 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/ag
 
 ### Test tiers
 
-Verify work with `npm run check:fast`. Run `npm run check`, which adds the DuckDB tests, only when the user asks for it.
+Verify work with `npm run check:fast`. Run `npm run check`, which adds the DuckDB tests, only when the user asks for it; the pre-push hook also runs it.
 
 ### Gameplay test data
 
@@ -26,4 +26,4 @@ For a completed Play/Game State/Event example, use `test/support/game-fixtures.t
 
 ### Feature checkpoints
 
-When starting or resuming feature work, or preparing a handoff, use `docs/agents/feature-checkpoints.md` and the feature's `.scratch/<feature-slug>/state.md`.
+When starting or resuming work that spans more than one commit, or preparing a handoff, use `docs/agents/feature-checkpoints.md` and the feature's `.scratch/<feature-slug>/state.md`.

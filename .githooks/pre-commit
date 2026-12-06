@@ -1,6 +1,6 @@
 #!/bin/sh
 # Runs the fast checks before a commit: every static check plus the fast test tier.
-# The full check (npm run check), with the DuckDB tests, runs only on request. Enable once per clone:
+# The full check (npm run check), with the DuckDB tests, runs before each push. Enable once per clone:
 #   git config core.hooksPath .githooks
 # CLASH_QUIET_TESTS keeps the output to a summary; full results are still saved in tmp/test-results/.
 CLASH_QUIET_TESTS=1 exec npm run -s check:fast

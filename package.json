@@ -20,7 +20,6 @@
     "db:validate": "node scripts/check-db.ts",
     "db:generate:validation": "node scripts/generate-validation-sql.ts",
     "check:validation-sql": "node scripts/generate-validation-sql.ts --check",
-    "git:record": "node scripts/log-git.ts",
     "examples:export": "node --test test/play-types-storage.test.ts",
     "check:stats-generated": "npm run -s check:stats-representation && npm run -s check:stats-calculations",
     "stats:generate:representation": "node scripts/generate-stat-representation.ts",

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Runs the full check before a push: every static check plus every test, including the DuckDB tests that the
+# pre-commit hook skips. Enabled with the pre-commit hook:
+#   git config core.hooksPath .githooks
+# CLASH_QUIET_TESTS keeps the output to a summary; full results are still saved in tmp/test-results/.
+CLASH_QUIET_TESTS=1 exec npm run -s check
