@@ -1159,13 +1159,15 @@ function replayDown({
   if (accepted && accepted.possessionTeamId !== start)
     throw new RangeError('penaltyAccepted has incorrect pre-Event possession');
   const before = initialState.clockSecondsRemaining;
-  if (!Number.isInteger(elapsedClockSeconds) || elapsedClockSeconds < 0 || elapsedClockSeconds > before)
+  if (
+    !Number.isInteger(elapsedClockSeconds) ||
+    elapsedClockSeconds < 0 ||
+    elapsedClockSeconds > before ||
+    (before === 0 && !conversion)
+  )
     throw new RangeError('Invalid Clock or Duration for a penalty');
   const remaining = before - elapsedClockSeconds;
   const foulByOffense = association ? association.foulingTeamId === start : false;
-  // 4-8-2: the last down of a half is extended after offsetting fouls or an accepted defensive foul.
-  if (remaining === 0 && initialState.down !== null && (offset || !foulByOffense))
-    throw new RangeError('An untimed down to extend the Period (NFLRB 4-8-2) is not supported yet');
   const clockAfter: 'expired' | 'stopped' = remaining === 0 ? 'expired' : 'stopped';
   const yards = enforcedYards({ possessionTeamId: start, yardsToGoal: initialState.yardsToGoal });
   const play = parsePlay({
@@ -1246,12 +1248,17 @@ function standThenEnforce({
     : [];
   if (accepted?.eventDetails === 'scrimmage')
     throw new RangeError('Previous-spot enforcement cancels the action; record its Events as cancelled');
-  const kept = events.filter(event => !separate.includes(event));
   const stripped = renumber(
-    kept.filter(event => !isPenaltyEvent(event)).map(event => parseEvent({ ...event, isRecorded: true })),
+    action.map(event => parseEvent({ ...event, isRecorded: true })),
     playId,
   );
-  const raw = cancelReturn(adjudicateAction({ ...input, events: stripped } as RulebookInput), cancelledIds, input);
+  const standing = adjudicateAction({ ...input, events: stripped } as RulebookInput);
+  // At expiry a standing action keeps its original result, including any required conversion at its usual spots.
+  const dropsEnforcement = accepted !== undefined && standing.resultingState.clockSecondsRemaining === 0;
+  const kept = dropsEnforcement
+    ? events.filter(event => event !== accepted && event !== association?.flag)
+    : events.filter(event => !separate.includes(event));
+  const raw = dropsEnforcement ? standing : cancelReturn(standing, cancelledIds, input);
   const rows = raw.plays.map(play => raw.events.filter(event => event.playId === play.playId));
   // Each kept flag or decline follows the action Event it was recorded after.
   for (const penalty of kept.filter(isPenaltyEvent)) {
@@ -1285,10 +1292,7 @@ function standThenEnforce({
     );
   if (holder !== state.possessionTeamId || accepted.possessionTeamId !== holder)
     throw new RangeError('Tack-on enforcement requires the Team holding the ball at the end of the action');
-  if (state.clockSecondsRemaining === 0)
-    throw new RangeError(
-      'Enforcement after the last Play of a Period (NFLRB 4-8-2) is not supported yet: no Play may start at 0:00',
-    );
+  if (dropsEnforcement) return result;
   const possessionChanged = kind === 'kickoff' || holder !== start;
   const foulByOffense = association.foulingTeamId === holder;
   const yards = enforcedYards(state);
@@ -1308,7 +1312,7 @@ function standThenEnforce({
       : // 14-4-9: after a dead-ball foul the Down counts (14-1-2-Item 4 for Team A, Items 5 and 6 otherwise).
         downAfterEnforcement(state, { yards, possessionChanged, foulByOffense, keepsDown });
   const first = raw.plays[0];
-  const clockAfter: 'expired' | 'stopped' = state.clockSecondsRemaining === 0 ? 'expired' : 'stopped';
+  const clockAfter = 'stopped';
   const enforcementId = (lastPlay.playId + 1) as Play['playId'];
   if (enforcementId >= 999) throw new RangeError('Invalid last used Play ID');
   const enforcement = parsePlay({
@@ -1387,10 +1391,6 @@ function enforceAfterScore({
   if (accepted.eventDetails !== 'tackOn')
     throw new RangeError('Enforcement after a score is recorded as tackOn on the next Play (NFLRB 14-2-3)');
   const state = raw.resultingState;
-  if (state.clockSecondsRemaining === 0)
-    throw new RangeError(
-      'Enforcement after the last Play of a Period (NFLRB 4-8-2) is not supported yet: no Play may start at 0:00',
-    );
   const touchdown = raw.allowedPlayTypes.has('extraPoint') || raw.allowedPlayTypes.has('twoPointConversion');
   const setups = raw.nextPlaySetups;
   const kickoff = setups?.get('kickoff');
@@ -1398,6 +1398,7 @@ function enforceAfterScore({
   if (!nextTeam || (!touchdown && !kickoff)) throw new RangeError('A score must offer its next Play');
   if (accepted.possessionTeamId !== nextTeam)
     throw new RangeError('penaltyAccepted after a score belongs to the Team that next has the ball');
+  if (state.clockSecondsRemaining === 0) return result;
   const yards = accepted.eventYards ?? 0;
   const before = touchdown ? (setups?.get('extraPoint') ?? setups?.get('twoPointConversion')) : kickoff;
   if (!before) throw new RangeError('A score must offer its next Play');

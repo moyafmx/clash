@@ -385,33 +385,8 @@ test('unsupported penalty situations are rejected with the rule that governs the
       adjudicate(action([...events, flag('holding', 'defense'), accept(5, 'spotFoul')]), { elapsedClockSeconds: 6 }),
     /spec Q9/,
   );
-  // 4-8-2 enforces a foul after the last Play of a Period before the next one, but no Play may start at 0:00.
-  assert.throws(
-    () =>
-      adjudicate(
-        action([...events, flag('unnecessaryRoughness', 'defense'), accept(15, 'tackOn')]),
-        {
-          elapsedClockSeconds: 6,
-        },
-        { ...state, clockSecondsRemaining: 6 },
-      ),
-    /last Play of a Period/,
-  );
   const [snap, carry, tackle] = cancel(events);
   assert.ok(snap && carry && tackle);
-  // 4-8-2: an accepted defensive foul on the last down of the half lets the offense extend the Period.
-  assert.throws(
-    () =>
-      adjudicate(
-        action([snap, carry, flag('holding', 'defense'), tackle, accept(5)]),
-        { elapsedClockSeconds: 6 },
-        {
-          ...state,
-          clockSecondsRemaining: 6,
-        },
-      ),
-    /4-8-2/,
-  );
   assert.throws(
     () =>
       adjudicate(
@@ -894,21 +869,77 @@ test('a foul during a score is enforced on the next Play when the score stands (
   );
 });
 
-test('enforcement after a score on the last Play of a Period is not supported yet (NFLRB 4-8-2)', () => {
-  // CLE scores as Q2 expires: no Penalty Play may start at 0:00, so the enforcement cannot be recorded.
-  assert.throws(
-    () =>
-      adjudicate(
-        action([
-          ...run(['snap', 'run', 'touchdown'], { eventYards: { 1: 20 } }),
-          flag('unnecessaryRoughness', 'defense'),
-          accept(7, 'tackOn'),
-        ]),
-        { elapsedClockSeconds: 5 },
-        { ...state, yardsToGoal: 20, clockSecondsRemaining: 5 } as InitialState,
-      ),
-    /no Play may start at 0:00/,
+test('defensive and offsetting fouls close the half when the down expires the Clock', () => {
+  const [snap, carry, tackle] = cancel(run());
+  for (const events of [
+    action([snap, carry, flag('holding', 'defense'), tackle, accept(5)]),
+    action([snap, flag('holding', 'offense'), carry, flag('holding', 'defense'), tackle, offsetting]),
+  ]) {
+    const result = adjudicate(events, { elapsedClockSeconds: 6 }, { ...state, clockSecondsRemaining: 6 });
+    assert.deepEqual(
+      result.plays.map(play => play.playType),
+      ['penalty', 'clock'],
+    );
+    assert.deepEqual(
+      result.events.slice(-2).map(event => event.eventName),
+      ['endOfHalf', 'halftime'],
+    );
+    assert.equal(result.resultingState.period, 'Q3');
+    assert.equal(result.nextPlaySetups?.get('kickoff')?.yardsToGoal, 35);
+    validate(result);
+  }
+});
+
+test('a standing rush at 0:00 carries its result across the quarter without tack-on yards', () => {
+  const events = run();
+  const initial = { ...state, period: 'Q3' as const, clockSecondsRemaining: 6 };
+  const clean = adjudicate(events, { elapsedClockSeconds: 6 }, initial);
+  const result = adjudicate(
+    action([...events, flag('unnecessaryRoughness', 'defense'), accept(15, 'tackOn')]),
+    { elapsedClockSeconds: 6 },
+    initial,
   );
+  assert.deepEqual(
+    result.plays.map(play => play.playType),
+    ['rush', 'clock'],
+  );
+  assert.deepEqual(result.resultingState, clean.resultingState);
+  assert.equal(result.resultingState.period, 'Q4');
+  validate(result);
+});
+
+test('a field goal at 0:00 keeps the points and the standard kickoff spot in the next quarter', () => {
+  const events = makePlayCase('fieldGoal', ['snap', 'fieldGoalKick', 'fieldGoalGood']).events;
+  const result = adjudicate(
+    action([...events, flag('unnecessaryRoughness', 'defense'), accept(-15, 'tackOn', away)]),
+    { startingPlayType: 'fieldGoal', elapsedClockSeconds: 5 },
+    { ...state, period: 'Q3', clockSecondsRemaining: 5, yardsToGoal: 20 },
+  );
+  assert.deepEqual(
+    result.plays.map(play => play.playType),
+    ['fieldGoal', 'clock'],
+  );
+  assert.equal(result.resultingState.homeScore, 3);
+  assert.equal(result.resultingState.period, 'Q4');
+  assert.equal(result.nextPlaySetups?.get('kickoff')?.yardsToGoal, 35);
+  validate(result);
+});
+
+test('a touchdown at 0:00 keeps its required attempt at the standard spots', () => {
+  const events = run(['snap', 'run', 'touchdown'], { eventYards: { 1: 20 } });
+  const result = adjudicate(
+    action([...events, flag('unnecessaryRoughness', 'defense'), accept(7, 'tackOn')]),
+    { elapsedClockSeconds: 5 },
+    { ...state, clockSecondsRemaining: 5, yardsToGoal: 20 },
+  );
+  assert.deepEqual(
+    result.plays.map(play => play.playType),
+    ['rush'],
+  );
+  assert.equal(result.resultingState.homeScore, 6);
+  assert.equal(result.resultingState.clockSecondsRemaining, 0);
+  assert.deepEqual(spots(result), { extraPoint: 15, twoPointConversion: 2 });
+  validate(result);
 });
 
 test('a replayed free kick is enforced from the previous spot, never the spot of the foul (NFLRB 14-5-2)', () => {

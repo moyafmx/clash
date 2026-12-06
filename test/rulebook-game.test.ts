@@ -185,7 +185,7 @@ const numbered = (events: readonly Event[]) =>
     }),
   );
 
-function playRegulationGame(options: { halftimeTimeout?: true } = {}) {
+function playRegulationGame(options: { halftimeTimeout?: true; boundaryFouls?: true } = {}) {
   const game = new Recorder();
   const rush = (team: string, yards = 8) =>
     forTeam(makePlayCase('rush', ['snap', 'run', 'tackleInbounds'], { eventYards: { 1: yards } }).events, team);
@@ -219,7 +219,12 @@ function playRegulationGame(options: { halftimeTimeout?: true } = {}) {
     ],
   );
   assert.deepEqual([game.next.possessionTeamId, game.next.down, game.next.clockRunStopStatus], [away, 1, 'stopped']);
-  const q1End = game.play('rush', rush(away), 'rest');
+  const q1Run = rush(away);
+  const q1End = game.play(
+    'rush',
+    options.boundaryFouls ? numbered([...q1Run, ...accepted(q1Run[2], 'unnecessaryRoughness', 15, away)]) : q1Run,
+    'rest',
+  );
   assert.equal(q1End.events.at(-1)?.eventName, 'endOfQuarter');
   assert.deepEqual(q1End.endingClock, { period: 'Q1', clockSecondsRemaining: 0, clockRunStopStatus: 'expired' });
   // NE's 8-yard run carries into Q2 as second and 2.
@@ -250,7 +255,19 @@ function playRegulationGame(options: { halftimeTimeout?: true } = {}) {
     6,
     'kickoff',
   );
-  const half = game.play('rush', rush(home, 10), 'rest');
+  const lastRush = rush(home, 10);
+  const [flag, acceptance] = accepted(lastRush[2], 'holding', 5, home);
+  const half = game.play(
+    'rush',
+    options.boundaryFouls
+      ? numbered([
+          ...lastRush.map(event => parseEvent({ ...event, isRecorded: false })),
+          flag,
+          parseEvent({ ...acceptance, eventDetails: 'scrimmage' }),
+        ])
+      : lastRush,
+    'rest',
+  );
   assert.equal(half.events.at(-1)?.eventName, 'halftime');
   // CLE received the opening Kickoff, so CLE kicks to start the second half.
   assert.deepEqual([game.next.period, game.next.possessionTeamId, game.next.homeTimeouts], ['Q3', away, 3]);
@@ -297,6 +314,12 @@ function playRegulationGame(options: { halftimeTimeout?: true } = {}) {
 
 test('a regulation Game recorded through the Rulebook passes complete-Game validation and DuckDB', async () => {
   const records = playRegulationGame({ halftimeTimeout: true }).finish();
+  checkGameRecords(records);
+  await checkStatsRoundTrip(records);
+});
+
+test('a complete Game records boundary fouls without carrying enforcement into the next Period', async () => {
+  const records = playRegulationGame({ boundaryFouls: true }).finish();
   checkGameRecords(records);
   await checkStatsRoundTrip(records);
 });

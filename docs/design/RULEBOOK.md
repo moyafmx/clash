@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.20        | Draft  | 2026/12/05   |
+| 0.21        | Draft  | 2026/12/05   |
 
 ## Service contract
 
@@ -116,14 +116,15 @@ A replayed free kick is enforced from the previous spot (14-5-2-Item 1, Exceptio
 
 Enforcement uses the signed yards on `penaltyAccepted` once. Those yards already include any half-distance reduction (14-2-1). A result that would cross a goal line is rejected. Outcomes do not link to flags. The accepted flag is the one whose Team the yards penalize; for a spot foul, it is the flag that records the foul spot. When both flags fit, the caller passes `acceptedFlagIndex`. Every enforcement ends with the Clock stopped (4-3-2(e)). A tack-on without a change of possession stays in the Drive. Enforcement after a change of possession, or on a free kick, has no Drive.
 
-The following are rejected until specified:
-- a spot foul that cancels a return touchdown (Clash cancels only tackle and out-of-bounds return endings);
-- the untimed down that extends a Period after an accepted defensive foul or offsetting fouls on its last down (4-8-2).
+When a Down expires the Clock, Clash closes the Period even after an accepted defensive foul or offsetting fouls. A required extra point or two-point conversion still comes before closure. If the action stands at 0:00, Clash drops separate enforcement and preserves the action's result. The next Period starts without that enforcement, and any required extra point or two-point conversion uses its standard spot.
+
+Clash rejects spot fouls that cancel a return touchdown. Only tackle and out-of-bounds return endings can be cancelled.
 
 ## Appendix: Revision History
 
 | Version | Date       | Summary of Changes                |
 | ------- | ---------- | --------------------------------- |
+| 0.21 | 2026/12/05 | Close Periods after fouls at 0:00 and drop separate enforcement at expiry. |
 | 0.20 | 2026/12/05 | Record standalone Clock Plays and expose explicit Clock transitions. |
 | 0.19    | 2026/12/05 | Adjudicate fouls during an extra point or two-point conversion (11-3-3) and enforcement after a score (14-2-3); reject a `spotFoul` re-kick (14-5-2). |
 | 0.18    | 2026/12/05 | Restart the Clock on the ready signal after a runner goes out of bounds outside the late windows (4-3-2(a)). |
