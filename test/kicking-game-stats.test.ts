@@ -12,7 +12,7 @@ import {
   buildTwoFieldGoalFixture,
 } from './support/game-fixtures.ts';
 import { caseGame } from './support/play-cases.ts';
-import { checkStatsRoundTrip, checkStatsRoundTrips, type RoundTripCase } from './support/stored-game.ts';
+import { checkStatsRoundTrips, type RoundTripCase } from './support/stored-game.ts';
 
 test('a made field goal uses recorded kick distance for its band and longest', () => {
   const fixture = buildPlayTypeGameFixture({
@@ -189,7 +189,7 @@ dbTest('longest made field goal is the maximum across the Game and survives rows
     fgMade30To39: 1,
     fgLong: 47,
   });
-  await checkStatsRoundTrip(fixture);
+  await checkStatsRoundTrips([fixture]);
   const row = teamGameStatsToRow(stats.teams[0]);
   const restored = parseTeamGameStatsRow(JSON.parse(JSON.stringify(row)));
   assert.equal(restored.fgLong, 47);
@@ -215,5 +215,5 @@ dbTest('cancelled punt action contributes no kicking or return metrics', async (
   const fixture = buildCancelledPuntFixture();
   for (const team of calculateGameStats(fixture).teams)
     assert.partialDeepStrictEqual(team, { punts: 0, puntYards: 0, puntLong: 0, puntReturns: 0, puntsInside20: 0 });
-  await checkStatsRoundTrip(fixture);
+  await checkStatsRoundTrips([fixture]);
 });

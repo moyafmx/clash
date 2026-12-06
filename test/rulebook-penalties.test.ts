@@ -9,7 +9,7 @@ import { createRulebook, type RulebookResult } from '../src/rulebook.ts';
 import { dbTest } from './support/db-test.ts';
 import { buildKickoffTouchbackFixture, buildUntimedConversionFixture } from './support/game-fixtures.ts';
 import { caseGame, casePlayers, makePlayCase } from './support/play-cases.ts';
-import { checkStatsRoundTrip, withStoredGame } from './support/stored-game.ts';
+import { checkStatsRoundTrips, type RoundTripCase, withStoredGame } from './support/stored-game.ts';
 
 const home = caseGame.homeTeamId;
 const away = caseGame.awayTeamId;
@@ -807,6 +807,7 @@ test('a cancelled attempt at 0:00 scores zero and ends the half', () => {
 });
 
 dbTest('cancelled attempts at 0:00 can complete a Game and round-trip through DuckDB', async () => {
+  const roundTrips: RoundTripCase[] = [];
   for (const kind of ['extraPoint', 'twoPointConversion'] as const) {
     const fixture = buildUntimedConversionFixture({ conversion: kind, period: 'Q4' });
     const [beforeTouchdown, beforeAttempt] = fixture.states.map(state => parseGameState({ ...state, awayScore: 7 }));
@@ -828,7 +829,7 @@ dbTest('cancelled attempts at 0:00 can complete a Game and round-trip through Du
     const [penaltyPlay, clock] = result.plays;
     assert.equal(penaltyPlay.playType, 'penalty');
     assert.equal(clock.playType, 'clock');
-    await checkStatsRoundTrip({
+    roundTrips.push({
       ...fixture,
       outcomes: undefined,
       finalSituation: result.resultingState,
@@ -842,6 +843,7 @@ dbTest('cancelled attempts at 0:00 can complete a Game and round-trip through Du
       ],
     });
   }
+  await checkStatsRoundTrips(roundTrips);
 });
 
 test('a foul during a good extra point is enforced on the Kickoff (NFLRB 11-3-3-Item 4)', () => {

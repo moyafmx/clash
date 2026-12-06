@@ -3,7 +3,12 @@ import { test } from 'node:test';
 import { parseEvent, parseGame } from '../src/football-entities.ts';
 import { eventToRow, parseEventRow } from '../src/rows.ts';
 import { dbTest } from './support/db-test.ts';
-import { insertUncheckedGame, withTestDatabase } from './support/stored-game.ts';
+import {
+  insertUncheckedGame,
+  insertUncheckedRow,
+  insertUncheckedRows,
+  withTestDatabase,
+} from './support/stored-game.ts';
 
 const input = {
   leagueId: 'TEST',
@@ -129,13 +134,6 @@ dbTest('DuckDB stores explicit penalty metadata and rejects mismatched qualifier
       "INSERT INTO fact_plays VALUES ('gm0001','TEST','TEST',1,1,1,'penalty',0,'stopped','CLE',NULL,NULL,NULL,-10)",
     );
     const row = eventToRow(parseEvent(input));
-    const insert = async (value: Record<string, string | number | boolean | null>) =>
-      connection.run(
-        `INSERT INTO fact_events (${Object.keys(value).join(',')}) VALUES (${Object.keys(value)
-          .map(() => '?')
-          .join(',')})`,
-        Object.values(value),
-      );
     for (const patch of [
       { event_details: null },
       { event_details: 'holding' },
@@ -143,8 +141,8 @@ dbTest('DuckDB stores explicit penalty metadata and rejects mismatched qualifier
       { event_yards: null },
       { event_name: 'penaltyDeclined', event_details: null },
     ])
-      await assert.rejects(insert({ ...row, ...patch }), /Constraint Error/);
-    await insert({ ...row });
+      await assert.rejects(insertUncheckedRow(connection, 'fact_events', { ...row, ...patch }), /Constraint Error/);
+    await insertUncheckedRow(connection, 'fact_events', { ...row });
     const stored = (await connection.runAndReadAll('SELECT * FROM fact_events')).getRowObjectsJson()[0];
     assert.deepEqual(parseEventRow(stored), parseEvent(input));
   });
@@ -188,13 +186,6 @@ dbTest('DuckDB distinguishes unnamed Team fouls from named Player fouls', async 
   const { parsePlayer, ratingKeys } = await import('../src/football-entities.ts');
   const { playerToRow } = await import('../src/rows.ts');
   await withTestDatabase(async connection => {
-    const insert = async (table: string, value: Record<string, string | number | boolean | null>) =>
-      connection.run(
-        `INSERT INTO ${table} (${Object.keys(value).join(',')}) VALUES (${Object.keys(value)
-          .map(() => '?')
-          .join(',')})`,
-        Object.values(value),
-      );
     await insertUncheckedGame(
       connection,
       parseGame({
@@ -207,11 +198,11 @@ dbTest('DuckDB distinguishes unnamed Team fouls from named Player fouls', async 
         awayTeamId: 'NE',
       }),
     );
-    for (const [playerId, teamId] of [
+    const players = [
       ['pl1000', 'CLE'],
       ['pl1001', 'NE'],
-    ]) {
-      const player = parsePlayer({
+    ].map(([playerId, teamId]) =>
+      parsePlayer({
         seasonId: 'TEST',
         playerId,
         teamId,
@@ -222,9 +213,13 @@ dbTest('DuckDB distinguishes unnamed Team fouls from named Player fouls', async 
         detailedPosition: 'QB',
         playerUnit: 'offense',
         baseRatings: Object.fromEntries(ratingKeys.map(key => [key, 50])),
-      });
-      await insert('dim_players', { ...playerToRow(player) });
-    }
+      }),
+    );
+    await insertUncheckedRows(
+      connection,
+      'dim_players',
+      players.map(player => ({ ...playerToRow(player) })),
+    );
     await connection.run(
       "INSERT INTO fact_plays VALUES ('gm0001','TEST','TEST',1,1,1,'penalty',0,'stopped','CLE',NULL,NULL,NULL,-10)",
     );
@@ -240,18 +235,18 @@ dbTest('DuckDB distinguishes unnamed Team fouls from named Player fouls', async 
       { main_player_id: null, related_player_id: 'pl1000', related_player_team_id: 'CLE' },
       { event_details: 'defensiveTooManyMenOnField' },
     ])
-      await assert.rejects(insert('fact_events', { ...flag, ...patch }), /Constraint Error/);
-    await insert('fact_events', { ...flag });
+      await assert.rejects(insertUncheckedRow(connection, 'fact_events', { ...flag, ...patch }), /Constraint Error/);
+    await insertUncheckedRow(connection, 'fact_events', { ...flag });
     // Spec Q9: a flag may store the foul spot; batch validation decides when it is required.
-    await insert('fact_events', { ...flag, event_id: 9, event_order: 9, event_yards: 5 });
-    await insert('fact_events', {
+    await insertUncheckedRow(connection, 'fact_events', { ...flag, event_id: 9, event_order: 9, event_yards: 5 });
+    await insertUncheckedRow(connection, 'fact_events', {
       ...flag,
       event_id: 2,
       event_order: 2,
       event_details: 'defensiveTooManyMenOnField',
       main_player_id: null,
     });
-    await insert('fact_events', {
+    await insertUncheckedRow(connection, 'fact_events', {
       ...flag,
       event_id: 3,
       event_order: 3,

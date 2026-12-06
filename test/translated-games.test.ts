@@ -23,7 +23,7 @@ import {
 import { dbTest } from './support/db-test.ts';
 import { buildPlayTypeGameFixture } from './support/game-fixtures.ts';
 import { caseGame, casePlayers } from './support/play-cases.ts';
-import { insertUncheckedRow, withTestDatabase } from './support/stored-game.ts';
+import { insertUncheckedRow, insertUncheckedRows, withTestDatabase } from './support/stored-game.ts';
 
 dbTest('translated Game files load with their Game Stats and pass the database checks', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'clash-translated-'));
@@ -44,7 +44,11 @@ dbTest('translated Game files load with their Game Stats and pass the database c
       await db.run('INSERT INTO dim_seasons VALUES (?)', [caseGame.seasonId]);
       await db.run('INSERT INTO dim_leagues VALUES (?, ?)', [caseGame.leagueId, caseGame.seasonId]);
       await insertUncheckedRow(db, 'dim_scheduled_games', { ...scheduledGameToRow(caseGame) });
-      for (const p of casePlayers) await insertUncheckedRow(db, 'dim_players', { ...playerToRow(p) });
+      await insertUncheckedRows(
+        db,
+        'dim_players',
+        casePlayers.map(p => ({ ...playerToRow(p) })),
+      );
 
       assert.equal(await loadTranslatedGames(db, directory), 1);
       const count = async (table: string) =>

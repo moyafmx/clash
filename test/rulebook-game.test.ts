@@ -13,7 +13,7 @@ import { calculateGameStats } from '../src/game-stats.ts';
 import { createRulebook, type RulebookResult } from '../src/rulebook.ts';
 import { dbTest } from './support/db-test.ts';
 import { caseGame, casePlayers, makePlayCase } from './support/play-cases.ts';
-import { checkStatsRoundTrip } from './support/stored-game.ts';
+import { checkStatsRoundTrips } from './support/stored-game.ts';
 
 const home = caseGame.homeTeamId;
 const away = caseGame.awayTeamId;
@@ -351,13 +351,13 @@ function playRegulationGame(options: { halftimeTimeout?: true; boundaryFouls?: t
 dbTest('a regulation Game recorded through the Rulebook passes complete-Game validation and DuckDB', async () => {
   const records = playRegulationGame({ halftimeTimeout: true }).finish();
   checkGameRecords(records);
-  await checkStatsRoundTrip(records);
+  await checkStatsRoundTrips([records]);
 });
 
 dbTest('a complete Game records boundary fouls without carrying enforcement into the next Period', async () => {
   const records = playRegulationGame({ boundaryFouls: true }).finish();
   checkGameRecords(records);
-  await checkStatsRoundTrip(records);
+  await checkStatsRoundTrips([records]);
 });
 
 test('ordinary Plays cannot change stored timeout balances', () => {
@@ -437,7 +437,7 @@ dbTest('both Teams can score in overtime before the next touchdown wins without 
     win.events.slice(-2).map(event => event.eventName),
     ['endOfOvertime', 'endOfGame'],
   );
-  await checkStatsRoundTrip(game.finish());
+  await checkStatsRoundTrips([game.finish()]);
 });
 
 dbTest('the opening touchdown offers an attempt and the answering interception finishes its return', async () => {
@@ -484,7 +484,7 @@ dbTest('the opening touchdown offers an attempt and the answering interception f
     ['interceptionReturn', 'tackleInbounds', 'endOfOvertime', 'endOfGame'],
   );
   assert.deepEqual([game.next.homeScore, game.next.awayScore, game.next.clockSecondsRemaining], [7, 0, 580]);
-  await checkStatsRoundTrip(game.finish());
+  await checkStatsRoundTrips([game.finish()]);
 });
 
 dbTest('an answering touchdown that ties overtime keeps the deciding extra point', async () => {
@@ -508,7 +508,7 @@ dbTest('an answering touchdown that ties overtime keeps the deciding extra point
   );
   assert.deepEqual([game.next.homeScore, game.next.awayScore], [6, 7]);
   assert.equal(win.events.at(-1)?.eventName, 'endOfGame');
-  await checkStatsRoundTrip(game.finish());
+  await checkStatsRoundTrips([game.finish()]);
 });
 
 dbTest('a safety by the kicking Team ends overtime on the receiving Team’s initial possession', async () => {
@@ -523,7 +523,7 @@ dbTest('a safety by the kicking Team ends overtime on the receiving Team’s ini
     win.events.slice(-2).map(event => event.eventName),
     ['endOfOvertime', 'endOfGame'],
   );
-  await checkStatsRoundTrip(game.finish());
+  await checkStatsRoundTrips([game.finish()]);
 });
 
 dbTest('recovering an onside kick still gives the receiving Team its opportunity', async () => {
@@ -536,7 +536,7 @@ dbTest('recovering an onside kick still gives the receiving Team its opportunity
     win.events.slice(-2).map(event => event.eventName),
     ['endOfOvertime', 'endOfGame'],
   );
-  await checkStatsRoundTrip(game.finish());
+  await checkStatsRoundTrips([game.finish()]);
 });
 
 dbTest('a running overtime Clock reaches the warning and can expire between Plays in a tie', async () => {
@@ -547,7 +547,7 @@ dbTest('a running overtime Clock reaches the warning and can expire between Play
   game.play('rush', rush, 5);
   game.expireOvertime();
   assert.deepEqual([game.next.homeScore, game.next.awayScore, game.next.clockSecondsRemaining], [0, 0, 0]);
-  await checkStatsRoundTrip(game.finish());
+  await checkStatsRoundTrips([game.finish()]);
 });
 
 test('Clock Plays preserve football statistics and time of possession', () => {

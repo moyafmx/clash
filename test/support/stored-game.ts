@@ -27,16 +27,19 @@ export interface StorableGame {
   states: readonly GameState[];
 }
 
-/** Open an in-memory database holding the schema and the real seed Teams, then close it after `run`.
- * One thread each: test files run in parallel, and DuckDB's default of one thread per core oversubscribes the CPU. */
-export async function withTestDatabase(
+/** Open a DuckDB database for a test, then close it after `run`. Tests open DuckDB only here (npm run check:tests):
+ * test files run in parallel, and DuckDB's default of one thread per core oversubscribes the CPU. */
+export async function withDatabase(
+  path: string,
   run: (db: DuckDBConnection, instance: DuckDBInstance) => Promise<void>,
+  { readOnly = false }: { readOnly?: boolean } = {},
 ): Promise<void> {
-  const instance = await DuckDBInstance.create(':memory:', { threads: '1' });
+  const instance = await DuckDBInstance.create(path, {
+    threads: '1',
+    ...(readOnly ? { access_mode: 'READ_ONLY' } : {}),
+  });
   const db = await instance.connect();
   try {
-    await db.run(readFileSync('sql/schema.sql', 'utf8'));
-    await db.run("INSERT INTO dim_teams BY NAME SELECT * FROM read_json_auto('data/teams.json')");
     await run(db, instance);
   } finally {
     db.closeSync();
@@ -44,9 +47,35 @@ export async function withTestDatabase(
   }
 }
 
+/** Open an in-memory database holding only the schema. */
+export function withEmptyDatabase(run: (db: DuckDBConnection, instance: DuckDBInstance) => Promise<void>) {
+  return withDatabase(':memory:', async (db, instance) => {
+    await db.run(readFileSync('sql/schema.sql', 'utf8'));
+    await run(db, instance);
+  });
+}
+
+/** Open an in-memory database holding the schema and the real seed Teams. */
+export function withTestDatabase(run: (db: DuckDBConnection, instance: DuckDBInstance) => Promise<void>) {
+  return withEmptyDatabase(async (db, instance) => {
+    await db.run("INSERT INTO dim_teams BY NAME SELECT * FROM read_json_auto('data/teams.json')");
+    await run(db, instance);
+  });
+}
+
 /** Unchecked: write one row exactly as given. Use only to prove the schema or validation rejects bad data. */
 export async function insertUncheckedRow(db: DuckDBConnection, table: string, row: Record<string, DuckDBValue>) {
   await insertRow(db, 'INSERT', table, row);
+}
+
+/** Unchecked: write rows exactly as given, in one statement per column list. Tests write many rows only this way
+ * (npm run check:tests): one statement per row is the slow part of a store. */
+export async function insertUncheckedRows(
+  db: DuckDBConnection,
+  table: string,
+  rows: readonly Record<string, DuckDBValue>[],
+) {
+  await insertRows(db, 'INSERT', table, rows);
 }
 
 async function insertRow(
@@ -58,7 +87,6 @@ async function insertRow(
   await insertRows(db, verb, table, [row]);
 }
 
-/** Write rows that share one column list in a single statement: one statement per row is the slow part of a store. */
 async function insertRows(
   db: DuckDBConnection,
   verb: 'INSERT' | 'INSERT OR IGNORE',
@@ -150,12 +178,8 @@ export async function calculateStoredGameStats(db: DuckDBConnection): Promise<Ga
 
 export type RoundTripCase = GameRecords & StorableGame;
 
-/** Prove TypeScript and SQL calculate the same stats, and that they store and read back unchanged. */
-export async function checkStatsRoundTrip(fixture: GameRecords & StorableGame) {
-  return (await checkStatsRoundTrips([fixture]))[0];
-}
-
-/** The same proof for many cases at once. Each case becomes its own Game in a shared database, so the slow
+/** Prove TypeScript and SQL calculate the same stats, and that they store and read back unchanged, for every case.
+ * Collect a test's cases and make one call (npm run check:tests). Each case becomes its own Game in a shared database, so the slow
  * stats SQL and database checks run once per batch rather than once per case. A failure names its case's index. */
 export async function checkStatsRoundTrips(fixtures: readonly (GameRecords & StorableGame)[]) {
   // Loaded by path so this module still imports and typechecks where the calculator is removed.

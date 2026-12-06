@@ -10,7 +10,7 @@ import {
   buildUntimedConversionFixture,
   checkClosingGameFixture,
 } from './support/game-fixtures.ts';
-import { insertUncheckedGame, withTestDatabase } from './support/stored-game.ts';
+import { insertUncheckedGame, insertUncheckedRows, withTestDatabase } from './support/stored-game.ts';
 
 test('either conversion at zero follows its expiring touchdown in every Period', () => {
   for (const conversion of ['extraPoint', 'twoPointConversion'] as const) {
@@ -97,19 +97,27 @@ dbTest('DuckDB round trips zero-clock conversions and audits their eligibility i
     for (const period of ['Q1', 'Q2', 'Q3', 'Q4', 'OT'] as const) {
       const fixture = buildUntimedConversionFixture({ conversion, period });
       await withTestDatabase(async db => {
-        async function insert(table: string, row: Record<string, string | number | boolean | null>) {
-          await db.run(
-            `INSERT INTO ${table} (${Object.keys(row).join(',')}) VALUES (${Object.keys(row)
-              .map(() => '?')
-              .join(',')})`,
-            Object.values(row),
-          );
-        }
         await insertUncheckedGame(db, fixture.game);
-        for (const p of fixture.players) await insert('dim_players', { ...playerToRow(p) });
-        for (const p of fixture.plays) await insert('fact_plays', { ...playToRow(p) });
-        for (const s of fixture.states) await insert('fact_game_states', { ...gameStateToRow(s) });
-        for (const e of fixture.events) await insert('fact_events', { ...eventToRow(e) });
+        await insertUncheckedRows(
+          db,
+          'dim_players',
+          fixture.players.map(p => ({ ...playerToRow(p) })),
+        );
+        await insertUncheckedRows(
+          db,
+          'fact_plays',
+          fixture.plays.map(p => ({ ...playToRow(p) })),
+        );
+        await insertUncheckedRows(
+          db,
+          'fact_game_states',
+          fixture.states.map(s => ({ ...gameStateToRow(s) })),
+        );
+        await insertUncheckedRows(
+          db,
+          'fact_events',
+          fixture.events.map(e => ({ ...eventToRow(e) })),
+        );
         await checkStoredDatabase(db, calculateGameStats);
         const rows = (await db.runAndReadAll('SELECT * FROM fact_game_states ORDER BY play_id')).getRowObjectsJson();
         const decoded: unknown[] = JSON.parse(JSON.stringify(rows));
@@ -127,8 +135,16 @@ dbTest('DuckDB round trips zero-clock conversions and audits their eligibility i
         async function replacePlays(values: typeof fixture.plays) {
           await db.run('DELETE FROM fact_events');
           await db.run('DELETE FROM fact_plays');
-          for (const p of values) await insert('fact_plays', { ...playToRow(p) });
-          for (const e of fixture.events) await insert('fact_events', { ...eventToRow(e) });
+          await insertUncheckedRows(
+            db,
+            'fact_plays',
+            values.map(p => ({ ...playToRow(p) })),
+          );
+          await insertUncheckedRows(
+            db,
+            'fact_events',
+            fixture.events.map(e => ({ ...eventToRow(e) })),
+          );
         }
         await replacePlays(fixture.plays.map(p => (p.playId === 2 ? parsePlay({ ...p, playDurationSeconds: 1 }) : p)));
         await assert.rejects(checkStoredDatabase(db, calculateGameStats), /Clock|Conversion/);

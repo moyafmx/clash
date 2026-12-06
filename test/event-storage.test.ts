@@ -3,7 +3,12 @@ import { test } from 'node:test';
 import type { DuckDBConnection } from '@duckdb/node-api';
 import { calculateGameStats } from '../src/game-stats.ts';
 import { checkEvents } from '../src/record-checks.ts';
-import { insertUncheckedGame, withTestDatabase } from './support/stored-game.ts';
+import {
+  insertUncheckedGame,
+  insertUncheckedRow,
+  insertUncheckedRows,
+  withTestDatabase,
+} from './support/stored-game.ts';
 
 async function withDb(run: (connection: DuckDBConnection) => Promise<void>): Promise<void> {
   await withTestDatabase(async connection => {
@@ -58,17 +63,6 @@ const row = {
   event_details: null,
   is_recorded: true,
 };
-async function insert(
-  connection: DuckDBConnection,
-  value: Record<string, string | number | boolean | null>,
-): Promise<void> {
-  await connection.run(
-    `INSERT INTO fact_events (${Object.keys(value).join(',')}) VALUES (${Object.keys(value)
-      .map(() => '?')
-      .join(',')})`,
-    Object.values(value),
-  );
-}
 async function addPlays(connection: DuckDBConnection): Promise<void> {
   await connection.run(
     "INSERT INTO fact_plays VALUES ('gm0001','TEST','TEST',1,1,1,'rush',5,'running','CLE',NULL,NULL,NULL,NULL),('gm0001','TEST','TEST',2,1,2,'rush',5,'running','CLE',NULL,NULL,NULL,NULL),('gm0002','TEST','TEST',1,1,1,'rush',5,'running','CLE',NULL,NULL,NULL,NULL)",
@@ -83,7 +77,7 @@ dbTest('SQL stores ordered Events with independent identities scoped to their Pl
       { ...row, play_id: 2 },
       { ...row, game_id: 'gm0002' },
     ];
-    for (const value of values) await insert(connection, value);
+    await insertUncheckedRows(connection, 'fact_events', values);
     const actual = (
       await connection.runAndReadAll('SELECT * FROM fact_events ORDER BY game_id,play_id,event_order')
     ).getRowObjectsJson();
@@ -96,7 +90,7 @@ dbTest('SQL stores ordered Events with independent identities scoped to their Pl
       { ...row, play_id: 3 },
       { ...row, game_id: 'gm0003' },
     ])
-      await assert.rejects(insert(connection, bad), /Constraint Error/);
+      await assert.rejects(insertUncheckedRow(connection, 'fact_events', bad), /Constraint Error/);
   });
 });
 dbTest('SQL enforces nonnull fields, positive numbers, full camelCase names, and name length', async () => {
@@ -119,9 +113,14 @@ dbTest('SQL enforces nonnull fields, positive numbers, full camelCase names, and
         event_name => ({ event_name }),
       ),
     ])
-      await assert.rejects(insert(connection, { ...row, ...patch }), /Constraint Error/);
-    await insert(connection, { ...row, event_name: 'a' });
-    await insert(connection, { ...row, event_id: 2147483647, event_order: 2, event_name: 'a'.repeat(60) });
+      await assert.rejects(insertUncheckedRow(connection, 'fact_events', { ...row, ...patch }), /Constraint Error/);
+    await insertUncheckedRow(connection, 'fact_events', { ...row, event_name: 'a' });
+    await insertUncheckedRow(connection, 'fact_events', {
+      ...row,
+      event_id: 2147483647,
+      event_order: 2,
+      event_name: 'a'.repeat(60),
+    });
     assert.equal(
       (await connection.runAndReadAll('SELECT count(*) AS count FROM fact_events')).getRowObjectsJson()[0].count,
       '2',
@@ -136,14 +135,14 @@ dbTest('SQL batch audit detects empty Plays and order gaps without confusing Eve
     await addPlays(connection);
     await assert.rejects(checkStoredEvents(connection), /gm0001.*1.*missing_events/);
     await assert.rejects(checkStoredDatabase(connection, calculateGameStats), /missing_initial_game_state/);
-    await insert(connection, row);
-    await insert(connection, { ...row, play_id: 2 });
+    await insertUncheckedRow(connection, 'fact_events', row);
+    await insertUncheckedRow(connection, 'fact_events', { ...row, play_id: 2 });
     await assert.rejects(checkStoredEvents(connection), /gm0002.*1.*missing_events/);
-    await insert(connection, { ...row, game_id: 'gm0002', event_order: 2 });
+    await insertUncheckedRow(connection, 'fact_events', { ...row, game_id: 'gm0002', event_order: 2 });
     await assert.rejects(checkStoredEvents(connection), /nonconsecutive_event_order/);
     await connection.run("UPDATE fact_events SET event_order=1 WHERE game_id='gm0002'");
     await checkStoredEvents(connection);
-    await insert(connection, { ...row, event_id: 3, event_order: 3 });
+    await insertUncheckedRow(connection, 'fact_events', { ...row, event_id: 3, event_order: 3 });
     await assert.rejects(checkStoredEvents(connection), /nonconsecutive_event_order/);
     await connection.run("UPDATE fact_events SET event_order=2 WHERE game_id='gm0001' AND play_id=1 AND event_id=3");
     await connection.run(
@@ -166,7 +165,11 @@ dbTest('Event fields survive TypeScript, real DuckDB, and flat JSON in Event ord
   assert.deepEqual(events.map(eventToRow), values);
   await withDb(async connection => {
     await addPlays(connection);
-    for (const event of events) await insert(connection, { ...eventToRow(event) });
+    await insertUncheckedRows(
+      connection,
+      'fact_events',
+      events.map(event => ({ ...eventToRow(event) })),
+    );
     await checkStoredEvents(connection);
     const stored = (
       await connection.runAndReadAll('SELECT * FROM fact_events ORDER BY game_id,play_id,event_order')

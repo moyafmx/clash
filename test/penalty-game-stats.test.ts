@@ -9,7 +9,7 @@ import {
   checkClosingGameFixture,
 } from './support/game-fixtures.ts';
 import { buildDeclinedPenaltyFixture, buildPenaltyAttributionFixture } from './support/penalty-stat-fixtures.ts';
-import { checkStatsRoundTrip } from './support/stored-game.ts';
+import { checkStatsRoundTrips } from './support/stored-game.ts';
 
 /** The fouler's only recorded involvement is the accepted foul. */
 function assertFoulOnlyParticipation(stats: ReturnType<typeof calculateGameStats>, playerId: string) {
@@ -31,7 +31,7 @@ dbTest('accepted named penalties count for the fouler Team and mark the fouler a
   assert.partialDeepStrictEqual(stats.teams[0], { teamId: 'CLE', penalties: 1, penaltyYards: 10 });
   assert.partialDeepStrictEqual(stats.teams[1], { penalties: 0, penaltyYards: 0 });
   assertFoulOnlyParticipation(stats, 'pl1002');
-  await checkStatsRoundTrip(fixture);
+  await checkStatsRoundTrips([fixture]);
 });
 
 for (const defense of [false, true]) {
@@ -42,7 +42,7 @@ for (const defense of [false, true]) {
       stats.teams.find(team => team.teamId === (defense ? 'NE' : 'CLE')),
       { penalties: 1, penaltyYards: 10 },
     );
-    await checkStatsRoundTrip(fixture);
+    await checkStatsRoundTrips([fixture]);
   });
 }
 
@@ -54,20 +54,20 @@ dbTest('Related Player defensive penalties count for the defending Team', async 
     { penalties: 1, penaltyYards: 10 },
   );
   assertFoulOnlyParticipation(stats, 'pl1106');
-  await checkStatsRoundTrip(fixture);
+  await checkStatsRoundTrips([fixture]);
 });
 
 dbTest('zero-yard accepted enforcement still counts a penalty', async () => {
   const fixture = buildPenaltyAttributionFixture({ yards: 0 });
   assert.partialDeepStrictEqual(calculateGameStats(fixture).teams[0], { penalties: 1, penaltyYards: 0 });
-  await checkStatsRoundTrip(fixture);
+  await checkStatsRoundTrips([fixture]);
 });
 
 dbTest('offsetting fouls count neither penalties nor enforcement yards', async () => {
   const fixture = buildPenaltyGameFixture({ offset: true });
   for (const team of calculateGameStats(fixture).teams)
     assert.partialDeepStrictEqual(team, { penalties: 0, penaltyYards: 0 });
-  await checkStatsRoundTrip(fixture);
+  await checkStatsRoundTrips([fixture]);
 });
 
 dbTest('separate enforcement counts the foul from the preceding action', async () => {
@@ -78,13 +78,13 @@ dbTest('separate enforcement counts the foul from the preceding action', async (
     { penalties: 1, penaltyYards: 5 },
   );
   assertFoulOnlyParticipation(stats, 'pl1102');
-  await checkStatsRoundTrip(fixture);
+  await checkStatsRoundTrips([fixture]);
 });
 
 dbTest('ambiguous same-Team flags count one penalty', async () => {
   const fixture = buildPenaltyAttributionFixture({ duplicateFlag: true });
   assert.partialDeepStrictEqual(calculateGameStats(fixture).teams[0], { penalties: 1, penaltyYards: 10 });
-  await checkStatsRoundTrip(fixture);
+  await checkStatsRoundTrips([fixture]);
 });
 
 dbTest('declined flags preserve action statistics and add no penalty credit', async () => {
@@ -94,7 +94,7 @@ dbTest('declined flags preserve action statistics and add no penalty credit', as
     penaltyYards: 0,
     rushYards: 8,
   });
-  await checkStatsRoundTrip(fixture);
+  await checkStatsRoundTrips([fixture]);
 });
 
 dbTest('accepted enforcement during an extra-point action still counts the foul', async () => {
@@ -129,5 +129,5 @@ dbTest('accepted enforcement during an extra-point action still counts the foul'
   ];
   checkClosingGameFixture(fixture);
   assert.partialDeepStrictEqual(calculateGameStats(fixture).teams[0], { penalties: 1, penaltyYards: 5, xpMade: 1 });
-  await checkStatsRoundTrip(fixture);
+  await checkStatsRoundTrips([fixture]);
 });

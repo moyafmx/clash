@@ -2,7 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { DuckDBConnection } from '@duckdb/node-api';
 import { checkPlays } from '../src/record-checks.ts';
-import { insertUncheckedGame, withTestDatabase } from './support/stored-game.ts';
+import {
+  insertUncheckedGame,
+  insertUncheckedRow,
+  insertUncheckedRows,
+  withTestDatabase,
+} from './support/stored-game.ts';
 
 async function withDb(run: (connection: DuckDBConnection) => Promise<void>): Promise<void> {
   await withTestDatabase(async connection => {
@@ -54,25 +59,14 @@ const row = {
   play_duration_seconds: 0,
   clock_run_stop_after_play: 'stopped',
 };
-async function insert(
-  connection: DuckDBConnection,
-  value: Record<string, string | number | boolean | null>,
-): Promise<void> {
-  await connection.run(
-    `INSERT INTO fact_plays (${Object.keys(value).join(', ')}) VALUES (${Object.keys(value)
-      .map(() => '?')
-      .join(', ')})`,
-    Object.values(value),
-  );
-}
 dbTest('SQL stores Plays and enforces composite identity, order, references, and ranges', async () => {
   await withDb(async connection => {
-    await insert(connection, row);
+    await insertUncheckedRow(connection, 'fact_plays', row);
     assert.deepEqual((await connection.runAndReadAll('SELECT * FROM fact_plays')).getRowObjectsJson(), [row]);
-    await insert(connection, { ...row, game_id: 'gm0002' });
-    await insert(connection, { ...row, play_id: 2, drive_number: 2 });
+    await insertUncheckedRow(connection, 'fact_plays', { ...row, game_id: 'gm0002' });
+    await insertUncheckedRow(connection, 'fact_plays', { ...row, play_id: 2, drive_number: 2 });
     for (const bad of [row, { ...row, play_id: 3 }, { ...row, game_id: 'gm0003' }])
-      await assert.rejects(insert(connection, bad), /Constraint Error/);
+      await assert.rejects(insertUncheckedRow(connection, 'fact_plays', bad), /Constraint Error/);
   });
   for (const bad of [
     { play_id: 0 },
@@ -86,7 +80,9 @@ dbTest('SQL stores Plays and enforces composite identity, order, references, and
       .filter(key => !['main_player_id', 'related_player_id', 'related_player_team_id', 'yard_gain'].includes(key))
       .map(key => ({ [key]: null })),
   ])
-    await withDb(connection => assert.rejects(insert(connection, { ...row, ...bad }), /Constraint Error/));
+    await withDb(connection =>
+      assert.rejects(insertUncheckedRow(connection, 'fact_plays', { ...row, ...bad }), /Constraint Error/),
+    );
 });
 
 dbTest('all valid Play Type and Clock combinations survive TypeScript, DuckDB, and JSON', async () => {
@@ -159,7 +155,11 @@ dbTest('all valid Play Type and Clock combinations survive TypeScript, DuckDB, a
       }));
       checkPlays({ plays: sequence, contexts });
       await withDb(async connection => {
-        for (const item of sequence) await insert(connection, { ...playToRow(item) });
+        await insertUncheckedRows(
+          connection,
+          'fact_plays',
+          sequence.map(item => ({ ...playToRow(item) })),
+        );
         const stored = (
           await connection.runAndReadAll('SELECT * FROM fact_plays ORDER BY play_id')
         ).getRowObjectsJson();

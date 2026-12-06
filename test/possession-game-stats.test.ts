@@ -15,14 +15,14 @@ import {
   buildRunningPeriodExpiryFixture,
   buildTurnoverGapFixture,
 } from './support/possession-stat-fixtures.ts';
-import { checkStatsRoundTrip, checkStatsRoundTrips, type RoundTripCase } from './support/stored-game.ts';
+import { checkStatsRoundTrips, type RoundTripCase } from './support/stored-game.ts';
 
 dbTest('Drives use their first field position and kick time belongs to receiving Teams', async () => {
   const fixture = buildClosingGameFixture();
   const stats = calculateGameStats(fixture);
   for (const team of stats.teams)
     assert.partialDeepStrictEqual(team, { drives: 1, driveStartYards: 20, timeOfPossession: 15 });
-  await checkStatsRoundTrip(fixture);
+  await checkStatsRoundTrips([fixture]);
 });
 
 dbTest('possession includes running gaps and cancelled elapsed action, without copied continuation time', async () => {
@@ -81,7 +81,7 @@ dbTest('successful onside kick time belongs to the receiving Team despite recove
     stats.teams.find(team => team.teamId === 'NE'),
     { timeOfPossession: 30, drives: 0 },
   );
-  await checkStatsRoundTrip(fixture);
+  await checkStatsRoundTrips([fixture]);
 });
 
 dbTest(

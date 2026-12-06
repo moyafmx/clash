@@ -8,7 +8,7 @@ import {
   checkClosingGameFixture,
 } from './support/game-fixtures.ts';
 import { caseGame } from './support/play-cases.ts';
-import { checkStatsRoundTrip, checkStatsRoundTrips, type RoundTripCase } from './support/stored-game.ts';
+import { checkStatsRoundTrips, type RoundTripCase } from './support/stored-game.ts';
 
 dbTest('solo and assisted tackles credit the named defenders and reconcile Team totals', async () => {
   const roundTrips: RoundTripCase[] = [];
@@ -85,7 +85,7 @@ dbTest('sack fumbles synthesize the sacker tackle while recovery movement cannot
     tacklesForLoss: 1,
     forcedFumbles: 0,
   });
-  await checkStatsRoundTrip(fixture);
+  await checkStatsRoundTrips([fixture]);
 });
 
 dbTest('playerless recovery endings do not invent a tackle and recoveries belong to the recovering Team', async () => {
@@ -97,7 +97,7 @@ dbTest('playerless recovery endings do not invent a tackle and recoveries belong
   const stats = calculateGameStats(fixture);
   assert.partialDeepStrictEqual(stats.teams[0], { fumbleRecoveries: 1 });
   assert.partialDeepStrictEqual(stats.teams[1], { tacklesSolo: 0, forcedFumbles: 0 });
-  await checkStatsRoundTrip(fixture);
+  await checkStatsRoundTrips([fixture]);
 });
 
 dbTest('assisted safety credits only the final tackler with the safety', async () => {
@@ -117,7 +117,7 @@ dbTest('assisted safety credits only the final tackler with the safety', async (
     { safeties: 0, tacklesAssisted: 1 },
   );
   assert.partialDeepStrictEqual(stats.teams[1], { safeties: 1 });
-  await checkStatsRoundTrip(fixture);
+  await checkStatsRoundTrips([fixture]);
 });
 
 dbTest('interceptions count separately from the existing interception return metrics', async () => {
@@ -132,7 +132,7 @@ dbTest('interceptions count separately from the existing interception return met
     { interceptions: 1, interceptionReturnYards: 20 },
   );
   assert.partialDeepStrictEqual(stats.teams[1], { interceptions: 1 });
-  await checkStatsRoundTrip(fixture);
+  await checkStatsRoundTrips([fixture]);
 });
 
 dbTest('named fumble forcer and opponent recovery receive independent defensive credits', async () => {
@@ -157,7 +157,7 @@ dbTest('named fumble forcer and opponent recovery receive independent defensive 
     { fumbleRecoveries: 1 },
   );
   assert.partialDeepStrictEqual(stats.teams[1], { forcedFumbles: 1, fumbleRecoveries: 1 });
-  await checkStatsRoundTrip(fixture);
+  await checkStatsRoundTrips([fixture]);
 });
 
 dbTest('cancelled interceptions cannot create defensive credits', async () => {
@@ -167,7 +167,7 @@ dbTest('cancelled interceptions cannot create defensive credits', async () => {
     stats.teams.reduce((sum, team) => sum + team.interceptions, 0),
     0,
   );
-  await checkStatsRoundTrip(fixture);
+  await checkStatsRoundTrips([fixture]);
 });
 
 dbTest('conversion tackles and interceptions are excluded from defensive production', async () => {

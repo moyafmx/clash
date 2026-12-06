@@ -22,9 +22,9 @@ import {
 } from './support/game-fixtures.ts';
 import { caseGame } from './support/play-cases.ts';
 import {
-  checkStatsRoundTrip,
   checkStatsRoundTrips,
   insertUncheckedRow,
+  insertUncheckedRows,
   type RoundTripCase,
   withStoredGame,
 } from './support/stored-game.ts';
@@ -90,7 +90,7 @@ dbTest('mixed scoring, kicking, returns and defense produce independently expect
     }),
     stats,
   );
-  await checkStatsRoundTrip(fixture);
+  await checkStatsRoundTrips([fixture]);
 });
 
 dbTest('mixed Game rows reconcile every shared additive metric with summed Player credit', async () => {
@@ -161,9 +161,21 @@ dbTest('SQL statistics isolate Leagues sharing a Scheduled Game and exclude othe
     );
     await insertUncheckedRow(db, 'dim_leagues', { league_id: second.game.leagueId, season_id: second.game.seasonId });
     await insertUncheckedRow(db, 'dim_games', { ...gameToRow(second.game) });
-    for (const p of second.plays) await insertUncheckedRow(db, 'fact_plays', { ...playToRow(p) });
-    for (const e of second.events) await insertUncheckedRow(db, 'fact_events', { ...eventToRow(e) });
-    for (const s of second.states) await insertUncheckedRow(db, 'fact_game_states', { ...gameStateToRow(s) });
+    await insertUncheckedRows(
+      db,
+      'fact_plays',
+      second.plays.map(p => ({ ...playToRow(p) })),
+    );
+    await insertUncheckedRows(
+      db,
+      'fact_events',
+      second.events.map(e => ({ ...eventToRow(e) })),
+    );
+    await insertUncheckedRows(
+      db,
+      'fact_game_states',
+      second.states.map(s => ({ ...gameStateToRow(s) })),
+    );
     for (let repetition = 0; repetition < 2; repetition++) {
       const players = (await db.runAndReadAll(readFileSync('sql/stats/calculate-player-game-stats.sql', 'utf8')))
         .getRowObjectsJson()

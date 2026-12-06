@@ -7,7 +7,13 @@ import { calculateGameStats } from '../src/game-stats.ts';
 import { parseTeamGameStatsRow, playerGameStatsToRow, teamGameStatsToRow } from '../src/rows.ts';
 import { dbTest } from './support/db-test.ts';
 import { buildClosingGameFixture, buildOvertimeFinishFixture } from './support/game-fixtures.ts';
-import { checkStatsRoundTrips, insertUncheckedRow, type RoundTripCase, withStoredGame } from './support/stored-game.ts';
+import {
+  checkStatsRoundTrips,
+  insertUncheckedRow,
+  insertUncheckedRows,
+  type RoundTripCase,
+  withStoredGame,
+} from './support/stored-game.ts';
 
 test('completed-Game summaries include the full Team Rosters and final and Period scores', () => {
   const fixture = buildClosingGameFixture();
@@ -124,9 +130,16 @@ dbTest('stored summaries require complete, matching Games and full result covera
   const fixture = buildClosingGameFixture();
   await withStoredGame(fixture, async db => {
     const stats = calculateGameStats(fixture);
-    for (const p of stats.players)
-      await insertUncheckedRow(db, 'fact_player_game_stats', { ...playerGameStatsToRow(p) });
-    for (const t of stats.teams) await insertUncheckedRow(db, 'fact_team_game_stats', { ...teamGameStatsToRow(t) });
+    await insertUncheckedRows(
+      db,
+      'fact_player_game_stats',
+      stats.players.map(p => ({ ...playerGameStatsToRow(p) })),
+    );
+    await insertUncheckedRows(
+      db,
+      'fact_team_game_stats',
+      stats.teams.map(t => ({ ...teamGameStatsToRow(t) })),
+    );
     await checkStoredDatabase(db, calculateGameStats);
     await assert.rejects(db.run('UPDATE fact_team_game_stats SET week = 18'), /Constraint/);
     await db.run('UPDATE fact_team_game_stats SET points_q4 = 9');

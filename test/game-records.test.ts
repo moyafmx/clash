@@ -13,24 +13,32 @@ import {
   buildTurnoverSplitFixture,
   checkClosingGameFixture,
 } from './support/game-fixtures.ts';
-import { insertUncheckedGame, withTestDatabase } from './support/stored-game.ts';
+import { insertUncheckedGame, insertUncheckedRows, withTestDatabase } from './support/stored-game.ts';
 
 type Fixture = ReturnType<typeof buildClosingGameFixture>;
 async function checkPersisted(fixture: Fixture) {
   await withTestDatabase(async db => {
-    async function insert(table: string, row: Record<string, string | number | boolean | null>) {
-      await db.run(
-        `INSERT INTO ${table} (${Object.keys(row).join(',')}) VALUES (${Object.keys(row)
-          .map(() => '?')
-          .join(',')})`,
-        Object.values(row),
-      );
-    }
     await insertUncheckedGame(db, fixture.game);
-    for (const p of fixture.players) await insert('dim_players', { ...playerToRow(p) });
-    for (const p of fixture.plays) await insert('fact_plays', { ...playToRow(p) });
-    for (const s of fixture.states) await insert('fact_game_states', { ...gameStateToRow(s) });
-    for (const e of fixture.events) await insert('fact_events', { ...eventToRow(e) });
+    await insertUncheckedRows(
+      db,
+      'dim_players',
+      fixture.players.map(p => ({ ...playerToRow(p) })),
+    );
+    await insertUncheckedRows(
+      db,
+      'fact_plays',
+      fixture.plays.map(p => ({ ...playToRow(p) })),
+    );
+    await insertUncheckedRows(
+      db,
+      'fact_game_states',
+      fixture.states.map(s => ({ ...gameStateToRow(s) })),
+    );
+    await insertUncheckedRows(
+      db,
+      'fact_events',
+      fixture.events.map(e => ({ ...eventToRow(e) })),
+    );
     await checkStoredDatabase(db, calculateGameStats);
     const stored = (await db.runAndReadAll('SELECT * FROM fact_game_states ORDER BY play_id')).getRowObjectsJson();
     assert.deepEqual(JSON.parse(JSON.stringify(stored)), fixture.states.map(gameStateToRow));

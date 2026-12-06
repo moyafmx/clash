@@ -10,7 +10,7 @@ import {
   buildTurnoverSplitFixture,
 } from './support/game-fixtures.ts';
 import { caseGame } from './support/play-cases.ts';
-import { checkStatsRoundTrip, checkStatsRoundTrips, type RoundTripCase } from './support/stored-game.ts';
+import { checkStatsRoundTrips, type RoundTripCase } from './support/stored-game.ts';
 
 test('a recorded kickoff return credits its Player and Team without offensive yardage', () => {
   const fixture = buildPlayTypeGameFixture({
@@ -236,7 +236,7 @@ dbTest('teammate recovery touchdowns keep the return family and credit only the 
     passTouchdowns: 0,
     totalYards: 0,
   });
-  await checkStatsRoundTrip(fixture);
+  await checkStatsRoundTrips([fixture]);
 });
 
 dbTest('a return turnover starts a new fumble-return family across continuation Plays', async () => {
@@ -257,7 +257,7 @@ dbTest('a return turnover starts a new fumble-return family across continuation 
     fumbleReturnLong: 7,
     totalYards: 0,
   });
-  await checkStatsRoundTrip(fixture);
+  await checkStatsRoundTrips([fixture]);
   assert.deepEqual(
     calculateGameStats({
       ...fixture,

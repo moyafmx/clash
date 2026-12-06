@@ -11,7 +11,7 @@ import {
   checkClosingGameFixture,
 } from './support/game-fixtures.ts';
 import { caseGame } from './support/play-cases.ts';
-import { checkStatsRoundTrip } from './support/stored-game.ts';
+import { checkStatsRoundTrips } from './support/stored-game.ts';
 
 dbTest('offensive touchdowns earn first downs and conversions are Team-only', async () => {
   const fixture = buildClosingGameFixture({ conversion: 'twoPointConversion' });
@@ -22,7 +22,7 @@ dbTest('offensive touchdowns earn first downs and conversions are Team-only', as
     twoPointAttempts: 1,
     twoPointMade: 1,
   });
-  await checkStatsRoundTrip(fixture);
+  await checkStatsRoundTrips([fixture]);
 });
 
 dbTest('Period-ending third-down gain earns an action first down and conversion', async () => {
@@ -39,7 +39,7 @@ dbTest('Period-ending third-down gain earns an action first down and conversion'
     thirdDownConversions: 1,
     fourthDownAttempts: 0,
   });
-  await checkStatsRoundTrip(fixture);
+  await checkStatsRoundTrips([fixture]);
 });
 
 for (const down of [3, 4]) {
@@ -59,7 +59,7 @@ for (const down of [3, 4]) {
         ? { firstDowns: 0, thirdDownAttempts: 1, thirdDownConversions: 0 }
         : { firstDowns: 0, fourthDownAttempts: 1, fourthDownConversions: 0 },
     );
-    await checkStatsRoundTrip(fixture);
+    await checkStatsRoundTrips([fixture]);
   });
 }
 
@@ -74,7 +74,7 @@ dbTest('same-down first-down action is established by the next same-Drive state'
   );
   checkClosingGameFixture(fixture);
   assert.partialDeepStrictEqual(calculateGameStats(fixture).teams[0], { firstDowns: 1, firstDownsRush: 1 });
-  await checkStatsRoundTrip(fixture);
+  await checkStatsRoundTrips([fixture]);
 });
 
 function retainedPenalty({ yards = 8, defense = true, replay = false } = {}) {
@@ -131,7 +131,7 @@ dbTest('one resulting first-down state does not double-count action and penalty 
     thirdDownAttempts: 1,
     thirdDownConversions: 1,
   });
-  await checkStatsRoundTrip(fixture);
+  await checkStatsRoundTrips([fixture]);
 });
 
 dbTest('penalty-only first down preserves retained action attempt without a conversion', async () => {
@@ -144,7 +144,7 @@ dbTest('penalty-only first down preserves retained action attempt without a conv
     thirdDownConversions: 0,
     rushYards: 5,
   });
-  await checkStatsRoundTrip(fixture);
+  await checkStatsRoundTrips([fixture]);
 });
 
 dbTest('offensive same-down replay excludes efficiency while preserving action yardage', async () => {
@@ -155,7 +155,7 @@ dbTest('offensive same-down replay excludes efficiency while preserving action y
     thirdDownConversions: 0,
     rushYards: 5,
   });
-  await checkStatsRoundTrip(fixture);
+  await checkStatsRoundTrips([fixture]);
 });
 
 dbTest('cancelled action has no attempts or first downs', async () => {
@@ -165,7 +165,7 @@ dbTest('cancelled action has no attempts or first downs', async () => {
     thirdDownAttempts: 0,
     fourthDownAttempts: 0,
   });
-  await checkStatsRoundTrip(fixture);
+  await checkStatsRoundTrips([fixture]);
 });
 
 dbTest('separate enforcement can establish both an action first down and a subsequent penalty first down', async () => {
@@ -206,7 +206,7 @@ dbTest('separate enforcement can establish both an action first down and a subse
     thirdDownAttempts: 1,
     thirdDownConversions: 1,
   });
-  await checkStatsRoundTrip(fixture);
+  await checkStatsRoundTrips([fixture]);
 });
 
 dbTest('touchdowns earn fourth-down conversions even short of the recorded line to gain', async () => {
@@ -223,7 +223,7 @@ dbTest('touchdowns earn fourth-down conversions even short of the recorded line 
     fourthDownAttempts: 1,
     fourthDownConversions: 1,
   });
-  await checkStatsRoundTrip(fixture);
+  await checkStatsRoundTrips([fixture]);
 });
 
 dbTest('return touchdowns never earn offensive first downs or conversions', async () => {
@@ -237,7 +237,7 @@ dbTest('return touchdowns never earn offensive first downs or conversions', asyn
   const stats = calculateGameStats(fixture);
   assert.partialDeepStrictEqual(stats.teams[0], { firstDowns: 0, fourthDownAttempts: 1, fourthDownConversions: 0 });
   assert.partialDeepStrictEqual(stats.teams[1], { firstDowns: 0, fourthDownAttempts: 0 });
-  await checkStatsRoundTrip(fixture);
+  await checkStatsRoundTrips([fixture]);
 });
 
 for (const family of ['pass', 'rush'] as const) {
@@ -256,6 +256,6 @@ for (const family of ['pass', 'rush'] as const) {
       firstDownsPass: family === 'pass' ? 1 : 0,
       firstDownsRush: family === 'rush' ? 1 : 0,
     });
-    await checkStatsRoundTrip(fixture);
+    await checkStatsRoundTrips([fixture]);
   });
 }

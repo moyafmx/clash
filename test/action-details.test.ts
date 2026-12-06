@@ -17,7 +17,12 @@ import {
 import { dbTest } from './support/db-test.ts';
 import { buildKickoffTouchbackFixture } from './support/game-fixtures.ts';
 import { makePlayCase } from './support/play-cases.ts';
-import { insertUncheckedGame, withTestDatabase } from './support/stored-game.ts';
+import {
+  insertUncheckedGame,
+  insertUncheckedRow,
+  insertUncheckedRows,
+  withTestDatabase,
+} from './support/stored-game.ts';
 
 const game = parseGame({
   leagueId: 'TEST',
@@ -178,14 +183,6 @@ dbTest(
   'real DuckDB and JSON preserve Players, signed distances, and Booleans and reject invalid relationships',
   async () => {
     await withTestDatabase(async connection => {
-      const insert = async (table: string, row: Record<string, string | number | boolean | null>) => {
-        await connection.run(
-          `INSERT INTO ${table} (${Object.keys(row).join(',')}) VALUES (${Object.keys(row)
-            .map(() => '?')
-            .join(',')})`,
-          Object.values(row),
-        );
-      };
       await insertUncheckedGame(
         connection,
         parseGame({
@@ -198,7 +195,11 @@ dbTest(
           awayTeamId: 'NE',
         }),
       );
-      for (const player of players) await insert('dim_players', { ...playerToRow(player) });
+      await insertUncheckedRows(
+        connection,
+        'dim_players',
+        players.map(player => ({ ...playerToRow(player) })),
+      );
       const play = parsePlay({
         ...playInput,
         mainPlayerId: 'pl1000',
@@ -226,8 +227,8 @@ dbTest(
           { related_player_id: 'pl1000', related_player_team_id: 'CLE' },
           { related_player_team_id: valid.related_player_team_id === 'CLE' ? 'NE' : 'CLE' },
         ])
-          await assert.rejects(insert(table, { ...valid, ...patch }), /Constraint Error/);
-        await insert(table, { ...valid });
+          await assert.rejects(insertUncheckedRow(connection, table, { ...valid, ...patch }), /Constraint Error/);
+        await insertUncheckedRow(connection, table, { ...valid });
       }
       for (const [table, expected, parse] of [
         ['fact_plays', play, parsePlayRow],
@@ -251,7 +252,7 @@ dbTest(
       await connection.run("UPDATE fact_events SET possession_team_id='CLE'");
       // All Events in a group must reference a participating Team, including non-boundary Events.
       await connection.run('UPDATE fact_events SET is_play_end=false');
-      await insert('fact_events', {
+      await insertUncheckedRow(connection, 'fact_events', {
         ...eventToRow(parseEvent(eventInput)),
         event_id: 2,
         event_order: 2,
@@ -261,13 +262,17 @@ dbTest(
       await assert.rejects(checkStoredEvents(connection), /team_not_in_game/);
       await connection.run("UPDATE fact_events SET possession_team_id='NE' WHERE event_order=2");
       await checkStoredEvents(connection);
-      await insert('fact_plays', {
+      await insertUncheckedRow(connection, 'fact_plays', {
         ...playToRow(parsePlay(playInput)),
         play_id: 2,
         play_order: 2,
         possession_team_id: 'BUF',
       });
-      await insert('fact_events', { ...eventToRow(parseEvent(eventInput)), play_id: 2, possession_team_id: 'BUF' });
+      await insertUncheckedRow(connection, 'fact_events', {
+        ...eventToRow(parseEvent(eventInput)),
+        play_id: 2,
+        possession_team_id: 'BUF',
+      });
       await assert.rejects(checkStoredEvents(connection), /team_not_in_game/);
       await connection.run('DELETE FROM fact_events WHERE play_id=2');
       await connection.run('DELETE FROM fact_plays WHERE play_id=2');
@@ -287,14 +292,6 @@ dbTest(
   async () => {
     const fixture = buildKickoffTouchbackFixture();
     await withTestDatabase(async connection => {
-      const insert = async (table: string, row: Record<string, string | number | boolean | null>) => {
-        await connection.run(
-          `INSERT INTO ${table} (${Object.keys(row).join(',')}) VALUES (${Object.keys(row)
-            .map(() => '?')
-            .join(',')})`,
-          Object.values(row),
-        );
-      };
       await insertUncheckedGame(
         connection,
         parseGame({
@@ -307,7 +304,7 @@ dbTest(
           awayTeamId: 'NE',
         }),
       );
-      await insert('dim_players', { ...playerToRow(fixture.players[0]) });
+      await insertUncheckedRow(connection, 'dim_players', { ...playerToRow(fixture.players[0]) });
       const playRow = playToRow(fixture.plays[0]);
       const kickoffRow = eventToRow(fixture.events[0]);
       // Null Main Player does not relax Related Player existence, membership, or the paired Team requirement.
@@ -321,11 +318,11 @@ dbTest(
           { related_player_team_id: null },
           { related_player_id: null },
         ])
-          await assert.rejects(insert(table, { ...row, ...patch }), /Constraint Error/);
-        await insert(table, { ...row });
+          await assert.rejects(insertUncheckedRow(connection, table, { ...row, ...patch }), /Constraint Error/);
+        await insertUncheckedRow(connection, table, { ...row });
       }
-      await insert('fact_events', { ...eventToRow(fixture.events[1]) });
-      await insert('fact_game_states', { ...gameStateToRow(fixture.states[0]) });
+      await insertUncheckedRow(connection, 'fact_events', { ...eventToRow(fixture.events[1]) });
+      await insertUncheckedRow(connection, 'fact_game_states', { ...gameStateToRow(fixture.states[0]) });
       await checkStoredDatabase(connection, calculateGameStats);
       const restored = {
         ...fixture,

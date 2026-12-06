@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { DuckDBValue } from '@duckdb/node-api';
-import { DuckDBInstance } from '@duckdb/node-api';
 import { checkOneGamePerTeamPerWeek, parseGame, parsePlayer, parseTeam, ratingKeys } from '../src/football-entities.ts';
 import {
   gameToRow,
@@ -15,35 +14,22 @@ import {
   teamToRow,
 } from '../src/rows.ts';
 import { dbTest } from './support/db-test.ts';
+import { insertUncheckedRows, withEmptyDatabase } from './support/stored-game.ts';
 
 type Row = Record<string, unknown>;
 
 // Loads rows, in order, into an in-memory DuckDB built from the real schema and returns each table's rows as read back.
 async function throughDuckDb(tables: [table: string, rows: object[]][]): Promise<Record<string, Row[]>> {
-  const instance = await DuckDBInstance.create(':memory:', { threads: '1' });
-  const connection = await instance.connect();
-  try {
-    await connection.run(readFileSync('sql/schema.sql', 'utf8'));
-    const output: Record<string, Row[]> = {};
+  const output: Record<string, Row[]> = {};
+  await withEmptyDatabase(async connection => {
     for (const [table, rows] of tables) {
+      await insertUncheckedRows(connection, table, rows as Record<string, DuckDBValue>[]);
       const columns = Object.keys(rows[0]);
-      const insert = await connection.prepare(
-        `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`,
-      );
-      await connection.run('BEGIN TRANSACTION');
-      for (const row of rows) {
-        insert.bind(columns.map(column => (row as Record<string, DuckDBValue>)[column]));
-        await insert.run();
-      }
-      await connection.run('COMMIT');
       const reader = await connection.runAndReadAll(`SELECT ${columns.join(', ')} FROM ${table} ORDER BY 1`);
       output[table] = reader.getRowObjectsJson();
     }
-    return output;
-  } finally {
-    connection.closeSync();
-    instance.closeSync();
-  }
+  });
+  return output;
 }
 
 dbTest('Team, Scheduled Game, Game, and Player survive a JSON and DuckDB round trip', async () => {

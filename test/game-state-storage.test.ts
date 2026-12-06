@@ -3,7 +3,12 @@ import { test } from 'node:test';
 import type { DuckDBConnection } from '@duckdb/node-api';
 import { parseGame } from '../src/football-entities.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
-import { insertUncheckedGame, withTestDatabase } from './support/stored-game.ts';
+import {
+  insertUncheckedGame,
+  insertUncheckedRow,
+  insertUncheckedRows,
+  withTestDatabase,
+} from './support/stored-game.ts';
 
 async function withDb(run: (connection: DuckDBConnection) => Promise<void>): Promise<void> {
   await withTestDatabase(async connection => {
@@ -78,23 +83,15 @@ const final = {
   clock_seconds_remaining: 0,
   clock_run_stop_status: 'expired',
 };
-async function insert(connection: DuckDBConnection, value: Record<string, string | number | null>): Promise<void> {
-  await connection.run(
-    `INSERT INTO fact_game_states (${Object.keys(value).join(',')}) VALUES (${Object.keys(value)
-      .map(() => '?')
-      .join(',')})`,
-    Object.values(value),
-  );
-}
 dbTest('SQL stores initial and final states without requiring a fictitious Play 999', async () => {
   await withDb(async connection => {
-    await insert(connection, row);
-    await insert(connection, final);
+    await insertUncheckedRow(connection, 'fact_game_states', row);
+    await insertUncheckedRow(connection, 'fact_game_states', final);
     assert.deepEqual(
       (await connection.runAndReadAll('SELECT * FROM fact_game_states ORDER BY play_id')).getRowObjectsJson(),
       [row, final],
     );
-    await insert(connection, { ...row, game_id: 'gm0002' });
+    await insertUncheckedRow(connection, 'fact_game_states', { ...row, game_id: 'gm0002' });
     for (const bad of [
       row,
       final,
@@ -102,7 +99,7 @@ dbTest('SQL stores initial and final states without requiring a fictitious Play 
       { ...row, play_id: 2, game_state_sequence: 2, home_team_id: 'KC' },
       { ...row, play_id: 2, game_state_sequence: 2, home_team_id: 'NE', away_team_id: 'CLE' },
     ])
-      await assert.rejects(insert(connection, bad), /Constraint Error/);
+      await assert.rejects(insertUncheckedRow(connection, 'fact_game_states', bad), /Constraint Error/);
   });
 });
 dbTest('SQL rejects invalid Game State values including partial null pairs', async () => {
@@ -133,14 +130,21 @@ dbTest('SQL rejects invalid Game State values including partial null pairs', asy
       .map(key => ({ [key]: null })),
   ];
   await withDb(async connection => {
-    for (const patch of bad) await assert.rejects(insert(connection, { ...row, ...patch }), /Constraint Error/);
+    for (const patch of bad)
+      await assert.rejects(
+        insertUncheckedRow(connection, 'fact_game_states', { ...row, ...patch }),
+        /Constraint Error/,
+      );
     for (const patch of [
       { down: 1 },
       { yards_to_down: 10 },
       { clock_seconds_remaining: 1 },
       { clock_run_stop_status: 'stopped' },
     ])
-      await assert.rejects(insert(connection, { ...final, ...patch }), /Constraint Error/);
+      await assert.rejects(
+        insertUncheckedRow(connection, 'fact_game_states', { ...final, ...patch }),
+        /Constraint Error/,
+      );
   });
 });
 
@@ -189,35 +193,27 @@ dbTest('initial, kickoff, conversion, and final states survive DuckDB and JSON w
   for (const fixture of [buildClosingGameFixture(), buildClosingGameFixture({ conversion: 'twoPointConversion' })]) {
     const { plays, states } = fixture;
     await withDb(async connection => {
-      for (const player of fixture.players) {
-        const data = playerToRow(player);
-        await connection.run(
-          `INSERT INTO dim_players (${Object.keys(data).join(',')}) VALUES (${Object.keys(data)
-            .map(() => '?')
-            .join(',')})`,
-          Object.values(data),
-        );
-      }
-      for (const play of plays) {
-        const data = playToRow(play);
-        await connection.run(
-          `INSERT INTO fact_plays (${Object.keys(data).join(',')}) VALUES (${Object.keys(data)
-            .map(() => '?')
-            .join(',')})`,
-          Object.values(data),
-        );
-      }
-      for (const state of states) await insert(connection, { ...gameStateToRow(state) });
+      await insertUncheckedRows(
+        connection,
+        'dim_players',
+        fixture.players.map(player => ({ ...playerToRow(player) })),
+      );
+      await insertUncheckedRows(
+        connection,
+        'fact_plays',
+        plays.map(play => ({ ...playToRow(play) })),
+      );
+      await insertUncheckedRows(
+        connection,
+        'fact_game_states',
+        states.map(state => ({ ...gameStateToRow(state) })),
+      );
       await assert.rejects(checkStoredDatabase(connection, calculateGameStats), /missing_events/);
-      for (const event of fixture.events) {
-        const data = eventToRow(event);
-        await connection.run(
-          `INSERT INTO fact_events (${Object.keys(data).join(',')}) VALUES (${Object.keys(data)
-            .map(() => '?')
-            .join(',')})`,
-          Object.values(data),
-        );
-      }
+      await insertUncheckedRows(
+        connection,
+        'fact_events',
+        fixture.events.map(event => ({ ...eventToRow(event) })),
+      );
       const rows = (
         await connection.runAndReadAll('SELECT * FROM fact_game_states ORDER BY play_id')
       ).getRowObjectsJson();
@@ -264,7 +260,7 @@ dbTest('numeric boundary values survive SQL and JSON without changing type or nu
     { ...final, yards_to_goal: 0 },
   ];
   await withDb(async connection => {
-    for (const value of boundaries) await insert(connection, value);
+    await insertUncheckedRows(connection, 'fact_game_states', boundaries);
     const stored = (
       await connection.runAndReadAll('SELECT * FROM fact_game_states ORDER BY play_id')
     ).getRowObjectsJson();
@@ -278,26 +274,26 @@ dbTest('SQL validates both directions of the one-to-one relationship using the f
   await withDb(async connection => {
     await checkStoredPlayStates(connection);
     // Final states have no Play and must not be reported as orphans.
-    await insert(connection, final);
+    await insertUncheckedRow(connection, 'fact_game_states', final);
     await checkStoredPlayStates(connection);
     await connection.run(
       "INSERT INTO fact_plays VALUES ('gm0001','TEST','TEST',1,1,1,'rush',6,'running','CLE',NULL,NULL,NULL,NULL)",
     );
     await assert.rejects(checkStoredPlayStates(connection), /gm0001.*1.*missing_initial_game_state/);
-    await insert(connection, row);
+    await insertUncheckedRow(connection, 'fact_game_states', row);
     await checkStoredPlayStates(connection);
-    await insert(connection, { ...row, play_id: 2, game_state_sequence: 2 });
+    await insertUncheckedRow(connection, 'fact_game_states', { ...row, play_id: 2, game_state_sequence: 2 });
     await assert.rejects(checkStoredPlayStates(connection), /gm0001.*2.*missing_play/);
     await connection.run("DELETE FROM fact_game_states WHERE game_id='gm0001' AND play_id=2");
     await connection.run(
       "INSERT INTO fact_plays VALUES ('gm0002','TEST','TEST',1,1,1,'rush',6,'running','CLE',NULL,NULL,NULL,NULL)",
     );
     await assert.rejects(checkStoredPlayStates(connection), /gm0002.*1.*missing_initial_game_state/);
-    await insert(connection, { ...row, game_id: 'gm0002' });
+    await insertUncheckedRow(connection, 'fact_game_states', { ...row, game_id: 'gm0002' });
     await checkStoredPlayStates(connection);
     // Primary keys enforce at most one row per side, including the final marker.
-    await assert.rejects(insert(connection, row), /Constraint Error/);
-    await assert.rejects(insert(connection, final), /Constraint Error/);
+    await assert.rejects(insertUncheckedRow(connection, 'fact_game_states', row), /Constraint Error/);
+    await assert.rejects(insertUncheckedRow(connection, 'fact_game_states', final), /Constraint Error/);
     await assert.rejects(
       connection.run(
         "INSERT INTO fact_plays VALUES ('gm0001','TEST','TEST',1,1,1,'rush',6,'running','CLE',NULL,NULL,NULL,NULL)",
@@ -329,8 +325,11 @@ dbTest('SQL accepts positive stopped OT completion and rejects Q4, OT2, running,
       { down: 1, yards_to_down: 10 },
       { clock_seconds_remaining: 0 },
     ])
-      await assert.rejects(insert(connection, { ...overtime, ...patch }), /Constraint Error/);
-    await insert(connection, overtime);
+      await assert.rejects(
+        insertUncheckedRow(connection, 'fact_game_states', { ...overtime, ...patch }),
+        /Constraint Error/,
+      );
+    await insertUncheckedRow(connection, 'fact_game_states', overtime);
     const stored = (await connection.runAndReadAll('SELECT * FROM fact_game_states')).getRowObjectsJson();
     assert.deepEqual(stored, [overtime]);
     assert.deepEqual(parseGameStateRow(JSON.parse(JSON.stringify(stored[0]))), parseGameStateRow(overtime));
