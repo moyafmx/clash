@@ -2,3 +2,5 @@ tmp/
 local-only/
 node_modules/
 .hidden
+docs/nfl/
+.scratch/*/git-commands.log

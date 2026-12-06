@@ -1,8 +1,0 @@
-{"at":"2026-12-01T02:44:12.569Z","argv":["git","status","--short"]}
-{"at":"2026-12-01T02:44:12.754Z","argv":["git","rev-parse","HEAD"]}
-{"at":"2026-12-01T02:45:32.954Z","argv":["git","diff","de0ef77b6c9d3f416e107435720c4d559ffb79a3","--","src/play-types.ts","test/play-types.test.ts","test/support/play-cases.ts","docs/design/PLAY-TYPES.md","docs/design/LOGICAL-DATA-MODEL.md"]}
-{"at":"2026-12-01T02:46:28.405Z","argv":["git","diff","--check"]}
-{"at":"2026-12-01T02:47:08.324Z","argv":["git","add","src/play-types.ts","test/play-types.test.ts","test/support/play-cases.ts","docs/design/PLAY-TYPES.md","docs/design/LOGICAL-DATA-MODEL.md",".scratch/ol-kick-snappers/spec.md",".scratch/ol-kick-snappers/review.md",".scratch/ol-kick-snappers/git-commands.log"]}
-{"at":"2026-12-01T02:47:18.276Z","argv":["git","diff","--cached","--name-status"]}
-{"at":"2026-12-01T02:47:24.960Z","argv":["git","commit","-m","fix: allow any same-team OL to snap kick plays"]}
-{"at":"2026-12-01T02:47:25.112Z","argv":["git","add",".scratch/ol-kick-snappers/git-commands.log"]}
