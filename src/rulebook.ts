@@ -68,12 +68,7 @@ type ScrimmageKickInput = RulebookAction & {
 
 type FreeKickInput = RulebookAction & { startingPlayType: 'kickoff' | 'onsideKick' };
 
-export type RulebookInput =
-  | ScrimmageInput
-  | TryInput
-  | ScrimmageKickInput
-  | FreeKickInput
-  | (RulebookAction & { startingPlayType: 'interception' | 'fumble' | 'penalty' });
+export type RulebookInput = ScrimmageInput | TryInput | ScrimmageKickInput | FreeKickInput;
 
 export interface RulebookResult {
   plays: readonly Play[];
@@ -608,8 +603,10 @@ function adjudicateAction(input: RulebookInput): RulebookResult {
     case 'extraPoint':
     case 'twoPointConversion':
       return adjudicateTry(input);
-    default:
-      throw new RangeError(`Unsupported Rulebook starting Play Type: ${input.startingPlayType}`);
+    default: {
+      const unsupported: never = input;
+      throw new RangeError(`Unsupported Rulebook starting Play Type: ${JSON.stringify(unsupported)}`);
+    }
   }
 }
 
@@ -1285,13 +1282,7 @@ function replayDown({
     interpretTry({ events: action, tryType: kind, possessionTeamId: start, opposingTeamId: other(start) });
   else if (action.length) {
     const entry = kind === 'rush' || kind === 'pass' ? 'snap' : kind;
-    if (
-      entry === 'interception' ||
-      entry === 'fumble' ||
-      entry === 'penalty' ||
-      entry === 'extraPoint' ||
-      entry === 'twoPointConversion'
-    )
+    if (entry === 'extraPoint' || entry === 'twoPointConversion')
       throw new RangeError(`Unsupported Rulebook starting Play Type: ${kind}`);
     interpretAction({ events: action, entry, possessionTeamId: start, opposingTeamId: other(start) });
   }
