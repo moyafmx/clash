@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checkEvents, parseEvent, parseGame, parsePlay } from '../src/football-entities.ts';
+import { parseEvent, parseGame, parsePlay } from '../src/football-entities.ts';
+import { checkEvents } from '../src/record-checks.ts';
 import { makePlayCase } from './support/play-cases.ts';
 
 const games = ['gm0001', 'gm0002'].map(gameId =>

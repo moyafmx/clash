@@ -1,15 +1,12 @@
-import type {
-  Event,
-  GameState,
-  GameStateRecords,
-  Play,
-  PlayContext,
-  Player,
-  PlayerGameStats,
-  PlayTiming,
-  TeamGameStats,
-} from './football-entities.ts';
-import { checkEvents, checkGameStates, checkPlays } from './football-entities.ts';
+import type { Event, GameState, Play, Player, PlayerGameStats, TeamGameStats } from './football-entities.ts';
+import {
+  checkEvents,
+  checkGameStates,
+  checkPlays,
+  type GameStateRecords,
+  type PlayContext,
+  type PlayTiming,
+} from './record-checks.ts';
 
 export type GameOutcome = Pick<Play, 'playId'> & Omit<PlayContext, 'initialState' | 'mayOmitRegulationTry'>;
 export type GameRecords = GameStateRecords & {

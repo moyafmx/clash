@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Play, PlayContext } from '../src/football-entities.ts';
-import { checkPlays, parseGame, parsePlay } from '../src/football-entities.ts';
+import type { Play } from '../src/football-entities.ts';
+import { parseGame, parsePlay } from '../src/football-entities.ts';
+import { checkPlays, type PlayContext } from '../src/record-checks.ts';
 
 const input = {
   leagueId: 'TEST',

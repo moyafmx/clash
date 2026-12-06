@@ -1,9 +1,6 @@
 import assert from 'node:assert/strict';
 import type { ActionDetails, Event, Game, GameState, Play, Player, PlayType } from '../../src/football-entities.ts';
 import {
-  checkEvents,
-  checkGameStates,
-  checkPlays,
   parseEvent,
   parseGame,
   parseGameState,
@@ -12,6 +9,7 @@ import {
   ratingKeys,
 } from '../../src/football-entities.ts';
 import { checkGameRecords, type GameOutcome } from '../../src/game-records.ts';
+import { checkEvents, checkGameStates, checkPlays } from '../../src/record-checks.ts';
 import { casePlayers, makePlayCase } from './play-cases.ts';
 
 type PlayOutcome = GameOutcome;

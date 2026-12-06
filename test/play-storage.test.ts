@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { DuckDBConnection } from '@duckdb/node-api';
+import { checkPlays } from '../src/record-checks.ts';
 import { insertUncheckedGame, withTestDatabase } from './support/stored-game.ts';
 
 async function withDb(run: (connection: DuckDBConnection) => Promise<void>): Promise<void> {
@@ -33,7 +34,7 @@ async function withDb(run: (connection: DuckDBConnection) => Promise<void>): Pro
   });
 }
 
-import { checkPlays, parseGame, parsePlay } from '../src/football-entities.ts';
+import { parseGame, parsePlay } from '../src/football-entities.ts';
 import { parsePlayRow, playToRow } from '../src/rows.ts';
 
 const row = {

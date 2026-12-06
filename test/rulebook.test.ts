@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checkEvents, parseEvent } from '../src/football-entities.ts';
+import { parseEvent } from '../src/football-entities.ts';
+import { checkEvents } from '../src/record-checks.ts';
 import { parseEventRow, parsePlayRow } from '../src/rows.ts';
 import { adjudicatePlay, createRulebook } from '../src/rulebook.ts';
 import { buildKickoffTouchbackFixture } from './support/game-fixtures.ts';

@@ -1,15 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { hasAttachedEnforcement } from '../src/event-interpretation.ts';
-import {
-  checkEvents,
-  type Event,
-  type Play,
-  parseEvent,
-  parseGameState,
-  parsePlayer,
-} from '../src/football-entities.ts';
+import { type Event, type Play, parseEvent, parseGameState, parsePlayer } from '../src/football-entities.ts';
 import { foulNames } from '../src/penalties.ts';
+import { checkEvents } from '../src/record-checks.ts';
 import { parsePlayRow } from '../src/rows.ts';
 import { createRulebook, type RulebookResult } from '../src/rulebook.ts';
 import { buildKickoffTouchbackFixture, buildUntimedConversionFixture } from './support/game-fixtures.ts';

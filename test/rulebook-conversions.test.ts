@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checkEvents, parseEvent } from '../src/football-entities.ts';
+import { parseEvent } from '../src/football-entities.ts';
+import { checkEvents } from '../src/record-checks.ts';
 import { createRulebook } from '../src/rulebook.ts';
 import { caseGame, casePlayers, documentedBranches, makePlayCase } from './support/play-cases.ts';
 
