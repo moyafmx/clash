@@ -33,7 +33,7 @@ function tryInput(type: 'extraPoint' | 'twoPointConversion', branch: readonly st
   };
 }
 
-// NFLRB 11-3-2: a successful kick Try scores one point, a successful run or pass scores two.
+// NFLRB 11-3-2: a successful extra point scores one point, a successful two-point conversion scores two.
 const expectedPoints = (branch: readonly string[]) =>
   branch.includes('extraPointGood') ? 1 : branch.includes('twoPointConversionGood') ? 2 : 0;
 
@@ -111,7 +111,7 @@ test('a failed conversion interception keeps the scoring Team as the next kicker
   assert.equal(result.nextPlaySetups?.get('kickoff')?.possessionTeamId, away);
 });
 
-test('a Try after another Team’s Drive or a Transition Play is itself a Transition Play', () => {
+test('a Conversion after another Team’s Drive or a Transition Play is itself a Transition Play', () => {
   for (const driveContext of [
     { lastDriveNumber: 3 },
     { lastDriveNumber: 3, active: { possessionTeamId: away, lastPlayOrder: 4 } },
@@ -122,7 +122,7 @@ test('a Try after another Team’s Drive or a Transition Play is itself a Transi
   }
 });
 
-test('a Try after a touchdown that expired the Period stays untimed at 0:00, then closes the half', () => {
+test('a Conversion after a touchdown that expired the Period stays untimed at 0:00, then closes the half', () => {
   const { input } = tryInput('twoPointConversion', ['snap', 'run', 'twoPointConversionGood']);
   const result = rulebook.adjudicatePlay({
     ...input,
@@ -143,7 +143,7 @@ test('a Try after a touchdown that expired the Period stays untimed at 0:00, the
   );
 });
 
-test('a Try rejects elapsed time and a running Clock', () => {
+test('a Conversion rejects elapsed time and a running Clock', () => {
   const { input } = tryInput('extraPoint', ['snap', 'extraPointKick', 'extraPointGood']);
   assert.throws(() => rulebook.adjudicatePlay({ ...input, elapsedClockSeconds: 3 }), /untimed/);
   assert.throws(

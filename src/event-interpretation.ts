@@ -97,7 +97,7 @@ export function checkClockEvents(events: readonly Event[], possessionTeamId: Tea
 
 type ScrimmagePlayers = PlayerInvolvement & { mainPlayerId: PlayerId };
 
-type TryInterpretation<T extends EventFacts> = PlayerInvolvement & {
+type ConversionInterpretation<T extends EventFacts> = PlayerInvolvement & {
   events: readonly T[];
   possessionTeamId: TeamId;
   snapperId: PlayerId;
@@ -119,15 +119,15 @@ type TryInterpretation<T extends EventFacts> = PlayerInvolvement & {
   );
 
 /**
- * A Try is identified by its context, not its Events: a Two Point Conversion reuses scrimmage openings.
- * Every Try keeps the scoring Team's possession; an interception only fails the attempt.
+ * A Conversion is identified by its context, not its Events: a Two Point Conversion reuses scrimmage openings.
+ * Every Conversion keeps the scoring Team's possession; an interception only fails the attempt.
  */
-export function interpretTry<T extends EventFacts>(
-  context: ActionContext<T> & { tryType: 'extraPoint' | 'twoPointConversion'; initialYardsToGoal?: number },
-): TryInterpretation<T> {
+export function interpretConversion<T extends EventFacts>(
+  context: ActionContext<T> & { conversionType: 'extraPoint' | 'twoPointConversion'; initialYardsToGoal?: number },
+): ConversionInterpretation<T> {
   const { events, possessionTeamId: offense, opposingTeamId: defense } = context;
   checkPossession(context);
-  if (context.tryType === 'twoPointConversion') return interpretTwoPointConversion(context);
+  if (context.conversionType === 'twoPointConversion') return interpretTwoPointConversion(context);
   const [snap, kick, result] = events;
   expectShape(
     snap,
@@ -190,7 +190,7 @@ function readCompletionOrSack(
 
 function interpretTwoPointConversion<T extends EventFacts>(
   context: ActionContext<T> & { initialYardsToGoal?: number },
-): TryInterpretation<T> {
+): ConversionInterpretation<T> {
   const { events, possessionTeamId: offense, opposingTeamId: defense, initialYardsToGoal } = context;
   if (events.some(event => event.eventName === 'fumble' || event.eventName.startsWith('fumble')))
     throw new RangeError('Two Point Conversion cannot record a fumble');

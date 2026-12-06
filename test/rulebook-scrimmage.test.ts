@@ -55,7 +55,7 @@ test('an incomplete Pass stops the Clock without moving the ball to the intended
   assert.equal(result.resultingState.clockSecondsRemaining, 897);
 });
 
-test('a touchdown gives the scoring Team both independently placed Try options', () => {
+test('a touchdown gives the scoring Team both independently placed Conversion options', () => {
   const { events } = makePlayCase('pass', ['snap', 'dropback', 'passComplete', 'touchdown']);
   const result = rulebook.adjudicatePlay({
     initialState: { ...rulebook.openingSetup.initialState, down: 1, yardsToDown: 8, yardsToGoal: 8 },

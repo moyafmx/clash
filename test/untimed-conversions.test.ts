@@ -78,7 +78,7 @@ test('a conversion at expiry precedes normal play in the next Period', () => {
   checkClosingGameFixture(fixture);
 });
 
-test('Rulebook-decided completion can omit a final try regardless of the score', () => {
+test('Rulebook-decided completion can omit a final Conversion regardless of the score', () => {
   for (const awayScore of [3, 9]) {
     const fixture = buildUntimedConversionFixture({ period: 'Q4' });
     fixture.plays = fixture.plays.slice(0, 1);

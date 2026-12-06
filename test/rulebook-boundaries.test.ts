@@ -160,7 +160,7 @@ test('a reloaded Rulebook derives the Q3 receiver from the recorded opening Kick
   );
 });
 
-test('a touchdown at Q2 0:00 keeps its Try in Q2 before halftime', () => {
+test('a touchdown at Q2 0:00 keeps its Conversion in Q2 before halftime', () => {
   const result = rush({ period: 'Q2', yardsToGoal: 8, clockSecondsRemaining: 4 }, 4, ['snap', 'run', 'touchdown']);
   assert.equal(result.endingClock, undefined);
   assert.equal(
@@ -211,8 +211,8 @@ test('an untied Q4 ends regulation and the Game, with the boundary carrying the 
   assert.deepEqual(result.allowedPlayTypes, new Set());
 });
 
-test('a final touchdown omits the Try when it cannot change the result, and keeps it when it can', () => {
-  // Trailing 7–10, CLE scores to lead 13–10: the Try cannot change the result.
+test('a final touchdown omits the Conversion when it cannot change the result, and keeps it when it can', () => {
+  // Trailing 7–10, CLE scores to lead 13–10: the Conversion cannot change the result.
   const ahead = rush({ period: 'Q4', homeScore: 7, awayScore: 10, yardsToGoal: 8, clockSecondsRemaining: 3 }, 3, [
     'snap',
     'run',
@@ -230,7 +230,7 @@ test('a final touchdown omits the Try when it cannot change the result, and keep
   ]);
   assert.equal(behind.regulationEnd, 'complete');
 
-  // Trailing 7–14, CLE scores to trail 13–14: the Try stays in Q4 and decides the result.
+  // Trailing 7–14, CLE scores to trail 13–14: the Conversion stays in Q4 and decides the result.
   const close = rush({ period: 'Q4', homeScore: 7, awayScore: 14, yardsToGoal: 8, clockSecondsRemaining: 3 }, 3, [
     'snap',
     'run',
@@ -239,7 +239,7 @@ test('a final touchdown omits the Try when it cannot change the result, and keep
   assert.equal(close.regulationEnd, undefined);
   assert.deepEqual(close.allowedPlayTypes, new Set(['extraPoint', 'twoPointConversion']));
 
-  // The required Try then closes regulation: a good kick ties the Game, a miss completes it.
+  // The required Conversion then closes regulation: a good kick ties the Game, a miss completes it.
   const tryState = { ...close.nextPlaySetups?.get('extraPoint'), down: null, yardsToDown: null } as InitialState;
   for (const [outcome, names, end] of [
     ['extraPointGood', ['endOfRegulation'], 'tied'],

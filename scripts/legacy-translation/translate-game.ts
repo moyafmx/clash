@@ -817,7 +817,10 @@ export function translateGame(file: string, legacy: L, players: L[], games: L[],
               ev('interception', possession, qb, interceptor, iy);
               if (isConversion) {
                 if (ret.yds)
-                  loss('conversion return', `Interception return of ${ret.yds} yds on a two-point try not recorded`);
+                  loss(
+                    'conversion return',
+                    `Interception return of ${ret.yds} yds on a two-point conversion not recorded`,
+                  );
                 dropTackles(-1, rows.length, 'on a two-point interception return');
                 ev('twoPointConversionFailed', possession, null, null, null);
                 endTeam = possession;
@@ -930,7 +933,7 @@ export function translateGame(file: string, legacy: L, players: L[], games: L[],
               } else if (isConversion) {
                 if (rLast.td) {
                   ev('twoPointConversionGood', possession, carrier2, null, null);
-                  dropTackles(lastIdx, rows.length, 'on a successful two-point try');
+                  dropTackles(lastIdx, rows.length, 'on a successful two-point conversion');
                 } else {
                   const hasTackle = statRows.some(
                     x =>
@@ -961,7 +964,8 @@ export function translateGame(file: string, legacy: L, players: L[], games: L[],
             } else {
               ev('fumbleLost', possession, null, recoverer, null);
               if (isConversion) {
-                if (r1.yds) loss('conversion return', `Fumble return of ${r1.yds} yds on a two-point try not recorded`);
+                if (r1.yds)
+                  loss('conversion return', `Fumble return of ${r1.yds} yds on a two-point conversion not recorded`);
                 dropTackles(fIdx, rows.length, 'after a two-point fumble recovery');
                 ev('tackleInbounds', possession, null, null, null);
                 ev('twoPointConversionFailed', possession, null, null, null);
@@ -1009,7 +1013,7 @@ export function translateGame(file: string, legacy: L, players: L[], games: L[],
             if (isConversion) {
               if (actionTd) {
                 ev('twoPointConversionGood', possession, carrier, null, null);
-                dropTackles(-1, rows.length, 'on a successful two-point try');
+                dropTackles(-1, rows.length, 'on a successful two-point conversion');
                 ending = 'good';
               } else {
                 if (isSack) {

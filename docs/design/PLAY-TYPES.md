@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.75        | Draft  | 2026/12/05   |
+| 0.76        | Draft  | 2026/12/06   |
 
 This design follows the [glossary](../../GLOSSARY.md), [conceptual model](./CONCEPTUAL-MODEL.md), and [data-first approach](./01-A-data-first-approach-to-domain-modeling.md). It defines the confirmed Event sequences, participant assignments, Yard Gain conventions, and Drive grouping for each Play Type. Generation algorithms and probabilities remain deferred.
 
@@ -24,9 +24,9 @@ For Punt, Field Goal, Extra Point, Kickoff, and Onside Kick, the kicking Player 
 
 Every Conversion is untimed and records zero game-clock seconds. With positive time remaining, its Initial Game State and after-Play Clock status are stopped, preserving the same time. At zero, both are expired. An expired Clock has no time remaining but may still permit a required Conversion.
 
-A zero-clock Conversion immediately follows its Team's touchdown that consumed the Period's remaining time. It remains in the touchdown's Period, including OT, before the Rulebook advances the Period or completes the Game. A Conversion cannot be deferred into the next Period. After an expiring touchdown, a required Conversion precedes Period closure. The Clock Play may close the Game immediately when the final Try is omitted. An instantaneous Period-closing Clock Play also may start at zero. Other Plays require positive initial Clock time.
+A zero-clock Conversion immediately follows its Team's touchdown that consumed the Period's remaining time. It remains in the touchdown's Period, including OT, before the Rulebook advances the Period or completes the Game. A Conversion cannot be deferred into the next Period. After an expiring touchdown, a required Conversion precedes Period closure. The Clock Play may close the Game immediately when the final Conversion is omitted. An instantaneous Period-closing Clock Play also may start at zero. Other Plays require positive initial Clock time.
 
-The Rulebook decides whether the Game ends after the touchdown or a Conversion is required. It omits a final try whenever the try cannot affect the outcome, including an already-determined win or a deficit of at least three. Record validation does not infer complete overtime outcomes from scores alone. A Game has at most one OT Period: once OT starts, subsequent Game States remain in OT and its Clock cannot reset. A final OT Game State may retain positive Clock time with stopped status, matching the last Play’s ending Clock. Other Periods retain zero/expired final Clocks.
+The Rulebook decides whether the Game ends after the touchdown or a Conversion is required. It omits a final Conversion whenever the Conversion cannot affect the outcome, including an already-determined win or a deficit of at least three. Record validation does not infer complete overtime outcomes from scores alone. A Game has at most one OT Period: once OT starts, subsequent Game States remain in OT and its Clock cannot reset. A final OT Game State may retain positive Clock time with stopped status, matching the last Play’s ending Clock. Other Periods retain zero/expired final Clocks.
 
 For Punt, Extra Point, and Field Goal snaps, any Player with Position OL may snap: LT, LG, C, RG, RT, or LS. The snapper must belong to the kicking Team, but may belong to either the offense or kicking/punting Player Unit. This eligibility does not change the Player’s Detailed Position or Player Unit. The snapper remains the Related Player; the punter or holder remains the Main Player on the snap.
 
@@ -626,6 +626,7 @@ A Clock Play records one transition. All Events are recorded and retain actual p
 
 | Version | Date | Summary of changes |
 | --- | --- | --- |
+| 0.76 | 2026/12/06 | Say Conversion instead of Try. |
 | 0.75 | 2026/12/05 | Define standalone Clock branches, Timeout attribution, and Drive grouping. |
 | 0.74 | 2026/12/05 | Record enforcement after a score, and Penalty Plays that cancel a two-point conversion. |
 | 0.73 | 2026/12/05 | Add `kickEndOrFoulSpot` enforcement for receiving-team fouls during a Punt. |

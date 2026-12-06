@@ -136,6 +136,7 @@ A Play of type Clock that records the Events of one Game Clock transition, such 
 
 **Conversion**:
 An Extra Point or Two Point Conversion attempted by the scoring Team after a touchdown, consuming no game-clock time.
+_Avoid_: Try, Tries
 
 **Onside Kick**:
 A Play Type for a kick intended for recovery by the kicking Team, governed separately from an ordinary Kickoff.

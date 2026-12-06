@@ -50,13 +50,13 @@ function repeatThirdDown(pbp: L[], quarter: number, second: number) {
   return `Q${quarter} ${second}s: down 4 → 3 after an accepted offensive foul on third down (NFLRB 14-1)`;
 }
 
-/** NFLRB 4-8-2(c): no Try after a touchdown as time expires in the fourth period when it cannot change the result. */
-function omitTry(pbp: L[]) {
+/** NFLRB 4-8-2(c): no Conversion after a touchdown as time expires in the fourth period when it cannot change the result. */
+function omitFinalConversion(pbp: L[]) {
   const start = pbp.findIndex(r => r.type === 'clock' && r.awaitingAfterTouchdown && r.clock === 0);
   const end = pbp.findIndex(r => r.type === 'gameOver');
-  if (start < 0 || end < start) throw new Error('legacy correction: no final Try');
+  if (start < 0 || end < start) throw new Error('legacy correction: no final Conversion');
   pbp.splice(start, end - start);
-  return 'Final Try removed: it could not change the result (NFLRB 4-8-2(c))';
+  return 'Final Conversion removed: it could not change the result (NFLRB 4-8-2(c))';
 }
 
 /** Offsetting fouls with no recorded fouls during a punt return: the fouls are removed and the return is zero, so the
@@ -98,9 +98,9 @@ const corrections: Record<string, (pbp: L[]) => string[]> = {
     for (const r of pbp.slice(...next)) if (r.type === 'stat' && /^(pss|rec)Yds$/.test(r.s)) r.amt += 4;
     return ['Q4 45s: defensive foul enforced from the previous spot; next pass 16 → 20 yds to keep the spot'];
   },
-  '035': pbp => [omitTry(pbp)],
+  '035': pbp => [omitFinalConversion(pbp)],
   '045': pbp => [dropUnrecordedOffsettingFouls(pbp, 4, 896)],
-  '064': pbp => [omitTry(pbp)],
+  '064': pbp => [omitFinalConversion(pbp)],
   '067': pbp => [dropUnrecordedOffsettingFouls(pbp, 4, 650)],
   '071': pbp => [dropUnrecordedOffsettingFouls(pbp, 3, 752)],
   '089': pbp => [repeatThirdDown(pbp, 1, 457)],
@@ -124,7 +124,7 @@ const corrections: Record<string, (pbp: L[]) => string[]> = {
   '146': pbp => [repeatThirdDown(pbp, 2, 26)],
   '160': pbp => [repeatThirdDown(pbp, 2, 11)],
   '176': pbp => [repeatThirdDown(pbp, 4, 482)],
-  '213': pbp => [omitTry(pbp)],
+  '213': pbp => [omitFinalConversion(pbp)],
   '225': pbp => {
     // One player has two flags (offside declined, roughing the passer accepted); Clash outcomes do not link to flags,
     // so the records could not show which was accepted. The declined foul changes nothing and is removed.

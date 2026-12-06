@@ -8,7 +8,7 @@ import {
   foulingTeam,
   hasAttachedEnforcement,
   interpretAction,
-  interpretTry,
+  interpretConversion,
   isClockEventName,
   kickEndOrFoulSpotYardsToGoal,
   penaltyEventNames,
@@ -183,16 +183,16 @@ export function checkPlayType({
     possessionTeamId: play.possessionTeamId,
     opposingTeamId: other(play.possessionTeamId),
   };
-  let shared: ReturnType<typeof interpretAction<Event>> | ReturnType<typeof interpretTry<Event>> | undefined;
+  let shared: ReturnType<typeof interpretAction<Event>> | ReturnType<typeof interpretConversion<Event>> | undefined;
   const fullyRecorded = actions.every(event => event.isRecorded);
   const isPlayer = (id: PlayerId | null, check: (player: Player) => boolean) =>
     players.some(player => player.playerId === id && check(player));
   const isSpecialist = (player: Player) => player.detailedPosition === 'K' || player.detailedPosition === 'P';
   const initialYardsToGoal = fullyRecorded ? situation?.initialYardsToGoal : undefined;
   if (conversion || actions.some(event => event.eventName === 'extraPointKick')) {
-    shared = interpretTry({
+    shared = interpretConversion({
       ...actionContext,
-      tryType: conversion ? 'twoPointConversion' : 'extraPoint',
+      conversionType: conversion ? 'twoPointConversion' : 'extraPoint',
       initialYardsToGoal,
     });
     if (shared.playType === 'extraPoint') {

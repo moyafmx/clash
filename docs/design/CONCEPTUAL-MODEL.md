@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.34        | Draft  | 2026/12/05   |
+| 0.35        | Draft  | 2026/12/06   |
 
 This initial model describes the record of a football game. It uses the language in the [Clash glossary](../../GLOSSARY.md). Play Type scripts and Rulebook behavior are outside this model.
 
@@ -110,9 +110,9 @@ Clock means the Game Clock, never the Play Clock or a real-life clock. A Clock P
 
 Every Conversion is untimed and records zero game-clock seconds. With positive time remaining, its Initial Game State and after-Play Clock status are stopped, preserving the same time. At zero, both are expired. An expired Clock has no time remaining but may still permit a required Conversion.
 
-A zero-clock Conversion immediately follows its Team's touchdown that consumed the Period's remaining time. It remains in the touchdown's Period, including OT, before the Rulebook advances the Period or completes the Game. A Conversion cannot be deferred into the next Period. After an expiring touchdown, a required Conversion occurs before Period closure. If a final Try is omitted, the Clock Play can close the Game immediately. Other Plays require positive initial Clock time.
+A zero-clock Conversion immediately follows its Team's touchdown that consumed the Period's remaining time. It remains in the touchdown's Period, including OT, before the Rulebook advances the Period or completes the Game. A Conversion cannot be deferred into the next Period. After an expiring touchdown, a required Conversion occurs before Period closure. If a final Conversion is omitted, the Clock Play can close the Game immediately. Other Plays require positive initial Clock time.
 
-The Rulebook decides whether the Game ends after the touchdown or a Conversion is required. It omits a final try whenever the try cannot affect the outcome, including an already-determined win or a deficit of at least three. Record validation does not infer complete overtime outcomes from scores alone. A Game has at most one OT Period: once OT starts, subsequent Game States remain in OT and its Clock cannot reset. A final OT Game State may retain positive Clock time with stopped status, matching the last Play’s ending Clock. Other Periods retain zero/expired final Clocks.
+The Rulebook decides whether the Game ends after the touchdown or a Conversion is required. It omits a final Conversion whenever the Conversion cannot affect the outcome, including an already-determined win or a deficit of at least three. Record validation does not infer complete overtime outcomes from scores alone. A Game has at most one OT Period: once OT starts, subsequent Game States remain in OT and its Clock cannot reset. A final OT Game State may retain positive Clock time with stopped status, matching the last Play’s ending Clock. Other Periods retain zero/expired final Clocks.
 
 ## Clock Plays
 
@@ -122,6 +122,7 @@ One Clock Play records one Clock transition, with ordered Events and its own Ini
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.35 | 2026/12/06 | Say Conversion instead of Try. |
 | 0.34 | 2026/12/05 | Record Clock transitions as standalone Plays with their own Initial Game States. |
 | 0.33 | 2026/12/04 | Rename foul category and foul type to Foul Name, the glossary term. |
 | 0.32 | 2026/12/03 | Integrate Season and League into the entity identities and relationships. |

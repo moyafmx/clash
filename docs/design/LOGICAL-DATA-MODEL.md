@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.57        | Draft  | 2026/12/05   |
+| 0.58        | Draft  | 2026/12/06   |
 
 This model defines Teams, Games, Players, Plays, Game States, Events, Player Game Stats, and Team Game Stats, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). The [Play Type design](./PLAY-TYPES.md) defines the confirmed sequence, participant, and Yard Gain rules; completed-batch validation and stored-database auditing enforce those rules. Remaining details of Teams and Players are deferred. Drive is an optional grouping property of Play, not an entity.
 
@@ -270,9 +270,9 @@ Duration is a nonnegative integer of game-clock seconds consumed during the Play
 
 For copied continuation states, the effective starting Clock is the preceding Play's effective ending Clock, rather than the copied snapshot value. Durations across the split consume one continuous Clock timeline; copying a state does not restore elapsed time.
 
-A zero-clock Conversion immediately follows its Team's touchdown that consumed the Period's remaining time. It remains in the touchdown's Period, including OT, before the Rulebook advances the Period or completes the Game. A Conversion cannot be deferred into the next Period. After an expiring touchdown, a required Conversion occurs before Period closure. If a final Try is omitted, the Clock Play can close the Game immediately. A Period-closing Clock Play may start at zero with zero Duration. Other Plays require positive initial Clock time.
+A zero-clock Conversion immediately follows its Team's touchdown that consumed the Period's remaining time. It remains in the touchdown's Period, including OT, before the Rulebook advances the Period or completes the Game. A Conversion cannot be deferred into the next Period. After an expiring touchdown, a required Conversion occurs before Period closure. If a final Conversion is omitted, the Clock Play can close the Game immediately. A Period-closing Clock Play may start at zero with zero Duration. Other Plays require positive initial Clock time.
 
-The Rulebook decides whether the Game ends after the touchdown or a Conversion is required. It omits a final try whenever the try cannot affect the outcome, including an already-determined win or a deficit of at least three. Record validation does not infer complete overtime outcomes from scores alone. A Game has at most one OT Period: once OT starts, subsequent Game States remain in OT and its Clock cannot reset. A final OT Game State may retain positive Clock time with stopped status, matching the last Play’s ending Clock. Other Periods retain zero/expired final Clocks.
+The Rulebook decides whether the Game ends after the touchdown or a Conversion is required. It omits a final Conversion whenever the Conversion cannot affect the outcome, including an already-determined win or a deficit of at least three. Record validation does not infer complete overtime outcomes from scores alone. A Game has at most one OT Period: once OT starts, subsequent Game States remain in OT and its Clock cannot reset. A final OT Game State may retain positive Clock time with stopped status, matching the last Play’s ending Clock. Other Periods retain zero/expired final Clocks.
 
 A Clock Play begins at the preceding Play's ending Clock. Its Event sequence comes from the [Clock branches](./PLAY-TYPES.md#clock). The ending Clock remains in the closing Period and the next Initial Game State holds any Period reset. Its Player fields and Yard Gain are null. Drive grouping follows the continuing offensive series and uses paired nulls at a transition out of that series.
 
@@ -1933,6 +1933,7 @@ The standalone Player and Team SELECT queries embed query-local WITH components:
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.58 | 2026/12/06 | Say Conversion instead of Try. |
 | 0.57 | 2026/12/05 | Add the Clock Play Type, standalone sequences, and Timeout Event Details. |
 | 0.56 | 2026/12/05 | Bring the EnforcementSpot type and SQL check excerpt in line with the schema; enforcement before a free kick belongs to no Drive. |
 | 0.55 | 2026/12/05 | Add the `kickEndOrFoulSpot` enforcement value. |

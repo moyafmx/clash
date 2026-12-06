@@ -265,7 +265,7 @@ function playRegulationGame(options: { halftimeTimeout?: true; boundaryFouls?: t
   // NE's 8-yard run carries into Q2 as second and 2.
   assert.deepEqual([game.next.period, game.next.possessionTeamId, game.next.down], ['Q2', away, 2]);
 
-  // Q2: NE scores on a long run that crosses 2:00, kicks the Try, and kicks off; CLE runs out the half.
+  // Q2: NE scores on a long run that crosses 2:00, kicks the extra point, and kicks off; CLE runs out the half.
   const touchdownYards = game.next.yardsToGoal;
   const touchdown = game.play(
     'rush',

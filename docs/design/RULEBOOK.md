@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.23        | Draft  | 2026/12/05   |
+| 0.24        | Draft  | 2026/12/06   |
 
 ## Service contract
 
@@ -30,19 +30,19 @@ Add a `kickFirstTouch` Event to every Kickoff Event branch so the Rulebook can d
 
 For the direct-to-end-zone opener, the receiving Team starts first and ten at its own 35, with 65 Yards To Goal and the Clock still stopped at 15:00 in Q1. Rule 4-3-1 governs Clock start. Rules 7-3 and 11-6-3 govern the new series. Rush, Pass, Punt, and Field Goal are allowed scrimmage actions. Rules 8-1-2, 9-1-1, and 11-4 govern the pass and kick options.
 
-## Tries
+## Conversions
 
-The Play Sheet chooses Extra Point or Two Point Conversion after a touchdown. The touchdown result offers both, with the scoring Team in possession at the opponent's 15 for the kick and at its 2 for a run or pass (NFLRB 11-3-1). The Try's starting Play Type tells the shared Event interpretation which Try it is, because a Two Point Conversion reuses Rush and Pass openings.
+The Play Sheet chooses Extra Point or Two Point Conversion after a touchdown. The touchdown result offers both, with the scoring Team in possession at the opponent's 15 for the kick and at its 2 for a run or pass (NFLRB 11-3-1). The Conversion's starting Play Type tells the shared Event interpretation which Conversion it is, because a Two Point Conversion reuses Rush and Pass openings.
 
 A good Extra Point scores one and a successful conversion scores two (11-3-2). Missed, blocked, stopped, incomplete, and intercepted attempts score nothing. An intercepted conversion records no possession change, so the scoring Team still kicks next. A successful conversion's movement must reach the goal line and a stopped one must end short of it.
 
-Every Try is untimed (4-3-2(h)). It requires zero elapsed seconds and keeps the stopped Clock, or the expired Clock at 0:00 after a touchdown that ended the Period. The Try stays in the touchdown's Drive when that Drive's Team scored and is otherwise a Transition Play. With time remaining, the result offers a Kickoff, with the opponent receiving at 35 Yards To Goal, and an Onside Kick, with the kicking Team in possession at 65 (6-1-1, 6-1-6).
+Every Conversion is untimed (4-3-2(h)). It requires zero elapsed seconds and keeps the stopped Clock, or the expired Clock at 0:00 after a touchdown that ended the Period. The Conversion stays in the touchdown's Drive when that Drive's Team scored and is otherwise a Transition Play. With time remaining, the result offers a Kickoff, with the opponent receiving at 35 Yards To Goal, and an Onside Kick, with the kicking Team in possession at 65 (6-1-1, 6-1-6).
 
 ## Scrimmage turnovers
 
 The shared Event interpretation reads a scrimmage action as one or more Play groups. A lost fumble by a returner closes the current group and starts a continuation Fumble at that `fumble` (ADR-0004). The Rulebook assigns consecutive Play IDs to the groups. It numbers each group's Events from 1 and marks its first and last Events. The earlier rows record zero seconds and a running Clock. The last row carries the whole elapsed time and the action's ending Clock. Only the first row belongs to the Drive.
 
-Field position follows effective movement in the starting Team's direction across every change of possession (NFLRB 7-2, 8-7, 11-2). The Rulebook expresses the spot in the direction of the Team holding the ball at the end. An effective interception or lost fumble reclassifies the original row. Own-Team recoveries keep the Rush or Pass. An interception or offensive-fumble touchback awards the Team in possession its own 20 (7-3-2, 8-7-3, 11-6). Its Play Yard Gain follows that award. A return touchdown scores for the returning Team, which then chooses its Try.
+Field position follows effective movement in the starting Team's direction across every change of possession (NFLRB 7-2, 8-7, 11-2). The Rulebook expresses the spot in the direction of the Team holding the ball at the end. An effective interception or lost fumble reclassifies the original row. Own-Team recoveries keep the Rush or Pass. An interception or offensive-fumble touchback awards the Team in possession its own 20 (7-3-2, 8-7-3, 11-6). Its Play Yard Gain follows that award. A return touchdown scores for the returning Team, which then chooses its Conversion.
 
 Whoever holds the ball after a change of possession during the down starts a new series, even the original offense (7-3-1(c), 7-3-2(b)). A fourth down that ends short of the line to gain gives the opponent first and ten at the dead-ball spot, or goal to go inside its opponent's 10 (3-2-3(d), 7-3-2(a)). The Rulebook adds no Event for it. Any change of possession, including turnover on downs, stops the Clock (4-4(i)).
 
@@ -85,7 +85,7 @@ The Game service emits a separate Clock Play when an adjudicated action reaches 
 | A Team calls Timeout | `timeout` | Stop the Clock and charge the calling Team. Preserve possession, Down, field position, and the score. |
 | Overtime is decided or expires | `endOfOvertime → endOfGame` | Preserve positive time on a stopped Clock or record an expired Clock at zero. |
 
-Use `adjudicateClock` for a between-Play warning, Team Timeout, standalone Period expiry, or supplied overtime closure. Pass the preceding ending Game State, last Play ID, current Drive context when applicable, and existing next-Play offerings when they differ from the default. Timeout is available to either eligible Team while time remains and is the only selectable Clock action. Automatic milestones already reached take priority. The warning never charges a timeout. A required untimed Conversion stays before Period closure. The Rulebook keeps the existing rule for omitting a final Try when it cannot change the result.
+Use `adjudicateClock` for a between-Play warning, Team Timeout, standalone Period expiry, or supplied overtime closure. Pass the preceding ending Game State, last Play ID, current Drive context when applicable, and existing next-Play offerings when they differ from the default. Timeout is available to either eligible Team while time remains and is the only selectable Clock action. Automatic milestones already reached take priority. The warning never charges a timeout. A required untimed Conversion stays before Period closure. The Rulebook keeps the existing rule for omitting a final Conversion when it cannot change the result.
 
 ## Regular-season overtime
 
@@ -132,6 +132,7 @@ Clash rejects spot fouls that cancel a return touchdown. Only tackle and out-of-
 
 | Version | Date       | Summary of Changes                |
 | ------- | ---------- | --------------------------------- |
+| 0.24 | 2026/12/06 | Say Conversion instead of Try. |
 | 0.23 | 2026/12/05 | Adjudicate regular-season overtime from recorded Plays and Events. |
 | 0.22 | 2026/12/05 | Close the Period after a cancelled extra point or two-point conversion at 0:00. |
 | 0.21 | 2026/12/05 | Close Periods after fouls at 0:00 and drop separate enforcement at expiry. |
