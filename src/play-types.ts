@@ -1,6 +1,7 @@
 import {
   type ActionEntry,
   associateAcceptedFlag,
+  checkClockEvents,
   checkFlagLocations,
   checkKickEndOrFoulSpot,
   checkPenaltyOutcomes,
@@ -8,9 +9,9 @@ import {
   hasAttachedEnforcement,
   interpretAction,
   interpretTry,
+  isClockEventName,
   kickEndOrFoulSpotYardsToGoal,
   penaltyEventNames,
-  splitBoundaryEvents,
   spotFoulYardsToGoal,
 } from './event-interpretation.ts';
 import type { ActionDetails, Event, Game, Play, Player, PlayerId, TeamId } from './football-entities.ts';
@@ -145,14 +146,17 @@ export function checkPlayType({
   const fail = (message: string): never => {
     throw new RangeError(`${play.gameId}:${play.playId} ${play.playType}: ${message}`);
   };
-  let split: ReturnType<typeof splitBoundaryEvents<Event>> = { play: [], boundary: [] };
-  try {
-    split = splitBoundaryEvents(events);
-  } catch (error) {
-    fail((error as Error).message);
+  if (play.playType === 'clock') {
+    checkClockEvents(events, play.possessionTeamId);
+    return {
+      gameId: play.gameId,
+      playId: play.playId,
+      possessionTeamIdAfterEvents: play.possessionTeamId,
+      touchdownTeamId: null,
+    };
   }
-  const { boundary } = split;
-  events = split.play;
+  if (events.some(event => isClockEventName(event.eventName) || event.eventName === 'endOfPeriod'))
+    fail('Clock Events require a Clock Play');
   const actions = events.filter(e => !penaltyEventNames.has(e.eventName));
   const other = (team: TeamId) => (team === game.homeTeamId ? game.awayTeamId : game.homeTeamId);
   const hasFollowingFumble = followingPlay?.playType === 'fumble' && followingEvents[0]?.eventName === 'fumble';
@@ -238,7 +242,6 @@ export function checkPlayType({
       if (e.isRecorded) possession = other(possession);
     }
   }
-  for (const e of boundary) if (e.possessionTeamId !== possession) fail(`${e.eventName} has incorrect possession`);
   if (shared && 'score' in shared && shared.score !== null) {
     const { score } = shared;
     if (typeof score === 'object' && score.kind === 'touchdown') touchdownTeamId = score.teamId;

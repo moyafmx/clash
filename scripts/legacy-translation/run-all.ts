@@ -172,15 +172,17 @@ for (const week of weeks) {
       for (const n of res.nonPlay) tally(summary.nonPlay, n.type, n.count, n.examples[0]);
       summary.games.push({ week, file: f, gameId: res.game.game_id, plays: res.plays.length, playFails, gameOk });
 
-      const records = {
-        source: join(source, f),
-        game: res.game,
-        teams: teams.filter(t => gameTeams.includes(t.team_id)),
-        plays: res.plays.map(strip),
-        events: res.events,
-        gameStates: res.states.map(strip),
-      };
-      writeFileSync(join(outDir, f.replace('.json', '.new-format.json')), `${JSON.stringify(records, null, 1)}\n`);
+      if (gameOk && playFails === 0) {
+        const records = {
+          source: join(source, f),
+          game: res.game,
+          teams: teams.filter(t => gameTeams.includes(t.team_id)),
+          plays: res.plays.map(strip),
+          events: res.events,
+          gameStates: res.states.map(strip),
+        };
+        writeFileSync(join(outDir, f.replace('.json', '.new-format.json')), `${JSON.stringify(records, null, 1)}\n`);
+      }
       writeFileSync(
         join(outDir, f.replace('.json', '.translation-log.json')),
         `${JSON.stringify(res.reports, null, 1)}\n`,

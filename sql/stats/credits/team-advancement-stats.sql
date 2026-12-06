@@ -25,7 +25,10 @@ WITH ordered_events AS (
         COALESCE(a.attempted,false) AS attempted, COALESCE(a.two_good,false) AS two_good,
         CASE WHEN a.passing THEN 'pass' WHEN a.rushing THEN 'rush' END AS family,
         COALESCE(a.changed,false) AS changed, COALESCE(a.touchdown,false) AS touchdown,COALESCE(a.gain,0) AS gain,
-        s.next_id=999 OR s.period<>s.next_period AS period_ended,
+        s.next_id=999 OR s.period<>s.next_period OR EXISTS (
+            SELECT 1 FROM fact_events e WHERE e.game_id=n.game_id AND e.play_id=n.play_id AND n.play_type='clock'
+                AND e.event_name IN ('endOfQuarter','endOfHalf','endOfRegulation','endOfOvertime')
+        ) AS period_ended,
         s.next_team=p.possession_team_id AND s.next_down=1 AND n.drive_number=p.drive_number AND p.drive_number IS NOT NULL AS observed_reset,
         EXISTS (SELECT 1 FROM accepted_fouls f WHERE f.game_id=p.game_id AND (f.play_id=p.play_id OR f.flag_play_id=p.play_id) AND f.team_id<>p.possession_team_id) AS defensive_foul,
         EXISTS (SELECT 1 FROM accepted_fouls f JOIN states award ON award.game_id=f.game_id AND award.play_id=f.play_id

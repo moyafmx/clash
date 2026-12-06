@@ -39,17 +39,16 @@ function validate(result: { plays: readonly Play[]; events: readonly Event[] }) 
   checkEvents({ games: [caseGame], players: casePlayers, plays: result.plays, events: result.events });
 }
 
-/** The generated suffix: recorded, playerless, ordered after the football Events, carrying the Play End marker. */
+/** Clock Events occupy their own ordered, playerless Play. */
 function assertBoundary(result: RulebookResult, names: readonly string[], possessionTeamId: string) {
   const last = result.plays.at(-1);
   const rows = result.events.filter(event => event.playId === last?.playId);
-  const generated = rows.slice(-names.length);
-  const football = rows.slice(0, -names.length);
+  assert.equal(last?.playType, 'clock');
+  const generated = rows;
   assert.deepEqual(
     generated.map(event => event.eventName),
     names,
   );
-  const maxId = Math.max(...football.map(event => event.eventId));
   generated.forEach((event, offset) => {
     assert.deepEqual(
       {
@@ -61,16 +60,15 @@ function assertBoundary(result: RulebookResult, names: readonly string[], posses
         flags: [event.isRecorded, event.isPlayStart, event.isPlayEnd],
       },
       {
-        eventId: maxId + offset + 1,
-        eventOrder: football.length + offset + 1,
+        eventId: offset + 1,
+        eventOrder: offset + 1,
         possessionTeamId,
         players: [null, null, null],
         details: [null, null],
-        flags: [true, false, offset === names.length - 1],
+        flags: [true, offset === 0, offset === names.length - 1],
       },
     );
   });
-  assert.ok(football.every(event => !event.isPlayEnd));
   validate(result);
 }
 
@@ -78,7 +76,7 @@ test('a Play that expires Q1 closes the Period and the situation carries into Q2
   const result = rush({ period: 'Q1', clockSecondsRemaining: 5 }, 5);
   assert.equal(result.plays[0]?.clockRunStopAfterPlay, 'expired');
   assert.deepEqual(result.endingClock, { period: 'Q1', clockSecondsRemaining: 0, clockRunStopStatus: 'expired' });
-  assertBoundary(result, ['endOfPeriod'], home);
+  assertBoundary(result, ['endOfQuarter'], home);
   assert.deepEqual(result.resultingState, {
     ...base,
     // Second and 6: the 8-yard run earns a first down.
@@ -89,7 +87,7 @@ test('a Play that expires Q1 closes the Period and the situation carries into Q2
     clockSecondsRemaining: 900,
     clockRunStopStatus: 'stopped',
   });
-  assert.deepEqual(result.allowedPlayTypes, new Set(['rush', 'pass', 'punt', 'fieldGoal']));
+  assert.deepEqual(result.allowedPlayTypes, new Set(['rush', 'pass', 'punt', 'fieldGoal', 'clock']));
 });
 
 test('a good Field Goal that expires Q3 carries the free-kick setups into Q4', () => {
@@ -102,7 +100,7 @@ test('a good Field Goal that expires Q3 carries the free-kick setups into Q4', (
     elapsedClockSeconds: 3,
     driveContext: drive,
   });
-  assertBoundary(result, ['endOfPeriod'], home);
+  assertBoundary(result, ['endOfQuarter'], home);
   assert.deepEqual(result.endingClock, { period: 'Q3', clockSecondsRemaining: 0, clockRunStopStatus: 'expired' });
   assert.deepEqual([result.resultingState.period, result.resultingState.homeScore], ['Q4', 13]);
   const kickoff = result.nextPlaySetups?.get('kickoff');
@@ -110,12 +108,12 @@ test('a good Field Goal that expires Q3 carries the free-kick setups into Q4', (
     [kickoff?.period, kickoff?.clockSecondsRemaining, kickoff?.clockRunStopStatus, kickoff?.possessionTeamId],
     ['Q4', 900, 'stopped', away],
   );
-  assert.deepEqual(result.allowedPlayTypes, new Set(['kickoff', 'onsideKick']));
+  assert.deepEqual(result.allowedPlayTypes, new Set(['kickoff', 'onsideKick', 'clock']));
 });
 
 test('halftime returns the Q3 Kickoff to the opening Kickoff’s kicker with both timeouts reset', () => {
   const result = rush({ period: 'Q2', clockSecondsRemaining: 4 }, 4);
-  assertBoundary(result, ['halftime'], home);
+  assertBoundary(result, ['endOfHalf', 'halftime'], home);
   assert.deepEqual(result.endingClock, { period: 'Q2', clockSecondsRemaining: 0, clockRunStopStatus: 'expired' });
   // CLE received the opening Kickoff, so CLE kicks and NE receives in Q3.
   assert.deepEqual(result.resultingState, {
@@ -130,7 +128,7 @@ test('halftime returns the Q3 Kickoff to the opening Kickoff’s kicker with bot
     clockSecondsRemaining: 900,
     clockRunStopStatus: 'stopped',
   });
-  assert.deepEqual(result.allowedPlayTypes, new Set(['kickoff', 'onsideKick']));
+  assert.deepEqual(result.allowedPlayTypes, new Set(['kickoff', 'onsideKick', 'clock']));
   assert.equal(result.nextPlaySetups?.get('onsideKick')?.possessionTeamId, home);
 });
 
@@ -177,7 +175,7 @@ test('a tied Q4 ends regulation without End of Game and leaves the Game open wit
   const result = rush({ period: 'Q4', homeScore: 7, clockSecondsRemaining: 6 }, 6);
   assertBoundary(result, ['endOfRegulation'], home);
   assert.equal(result.regulationEnd, 'tied');
-  assert.equal(result.endingClock, undefined);
+  assert.deepEqual(result.endingClock, { period: 'Q4', clockSecondsRemaining: 0, clockRunStopStatus: 'expired' });
   assert.deepEqual(
     [
       result.resultingState.period,
@@ -283,7 +281,7 @@ test('the Two-Minute Warning comes once per half, never in Q1 or Q3', () => {
     ['Q1', 125],
     ['Q3', 125],
     ['Q2', 119],
-    ['Q4', 120],
+    ['Q4', 119],
   ] as const) {
     const result = rush({ period, clockSecondsRemaining: clock }, 8);
     assert.equal(
@@ -294,44 +292,40 @@ test('the Two-Minute Warning comes once per half, never in Q1 or Q3', () => {
   }
 });
 
-test('a between-Play warning closes the preceding Play without changing its Duration or ending Clock', () => {
-  // A Rush ends at 2:08 with the Clock running; the simulation reaches 2:00 before the next snap.
+test('a between-Play warning owns the elapsed running time to 2:00', () => {
   const played = rush({ period: 'Q4', clockSecondsRemaining: 136 }, 8);
   const [play] = played.plays;
   assert.ok(play);
   assert.deepEqual([play.playDurationSeconds, play.clockRunStopAfterPlay], [8, 'running']);
-  const warned = rulebook.twoMinuteWarning({
-    state: { ...played.resultingState, clockSecondsRemaining: 120 },
-    play,
-    events: played.events,
+  const warned = rulebook.adjudicateClock({
+    kind: 'warning',
+    state: played.resultingState,
+    lastUsedPlayId: play.playId,
+    driveContext: drive,
   });
-  assertBoundary(
-    { ...played, events: warned.events, resultingState: warned.resultingState },
-    ['twoMinuteWarning'],
-    home,
-  );
+  assertBoundary(warned, ['twoMinuteWarning'], home);
+  assert.equal(warned.plays[0]?.playDurationSeconds, 8);
   assert.deepEqual(
     [warned.resultingState.clockSecondsRemaining, warned.resultingState.clockRunStopStatus],
     [120, 'stopped'],
   );
   assert.deepEqual([warned.resultingState.homeTimeouts, warned.resultingState.awayTimeouts], [1, 2]);
-
   assert.throws(
     () =>
-      rulebook.twoMinuteWarning({
-        state: { ...played.resultingState, period: 'Q3', clockSecondsRemaining: 120 },
-        play,
-        events: played.events,
+      rulebook.adjudicateClock({
+        kind: 'warning',
+        state: { ...played.resultingState, period: 'Q3' },
+        lastUsedPlayId: play.playId,
       }),
-    /Q2 or Q4 Clock running at 2:00/,
+    /running Q2 or Q4 Clock/,
   );
   assert.throws(
-    () => rulebook.twoMinuteWarning({ state: warned.resultingState, play, events: warned.events }),
-    /Q2 or Q4 Clock running at 2:00/,
+    () => rulebook.adjudicateClock({ kind: 'warning', state: warned.resultingState, lastUsedPlayId: play.playId }),
+    /running Q2 or Q4 Clock/,
   );
 });
 
-test('record validation accepts only the agreed boundary suffix', () => {
+test('record validation accepts only the agreed Clock branches', () => {
   const result = rush({ period: 'Q4', clockSecondsRemaining: 6 }, 6);
   validate(result);
   const rows = result.events;
@@ -347,8 +341,8 @@ test('record validation accepts only the agreed boundary suffix', () => {
   };
   const check = (events: readonly Event[]) =>
     checkEvents({ games: [caseGame], players: casePlayers, plays: result.plays, events });
-  assert.throws(() => check(swap(['endOfGame', 'endOfRegulation'])), /Unexpected boundary Event order/);
-  assert.throws(() => check(swap(['endOfPeriod', 'endOfGame'])), /Unexpected boundary Event order/);
+  assert.throws(() => check(swap(['endOfGame', 'endOfRegulation'])), /Unexpected Clock Event order/);
+  assert.throws(() => check(swap(['endOfPeriod', 'endOfGame'])), /Unexpected Clock Event order/);
   assert.throws(
     () =>
       check(
@@ -356,19 +350,124 @@ test('record validation accepts only the agreed boundary suffix', () => {
           index === rows.length - 1 ? parseEvent({ ...event, possessionTeamId: away }) : event,
         ),
       ),
-    /incorrect possession/,
+    /Invalid endOfGame Event/,
   );
   assert.throws(
     () =>
       check([
-        ...rows.slice(0, 1),
-        parseEvent({ ...rows.at(-1), eventOrder: 2, isPlayEnd: false }),
-        ...rows
-          .slice(1, -1)
-          .map((event, index, all) =>
-            parseEvent({ ...event, eventOrder: event.eventOrder + 1, isPlayEnd: index === all.length - 1 }),
-          ),
+        ...rows.map((event, index) => (index === 2 ? parseEvent({ ...event, isPlayEnd: false }) : event)),
+        parseEvent({ ...rows.at(-1), playId: result.plays[0]?.playId, eventId: 99, eventOrder: 4 }),
       ]),
-    /Boundary Events must end their Play/,
+    /Clock Events require a Clock Play/,
   );
+});
+
+test('Q1 runoff is recorded as its own Clock Play', () => {
+  const result = rulebook.adjudicateClock({
+    kind: 'periodEnd',
+    state: { ...base, period: 'Q1', clockSecondsRemaining: 18 },
+    lastUsedPlayId: 41,
+    driveContext: drive,
+  });
+  assert.deepEqual(
+    result.plays.map(play => [play.playType, play.playDurationSeconds, play.playOrder]),
+    [['clock', 18, 4]],
+  );
+  assert.deepEqual(
+    result.events.map(event => event.eventName),
+    ['endOfQuarter'],
+  );
+  assert.equal(result.resultingState.period, 'Q2');
+  validate(result);
+});
+
+test('either Team can select Timeout and only the calling Team is charged', () => {
+  const state: InitialState = { ...base, period: 'Q4', clockSecondsRemaining: 150 };
+  const opponentCalled = rulebook.adjudicateClock({
+    kind: 'timeout',
+    state,
+    callingTeamId: away,
+    elapsedClockSeconds: 8,
+    lastUsedPlayId: 41,
+    driveContext: drive,
+  });
+  const { resultingState, events, plays } = opponentCalled;
+  assert.deepEqual(resultingState, {
+    ...state,
+    awayTimeouts: 1,
+    clockSecondsRemaining: 142,
+    clockRunStopStatus: 'stopped',
+  });
+  assert.deepEqual(opponentCalled.timeoutTeams, new Set([home, away]));
+  assert.ok(opponentCalled.allowedPlayTypes.has('clock'));
+  assert.deepEqual(
+    events.map(event => [event.eventName, event.eventDetails, event.possessionTeamId]),
+    [['timeout', 'opponent', home]],
+  );
+  assert.equal(plays[0]?.playDurationSeconds, 8);
+  validate(opponentCalled);
+
+  const possessionCalled = rulebook.adjudicateClock({
+    kind: 'timeout',
+    state: resultingState,
+    callingTeamId: home,
+    elapsedClockSeconds: 0,
+    lastUsedPlayId: 42,
+    driveContext: drive,
+  });
+  assert.deepEqual(possessionCalled.timeoutTeams, new Set([away]));
+  assert.equal(possessionCalled.events[0]?.eventDetails, 'possessionTeam');
+  assert.equal(possessionCalled.plays[0]?.playDurationSeconds, 0);
+  assert.throws(
+    () =>
+      rulebook.adjudicateClock({
+        kind: 'timeout',
+        state: possessionCalled.resultingState,
+        callingTeamId: home,
+        elapsedClockSeconds: 0,
+        lastUsedPlayId: 43,
+      }),
+    /Timeout is unavailable/,
+  );
+  assert.throws(
+    () =>
+      rulebook.adjudicateClock({
+        kind: 'timeout',
+        state,
+        callingTeamId: away,
+        elapsedClockSeconds: 30,
+        lastUsedPlayId: 41,
+      }),
+    /Timeout is unavailable/,
+  );
+});
+
+test('a supplied overtime result closes the Game on a stopped or exhausted Clock', () => {
+  for (const [before, elapsed, status] of [
+    [192, 0, 'stopped'],
+    [18, 18, 'running'],
+  ] as const) {
+    const result = rulebook.adjudicateClock({
+      kind: 'overtimeEnd',
+      state: { ...base, period: 'OT', clockSecondsRemaining: before, clockRunStopStatus: status },
+      outcome: 'complete',
+      elapsedClockSeconds: elapsed,
+      lastUsedPlayId: 41,
+      driveContext: drive,
+    });
+    assertBoundary(result, ['endOfOvertime', 'endOfGame'], home);
+    assert.deepEqual(result.allowedPlayTypes, new Set());
+    assert.equal(result.resultingState.clockSecondsRemaining, before - elapsed);
+    assert.equal(result.resultingState.clockRunStopStatus, elapsed > 0 ? 'expired' : 'stopped');
+    assert.equal(result.plays[0]?.driveNumber, null);
+  }
+});
+
+test('a running Clock at exactly 2:00 resolves the warning before selection', () => {
+  const state: InitialState = { ...base, period: 'Q4', clockSecondsRemaining: 120 };
+  assert.throws(() => rush(state, 3), /Resolve the Two-Minute Warning/);
+  const result = rulebook.adjudicateClock({ kind: 'warning', state, lastUsedPlayId: 41, driveContext: drive });
+  assertBoundary(result, ['twoMinuteWarning'], home);
+  assert.equal(result.plays[0]?.playDurationSeconds, 0);
+  assert.equal(result.resultingState.clockRunStopStatus, 'stopped');
 });

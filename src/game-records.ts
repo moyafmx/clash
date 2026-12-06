@@ -11,7 +11,7 @@ import type {
 } from './football-entities.ts';
 import { checkEvents, checkGameStates, checkPlays } from './football-entities.ts';
 
-export type GameOutcome = Pick<Play, 'playId'> & Omit<PlayContext, 'initialState'>;
+export type GameOutcome = Pick<Play, 'playId'> & Omit<PlayContext, 'initialState' | 'mayOmitRegulationTry'>;
 export type GameRecords = GameStateRecords & {
   events: readonly Event[];
   players: readonly Player[];
@@ -78,8 +78,11 @@ export function checkGameRecords(input: GameRecords): GameTimeline {
           !actions.some(e => e.eventName === 'possessionChange')));
     // Next-state possession supplies the Rulebook's implicit award, not an invented Event.
     const adjudicated = implicitOutcome && next && !['kickoff', 'onsideKick'].includes(nextPlay?.playType ?? '');
+    const homeMargin = initialState.homeScore - initialState.awayScore;
+    const margin = initialState.possessionTeamId === initialState.homeTeamId ? homeMargin : -homeMargin;
     return {
       initialState,
+      ...(initialState.period === 'Q4' && (margin > 0 || margin <= -3) && { mayOmitRegulationTry: true as const }),
       possessionTeamIdAfterPlay: adjudicated ? next.possessionTeamId : outcome.possessionTeamIdAfterEvents,
       touchdownTeamId: outcome.touchdownTeamId,
     };
@@ -102,9 +105,36 @@ export function checkGameRecords(input: GameRecords): GameTimeline {
     events: eventsByPlay.get(timing.play.playId) ?? [],
   }));
   const scoringNames = ['touchdown', 'fieldGoalGood', 'extraPointGood', 'twoPointConversionGood', 'safety'];
+  const warningPeriods = new Set<GameState['period']>();
   for (const [index, entry] of timeline.entries()) {
     const { initialState: initial, followingState: next, play, events: actionEvents, endClock } = entry;
+    const nextPlay = timeline[index + 1]?.play;
+    if (play.playType === 'clock') {
+      const priorCrossing =
+        timeline[index - 1 - Number(timeline[index - 1]?.play.playDurationSeconds === 0)]?.startClock;
+      checkClockTransition(entry, timeline[index - 1], nextPlay, warningPeriods, priorCrossing, input.periodSeconds);
+    }
     if (!next) continue;
+    const nextEvent = timeline[index + 1]?.events[0];
+    const linkedWarning =
+      nextPlay?.playType === 'penalty' &&
+      next.period === initial.period &&
+      next.clockSecondsRemaining === endClock &&
+      timeline[index + 2]?.events[0]?.eventName === 'twoMinuteWarning';
+    const warningDue =
+      (initial.period === 'Q2' || initial.period === 'Q4') &&
+      ((entry.startClock > 120 && endClock <= 120) ||
+        (play.clockRunStopAfterPlay === 'running' &&
+          endClock >= 120 &&
+          (next.period !== initial.period || next.clockSecondsRemaining <= 120)));
+    if (
+      play.playType !== 'clock' &&
+      warningDue &&
+      !warningPeriods.has(initial.period) &&
+      nextEvent?.eventName !== 'twoMinuteWarning' &&
+      !linkedWarning
+    )
+      throw new RangeError('The Two-Minute Warning must be recorded before the next action');
     if (
       actionEvents.some(e => !e.isRecorded && scoringNames.includes(e.eventName)) &&
       !actionEvents.some(e => e.isRecorded && scoringNames.includes(e.eventName)) &&
@@ -132,4 +162,148 @@ export function checkGameRecords(input: GameRecords): GameTimeline {
     }
   }
   return { plays: timeline, states };
+}
+
+function checkClockTransition(
+  { initialState: state, followingState: next, play, events, endClock }: PlayTimelineEntry,
+  previous: PlayTimelineEntry | undefined,
+  nextPlay: Play | undefined,
+  warningPeriods: Set<GameState['period']>,
+  precedingLiveStart: number | undefined,
+  periodSeconds: GameRecords['periodSeconds'],
+) {
+  const event = events[0];
+  const startsNewPeriod =
+    previous &&
+    previous.initialState.period !== state.period &&
+    previous.play.playType === 'clock' &&
+    previous.events.some(e => e.eventName === 'endOfQuarter' || e.eventName === 'halftime') &&
+    state.clockRunStopStatus === 'stopped';
+  const continuesClock =
+    previous &&
+    previous.initialState.period === state.period &&
+    state.clockSecondsRemaining === previous.endClock &&
+    state.clockRunStopStatus === previous.play.clockRunStopAfterPlay;
+  if (
+    !event ||
+    !previous ||
+    (!startsNewPeriod && !continuesClock) ||
+    (play.playDurationSeconds > 0 && state.clockRunStopStatus !== 'running') ||
+    play.clockRunStopAfterPlay === 'running'
+  )
+    throw new RangeError('Clock Play must start at the preceding Play’s ending Clock');
+
+  if (
+    continuesClock &&
+    previous.play.playType !== 'clock' &&
+    (state.homeTimeouts !== previous.initialState.homeTimeouts ||
+      state.awayTimeouts !== previous.initialState.awayTimeouts)
+  )
+    throw new RangeError('Timeout balances cannot change during the preceding action');
+
+  const sameDrive = previous.play.driveNumber !== null && previous.play.possessionTeamId === play.possessionTeamId;
+  const postScore =
+    previous.events.some(e => e.isRecorded && ['fieldGoalGood', 'safety'].includes(e.eventName)) ||
+    previous.play.playType === 'extraPoint' ||
+    previous.play.playType === 'twoPointConversion';
+  const closingDrive = ['endOfHalf', 'endOfRegulation', 'endOfOvertime'].includes(event.eventName);
+  const belongsToDrive = sameDrive && !postScore && !closingDrive;
+  if (belongsToDrive !== (play.driveNumber !== null))
+    throw new RangeError('Clock Play Drive must match the continuing offensive series');
+
+  if (next && (next.homeScore !== state.homeScore || next.awayScore !== state.awayScore))
+    throw new RangeError('Clock Play cannot change the score');
+  if (event.eventName === 'timeout' || event.eventName === 'twoMinuteWarning') {
+    if (endClock <= 0 || (next && next.period !== state.period))
+      throw new RangeError('A Timeout or warning must stop a positive Clock in the same Period');
+    if (event.eventName === 'twoMinuteWarning') {
+      if (
+        (state.period !== 'Q2' && state.period !== 'Q4') ||
+        warningPeriods.has(state.period) ||
+        (play.playDurationSeconds > 0 ? endClock !== 120 : endClock > 120 || (precedingLiveStart ?? 0) <= 120)
+      )
+        throw new RangeError('Invalid Two-Minute Warning timing');
+      warningPeriods.add(state.period);
+    } else if (
+      (state.period === 'Q2' || state.period === 'Q4') &&
+      state.clockRunStopStatus === 'running' &&
+      (state.clockSecondsRemaining === 120 || (state.clockSecondsRemaining > 120 && endClock <= 120))
+    ) {
+      throw new RangeError('A Timeout cannot preempt the Two-Minute Warning');
+    }
+    const chargedTeam =
+      event.eventName !== 'timeout'
+        ? null
+        : event.eventDetails === 'possessionTeam'
+          ? state.possessionTeamId
+          : state.possessionTeamId === state.homeTeamId
+            ? state.awayTeamId
+            : state.homeTeamId;
+    const home = state.homeTimeouts - Number(chargedTeam === state.homeTeamId);
+    const away = state.awayTimeouts - Number(chargedTeam === state.awayTeamId);
+    if (home < 0 || away < 0 || (next && (next.homeTimeouts !== home || next.awayTimeouts !== away)))
+      throw new RangeError('Clock Play timeout balances disagree with the calling Team');
+    if (
+      next &&
+      nextPlay &&
+      !['kickoff', 'onsideKick', 'extraPoint', 'twoPointConversion'].includes(nextPlay.playType) &&
+      (next.possessionTeamId !== state.possessionTeamId ||
+        next.down !== state.down ||
+        next.yardsToDown !== state.yardsToDown ||
+        next.yardsToGoal !== state.yardsToGoal)
+    )
+      throw new RangeError('A Timeout or warning cannot change the situation');
+    return;
+  }
+
+  const complete = events.at(-1)?.eventName === 'endOfGame';
+  const nextPeriod = state.period === 'Q1' ? 'Q2' : state.period === 'Q2' ? 'Q3' : state.period === 'Q3' ? 'Q4' : null;
+  const expected =
+    state.period === 'Q2'
+      ? 'endOfHalf'
+      : state.period === 'Q4'
+        ? 'endOfRegulation'
+        : state.period === 'OT'
+          ? 'endOfOvertime'
+          : 'endOfQuarter';
+  if (
+    event.eventName !== expected ||
+    (state.period !== 'OT' && endClock !== 0) ||
+    (state.period === 'Q4' && complete !== (state.homeScore !== state.awayScore)) ||
+    (complete ? next?.playId !== 999 : next?.playId === 999) ||
+    (nextPeriod && next && next.period !== nextPeriod) ||
+    (state.period === 'Q4' && !complete && next && next.period !== 'OT') ||
+    (state.period === 'OT' && !complete && next)
+  )
+    throw new RangeError('Clock Play does not close the recorded Period or Game');
+  if (!next) return;
+  if (
+    nextPeriod &&
+    (next.clockRunStopStatus !== 'stopped' ||
+      next.clockSecondsRemaining <= 0 ||
+      (periodSeconds !== null && next.clockSecondsRemaining !== periodSeconds[nextPeriod]))
+  )
+    throw new RangeError('The next Period must start with its full, stopped Clock');
+  if (
+    state.period === 'Q2' &&
+    (next.homeTimeouts !== 3 ||
+      next.awayTimeouts !== 3 ||
+      (nextPlay && !['kickoff', 'onsideKick', 'penalty', 'clock'].includes(nextPlay.playType)))
+  )
+    throw new RangeError('Halftime must reset both Team timeout balances and set up a free kick');
+  if (
+    (state.period === 'Q1' || state.period === 'Q3') &&
+    belongsToDrive &&
+    (next.possessionTeamId !== state.possessionTeamId ||
+      next.down !== state.down ||
+      next.yardsToDown !== state.yardsToDown ||
+      next.yardsToGoal !== state.yardsToGoal)
+  )
+    throw new RangeError('The same Drive carries its situation across a quarter boundary');
+  if (
+    state.period !== 'Q2' &&
+    next.period !== 'OT' &&
+    (next.homeTimeouts !== state.homeTimeouts || next.awayTimeouts !== state.awayTimeouts)
+  )
+    throw new RangeError('Only Halftime can reset timeouts in regulation');
 }

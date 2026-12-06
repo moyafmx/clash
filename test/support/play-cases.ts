@@ -58,6 +58,7 @@ export function documentedBranches(type: PlayType): string[][] {
     onsideKick: 'Onside Kick',
     interception: 'Interception',
     fumble: 'Fumble',
+    clock: 'Clock',
     penalty: 'Penalty',
   };
   const section = readFileSync('docs/design/PLAY-TYPES.md', 'utf8')

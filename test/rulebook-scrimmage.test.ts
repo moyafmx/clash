@@ -68,7 +68,7 @@ test('a touchdown gives the scoring Team both independently placed Try options',
   assert.equal(result.resultingState.homeScore, 6);
   assert.equal(result.resultingState.awayScore, 0);
   assert.equal(result.resultingState.clockRunStopStatus, 'stopped');
-  assert.deepEqual(result.allowedPlayTypes, new Set(['extraPoint', 'twoPointConversion']));
+  assert.deepEqual(result.allowedPlayTypes, new Set(['extraPoint', 'twoPointConversion', 'clock']));
   assert.equal(result.nextPlaySetups?.get('extraPoint')?.yardsToGoal, 15);
   const twoPointSetup = result.nextPlaySetups?.get('twoPointConversion');
   assert.equal(twoPointSetup?.yardsToGoal, 2);
@@ -97,7 +97,7 @@ test('a sack safety scores for the opponent and sets up the safety Kickoff', () 
   assert.equal(result.resultingState.possessionTeamId, caseGame.homeTeamId);
   assert.equal(result.resultingState.yardsToGoal, 100);
   assert.equal(result.resultingState.clockRunStopStatus, 'stopped');
-  assert.deepEqual(result.allowedPlayTypes, new Set(['kickoff']));
+  assert.deepEqual(result.allowedPlayTypes, new Set(['kickoff', 'clock']));
   const kickoff = result.nextPlaySetups?.get('kickoff');
   assert.deepEqual(
     [kickoff?.possessionTeamId, kickoff?.yardsToGoal, kickoff?.down, kickoff?.clockRunStopStatus, kickoff?.awayScore],

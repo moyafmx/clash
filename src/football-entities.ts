@@ -281,7 +281,8 @@ export type PlayType =
   | 'onsideKick'
   | 'penalty'
   | 'interception'
-  | 'fumble';
+  | 'fumble'
+  | 'clock';
 export type PlayerInvolvement = { mainPlayerId: PlayerId | null } & (
   | { relatedPlayerId: null; relatedPlayerTeamId: null }
   | { relatedPlayerId: PlayerId; relatedPlayerTeamId: TeamId }
@@ -348,6 +349,7 @@ function isPlayType(value: unknown): value is PlayType {
     'penalty',
     'interception',
     'fumble',
+    'clock',
   ].some(type => type === value);
 }
 function parseDriveGrouping(value: Record<string, unknown>): DriveGrouping {
@@ -371,10 +373,18 @@ export function parsePlay(value: unknown): Play {
   if (
     ['kickoff', 'onsideKick'].includes(value.playType)
       ? grouping.driveNumber !== null
-      : !['extraPoint', 'twoPointConversion', 'penalty', 'fumble'].includes(value.playType) &&
+      : !['extraPoint', 'twoPointConversion', 'penalty', 'fumble', 'clock'].includes(value.playType) &&
         grouping.driveNumber === null
   )
     throw new TypeError('Invalid Drive grouping for Play Type');
+  if (
+    value.playType === 'clock' &&
+    (value.mainPlayerId !== null ||
+      value.relatedPlayerId !== null ||
+      value.yardGain !== null ||
+      value.clockRunStopAfterPlay === 'running')
+  )
+    throw new TypeError('Invalid Clock Play');
   return {
     ...parseGameIdentity(value),
     playId: value.playId,
@@ -398,9 +408,11 @@ export interface PlayContext {
     | 'clockSecondsRemaining'
     | 'clockRunStopStatus'
     | 'period'
-  >;
+  > &
+    Partial<Pick<GameState, 'homeScore' | 'awayScore' | 'homeTeamId'>>;
   possessionTeamIdAfterPlay: TeamId;
   touchdownTeamId: TeamId | null;
+  mayOmitRegulationTry?: true;
 }
 
 export interface PlayTiming<State extends PlayContext['initialState']> {
@@ -481,7 +493,7 @@ export function checkPlays<State extends PlayContext['initialState']>({
           e => e.isRecorded && (e.eventName === 'fieldGoalGood' || e.eventName === 'safety'),
         ));
     if (
-      !isInteger(startClock, conversion ? 0 : 1) ||
+      !isInteger(startClock, conversion || play.playType === 'clock' ? 0 : 1) ||
       play.playDurationSeconds > startClock ||
       (play.playDurationSeconds === startClock) !== (play.clockRunStopAfterPlay === 'expired')
     )
@@ -490,7 +502,16 @@ export function checkPlays<State extends PlayContext['initialState']>({
       throw new RangeError('Play numbers must be consecutive from 1');
     if (conversion && (!prior?.context.touchdownTeamId || prior.context.touchdownTeamId !== state.possessionTeamId))
       throw new RangeError("A conversion must follow its Team's touchdown");
-    if (prior?.context.touchdownTeamId && prior.play.clockRunStopAfterPlay === 'expired' && !conversion)
+    const omittedFinalTry =
+      play.playType === 'clock' &&
+      eventsOf(play.gameId, play.playId).some(event => event.eventName === 'endOfGame') &&
+      (state.period === 'OT' || context.mayOmitRegulationTry === true);
+    if (
+      prior?.context.touchdownTeamId &&
+      prior.play.clockRunStopAfterPlay === 'expired' &&
+      !conversion &&
+      !omittedFinalTry
+    )
       throw new RangeError('Continued play after an expiring touchdown requires a conversion');
     if (conversion) {
       if (
@@ -507,6 +528,7 @@ export function checkPlays<State extends PlayContext['initialState']>({
         throw new RangeError('Conversion must follow the touchdown in the same Period at its ending Clock');
     }
     const transition =
+      (play.playType === 'clock' && play.driveNumber === null) ||
       play.playType === 'kickoff' ||
       play.playType === 'onsideKick' ||
       continuation ||
@@ -540,8 +562,15 @@ export function checkPlays<State extends PlayContext['initialState']>({
         throw new RangeError('Invalid drive number, Play order, or possession');
       drives.set(play.gameId, { number, order, team: play.possessionTeamId, closed: false });
     }
+    const halftimeSetup =
+      play.playType === 'clock' &&
+      state.period === 'Q3' &&
+      prior?.context.initialState.period === 'Q2' &&
+      prior.play.playType === 'clock' &&
+      eventsOf(play.gameId, prior.play.playId).some(event => event.eventName === 'halftime');
     if (
       prior &&
+      !halftimeSetup &&
       !['kickoff', 'onsideKick'].includes(play.playType) &&
       !freeKickEnforcement &&
       play.possessionTeamId !== (conversion ? prior.context.touchdownTeamId : prior.context.possessionTeamIdAfterPlay)
@@ -549,7 +578,13 @@ export function checkPlays<State extends PlayContext['initialState']>({
       throw new RangeError('Play possession disagrees with previous outcome');
     // Enforcement after a touchdown comes before its conversion (NFLRB 14-2-3), which still follows that touchdown.
     const carried =
-      play.playType === 'penalty' && context.touchdownTeamId === null && prior?.context.touchdownTeamId
+      (play.playType === 'penalty' ||
+        (play.playType === 'clock' &&
+          eventsOf(play.gameId, play.playId).some(
+            e => e.eventName === 'twoMinuteWarning' || e.eventName === 'timeout',
+          ))) &&
+      context.touchdownTeamId === null &&
+      prior?.context.touchdownTeamId
         ? { ...context, touchdownTeamId: prior.context.touchdownTeamId }
         : context;
     previous.set(play.gameId, { play, context: carried, endClock });
@@ -741,6 +776,7 @@ export type ActionEventName = string & { readonly __brand: 'ActionEventName' };
 export type EventName =
   | ActionEventName
   | 'kickFirstTouch'
+  | 'timeout'
   | 'flag'
   | 'penaltyAccepted'
   | 'penaltyDeclined'
@@ -765,6 +801,12 @@ export type Event = ActionDetails &
         isPlayStart: false;
         isPlayEnd: false;
       })
+    | (NoEventPlayers & {
+        eventName: 'timeout';
+        eventDetails: 'possessionTeam' | 'opponent';
+        isRecorded: true;
+        eventYards: null;
+      })
     | { eventName: 'flag'; eventDetails: FoulName; isRecorded: true; eventYards: number | null }
     | (NoEventPlayers & {
         eventName: 'penaltyAccepted';
@@ -788,7 +830,7 @@ function isActionEventName(value: unknown): value is ActionEventName {
     value.length >= 1 &&
     value.length <= 60 &&
     /^[a-z][A-Za-z0-9]*$/.test(value) &&
-    !['kickFirstTouch', 'flag', 'penaltyAccepted', 'penaltyDeclined', 'penaltiesOffset'].includes(value)
+    !['timeout', 'kickFirstTouch', 'flag', 'penaltyAccepted', 'penaltyDeclined', 'penaltiesOffset'].includes(value)
   );
 }
 export function parseEvent(value: unknown): Event {
@@ -871,6 +913,26 @@ export function parseEvent(value: unknown): Event {
       eventDetails: value.eventDetails,
       isRecorded: true,
       eventYards,
+    };
+  }
+  if (eventName === 'timeout') {
+    if (
+      (value.eventDetails !== 'possessionTeam' && value.eventDetails !== 'opponent') ||
+      !value.isRecorded ||
+      eventYards !== null ||
+      players.mainPlayerId !== null ||
+      players.relatedPlayerId !== null
+    )
+      throw new TypeError('Invalid Timeout');
+    return {
+      ...common,
+      mainPlayerId: null,
+      relatedPlayerId: null,
+      relatedPlayerTeamId: null,
+      eventName,
+      eventDetails: value.eventDetails,
+      isRecorded: true,
+      eventYards: null,
     };
   }
   if (value.eventDetails !== null) throw new TypeError('Event Details is not allowed on this Event');

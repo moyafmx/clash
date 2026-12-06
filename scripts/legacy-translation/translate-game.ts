@@ -1,4 +1,5 @@
 // biome-ignore-all lint/style/noNonNullAssertion: lookups into legacy data that must succeed; a miss is a translator bug
+import type { ClockEventName } from '../../src/event-interpretation.ts';
 import type { TeamId } from '../../src/football-entities.ts';
 
 // Translate one full legacy game (result.playByPlay) into new-model Play/Event/Game State rows.
@@ -137,6 +138,7 @@ const TEAM_FOULS = new Set([
   'offensiveIllegalFormation',
 ]);
 // Setup markers whose information the new model keeps elsewhere (Play Type, Rulebook) — not losses, not missing events
+const CLOCK_ROWS = new Set(['timeout', 'timeouts', 'twoMinuteWarning', 'quarter', 'overtime', 'gameOver']);
 const REDUNDANT = new Set(['puntTeam', 'goingForItOn4th', 'turnoverOnDowns']);
 
 export function translateGame(file: string, legacy: L, players: L[], games: L[], week = 1): GameResult {
@@ -235,6 +237,13 @@ export function translateGame(file: string, legacy: L, players: L[], games: L[],
   const periodName = (p: number) => (p <= 4 ? `Q${p}` : 'OT');
   const sec = (min: number) => Math.ceil(min * 60 - 1e-9);
   let finalClock = 0;
+  type ClockTransition = { ending: number } & (
+    | { names: readonly ['timeout']; callingTeam: string; callerTimeoutsLeft: number }
+    | { names: readonly Exclude<ClockEventName, 'timeout'>[]; callingTeam?: never; callerTimeoutsLeft?: never }
+  );
+  const checkClockSource = (lines: string, message: string): never => {
+    throw new RangeError(`${lines}: ${message}`);
+  };
 
   // Precompute which segments are plays, and each segment's period
   const segPeriod: number[] = [];
@@ -309,7 +318,7 @@ export function translateGame(file: string, legacy: L, players: L[], games: L[],
     };
     // Non-play legacy rows: catalogued as events the new model lacks
     for (const r of rows)
-      if (!PLAY_ROWS.has(r.type) && !REDUNDANT.has(r.type) && !PENALTY.includes(r.type))
+      if (!PLAY_ROWS.has(r.type) && !CLOCK_ROWS.has(r.type) && !REDUNDANT.has(r.type) && !PENALTY.includes(r.type))
         addNonPlay(r.type, `${lines} ${JSON.stringify(r).slice(0, 120)}`);
     if (!isPlay(seg) && !isPenalty(seg)) {
       reports.push({
@@ -1384,45 +1393,70 @@ export function translateGame(file: string, legacy: L, players: L[], games: L[],
       po = playOrder;
     }
 
-    // Clock for the whole legacy play
+    // The next action describes the old elapsed-time allocation. Intervening source observations can split it.
     const clockSec = sec(clockRow.clock);
-    let duration: number;
-    let after: string;
-    const nextAny = segs.findIndex(
-      (s, j) => j > si && (isPlay(s) || isPenalty(s)) && (sec(s.rows[0].clock) > 0 || isConvSeg(s)),
-    );
+    const nextAny = nextSnapSeg;
     const samePeriodNext = nextAny >= 0 && segPeriod[nextAny] === period;
-    // NFLRB 4-4(i), 3-2-3(d): a turnover on downs is a change of possession, which stops the Clock.
-    const stoppedBy = rows.some(
-      r => r.type === 'timeout' || r.type === 'twoMinuteWarning' || r.type === 'turnoverOnDowns',
-    );
-    if (playType === 'extraPoint' || playType === 'twoPointConversion') {
-      duration = 0;
-      after = clockSec === 0 ? 'expired' : 'stopped';
-    } else if (samePeriodNext) {
-      duration = clockSec - sec(segs[nextAny].rows[0].clock);
-      // NFLRB 4-3-2(a)(2), (3): after a runner goes out of bounds following the first-half Two-Minute Warning, or in
-      // the last five minutes of the game, the Clock stays stopped until the snap. The legacy Clock shows it: the next
-      // snap follows within the Play's own time (at most 10 seconds).
-      const nextClock = sec(segs[nextAny].rows[0].clock);
-      const lateWindow = (period === 2 && nextClock <= 120) || (period === 4 && nextClock <= 300);
-      const ending = curEvs.filter(e => e.rec && !PEN.has(e.name)).at(-1)?.name;
-      const outOfBoundsStop =
-        (playType === 'rush' || playType === 'pass') &&
-        ending === 'playerOutbounds' &&
-        !curEvs.some(e => e.rec && e.name === 'possessionChange') &&
-        lateWindow &&
-        duration <= 10;
-      after = nextClock === 0 ? 'expired' : stops || stoppedBy || outOfBoundsStop ? 'stopped' : 'running';
-    } else {
-      // A Game decided in overtime keeps its remaining Clock (legacy gameOver row)
-      const over = rows.find(r => r.type === 'gameOver');
-      const left = over && periodName(period) === 'OT' ? sec(over.clock) : 0;
-      duration = clockSec - left;
-      after = left > 0 ? 'stopped' : 'expired';
-      if (left > 0) finalClock = left;
+    const nextAction = nextAny < 0 ? undefined : segs[nextAny];
+    const clockOnly = segs
+      .slice(si + 1, nextAny < 0 ? undefined : nextAny)
+      .filter((_, offset) => segPeriod[si + offset + 1] === period);
+    const clockRows = [...rows, ...clockOnly.flatMap(segment => segment.rows)];
+    const gameOver = clockRows.find(row => row.type === 'gameOver');
+    const left = samePeriodNext ? nextSnap : gameOver && period > 4 ? sec(gameOver.clock) : 0;
+    const untimed = playType === 'extraPoint' || playType === 'twoPointConversion';
+    const stopsOnAction = stops || rows.some(row => row.type === 'turnoverOnDowns');
+    const markers: ClockTransition[] = [];
+    for (const row of clockRows) {
+      if (row.type === 'twoMinuteWarning') {
+        if (period > 4) {
+          loss('deferred overtime warning', 'Overtime warning awaits the overtime Rulebook');
+          continue;
+        }
+        if (typeof row.clock !== 'number' || (period !== 2 && period !== 4) || sec(row.clock) > 120)
+          checkClockSource(lines, 'Invalid Two-Minute Warning marker');
+        markers.push({ names: ['twoMinuteWarning'], ending: sec(row.clock) });
+      }
+      if (row.type === 'timeout') {
+        const callingTeam = tTeam[row.t];
+        if (!callingTeam || !Number.isInteger(row.numLeft) || typeof row.clock !== 'number')
+          checkClockSource(lines, 'Timeout marker has no valid calling Team, time, or remaining count');
+        const repeatsSnap = row.clock === clockRow.clock;
+        const corroboratedTime = clockOnly.find(segment => segment.rows.includes(row))?.rows[0]?.clock;
+        const observed = typeof corroboratedTime === 'number' ? sec(corroboratedTime) : left;
+        const ending = repeatsSnap ? observed : sec(row.clock);
+        if (repeatsSnap) note(`Timeout timing inferred at ${ending}s from the next same-Period Clock observation`);
+        markers.push({ names: ['timeout'], ending, callingTeam, callerTimeoutsLeft: row.numLeft });
+      }
     }
-    if (rows.some(r => r.type === 'twoMinuteWarning')) note('Two-minute warning after this play (no Event)');
+    const firstMarker = markers[0];
+    const explicitRunoffStart = clockOnly.find(segment => typeof segment.rows[0]?.clock === 'number')?.rows[0]?.clock;
+    const closesPeriod =
+      !samePeriodNext &&
+      clockRows.some(row => row.type === 'gameOver' || row.type === 'quarter' || row.type === 'overtime');
+    const endOfAction = untimed
+      ? clockSec
+      : typeof explicitRunoffStart === 'number' && !stopsOnAction
+        ? sec(explicitRunoffStart)
+        : firstMarker
+          ? firstMarker.ending
+          : left;
+    if (endOfAction < left || endOfAction > clockSec)
+      checkClockSource(lines, 'Clock observations cannot be ordered around the action');
+    const duration = clockSec - endOfAction;
+    // Late out-of-bounds actions stop the Clock until the snap.
+    const ending = curEvs.filter(e => e.rec && !PEN.has(e.name)).at(-1)?.name;
+    const lateWindow = (period === 2 && endOfAction <= 120) || (period === 4 && endOfAction <= 300);
+    const outOfBoundsStop =
+      (playType === 'rush' || playType === 'pass') &&
+      ending === 'playerOutbounds' &&
+      !curEvs.some(e => e.rec && e.name === 'possessionChange') &&
+      lateWindow &&
+      duration <= 10;
+    const after = endOfAction === 0 ? 'expired' : untimed || stopsOnAction || outOfBoundsStop ? 'stopped' : 'running';
+    if (closesPeriod && !firstMarker && duration > 0 && left === 0 && typeof explicitRunoffStart !== 'number')
+      loss('ambiguous Period runoff', 'No independent end-of-action Clock. Preserved the legacy Duration.');
+    if (period > 4 && gameOver) finalClock = left;
 
     // Output: the main Play plus split Plays (continuation Fumble, separate penalty enforcement)
     const home = game.home_team_id;
@@ -1577,12 +1611,140 @@ export function translateGame(file: string, legacy: L, players: L[], games: L[],
     report.playType = all[0].meta.playType;
     report.branch = evs.map(e => e.name).join(' > ');
     prevAfter = after === 'expired' ? 'stopped' : after;
+
+    // The score has changed before the first Clock Play. Timeout markers own subsequent timeout decrements.
+    const resultingTimeouts = rows
+      .concat(clockOnly.flatMap(segment => segment.rows))
+      .filter(row => row.type === 'timeouts')
+      .at(-1)?.timeouts;
     applySegment();
+    timeouts = startTimeouts;
+    if (closesPeriod) {
+      const tied = score[home] === score[game.away_team_id];
+      const names: Exclude<ClockEventName, 'timeout'>[] =
+        period === 2
+          ? ['endOfHalf', 'halftime']
+          : period < 4
+            ? ['endOfQuarter']
+            : period === 4
+              ? tied
+                ? ['endOfRegulation']
+                : ['endOfRegulation', 'endOfGame']
+              : ['endOfOvertime', 'endOfGame'];
+      markers.push({ names, ending: left });
+    }
+    let clock = endOfAction;
+    let status = after;
+    for (const marker of markers) {
+      const name = marker.names[0];
+      const stoppage = name === 'timeout' || name === 'twoMinuteWarning';
+      const elapsed = clock - marker.ending;
+      if (
+        elapsed < 0 ||
+        (elapsed > 0 && status !== 'running') ||
+        (stoppage && marker.ending <= 0) ||
+        (name === 'timeout' &&
+          (period === 2 || period === 4) &&
+          status === 'running' &&
+          (clock === 120 || (clock > 120 && marker.ending <= 120)))
+      )
+        checkClockSource(lines, `Cannot place ${name} on the observed Clock`);
+      const id = plays.length + 1;
+      const candidate = nextAction?.rows[0];
+      const nextScrimmage =
+        candidate &&
+        tTeam[candidate.t] === endTeam &&
+        !candidate.awaitingAfterTouchdown &&
+        candidate.awaitingKickoff === undefined &&
+        Number.isInteger(candidate.down) &&
+        candidate.down >= 1 &&
+        candidate.down <= 4 &&
+        Number.isInteger(candidate.toGo) &&
+        candidate.toGo > 0;
+      const pendingFreeKick =
+        ['extraPoint', 'twoPointConversion'].includes(playType) ||
+        curEvs.some(event => event.rec && ['fieldGoalGood', 'safety'].includes(event.name));
+      const inDrive = (stoppage || name === 'endOfQuarter') && !pendingFreeKick && driveTeam === endTeam;
+      const nextStatus = marker.ending === 0 ? 'expired' : 'stopped';
+      plays.push({
+        game_id: game.game_id,
+        play_id: id,
+        play_type: 'clock',
+        drive_number: inDrive ? driveNumber : null,
+        play_order: inDrive ? ++playOrder : null,
+        play_duration_seconds: elapsed,
+        clock_run_stop_after_play: nextStatus,
+        possession_team_id: endTeam,
+        main_player_id: null,
+        related_player_id: null,
+        related_player_team_id: null,
+        yard_gain: null,
+      });
+      states.push({
+        game_id: game.game_id,
+        play_id: id,
+        game_state_sequence: id,
+        home_team_id: home,
+        away_team_id: game.away_team_id,
+        possession_team_id: endTeam,
+        home_score: score[home],
+        away_score: score[game.away_team_id],
+        home_timeouts: timeouts[idx(home)],
+        away_timeouts: timeouts[idx(game.away_team_id)],
+        down: nextScrimmage ? candidate.down : null,
+        yards_to_down: nextScrimmage ? candidate.toGo : null,
+        yards_to_goal: nextScrimmage ? 100 - candidate.scrimmage : (endYtg ?? ytg),
+        period: periodName(period),
+        clock_seconds_remaining: clock,
+        clock_run_stop_status: status,
+        _endTeam: endTeam,
+        _endYtg: endYtg,
+      });
+      for (const [offset, eventName] of marker.names.entries()) {
+        events.push({
+          game_id: game.game_id,
+          play_id: id,
+          event_id: ++eventId,
+          event_order: offset + 1,
+          event_name: eventName,
+          is_play_start: offset === 0,
+          is_play_end: offset === marker.names.length - 1,
+          possession_team_id: endTeam,
+          main_player_id: null,
+          related_player_id: null,
+          related_player_team_id: null,
+          event_yards: null,
+          is_recorded: true,
+          event_details: marker.callingTeam ? (marker.callingTeam === endTeam ? 'possessionTeam' : 'opponent') : null,
+        });
+      }
+      if (marker.callingTeam) {
+        const caller = idx(marker.callingTeam);
+        if (timeouts[caller] <= 0 || timeouts[caller] - 1 !== marker.callerTimeoutsLeft)
+          checkClockSource(lines, 'Timeout marker disagrees with the calling Team’s remaining timeouts');
+        timeouts[caller]--;
+      }
+      if (!inDrive) driveTeam = null;
+      clock = marker.ending;
+      status = nextStatus;
+      prevAfter = status === 'expired' ? 'stopped' : status;
+      report.playIds.push(id);
+      report.branches.push(`clock: ${marker.names.join(' > ')}`);
+    }
+    if (samePeriodNext && markers.length && left !== clock)
+      checkClockSource(lines, 'Next action disagrees with the stopped Clock');
+    if (
+      markers.some(marker => marker.callingTeam) &&
+      resultingTimeouts &&
+      timeouts.some((remaining, team) => remaining !== resultingTimeouts[team]) &&
+      !clockRows.some(row => row.type === 'overtime')
+    )
+      checkClockSource(lines, 'Timeout markers disagree with the source timeout balances');
+    if (resultingTimeouts && !markers.some(marker => marker.callingTeam)) timeouts = [...resultingTimeouts];
   }
 
   // Final state 999
   const last = states.at(-1)!;
-  const lastPlay = plays.at(-1)!;
   states.push({
     game_id: game.game_id,
     play_id: 999,
@@ -1601,7 +1763,6 @@ export function translateGame(file: string, legacy: L, players: L[], games: L[],
     clock_seconds_remaining: finalClock,
     clock_run_stop_status: finalClock > 0 ? 'stopped' : 'expired',
   });
-  void lastPlay;
   // Game records carry their League and Season (default 2026 League; Game ID = Scheduled Game ID)
   const LEAGUE = 'DEFAULT';
   const withIdentity = <T extends L>(r: T) => {

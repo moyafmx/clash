@@ -1,7 +1,7 @@
 import {
   type ActionInterpretation,
   associateAcceptedFlag,
-  type BoundaryEventName,
+  type ClockEventName,
   checkFlagLocations,
   checkPenaltyOutcomes,
   interpretAction,
@@ -19,6 +19,7 @@ import {
   type Play,
   type PlayerId,
   parseEvent,
+  parseGameState,
   parsePlay,
   type TeamId,
 } from './football-entities.ts';
@@ -73,6 +74,9 @@ export interface RulebookResult {
   resultingState: GameStateValues;
   allowedPlayTypes: ReadonlySet<Play['playType']>;
   nextPlaySetups?: ReadonlyMap<Play['playType'], GameStateValues>;
+  clockInitialState?: GameStateValues;
+  /** Teams currently eligible to select the Timeout Clock action. */
+  timeoutTeams?: ReadonlySet<TeamId>;
   /** The completed action's ending Clock, when a Period boundary gives the next Game State a new Period. */
   endingClock?: Pick<GameState, 'period' | 'clockSecondsRemaining' | 'clockRunStopStatus'>;
   /** Regulation is over: an untied Game is complete; a tie stays incomplete at Q4 0:00 until overtime is specified. */
@@ -80,6 +84,19 @@ export interface RulebookResult {
   /** The separate enforcement Play's Initial Game State: the end of the action that stands, before enforcement. */
   enforcementInitialState?: GameStateValues;
 }
+
+type ClockInput = {
+  state: GameStateValues;
+  lastUsedPlayId: number;
+  driveContext?: DriveContext;
+  nextPlaySetups?: RulebookResult['nextPlaySetups'];
+  allowedPlayTypes?: RulebookResult['allowedPlayTypes'];
+} & (
+  | { kind: 'warning' }
+  | { kind: 'timeout'; callingTeamId: TeamId; elapsedClockSeconds: number }
+  | { kind: 'periodEnd' }
+  | { kind: 'overtimeEnd'; outcome: 'complete' | 'incomplete'; elapsedClockSeconds: number }
+);
 
 type RegulationPeriod = Exclude<GameState['period'], 'OT'>;
 
@@ -156,172 +173,276 @@ export function createRulebook({
         throw new RangeError('Rulebook requires the Initial Game State of its Game');
       if (input.lastUsedPlayId === 0 && state.possessionTeamId !== openingReceiver)
         throw new RangeError('Opening Kickoff must use the Rulebook’s receiving Team');
-      return closeAction(input, adjudicatePlay(input), { openingReceiver, lengths });
+      if (atRunningWarning(state)) throw new RangeError('Resolve the Two-Minute Warning before the next action');
+      return offerTimeout(closeAction(input, adjudicatePlay(input), { openingReceiver, lengths }));
     },
-    /**
-     * A running Clock that reaches 2:00 between Plays (NFLRB 4-8): the timing simulation calls at that instant. The
-     * warning closes the preceding Play without changing its Duration or ending Clock, charges no timeout, and stops
-     * the Clock for the next Play.
-     */
-    twoMinuteWarning({ state, play, events }: { state: GameStateValues; play: Play; events: readonly Event[] }): {
-      events: Event[];
-      resultingState: GameStateValues;
-    } {
-      if (
-        !isGameRecord(state) ||
-        !isGameRecord(play) ||
-        state.homeTeamId !== homeTeamId ||
-        state.awayTeamId !== awayTeamId
-      )
-        throw new RangeError('Rulebook requires a Game State and Play of its Game');
-      if (
-        (state.period !== 'Q2' && state.period !== 'Q4') ||
-        state.clockSecondsRemaining !== 120 ||
-        state.clockRunStopStatus !== 'running' ||
-        play.clockRunStopAfterPlay !== 'running'
-      )
-        throw new RangeError('A between-Play Two-Minute Warning requires a Q2 or Q4 Clock running at 2:00');
-      if (events.some(event => event.playId !== play.playId || !isGameRecord(event)))
-        throw new RangeError('Warning Events must belong to the preceding Play');
-      if (events.some(event => event.eventName === 'twoMinuteWarning' || event.eventName.startsWith('end')))
-        throw new RangeError('The preceding Play is already closed by a boundary Event');
-      return {
-        events: appendBoundaryEvents(events, ['twoMinuteWarning'], state.possessionTeamId),
-        resultingState: { ...stateValues(state), clockRunStopStatus: 'stopped' },
-      };
-    },
-  };
-}
-
-/**
- * Applies regulation boundaries to an adjudicated action (NFLRB 4-1, 4-2, 4-5, 4-8, 11-3). A required Try keeps the
- * Period open; the last Play of the Period then receives the closing Events and the next Game State starts the next
- * Period. The action itself never changes.
- */
-function closeAction(
-  input: RulebookInput,
-  result: RulebookResult,
-  game: { openingReceiver: TeamId; lengths: Record<RegulationPeriod, number> },
-): RulebookResult {
-  const { period, clockSecondsRemaining: before } = input.initialState;
-  if (period === 'OT') return result;
-  const remaining = before - input.elapsedClockSeconds;
-  const lastPlay = result.plays.at(-1);
-  if (!lastPlay) return result;
-  const names: BoundaryEventName[] = [];
-  let { resultingState, nextPlaySetups, allowedPlayTypes } = result;
-  let endingClock: RulebookResult['endingClock'];
-  let regulationEnd: RulebookResult['regulationEnd'];
-
-  // A live Play that crosses or reaches 2:00 finishes first; the warning stops the Clock (4-8).
-  if ((period === 'Q2' || period === 'Q4') && before > 120 && remaining <= 120 && remaining > 0) {
-    names.push('twoMinuteWarning');
-    resultingState = { ...resultingState, clockRunStopStatus: 'stopped' };
-  }
-
-  if (remaining === 0) {
-    const tryPending = allowedPlayTypes.has('extraPoint');
-    const scorer = resultingState.possessionTeamId;
-    const [own, other] =
-      scorer === resultingState.homeTeamId
-        ? [resultingState.homeScore, resultingState.awayScore]
-        : [resultingState.awayScore, resultingState.homeScore];
-    // 4-8-2(c): the final Try is omitted when a successful Try cannot change the result: a lead, or a deficit of three or more.
-    const tryOmitted = tryPending && period === 'Q4' && (other < own || other > own + 2);
-    if (!tryPending || tryOmitted) {
-      const ended = { period, clockSecondsRemaining: 0, clockRunStopStatus: 'expired' as const };
-      const carry = (state: GameStateValues, next: RegulationPeriod): GameStateValues => ({
-        ...state,
-        period: next,
-        clockSecondsRemaining: game.lengths[next],
-        clockRunStopStatus: 'stopped',
-      });
-      if (period === 'Q1' || period === 'Q3') {
-        // 4-1: the situation carries into the next Period of the half with a reset, stopped Clock.
-        const next = period === 'Q1' ? 'Q2' : 'Q4';
-        names.push('endOfPeriod');
-        endingClock = ended;
-        resultingState = carry(resultingState, next);
-        nextPlaySetups =
-          nextPlaySetups && new Map([...nextPlaySetups].map(([type, setup]) => [type, carry(setup, next)]));
-      } else if (period === 'Q2') {
-        // 4-2, 4-5, 6-1-1: the opening Kickoff's receiver kicks off the second half; each Team gets three timeouts.
-        names.push('halftime');
-        endingClock = ended;
-        const half = carry({ ...resultingState, homeTimeouts: 3, awayTimeouts: 3 }, 'Q3');
-        nextPlaySetups = freeKickSetups(half, game.openingReceiver);
-        resultingState = nextPlaySetups.get('kickoff') ?? half;
-        allowedPlayTypes = new Set(nextPlaySetups.keys());
-      } else {
-        names.push('endOfRegulation');
-        const tied = resultingState.homeScore === resultingState.awayScore;
-        if (!tied) names.push('endOfGame');
-        regulationEnd = tied ? 'tied' : 'complete';
-        // The final Game State has no Down (logical model).
-        resultingState = { ...resultingState, ...ended, down: null, yardsToDown: null };
-        nextPlaySetups = undefined;
-        allowedPlayTypes = new Set();
+    adjudicateClock(input: ClockInput): RulebookResult {
+      const { state, lastUsedPlayId, driveContext } = input;
+      if (!isGameRecord(state) || state.homeTeamId !== homeTeamId || state.awayTeamId !== awayTeamId)
+        throw new RangeError('Rulebook requires a Game State of its Game');
+      if (!Number.isInteger(lastUsedPlayId) || lastUsedPlayId < 1 || lastUsedPlayId >= 998)
+        throw new RangeError('Clock Play requires a preceding Play and an available Play ID');
+      parseGameState({ ...state, playId: lastUsedPlayId + 1, gameStateSequence: lastUsedPlayId + 1 });
+      const result = {
+        plays: [],
+        events: [],
+        resultingState: stateValues(state),
+        allowedPlayTypes:
+          input.allowedPlayTypes ??
+          new Set(
+            input.nextPlaySetups?.keys() ?? (state.down === null ? ['kickoff', 'onsideKick'] : scrimmagePlayTypes()),
+          ),
+        ...(input.nextPlaySetups && { nextPlaySetups: input.nextPlaySetups }),
+      } satisfies RulebookResult;
+      const active = driveContext?.active;
+      const freeKickPending = result.allowedPlayTypes.has('kickoff') || result.allowedPlayTypes.has('onsideKick');
+      const group =
+        !freeKickPending && driveContext && active && active.possessionTeamId === state.possessionTeamId
+          ? { driveNumber: driveContext.lastDriveNumber, playOrder: active.lastPlayOrder + 1 }
+          : null;
+      const record = { result, state, lastUsedPlayId, group };
+      const before = state.clockSecondsRemaining;
+      const running = state.clockRunStopStatus === 'running';
+      const warningPeriod = state.period === 'Q2' || state.period === 'Q4';
+      if (input.kind === 'warning') {
+        if (!warningPeriod || !running || before < 120)
+          throw new RangeError('A between-Play Two-Minute Warning requires a running Q2 or Q4 Clock at or above 2:00');
+        return offerTimeout(stopClock(record, ['twoMinuteWarning'], before - 120));
       }
-    }
-  }
-  if (!names.length) return result;
-
-  const lastEvents = result.events.filter(event => event.playId === lastPlay.playId);
-  const otherEvents = result.events.filter(event => event.playId !== lastPlay.playId);
-  const unusedId = Math.max(...result.events.map(event => event.eventId)) + 1;
-  // The boundary carries the Team holding the ball when the last Play ended, before any next-Play setup.
-  const possession = lastEvents.reduce(
-    (team, event) =>
-      event.eventName === 'possessionChange' && event.isRecorded
-        ? team === resultingState.homeTeamId
-          ? resultingState.awayTeamId
-          : resultingState.homeTeamId
-        : team,
-    lastPlay.possessionTeamId,
-  );
-  const { nextPlaySetups: _setups, endingClock: _clock, regulationEnd: _end, ...unchanged } = result;
-  return {
-    ...unchanged,
-    events: [...otherEvents, ...appendBoundaryEvents(lastEvents, names, possession, unusedId)],
-    resultingState,
-    allowedPlayTypes,
-    ...(nextPlaySetups ? { nextPlaySetups } : {}),
-    ...(endingClock ? { endingClock } : {}),
-    ...(regulationEnd ? { regulationEnd } : {}),
+      if (input.kind === 'timeout') {
+        const { callingTeamId, elapsedClockSeconds } = input;
+        if (
+          !timeoutTeams(result).has(callingTeamId) ||
+          !Number.isInteger(elapsedClockSeconds) ||
+          elapsedClockSeconds < 0 ||
+          (!running && elapsedClockSeconds !== 0) ||
+          elapsedClockSeconds >= before ||
+          (warningPeriod && running && (before === 120 || (before > 120 && before - elapsedClockSeconds <= 120)))
+        )
+          throw new RangeError('Timeout is unavailable at this Clock or for the calling Team');
+        return offerTimeout(stopClock(record, ['timeout'], elapsedClockSeconds, callingTeamId));
+      }
+      if (input.kind === 'overtimeEnd') {
+        if (
+          state.period !== 'OT' ||
+          !Number.isInteger(input.elapsedClockSeconds) ||
+          input.elapsedClockSeconds < 0 ||
+          input.elapsedClockSeconds > before ||
+          (input.elapsedClockSeconds > 0 && (!running || input.elapsedClockSeconds !== before))
+        )
+          throw new RangeError('Invalid supplied overtime closure');
+        const complete = input.outcome === 'complete';
+        const closed = stopClock(
+          { ...record, group: null },
+          complete ? ['endOfOvertime', 'endOfGame'] : ['endOfOvertime'],
+          input.elapsedClockSeconds,
+        );
+        const { nextPlaySetups: _setups, ...closedValues } = closed;
+        return {
+          ...closedValues,
+          endingClock: {
+            period: 'OT',
+            clockSecondsRemaining: closed.resultingState.clockSecondsRemaining,
+            clockRunStopStatus: closed.resultingState.clockRunStopStatus,
+          },
+          resultingState: { ...closed.resultingState, down: null, yardsToDown: null },
+          allowedPlayTypes: new Set(),
+        };
+      }
+      if (
+        state.period === 'OT' ||
+        (before > 0 && (!running || (warningPeriod && before >= 120))) ||
+        result.allowedPlayTypes.has('extraPoint')
+      )
+        throw new RangeError(
+          'Period cannot close before a pending warning, required Conversion, or running Clock expiry',
+        );
+      return offerTimeout(closeRegulation(record, { openingReceiver, lengths }, before));
+    },
   };
 }
 
-/** Boundary Events close their Play: recorded, playerless, with the next orders and the moved Play End marker. */
-function appendBoundaryEvents(
-  events: readonly Event[],
-  names: readonly BoundaryEventName[],
-  possessionTeamId: TeamId,
-  firstId = Math.max(...events.map(event => event.eventId)) + 1,
-): Event[] {
-  const ordered = [...events].sort((a, b) => a.eventOrder - b.eventOrder);
-  const last = ordered.at(-1);
-  if (!last) throw new RangeError('A boundary Event requires a Play with Events');
-  const generated = names.map((eventName, offset) =>
+type RegulationSetup = { openingReceiver: TeamId; lengths: Record<RegulationPeriod, number> };
+type ClockRecord = {
+  result: RulebookResult;
+  state: GameStateValues;
+  lastUsedPlayId: number;
+  group: { driveNumber: number; playOrder: number } | null;
+};
+
+function atRunningWarning(state: GameStateValues): boolean {
+  return (
+    (state.period === 'Q2' || state.period === 'Q4') &&
+    state.clockRunStopStatus === 'running' &&
+    state.clockSecondsRemaining === 120
+  );
+}
+
+function timeoutTeams(result: RulebookResult): ReadonlySet<TeamId> {
+  const state = result.resultingState;
+  const teams = new Set<TeamId>();
+  if (
+    ![...result.allowedPlayTypes].some(type => type !== 'clock') ||
+    state.clockSecondsRemaining <= 0 ||
+    atRunningWarning(state)
+  )
+    return teams;
+  if (state.homeTimeouts > 0) teams.add(state.homeTeamId);
+  if (state.awayTimeouts > 0) teams.add(state.awayTeamId);
+  return teams;
+}
+
+function offerTimeout(result: RulebookResult): RulebookResult {
+  const teams = timeoutTeams(result);
+  const allowedPlayTypes = new Set(result.allowedPlayTypes);
+  allowedPlayTypes.delete('clock');
+  if (teams.size) allowedPlayTypes.add('clock');
+  return { ...result, timeoutTeams: teams, allowedPlayTypes };
+}
+
+function stopClock(
+  { result, state, lastUsedPlayId, group }: ClockRecord,
+  names: readonly ClockEventName[],
+  elapsed: number,
+  callingTeamId?: TeamId,
+): RulebookResult {
+  const clockSecondsRemaining = state.clockSecondsRemaining - elapsed;
+  const clockRunStopStatus = clockSecondsRemaining === 0 ? 'expired' : 'stopped';
+  const homeTimeouts = state.homeTimeouts - Number(callingTeamId === state.homeTeamId);
+  const awayTimeouts = state.awayTimeouts - Number(callingTeamId === state.awayTeamId);
+  const update = (values: GameStateValues): GameStateValues => ({
+    ...values,
+    clockSecondsRemaining,
+    clockRunStopStatus,
+    homeTimeouts,
+    awayTimeouts,
+  });
+  const play = parsePlay({
+    ...state,
+    ...(group ?? { driveNumber: null, playOrder: null }),
+    playId: lastUsedPlayId + 1,
+    playType: 'clock',
+    playDurationSeconds: elapsed,
+    clockRunStopAfterPlay: clockRunStopStatus,
+    yardGain: null,
+    mainPlayerId: null,
+    relatedPlayerId: null,
+    relatedPlayerTeamId: null,
+  });
+  const events = names.map((eventName, offset) =>
     parseEvent({
-      leagueId: last.leagueId,
-      seasonId: last.seasonId,
-      gameId: last.gameId,
-      playId: last.playId,
-      eventId: firstId + offset,
-      eventOrder: ordered.length + offset + 1,
+      ...play,
+      eventId: offset + 1,
+      eventOrder: offset + 1,
       eventName,
-      possessionTeamId,
-      mainPlayerId: null,
-      relatedPlayerId: null,
-      relatedPlayerTeamId: null,
-      eventDetails: null,
+      eventDetails:
+        eventName === 'timeout' ? (callingTeamId === state.possessionTeamId ? 'possessionTeam' : 'opponent') : null,
       eventYards: null,
       isRecorded: true,
-      isPlayStart: false,
+      isPlayStart: offset === 0,
       isPlayEnd: offset === names.length - 1,
     }),
   );
-  return [...ordered.map(event => (event === last ? parseEvent({ ...event, isPlayEnd: false }) : event)), ...generated];
+  return {
+    ...result,
+    plays: [...result.plays, play],
+    events: [...result.events, ...events],
+    clockInitialState: stateValues(state),
+    resultingState: update(state),
+    ...(result.nextPlaySetups && {
+      nextPlaySetups: new Map([...result.nextPlaySetups].map(([type, values]) => [type, update(values)])),
+    }),
+  };
+}
+
+function closeRegulation(record: ClockRecord, game: RegulationSetup, elapsed: number): RulebookResult {
+  const {
+    state: { period },
+    result,
+  } = record;
+  const carry = (state: GameStateValues, next: RegulationPeriod): GameStateValues => ({
+    ...state,
+    period: next,
+    clockSecondsRemaining: game.lengths[next],
+    clockRunStopStatus: 'stopped',
+  });
+  const endingClock = { period, clockSecondsRemaining: 0, clockRunStopStatus: 'expired' as const };
+  if (period === 'Q1' || period === 'Q3') {
+    const closed = stopClock(record, ['endOfQuarter'], elapsed);
+    const next = period === 'Q1' ? 'Q2' : 'Q4';
+    return {
+      ...closed,
+      endingClock,
+      resultingState: carry(result.resultingState, next),
+      ...(result.nextPlaySetups && {
+        nextPlaySetups: new Map([...result.nextPlaySetups].map(([type, setup]) => [type, carry(setup, next)])),
+      }),
+    };
+  }
+  if (period === 'Q2') {
+    const closed = stopClock({ ...record, group: null }, ['endOfHalf', 'halftime'], elapsed);
+    const half = carry({ ...closed.resultingState, homeTimeouts: 3, awayTimeouts: 3 }, 'Q3');
+    const nextPlaySetups = freeKickSetups(half, game.openingReceiver);
+    return {
+      ...closed,
+      endingClock,
+      resultingState: nextPlaySetups.get('kickoff') ?? half,
+      ...offering(nextPlaySetups),
+    };
+  }
+  const tied = record.state.homeScore === record.state.awayScore;
+  const { nextPlaySetups: _setups, ...closed } = stopClock(
+    { ...record, group: null },
+    tied ? ['endOfRegulation'] : ['endOfRegulation', 'endOfGame'],
+    elapsed,
+  );
+  return {
+    ...closed,
+    endingClock,
+    regulationEnd: tied ? 'tied' : 'complete',
+    allowedPlayTypes: new Set(),
+    resultingState: { ...closed.resultingState, down: null, yardsToDown: null },
+  };
+}
+
+function closeAction(input: RulebookInput, result: RulebookResult, game: RegulationSetup): RulebookResult {
+  const { period, clockSecondsRemaining: before } = input.initialState;
+  if (period === 'OT') return result;
+  const remaining = before - input.elapsedClockSeconds;
+  const warning = (period === 'Q2' || period === 'Q4') && before > 120 && remaining <= 120;
+  if (warning && remaining === 0) throw new RangeError('A live Play cannot cross the warning and expire the Period');
+  if (!warning && remaining > 0) return result;
+  const last = result.plays.at(-1);
+  if (!last) return result;
+  const { resultingState, allowedPlayTypes } = result;
+  const tryPending = allowedPlayTypes.has('extraPoint');
+  const freeKickPending = allowedPlayTypes.has('kickoff');
+  const margin =
+    resultingState.possessionTeamId === resultingState.homeTeamId
+      ? resultingState.homeScore - resultingState.awayScore
+      : resultingState.awayScore - resultingState.homeScore;
+  const tryOmitted = tryPending && period === 'Q4' && (margin > 0 || margin <= -3);
+  if (tryPending && !tryOmitted && !warning) return result;
+  const possessionTeamId = freeKickPending
+    ? result.events
+        .filter(e => e.playId === last.playId && e.isRecorded && e.eventName === 'possessionChange')
+        .reduce(
+          team => (team === resultingState.homeTeamId ? resultingState.awayTeamId : resultingState.homeTeamId),
+          last.possessionTeamId,
+        )
+    : resultingState.possessionTeamId;
+  const state = {
+    ...resultingState,
+    possessionTeamId,
+    clockSecondsRemaining: remaining,
+    clockRunStopStatus: last.clockRunStopAfterPlay,
+  };
+  const group =
+    !freeKickPending && last.driveNumber !== null && last.possessionTeamId === possessionTeamId
+      ? { driveNumber: last.driveNumber, playOrder: last.playOrder + 1 }
+      : null;
+  const record = { result, state, lastUsedPlayId: last.playId, group };
+  return warning ? stopClock(record, ['twoMinuteWarning'], 0) : closeRegulation(record, game, 0);
 }
 
 export function adjudicatePlay(input: RulebookInput): RulebookResult {

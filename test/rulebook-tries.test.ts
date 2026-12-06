@@ -75,7 +75,7 @@ for (const type of ['extraPoint', 'twoPointConversion'] as const) {
         { ...input.initialState, homeScore: 6 + points },
       );
       // NFLRB 6-1-1 and 6-1-6: the scoring Team kicks off from its 35 or declares an onside kick.
-      assert.deepEqual(result.allowedPlayTypes, new Set(['kickoff', 'onsideKick']));
+      assert.deepEqual(result.allowedPlayTypes, new Set(['kickoff', 'onsideKick', 'clock']));
       const kickoff = result.nextPlaySetups?.get('kickoff');
       const onside = result.nextPlaySetups?.get('onsideKick');
       assert.deepEqual(

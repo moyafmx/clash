@@ -114,7 +114,7 @@ CREATE TABLE fact_plays (
     play_order integer CHECK (play_order > 0),
     play_type varchar(18) NOT NULL CHECK (play_type IN (
         'kickoff', 'pass', 'rush', 'punt', 'fieldGoal',
-        'extraPoint', 'twoPointConversion', 'onsideKick', 'penalty', 'interception', 'fumble'
+        'extraPoint', 'twoPointConversion', 'onsideKick', 'penalty', 'interception', 'fumble', 'clock'
     )),
     play_duration_seconds integer NOT NULL CHECK (play_duration_seconds >= 0),
     clock_run_stop_after_play varchar(7) NOT NULL
@@ -132,8 +132,10 @@ CREATE TABLE fact_plays (
     PRIMARY KEY (game_id, play_id),
     CHECK ((drive_number IS NULL AND play_order IS NULL) OR (drive_number IS NOT NULL AND play_order IS NOT NULL)),
     CHECK (CASE WHEN play_type IN ('kickoff', 'onsideKick') THEN drive_number IS NULL
-                WHEN play_type IN ('extraPoint', 'twoPointConversion', 'penalty', 'fumble') THEN TRUE
+                WHEN play_type IN ('extraPoint', 'twoPointConversion', 'penalty', 'fumble', 'clock') THEN TRUE
                 ELSE drive_number IS NOT NULL END),
+    CHECK (play_type <> 'clock' OR (main_player_id IS NULL AND related_player_id IS NULL
+           AND yard_gain IS NULL AND clock_run_stop_after_play <> 'running')),
     FOREIGN KEY (game_id, league_id, season_id) REFERENCES dim_games (game_id, league_id, season_id),
     UNIQUE (game_id, play_id, league_id, season_id),
     UNIQUE (game_id, drive_number, play_order)
@@ -225,7 +227,11 @@ CREATE TABLE fact_events (
             (event_details IS NULL OR event_details = 'landingZone')
             AND event_yards IS NULL AND is_recorded AND NOT is_play_start AND NOT is_play_end
             AND main_player_id IS NULL AND related_player_id IS NULL
-        WHEN event_name IN ('penaltyDeclined', 'penaltiesOffset') THEN
+        WHEN event_name = 'timeout' THEN
+            event_details IS NOT NULL AND event_details IN ('possessionTeam', 'opponent')
+            AND event_yards IS NULL AND is_recorded AND main_player_id IS NULL AND related_player_id IS NULL
+        WHEN event_name IN ('twoMinuteWarning', 'endOfQuarter', 'endOfHalf', 'halftime',
+                            'endOfRegulation', 'endOfOvertime', 'endOfGame', 'penaltyDeclined', 'penaltiesOffset') THEN
             event_details IS NULL AND event_yards IS NULL AND is_recorded
             AND main_player_id IS NULL AND related_player_id IS NULL
         ELSE event_details IS NULL END

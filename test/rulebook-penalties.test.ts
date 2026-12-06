@@ -369,7 +369,7 @@ test('a foul before a free kick replays the kick from the enforced spot', () => 
     [result.resultingState.possessionTeamId, result.resultingState.yardsToGoal, result.resultingState.down],
     [home, 30, null],
   );
-  assert.deepEqual(result.allowedPlayTypes, new Set(['kickoff', 'onsideKick']));
+  assert.deepEqual(result.allowedPlayTypes, new Set(['kickoff', 'onsideKick', 'clock']));
   assert.equal(result.nextPlaySetups?.get('onsideKick')?.yardsToGoal, 70);
   validate(result);
 });
@@ -760,7 +760,7 @@ test('a declined foul leaves an extra point or two-point conversion standing (NF
     ['extraPoint'],
   );
   assert.equal(result.resultingState.homeScore, 7);
-  assert.deepEqual([...result.allowedPlayTypes], ['kickoff', 'onsideKick']);
+  assert.deepEqual([...result.allowedPlayTypes], ['kickoff', 'onsideKick', 'clock']);
   validate(result);
 });
 

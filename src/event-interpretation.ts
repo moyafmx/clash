@@ -50,52 +50,49 @@ function checkPossession({ events, possessionTeamId }: ActionContext<EventFacts>
   if (wrongTeam) throw new RangeError(`${wrongTeam.eventName} has incorrect pre-Event possession`);
 }
 
-/** Rulebook-generated regulation boundary Events, in the only order they may close a Play. */
-export const boundaryEventNames = [
+export const clockEventNames = [
   'twoMinuteWarning',
-  'endOfPeriod',
+  'endOfQuarter',
+  'endOfHalf',
   'halftime',
   'endOfRegulation',
+  'endOfOvertime',
   'endOfGame',
+  'timeout',
 ] as const;
-export type BoundaryEventName = (typeof boundaryEventNames)[number];
-export const isBoundaryEventName = (name: string): name is BoundaryEventName =>
-  (boundaryEventNames as readonly string[]).includes(name);
+export type ClockEventName = (typeof clockEventNames)[number];
+export const isClockEventName = (name: string): name is ClockEventName =>
+  (clockEventNames as readonly string[]).includes(name);
 
-/**
- * Separates the bookkeeping suffix that closes a Play from its football and penalty Events. Boundary Events are recorded,
- * carry no Players, details, or Event Yards, and never count as movement, possession, or scoring. At most a Two-Minute
- * Warning followed by one Period closing: End of Period, Halftime, or End of Regulation, which End of Game may follow.
- */
-export function splitBoundaryEvents<T extends EventFacts>(events: readonly T[]): { play: T[]; boundary: T[] } {
-  const start = events.findIndex(event => isBoundaryEventName(event.eventName));
-  if (start < 0) return { play: [...events], boundary: [] };
-  const play = events.slice(0, start);
-  const boundary = events.slice(start);
-  const names: string[] = boundary.map(event => event.eventName);
-  for (const event of boundary) {
-    if (!isBoundaryEventName(event.eventName)) throw new RangeError('Boundary Events must end their Play');
+export function checkClockEvents(events: readonly Event[], possessionTeamId: TeamId): void {
+  const branch = events.map(event => event.eventName).join(',');
+  if (
+    ![
+      'timeout',
+      'twoMinuteWarning',
+      'endOfQuarter',
+      'endOfHalf,halftime',
+      'endOfRegulation',
+      'endOfRegulation,endOfGame',
+      'endOfOvertime',
+      'endOfOvertime,endOfGame',
+    ].includes(branch)
+  )
+    throw new RangeError(`Unexpected Clock Event order: ${branch}`);
+  for (const event of events) {
     if (
+      event.possessionTeamId !== possessionTeamId ||
       !event.isRecorded ||
       event.mainPlayerId !== null ||
       event.relatedPlayerId !== null ||
       event.relatedPlayerTeamId !== null ||
-      event.eventDetails !== null ||
-      event.eventYards !== null
+      event.eventYards !== null ||
+      (event.eventName === 'timeout'
+        ? event.eventDetails !== 'possessionTeam' && event.eventDetails !== 'opponent'
+        : event.eventDetails !== null)
     )
-      throw new RangeError(`${event.eventName} is recorded with no Players, details, or Event Yards`);
+      throw new RangeError(`Invalid ${event.eventName} Event on Clock Play`);
   }
-  const closing = names.filter(name => name !== 'twoMinuteWarning');
-  if (
-    !play.length ||
-    names.filter(name => name === 'twoMinuteWarning').length > 1 ||
-    (names.includes('twoMinuteWarning') && names[0] !== 'twoMinuteWarning') ||
-    closing.length > 2 ||
-    (closing.length === 2 && (closing[0] !== 'endOfRegulation' || closing[1] !== 'endOfGame')) ||
-    (closing.length === 1 && closing[0] === 'endOfGame')
-  )
-    throw new RangeError(`Unexpected boundary Event order: ${names.join(', ')}`);
-  return { play, boundary };
 }
 
 type ScrimmagePlayers = PlayerInvolvement & { mainPlayerId: PlayerId };

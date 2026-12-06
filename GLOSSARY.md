@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.27        | Draft  | 2026/12/05   |
+| 0.28        | Draft  | 2026/12/05   |
 
 Clash is an American football simulation engine that generates game events through weighted random rolls.
 
@@ -98,13 +98,13 @@ A numbered round of a Season's regular season. Each Team has at most one Schedul
 **Game State**:
 The situation in a Game at a point in time, including the teams, score, possession, down, field position, period, clock, timeouts, and whether the Game is complete. It contains the information needed to determine valid Play Types.
 
-Plays start before the Clock runs out, except an Extra Point or Two Point Conversion immediately following a touchdown that consumed the Period's remaining time. Such a conversion remains in the touchdown's Period.
+Plays start before the Clock runs out, except an Extra Point or Two Point Conversion immediately following a touchdown that consumed the Period's remaining time. Such a conversion remains in the touchdown's Period. A Clock Play may also start at zero to record a Period boundary.
 
 **Rulebook**:
 The entity that interprets the Events of a completed on-field action to produce its Play records, the resulting Game State, and the allowed Play Types for the next Play. See the [Rulebook design](docs/design/RULEBOOK.md).
 
 **Play Sheet**:
-The entity both Teams use to select the setup for the next Play, using the same selection logic for each Team. For each Play, it selects a valid Play Type as the intended starting action from the perspective of the Team with possession, then chooses each Team's Formation for that action and its Players on Field; the recorded Play Type describes the action or outcome that occurs. Penalty, Interception, and Fumble arise from the action rather than being selected starting actions. Selection uses weighted randomness influenced by the Down, Yards To Down, Yards To Goal, both Teams' scores, Period, Clock and its status, and both Teams' remaining timeouts. Formation selection depends only on the selected action; Player selection depends only on the Formation and Players' attributes and roles. Both selections can use weighted randomness, and injury status can make a Player unavailable.
+The entity both Teams use to select the setup for the next Play, using the same selection logic for each Team. For each Play, it selects a valid Play Type as the intended starting action from the perspective of the Team with possession, then chooses each Team's Formation for that action and its Players on Field; the recorded Play Type describes the action or outcome that occurs. Penalty, Interception, and Fumble arise from the action rather than being selected starting actions. Timeout is the only Clock action the Play Sheet can select. Selection uses weighted randomness influenced by the Down, Yards To Down, Yards To Goal, both Teams' scores, Period, Clock and its status, and both Teams' remaining timeouts. Formation selection depends only on the selected action; Player selection depends only on the Formation and Players' attributes and roles. Both selections can use weighted randomness, and injury status can make a Player unavailable.
 
 **Yards To Down**:
 The distance the offense must gain for a first down.
@@ -127,9 +127,12 @@ A numbered grouping of Plays within a Game assigned to one Team, rather than an 
 A Play that belongs to no Drive, including Kickoff, Onside Kick, a continuation Fumble during a return, penalty enforcement after a turnover, after a free kick, or before the free kick that follows a score, or a conversion after a transition-play or defending-Team return touchdown.
 
 **Play Type**:
-A classification of a Play by its action, turnover, penalty, or scoring context. An effective interception or lost fumble changes the classification; Two Point Conversion retains its conversion classification regardless of the action used.
+A classification of a Play by its action, turnover, penalty, scoring context, or effect on the Clock. An effective interception or lost fumble changes the classification; Two Point Conversion retains its conversion classification regardless of the action used.
 
-The Play Types are Kickoff, Rush, Pass, Punt, Extra Point, Field Goal, Two Point Conversion, Onside Kick, Interception, Fumble, and Penalty.
+The Play Types are Kickoff, Rush, Pass, Punt, Extra Point, Field Goal, Two Point Conversion, Onside Kick, Interception, Fumble, Penalty, and Clock.
+
+**Clock Play**:
+A Play of type Clock that records the Events of one Game Clock transition, such as a Period ending, a two-minute warning, or a Timeout. It belongs to a Drive when the same offensive series continues across the transition.
 
 **Conversion**:
 An Extra Point or Two Point Conversion attempted by the scoring Team after a touchdown, consuming no game-clock time.

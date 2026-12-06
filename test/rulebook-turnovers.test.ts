@@ -133,7 +133,7 @@ test('own-Team recovery movement reaches the line to gain or scores', () => {
   assert.equal(scored.result.plays[0]?.playType, 'pass');
   assert.equal(scored.result.plays[0]?.yardGain, 10);
   assert.deepEqual([scored.result.resultingState.homeScore, scored.result.resultingState.possessionTeamId], [6, home]);
-  assert.deepEqual(scored.result.allowedPlayTypes, new Set(['extraPoint', 'twoPointConversion']));
+  assert.deepEqual(scored.result.allowedPlayTypes, new Set(['extraPoint', 'twoPointConversion', 'clock']));
   validate(scored.result, 10);
 
   const twice = adjudicate('pass', [
@@ -255,7 +255,7 @@ test('a fumble return touchdown scores for the recovering Team', () => {
   );
   assert.equal(result.plays[0]?.yardGain, -40);
   assert.deepEqual([result.resultingState.homeScore, result.resultingState.awayScore], [0, 6]);
-  assert.deepEqual(result.allowedPlayTypes, new Set(['extraPoint', 'twoPointConversion']));
+  assert.deepEqual(result.allowedPlayTypes, new Set(['extraPoint', 'twoPointConversion', 'clock']));
   assert.equal(result.nextPlaySetups?.get('extraPoint')?.possessionTeamId, away);
   validate(result, 60);
 });

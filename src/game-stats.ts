@@ -578,7 +578,8 @@ function calculateAdvancementStats(input: GameRecords, chronology: GameStatChron
     }
     if (play.playType === 'extraPoint') continue;
     if (!next) throw new RangeError('Missing following Game State');
-    const nextPlay = chronology.timeline[index + 1]?.play;
+    const nextEntry = chronology.timeline[index + 1];
+    const nextPlay = nextEntry?.play;
     const changes = actions.some(({ event }) => event.eventName === 'possessionChange');
     let family: 'rush' | 'pass' | null = null;
     let gain = 0;
@@ -618,7 +619,13 @@ function calculateAdvancementStats(input: GameRecords, chronology: GameStatChron
       next.down === 1 &&
       nextPlay?.driveNumber === play.driveNumber &&
       play.driveNumber !== null;
-    const periodEnded = next.playId === 999 || next.period !== initial.period;
+    const periodEnded =
+      next.playId === 999 ||
+      next.period !== initial.period ||
+      (nextPlay?.playType === 'clock' &&
+        nextEntry?.events.some(event =>
+          ['endOfQuarter', 'endOfHalf', 'endOfRegulation', 'endOfOvertime'].includes(event.eventName),
+        ));
     const first =
       initial.down !== null &&
       family !== null &&

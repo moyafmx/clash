@@ -2,13 +2,13 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.74        | Draft  | 2026/12/05   |
+| 0.75        | Draft  | 2026/12/05   |
 
 This design follows the [glossary](../../GLOSSARY.md), [conceptual model](./CONCEPTUAL-MODEL.md), and [data-first approach](./01-A-data-first-approach-to-domain-modeling.md). It defines the confirmed Event sequences, participant assignments, Yard Gain conventions, and Drive grouping for each Play Type. Generation algorithms and probabilities remain deferred.
 
 ## Scope
 
-The Play Types are Kickoff, Rush, Pass, Punt, Extra Point, Field Goal, Two Point Conversion, Onside Kick, Interception, Fumble, and Penalty.
+The Play Types are Kickoff, Rush, Pass, Punt, Extra Point, Field Goal, Two Point Conversion, Onside Kick, Interception, Fumble, Penalty, and Clock.
 
 The sequences define stored actions and outcomes, including penalties and split turnover continuations. See the [Rulebook design](./RULEBOOK.md) for adjudication. Generation remains deferred. The [penalties specification](../../.scratch/penalties/spec.md) records the accepted scope.
 
@@ -24,7 +24,7 @@ For Punt, Field Goal, Extra Point, Kickoff, and Onside Kick, the kicking Player 
 
 Every Conversion is untimed and records zero game-clock seconds. With positive time remaining, its Initial Game State and after-Play Clock status are stopped, preserving the same time. At zero, both are expired. An expired Clock has no time remaining but may still permit a required Conversion.
 
-A zero-clock Conversion immediately follows its Team's touchdown that consumed the Period's remaining time. It remains in the touchdown's Period, including OT, before the Rulebook advances the Period or completes the Game. A Conversion cannot be deferred into the next Period. If play continues after an expiring touchdown, the next recorded Play must be its Conversion; omitting it is permitted when the touchdown is the last Play. Every other Play Type requires positive initial Clock time.
+A zero-clock Conversion immediately follows its Team's touchdown that consumed the Period's remaining time. It remains in the touchdown's Period, including OT, before the Rulebook advances the Period or completes the Game. A Conversion cannot be deferred into the next Period. After an expiring touchdown, a required Conversion precedes Period closure. The Clock Play may close the Game immediately when the final Try is omitted. An instantaneous Period-closing Clock Play also may start at zero. Other Plays require positive initial Clock time.
 
 The Rulebook decides whether the Game ends after the touchdown or a Conversion is required. It omits a final try whenever the try cannot affect the outcome, including an already-determined win or a deficit of at least three. Record validation does not infer complete overtime outcomes from scores alone. A Game has at most one OT Period: once OT starts, subsequent Game States remain in OT and its Clock cannot reset. A final OT Game State may retain positive Clock time with stopped status, matching the last Play’s ending Clock. Other Periods retain zero/expired final Clocks.
 
@@ -608,10 +608,25 @@ The Play Types, their tables, penalty catalogue, and Drive grouping rules are co
 
 The catalogue uses `rush` with kneel as a branch and includes `onsideKick`. Transition grouping is paired null; the [logical model](./LOGICAL-DATA-MODEL.md) contains the current representations. Completed validation accepts supplied situational facts for touchback awards and actual Field Goal distance; stored auditing reconstructs field-position context from Game States. Random generation, probabilities, and Play Sheet selection details remain deferred.
 
+## Clock
+
+A Clock Play records one transition. All Events are recorded and retain actual possession. The Play and its Events have null Player references and yardage. The Play belongs to a Drive when the same offensive series continues across the transition. Halftime, a score awaiting a free kick, and Game completion stay outside Drives.
+
+| Transition | Ordered Events | Event Details |
+| --- | --- | --- |
+| Team Timeout | `timeout` | `possessionTeam` or `opponent` |
+| Two-minute warning | `twoMinuteWarning` | Null |
+| Q1 or Q3 expiry | `endOfQuarter` | Null |
+| Q2 expiry | `endOfHalf → halftime` | Null |
+| Tied regulation expiry | `endOfRegulation` | Null |
+| Untied regulation expiry | `endOfRegulation → endOfGame` | Null |
+| Supplied overtime closure | `endOfOvertime` or `endOfOvertime → endOfGame` | Null |
+
 ## Appendix: Revision history
 
 | Version | Date | Summary of changes |
 | --- | --- | --- |
+| 0.75 | 2026/12/05 | Define standalone Clock branches, Timeout attribution, and Drive grouping. |
 | 0.74 | 2026/12/05 | Record enforcement after a score, and Penalty Plays that cancel a two-point conversion. |
 | 0.73 | 2026/12/05 | Add `kickEndOrFoulSpot` enforcement for receiving-team fouls during a Punt. |
 | 0.72 | 2026/12/05 | Place enforcement after a free kick outside all Drives. |

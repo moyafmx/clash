@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.33        | Draft  | 2026/12/04   |
+| 0.34        | Draft  | 2026/12/05   |
 
 This initial model describes the record of a football game. It uses the language in the [Clash glossary](../../GLOSSARY.md). Play Type scripts and Rulebook behavior are outside this model.
 
@@ -61,7 +61,7 @@ A Play's type classifies its action, effective turnover, penalty, or scoring con
 
 A completed Game's generated statistical summaries contain one Player Game Stats for every Player in either participating Team Roster, including unavailable and nonparticipating Players, and exactly two Team Game Stats. Each summary belongs to its Game and identifies its Team and opponent. Calculations use the participating Team Rosters for the Game’s Season. Materialized summaries may be absent until calculated; an incomplete Game has none.
 
-The final Game State retains possession and field position, has no Down or Yards To Down, and has an expired Clock with zero seconds remaining except that OT may end with a stopped Clock and time remaining. Its Clock equals the last Play’s ending Clock; completion consumes no additional time. Down and Yards To Down are also absent for Kickoff, Onside Kick, and conversion Plays. Initial Game States have positive Clock time except eligible zero-clock Conversions following an expiring touchdown.
+The final Game State retains possession and field position, has no Down or Yards To Down, and has an expired Clock with zero seconds remaining except that OT may end with a stopped Clock and time remaining. Its Clock equals the last Play’s ending Clock; completion consumes no additional time. Down and Yards To Down are also absent for Kickoff, Onside Kick, and conversion Plays. Initial Game States have positive Clock time except eligible untimed Conversions and instantaneous Period-closing Clock Plays.
 
 A Play and its Initial Game State are separate records matched by `(gameId, playId)`. Duration cannot exceed the effective starting Clock; consuming all remaining seconds gives expired status, otherwise status is running or stopped. For a copied continuation state, the effective starting Clock is the preceding Play's ending Clock, so copying the snapshot does not restore elapsed time.
 
@@ -105,19 +105,24 @@ For Punt, Field Goal, Extra Point, Kickoff, and Onside Kick, the kicking Player 
 
 ## Clock between Plays
 
-Clock means the Game Clock, never the Play Clock or a real-life clock. Play Duration excludes time between Plays. The Rulebook determines the end-of-Play Clock and Clock Status from the Initial Game State, Duration, and Events. The next Play has its own Initial Game State; a separate end-of-Play Game State is not recorded. A continuation Fumble after Interception copies the original Initial Game State under its separate identity, so ordinary between-Play Clock and possession equality cannot be inferred at that copied boundary. The game-clock time that runs between Plays can be derived from the calculated end clock and the next initial clock, accounting for period changes. This does not measure real-world elapsed time.
+Clock means the Game Clock, never the Play Clock or a real-life clock. A Clock Play can account for the running Clock time between an action and a Clock transition. The Rulebook determines the end-of-Play Clock and Clock Status from the Initial Game State, Duration, and Events. The next Play has its own Initial Game State; a separate end-of-Play Game State is not recorded. A continuation Fumble after Interception copies the original Initial Game State under its separate identity, so ordinary between-Play Clock and possession equality cannot be inferred at that copied boundary. The game-clock time that runs between Plays can be derived from the calculated end clock and the next initial clock, accounting for period changes. This does not measure real-world elapsed time.
 
 
 Every Conversion is untimed and records zero game-clock seconds. With positive time remaining, its Initial Game State and after-Play Clock status are stopped, preserving the same time. At zero, both are expired. An expired Clock has no time remaining but may still permit a required Conversion.
 
-A zero-clock Conversion immediately follows its Team's touchdown that consumed the Period's remaining time. It remains in the touchdown's Period, including OT, before the Rulebook advances the Period or completes the Game. A Conversion cannot be deferred into the next Period. If play continues after an expiring touchdown, the next recorded Play must be its Conversion; omitting it is permitted when the touchdown is the last Play. Every other Play Type requires positive initial Clock time.
+A zero-clock Conversion immediately follows its Team's touchdown that consumed the Period's remaining time. It remains in the touchdown's Period, including OT, before the Rulebook advances the Period or completes the Game. A Conversion cannot be deferred into the next Period. After an expiring touchdown, a required Conversion occurs before Period closure. If a final Try is omitted, the Clock Play can close the Game immediately. Other Plays require positive initial Clock time.
 
 The Rulebook decides whether the Game ends after the touchdown or a Conversion is required. It omits a final try whenever the try cannot affect the outcome, including an already-determined win or a deficit of at least three. Record validation does not infer complete overtime outcomes from scores alone. A Game has at most one OT Period: once OT starts, subsequent Game States remain in OT and its Clock cannot reset. A final OT Game State may retain positive Clock time with stopped status, matching the last Play’s ending Clock. Other Periods retain zero/expired final Clocks.
+
+## Clock Plays
+
+One Clock Play records one Clock transition, with ordered Events and its own Initial Game State. Its Duration includes any running Clock time between the preceding action and the transition. It belongs to a Drive when the same offensive series continues. A Team Timeout identifies the Team charged and retains the actual Possession Team.
 
 ## Appendix: Revision History
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.34 | 2026/12/05 | Record Clock transitions as standalone Plays with their own Initial Game States. |
 | 0.33 | 2026/12/04 | Rename foul category and foul type to Foul Name, the glossary term. |
 | 0.32 | 2026/12/03 | Integrate Season and League into the entity identities and relationships. |
 | 0.31 | 2026/12/03 | Define fixed Team assignments, Game retry identity, and first implementation scope. |

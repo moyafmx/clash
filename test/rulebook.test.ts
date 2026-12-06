@@ -56,7 +56,7 @@ for (const [eventDetails, yardsToGoal] of [
     assert.equal(result.resultingState.clockRunStopStatus, 'stopped');
     assert.equal('playId' in result.resultingState, false);
     assert.equal('gameStateSequence' in result.resultingState, false);
-    assert.deepEqual(result.allowedPlayTypes, new Set(['rush', 'pass', 'punt', 'fieldGoal']));
+    assert.deepEqual(result.allowedPlayTypes, new Set(['rush', 'pass', 'punt', 'fieldGoal', 'clock']));
     await withStoredGame({ ...fixture, ...result }, async db => {
       const rows = (await db.runAndReadAll('SELECT * FROM fact_events ORDER BY event_order')).getRowObjectsJson();
       assert.deepEqual(rows.map(parseEventRow), result.events);
@@ -146,7 +146,7 @@ for (const { origin, detail, elapsed, award } of [
     assert.equal(result.resultingState.yardsToDown, 10);
     assert.equal(result.resultingState.clockSecondsRemaining, 612 - elapsed);
     assert.equal(result.resultingState.clockRunStopStatus, 'stopped');
-    assert.deepEqual(result.allowedPlayTypes, new Set(['rush', 'pass', 'punt', 'fieldGoal']));
+    assert.deepEqual(result.allowedPlayTypes, new Set(['rush', 'pass', 'punt', 'fieldGoal', 'clock']));
   });
 }
 

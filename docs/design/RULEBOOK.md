@@ -2,11 +2,11 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.19        | Draft  | 2026/12/05   |
+| 0.20        | Draft  | 2026/12/05   |
 
 ## Service contract
 
-The [Rulebook](../../GLOSSARY.md) receives the pre-Play Game State values, all ordered Events from one completed on-field action, the elapsed Game Clock seconds for that action, the starting Play Type selected by the Play Sheet, and the last used Play ID. It interprets the Events in order and can judge or qualify their outcomes. It deterministically returns the Play records, the resulting Game State, and the set of allowed Play Types for the next Play. It adds no football Events. It adds only the regulation boundary Events described below. The Game State values it receives and returns carry neither a Play ID nor a Game State sequence. The caller uses the returned Play ID to associate the pre-Play Game State with its Play record. The recording code assigns the Game State sequence. For the opening Kickoff, the caller supplies last used Play ID 0, the Rulebook assigns Play ID 1, and the recording code assigns sequence 1 to the pre-Kickoff Game State. The next ordinary Play and its Initial Game State use 2.
+The [Rulebook](../../GLOSSARY.md) receives the pre-Play Game State values, all ordered Events from one completed on-field action, the elapsed Game Clock seconds for that action, the starting Play Type selected by the Play Sheet, and the last used Play ID. It interprets the Events in order and can judge or qualify their outcomes. It deterministically returns the Play records, the resulting Game State, and the set of allowed Play Types for the next Play. It adds no football Events. It adds Clock Events on separate Clock Plays where applicable. The Game State values it receives and returns carry neither a Play ID nor a Game State sequence. The caller uses the returned Play ID to associate the pre-Play Game State with its Play record. The recording code assigns the Game State sequence. For the opening Kickoff, the caller supplies last used Play ID 0, the Rulebook assigns Play ID 1, and the recording code assigns sequence 1 to the pre-Kickoff Game State. The next ordinary Play and its Initial Game State use 2.
 
 One on-field action can produce multiple Play records. An Interception followed by a lost Fumble during the return produces linked Play records and one resulting Game State after the whole action. The caller must supply the last used Play ID explicitly, using 0 for the opener. The Rulebook assigns consecutive Play IDs and returns the mapping from input Events to the Play records it produces. Input Events arrive in action order without preassigned Play IDs. The records follow the existing [continuation boundaries](../adr/0004-penalty-and-turnover-record-boundaries.md).
 
@@ -70,26 +70,23 @@ Kickoff, Onside Kick, Punt, and Field Goal Events share the scrimmage return, ow
 
 New Kickoffs require `kickFirstTouch` in every branch. Historical stored Kickoffs without it remain valid.
 
-## Regulation boundaries
+## Clock transitions
 
-The Game service from `createRulebook` applies regulation boundaries after it adjudicates each action (NFLRB 4-1, 4-2, 4-5, 4-8, 11-3). The standalone `adjudicatePlay` adjudicates only the action. When the Clock expires, it returns the next-Play set as though the Period continued.
+The Game service emits a separate Clock Play when an adjudicated action reaches a regulation boundary or a warning. Save the returned `clockInitialState` for that Play. The action retains its own Duration, Events, and ending Clock. On a Period change the service also returns the Clock at the end of the closing Period. The standalone action adjudicator interprets only the action.
 
-| Boundary | Boundary Events | Next Game State |
+| Transition | Clock Events | Result |
 | --- | --- | --- |
-| Q1 or Q3 expires | `endOfPeriod` | The situation carries into Q2 or Q4 with that Period's full, stopped Clock. Any next-Play setups carry with it. |
-| Q2 expires | `halftime` | The Q3 Kickoff. The Team that received the opening Kickoff now kicks. Both Teams have three timeouts. The set offers Kickoff and Onside Kick. |
-| Q4 expires, tied | `endOfRegulation` | Q4 at 0:00, expired. `regulationEnd` is `tied`, the Game stays incomplete, and the next-Play set is empty until overtime is specified. |
-| Q4 expires, untied | `endOfRegulation → endOfGame` | Q4 at 0:00, expired. `regulationEnd` is `complete` and the next-Play set is empty. |
-| A live Play in Q2 or Q4 crosses or reaches 2:00 | `twoMinuteWarning` | The Play keeps its Duration and its ending Clock status. The next Game State has a stopped Clock. |
-| A running Clock reaches 2:00 between Plays | `twoMinuteWarning`, from `twoMinuteWarning()` | The warning is appended to the preceding Play, whose Duration and ending Clock are unchanged. The next Game State is 2:00, stopped. |
+| Q1 or Q3 expires | `endOfQuarter` | Carry the situation and any next-Play setups into the next Period with its full, stopped Clock. |
+| Q2 expires | `endOfHalf → halftime` | Set up Q3 with the opening Kickoff receiver now kicking and three timeouts per Team. |
+| Q4 expires, tied | `endOfRegulation` | Leave the Game incomplete at Q4 0:00 with no next action until overtime is specified. |
+| Q4 expires, untied | `endOfRegulation → endOfGame` | Complete the Game at Q4 0:00. |
+| A Q2 or Q4 live action reaches or crosses 2:00 | `twoMinuteWarning` | An instantaneous warning stops the Clock at the action's end. |
+| A running Q2 or Q4 Clock reaches 2:00 between Plays | `twoMinuteWarning` | The warning owns the running time to 2:00 and stops the Clock there. |
+| A Team calls Timeout | `timeout` | Stop the Clock and charge the calling Team. Preserve possession, Down, field position, and the score. |
+| The caller supplies an overtime closure | `endOfOvertime`, then `endOfGame` if complete | Preserve positive time on a stopped Clock or record an expired Clock at zero. |
 
-The warning comes at most once in each half and never in Q1 or Q3. No Team is charged a timeout. When a Period boundary starts a new Period, the result also returns the completed action's ending Clock as `endingClock`.
+Use `adjudicateClock` for a between-Play warning, Team Timeout, standalone Period expiry, or supplied overtime closure. Pass the preceding ending Game State, last Play ID, current Drive context when applicable, and existing next-Play offerings when they differ from the default. Timeout is available to either eligible Team while time remains and is the only selectable Clock action. Automatic milestones already reached take priority. The warning never charges a timeout. A required untimed Conversion stays before Period closure. The Rulebook keeps the existing rule for omitting a final Try when it cannot change the result.
 
-A touchdown that expires the Clock keeps its Try in the same Period. The boundary then closes the Period after the Try. In Q4, the Try is omitted when it cannot change the result, that is, when the scorer already leads or still trails by three or more.
-
-Boundary Events close the Play that reaches the boundary, after its football and penalty Events. They take the next Event orders and unused Event IDs, and the Play End marker moves to the last of them. Each one is recorded and carries the Team holding the ball at the boundary, before any next-Play setup. Its Player references, Related Player Team, Event Details, and Event Yards are null. The only allowed order is an optional `twoMinuteWarning`, then at most one of `endOfPeriod`, `halftime`, or `endOfRegulation`, with `endOfGame` only immediately after `endOfRegulation`. The shared Event interpretation checks this suffix for both the Rulebook and record validation. It removes the suffix before reading the action, so boundary Events never count as movement, possession, scoring, or statistics. The Event names fit the existing action Event representation, so storage is unchanged.
-
-After a safety, the resulting state is the end of the action. The Kickoff from the scored-upon Team's 20 is returned as the `kickoff` setup, as other scores do.
 
 ## Penalties
 
@@ -127,6 +124,7 @@ The following are rejected until specified:
 
 | Version | Date       | Summary of Changes                |
 | ------- | ---------- | --------------------------------- |
+| 0.20 | 2026/12/05 | Record standalone Clock Plays and expose explicit Clock transitions. |
 | 0.19    | 2026/12/05 | Adjudicate fouls during an extra point or two-point conversion (11-3-3) and enforcement after a score (14-2-3); reject a `spotFoul` re-kick (14-5-2). |
 | 0.18    | 2026/12/05 | Restart the Clock on the ready signal after a runner goes out of bounds outside the late windows (4-3-2(a)). |
 | 0.17    | 2026/12/05 | Enforce receiving-team fouls during a Punt with `kickEndOrFoulSpot` (9-5-1-Item 4). |

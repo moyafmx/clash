@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type Event, type GameState, type Play, parseEvent, parseGameState } from '../src/football-entities.ts';
+import {
+  type Event,
+  type GameState,
+  type Play,
+  parseEvent,
+  parseGameState,
+  parsePlay,
+} from '../src/football-entities.ts';
 import { checkGameRecords } from '../src/game-records.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
 import { createRulebook, type RulebookResult } from '../src/rulebook.ts';
@@ -83,7 +90,7 @@ class Recorder {
     result.plays.forEach((play, offset) => {
       // A continuation copies the action's state; separate enforcement starts where the action ended.
       const enforcement = play.playType === 'penalty' && offset > 0 ? result.enforcementInitialState : undefined;
-      this.state(enforcement ?? initialState, play.playId);
+      this.state((play.playType === 'clock' ? result.clockInitialState : enforcement) ?? initialState, play.playId);
     });
     this.plays.push(...result.plays);
     this.events.push(...result.events);
@@ -96,13 +103,33 @@ class Recorder {
   warn() {
     const play = this.plays.at(-1);
     assert.ok(play);
-    const warned = this.rulebook.twoMinuteWarning({
-      state: { ...this.next, clockSecondsRemaining: 120 },
-      play,
-      events: this.events.filter(event => event.playId === play.playId),
+    const warned = this.rulebook.adjudicateClock({
+      kind: 'warning',
+      state: this.next,
+      lastUsedPlayId: play.playId,
+      driveContext: this.driveContext(),
     });
-    this.events = [...this.events.filter(event => event.playId !== play.playId), ...warned.events];
+    this.state(this.next, play.playId + 1);
+    this.plays.push(...warned.plays);
+    this.events.push(...warned.events);
     this.next = warned.resultingState;
+  }
+
+  timeout(callingTeamId: typeof home) {
+    const result = this.rulebook.adjudicateClock({
+      kind: 'timeout',
+      callingTeamId,
+      elapsedClockSeconds: 0,
+      state: this.next,
+      lastUsedPlayId: this.plays.length,
+      driveContext: this.driveContext(),
+      nextPlaySetups: this.results.at(-1)?.nextPlaySetups,
+    });
+    this.state(this.next, this.plays.length + 1);
+    this.plays.push(...result.plays);
+    this.events.push(...result.events);
+    this.results.push(result);
+    this.next = result.resultingState;
   }
 
   /** Adds the final Game State once the Clock has run out. */
@@ -158,7 +185,7 @@ const numbered = (events: readonly Event[]) =>
     }),
   );
 
-function playRegulationGame() {
+function playRegulationGame(options: { halftimeTimeout?: true } = {}) {
   const game = new Recorder();
   const rush = (team: string, yards = 8) =>
     forTeam(makePlayCase('rush', ['snap', 'run', 'tackleInbounds'], { eventYards: { 1: yards } }).events, team);
@@ -193,7 +220,7 @@ function playRegulationGame() {
   );
   assert.deepEqual([game.next.possessionTeamId, game.next.down, game.next.clockRunStopStatus], [away, 1, 'stopped']);
   const q1End = game.play('rush', rush(away), 'rest');
-  assert.equal(q1End.events.at(-1)?.eventName, 'endOfPeriod');
+  assert.equal(q1End.events.at(-1)?.eventName, 'endOfQuarter');
   assert.deepEqual(q1End.endingClock, { period: 'Q1', clockSecondsRemaining: 0, clockRunStopStatus: 'expired' });
   // NE's 8-yard run carries into Q2 as second and 2.
   assert.deepEqual([game.next.period, game.next.possessionTeamId, game.next.down], ['Q2', away, 2]);
@@ -223,10 +250,15 @@ function playRegulationGame() {
     6,
     'kickoff',
   );
-  const half = game.play('rush', rush(home), 'rest');
+  const half = game.play('rush', rush(home, 10), 'rest');
   assert.equal(half.events.at(-1)?.eventName, 'halftime');
   // CLE received the opening Kickoff, so CLE kicks to start the second half.
   assert.deepEqual([game.next.period, game.next.possessionTeamId, game.next.homeTimeouts], ['Q3', away, 3]);
+
+  if (options.halftimeTimeout) {
+    game.timeout(away);
+    assert.equal(game.next.awayTimeouts, 2);
+  }
 
   // Q3: NE takes a touchback and punts; CLE fair-catches and runs out the Period.
   game.play('kickoff', forTeam(withFirstTouch(makePlayCase('kickoff', ['kickoff', 'touchback']).events), away), 0);
@@ -264,20 +296,48 @@ function playRegulationGame() {
 }
 
 test('a regulation Game recorded through the Rulebook passes complete-Game validation and DuckDB', async () => {
-  const records = playRegulationGame().finish();
+  const records = playRegulationGame({ halftimeTimeout: true }).finish();
   checkGameRecords(records);
   await checkStatsRoundTrip(records);
 });
 
-test('generated boundary Events change no Game Stats', () => {
+test('Clock Plays preserve football statistics and time of possession', () => {
   const records = playRegulationGame().finish();
-  const boundary = new Set(['twoMinuteWarning', 'endOfPeriod', 'halftime', 'endOfRegulation', 'endOfGame']);
-  assert.ok(records.events.some(event => boundary.has(event.eventName)));
-  const withoutBoundary = records.plays.flatMap(play => {
-    const kept = records.events.filter(event => event.playId === play.playId && !boundary.has(event.eventName));
-    return kept.map((event, index) => parseEvent({ ...event, isPlayEnd: index === kept.length - 1 }));
+  const closingIds = new Set(
+    records.events
+      .filter(event => ['endOfQuarter', 'endOfHalf', 'endOfRegulation'].includes(event.eventName))
+      .map(event => event.playId),
+  );
+  const withoutClock = records.plays.filter(play => !closingIds.has(play.playId));
+  assert.ok(withoutClock.length < records.plays.length);
+  const playIds = new Map(withoutClock.map((play, index) => [play.playId, index + 1]));
+  const driveOrders = new Map<number, number>();
+  const plays = withoutClock.map(play => {
+    const order = play.driveNumber === null ? null : (driveOrders.get(play.driveNumber) ?? 0) + 1;
+    if (play.driveNumber !== null && order !== null) driveOrders.set(play.driveNumber, order);
+    return parsePlay({ ...play, playId: playIds.get(play.playId), playOrder: order });
   });
-  assert.deepEqual(calculateGameStats(records), calculateGameStats({ ...records, events: withoutBoundary }));
+  const events = records.events.flatMap(event => {
+    const playId = playIds.get(event.playId);
+    return playId === undefined ? [] : [parseEvent({ ...event, playId })];
+  });
+  const states = records.states.flatMap(state => {
+    if (state.playId === 999) return [state];
+    const playId = playIds.get(state.playId);
+    return playId === undefined ? [] : [parseGameState({ ...state, playId, gameStateSequence: playId })];
+  });
+  assert.deepEqual(
+    calculateGameStats(records),
+    calculateGameStats({
+      ...records,
+      plays,
+      events,
+      states,
+      kickoffReceivingTeamIds: new Map(
+        plays.filter(play => play.playType === 'kickoff').map(play => [play.playId, play.possessionTeamId]),
+      ),
+    }),
+  );
 });
 
 test('enforcement after a touchdown and after an extra point passes complete-Game validation (NFLRB 14-2-3, 11-3-3)', () => {

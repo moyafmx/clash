@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.56        | Draft  | 2026/12/05   |
+| 0.57        | Draft  | 2026/12/05   |
 
 This model defines Teams, Games, Players, Plays, Game States, Events, Player Game Stats, and Team Game Stats, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). The [Play Type design](./PLAY-TYPES.md) defines the confirmed sequence, participant, and Yard Gain rules; completed-batch validation and stored-database auditing enforce those rules. Remaining details of Teams and Players are deferred. Drive is an optional grouping property of Play, not an entity.
 
@@ -224,7 +224,7 @@ All fields are required; `down` and `yardsToDown` alone allow null. Numeric valu
 - `yardsToGoal` is 0–100, measured from the ball to the defending Team's goal line. When present, `yardsToDown` is positive and no greater than `yardsToGoal`.
 - Down and yards to down are either both null or both present. They are null for Kickoff, Onside Kick, Extra Point, and Two Point Conversion Plays, and the final state.
 - Clock is nonnegative seconds remaining in the Period. `expired` means zero; `running` and `stopped` require positive seconds. The Rulebook supplies the upper bound for each Period's length.
-- Every Play-associated state is initial. Non-conversions require positive Clock seconds; Conversions start with stopped positive time or expired zero time. The final state has zero seconds and expired status, or positive seconds and stopped status when its Period is OT. It retains the final possession and field position and has no down or yards to down. Its Period, Clock seconds, and Clock status equal the last Play’s ending values; ending seconds are the effective Initial Game State Clock minus Play duration, including elapsed time in copied continuation Plays. Completion is indicated by 999; there is no completion Boolean.
+- Every Play-associated state is initial. Only Conversions and Period-closing Clock Plays may start at zero. A Conversion starts with a stopped or expired Clock. The final state has zero seconds and expired status, or positive seconds and stopped status when its Period is OT. It retains the final possession and field position and has no down or yards to down. Its Period, Clock seconds, and Clock status equal the last Play’s ending values; ending seconds are the effective Initial Game State Clock minus Play duration, including elapsed time in copied continuation Plays. Completion is indicated by 999; there is no completion Boolean.
 
 An incomplete Game has no final state; a completed Game has exactly one. Intermediate end-of-Play states are calculated by the Rulebook and are not stored here. The state before a Kickoff assigns possession to the receiving Team; Onside Kick assigns it to the kicking Team.
 
@@ -232,13 +232,13 @@ An incomplete Game has no final state; a completed Game has exactly one. Interme
 
 The model makes `driveNumber` and `playOrder` null together for Transition Plays: Kickoff, Onside Kick, continuation Fumble, enforcement after a turnover, after a free kick, or before the free kick that follows a score, and conversions after transition-play or defending-Team return touchdowns. Drive Plays retain positive values. Global Play numbering includes transitions; Drive numbering skips them. A conversion after a touchdown by the Drive's Team remains in that Drive. Grouping validation must check the preceding scoring context for conversions.
 
-The Play Type values are `kickoff`, `rush`, `pass`, `punt`, `extraPoint`, `fieldGoal`, `twoPointConversion`, `onsideKick`, `interception`, `fumble`, and `penalty`. Kneel is a Rush branch. The declarations, SQL, row mapping, and bound JSON examples use this catalogue and paired nullable Drive grouping.
+The Play Type values are `kickoff`, `rush`, `pass`, `punt`, `extraPoint`, `fieldGoal`, `twoPointConversion`, `onsideKick`, `interception`, `fumble`, `penalty`, and `clock`. Kneel is a Rush branch. The declarations, SQL, row mapping, and bound JSON examples use this catalogue and paired nullable Drive grouping.
 
 ```ts
 type PlayType =
   | "kickoff" | "rush" | "pass" | "punt"
   | "fieldGoal" | "extraPoint" | "twoPointConversion" | "onsideKick"
-  | "interception" | "fumble" | "penalty";
+  | "interception" | "fumble" | "penalty" | "clock";
 
 type PlayerInvolvement = { mainPlayerId: PlayerId | null } & (
   | { relatedPlayerId: null; relatedPlayerTeamId: null }
@@ -266,13 +266,15 @@ Every key is required; Player references, `yardGain`, and paired Drive grouping 
 
 Drive numbers and Play numbers start at 1 and advance consecutively within a Game. `playOrder` starts at 1 and advances consecutively within each drive group. `driveNumber` is a positive integer grouping property for Drive Plays and null for Transition Plays, not a reference to a Drive entity. All Plays in a group have the same starting Possession Team. Transition Plays have no within-Drive order; the next offensive series starts a new Drive. A separate tack-on Penalty without turnover takes the next order in the existing Drive. Order counts stored Play rows, not snaps. Conversions use the scoring context described above.
 
-Duration is a nonnegative integer of game-clock seconds consumed during the Play, excluding time between Plays. It cannot exceed the initial Clock's remaining seconds. If it equals those seconds, after-Play Clock status is expired; otherwise status is running or stopped. Validate these cross-record rules at the application boundary. Every Conversion is untimed and records zero game-clock seconds. With positive time remaining, its Initial Game State and after-Play Clock status are stopped, preserving the same time. At zero, both are expired. An expired Clock has no time remaining but may still permit a required Conversion.
+Duration is a nonnegative integer of game-clock seconds consumed during the Play, excluding time between Plays unless a Clock Play accounts for that running Clock interval. It cannot exceed the initial Clock's remaining seconds. If it equals those seconds, after-Play Clock status is expired; otherwise status is running or stopped. Validate these cross-record rules at the application boundary. Every Conversion is untimed and records zero game-clock seconds. With positive time remaining, its Initial Game State and after-Play Clock status are stopped, preserving the same time. At zero, both are expired. An expired Clock has no time remaining but may still permit a required Conversion.
 
 For copied continuation states, the effective starting Clock is the preceding Play's effective ending Clock, rather than the copied snapshot value. Durations across the split consume one continuous Clock timeline; copying a state does not restore elapsed time.
 
-A zero-clock Conversion immediately follows its Team's touchdown that consumed the Period's remaining time. It remains in the touchdown's Period, including OT, before the Rulebook advances the Period or completes the Game. A Conversion cannot be deferred into the next Period. If play continues after an expiring touchdown, the next recorded Play must be its Conversion; omitting it is permitted when the touchdown is the last Play. Every other Play Type requires positive initial Clock time.
+A zero-clock Conversion immediately follows its Team's touchdown that consumed the Period's remaining time. It remains in the touchdown's Period, including OT, before the Rulebook advances the Period or completes the Game. A Conversion cannot be deferred into the next Period. After an expiring touchdown, a required Conversion occurs before Period closure. If a final Try is omitted, the Clock Play can close the Game immediately. A Period-closing Clock Play may start at zero with zero Duration. Other Plays require positive initial Clock time.
 
 The Rulebook decides whether the Game ends after the touchdown or a Conversion is required. It omits a final try whenever the try cannot affect the outcome, including an already-determined win or a deficit of at least three. Record validation does not infer complete overtime outcomes from scores alone. A Game has at most one OT Period: once OT starts, subsequent Game States remain in OT and its Clock cannot reset. A final OT Game State may retain positive Clock time with stopped status, matching the last Play’s ending Clock. Other Periods retain zero/expired final Clocks.
+
+A Clock Play begins at the preceding Play's ending Clock. Its Event sequence comes from the [Clock branches](./PLAY-TYPES.md#clock). The ending Clock remains in the closing Period and the next Initial Game State holds any Period reset. Its Player fields and Yard Gain are null. Drive grouping follows the continuing offensive series and uses paired nulls at a transition out of that series.
 
 ### Shared Play and Event attributes
 
@@ -332,6 +334,12 @@ type Event = ActionDetails &
         isPlayStart: false;
         isPlayEnd: false;
       })
+    | (NoEventPlayers & {
+        eventName: 'timeout';
+        eventDetails: 'possessionTeam' | 'opponent';
+        isRecorded: true;
+        eventYards: null;
+      })
     | { eventName: 'flag'; eventDetails: FoulName; isRecorded: true; eventYards: number | null }
     | (NoEventPlayers & {
         eventName: 'penaltyAccepted';
@@ -357,6 +365,8 @@ Trim surrounding whitespace from `eventName`, then validate the result: 1–60 A
 Complete-batch validation requires at least one Event for every Play, a matching Play for every Event, unique composite identities, and consecutive unique ordering within each Play. Play and Event records are normally recorded together. Both `isPlayStart` and `isPlayEnd` are required Booleans. Exactly the first ordered Event has `isPlayStart = true`, and exactly the last has `isPlayEnd = true`. A one-Event Play has both flags true. The starting Event's possession matches the Play. Every Event belongs to a Play, including bookkeeping Events.
 
 An interception Event records the passing Team as possessing, with the QB as Main Player and interceptor as Related Player. In Interception, a possession-change Event precedes the return, which uses the intercepting Team as possessing and interceptor as Main Player. Two Point Conversion omits that possession change and return, ending with its failed-result Event. The Rulebook remains responsible for interpreting the confirmed [Play Type sequences](./PLAY-TYPES.md).
+
+Clock Events are recorded and retain actual possession. Player fields and Event Yards are null. Timeout uses Event Details to charge either the Event's Possession Team or its opponent. The remaining Clock Events have null Event Details.
 
 ### Penalty Event Details
 
@@ -620,7 +630,7 @@ CREATE TABLE fact_plays (
     play_order integer CHECK (play_order > 0),
     play_type varchar(18) NOT NULL CHECK (play_type IN (
         'kickoff', 'pass', 'rush', 'punt', 'fieldGoal',
-        'extraPoint', 'twoPointConversion', 'onsideKick', 'penalty', 'interception', 'fumble'
+        'extraPoint', 'twoPointConversion', 'onsideKick', 'penalty', 'interception', 'fumble', 'clock'
     )),
     play_duration_seconds integer NOT NULL CHECK (play_duration_seconds >= 0),
     clock_run_stop_after_play varchar(7) NOT NULL
@@ -638,8 +648,10 @@ CREATE TABLE fact_plays (
     PRIMARY KEY (game_id, play_id),
     CHECK ((drive_number IS NULL AND play_order IS NULL) OR (drive_number IS NOT NULL AND play_order IS NOT NULL)),
     CHECK (CASE WHEN play_type IN ('kickoff', 'onsideKick') THEN drive_number IS NULL
-                WHEN play_type IN ('extraPoint', 'twoPointConversion', 'penalty', 'fumble') THEN TRUE
+                WHEN play_type IN ('extraPoint', 'twoPointConversion', 'penalty', 'fumble', 'clock') THEN TRUE
                 ELSE drive_number IS NOT NULL END),
+    CHECK (play_type <> 'clock' OR (main_player_id IS NULL AND related_player_id IS NULL
+           AND yard_gain IS NULL AND clock_run_stop_after_play <> 'running')),
     FOREIGN KEY (game_id, league_id, season_id) REFERENCES dim_games (game_id, league_id, season_id),
     UNIQUE (game_id, play_id, league_id, season_id),
     UNIQUE (game_id, drive_number, play_order)
@@ -667,7 +679,7 @@ CREATE TABLE fact_events (
     related_player_team_id varchar(3),
     -- Event distance is distinct from Play yard_gain. Incomplete depth may be signed or NULL.
     -- Completed-batch validation enforces kneel loss, direct dropback loss, signed recovery movement,
-    -- and NULL on tackleAssist and other non-distance Events.
+    -- and NULL on tackleAssist and other non-distance Events. A flag may hold its spot foul's location (spec Q9).
     event_yards integer,
     event_details varchar,
     is_recorded boolean NOT NULL,
@@ -693,7 +705,11 @@ CREATE TABLE fact_events (
             (event_details IS NULL OR event_details = 'landingZone')
             AND event_yards IS NULL AND is_recorded AND NOT is_play_start AND NOT is_play_end
             AND main_player_id IS NULL AND related_player_id IS NULL
-        WHEN event_name IN ('penaltyDeclined', 'penaltiesOffset') THEN
+        WHEN event_name = 'timeout' THEN
+            event_details IS NOT NULL AND event_details IN ('possessionTeam', 'opponent')
+            AND event_yards IS NULL AND is_recorded AND main_player_id IS NULL AND related_player_id IS NULL
+        WHEN event_name IN ('twoMinuteWarning', 'endOfQuarter', 'endOfHalf', 'halftime',
+                            'endOfRegulation', 'endOfOvertime', 'endOfGame', 'penaltyDeclined', 'penaltiesOffset') THEN
             event_details IS NULL AND event_yards IS NULL AND is_recorded
             AND main_player_id IS NULL AND related_player_id IS NULL
         ELSE event_details IS NULL END
@@ -1917,6 +1933,7 @@ The standalone Player and Team SELECT queries embed query-local WITH components:
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.57 | 2026/12/05 | Add the Clock Play Type, standalone sequences, and Timeout Event Details. |
 | 0.56 | 2026/12/05 | Bring the EnforcementSpot type and SQL check excerpt in line with the schema; enforcement before a free kick belongs to no Drive. |
 | 0.55 | 2026/12/05 | Add the `kickEndOrFoulSpot` enforcement value. |
 | 0.54 | 2026/12/05 | Place enforcement after a free kick outside all Drives. |

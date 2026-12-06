@@ -3,10 +3,23 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { type LegacyRow, translateGame } from '../scripts/legacy-translation/translate-game.ts';
 import { loadTranslatedGames } from '../scripts/translated-games.ts';
 import { checkStoredDatabase } from '../src/db-validation.ts';
+import { checkGameRecords } from '../src/game-records.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
-import { eventToRow, gameStateToRow, gameToRow, playerToRow, playToRow, scheduledGameToRow } from '../src/rows.ts';
+import {
+  eventToRow,
+  gameStateToRow,
+  gameToRow,
+  parseEventRow,
+  parseGameRow,
+  parseGameStateRow,
+  parsePlayRow,
+  playerToRow,
+  playToRow,
+  scheduledGameToRow,
+} from '../src/rows.ts';
 import { buildPlayTypeGameFixture } from './support/game-fixtures.ts';
 import { caseGame, casePlayers } from './support/play-cases.ts';
 import { insertUncheckedRow, withTestDatabase } from './support/stored-game.ts';
@@ -46,4 +59,101 @@ test('translated Game files load with their Game Stats and pass the database che
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+const kneel = { type: 'kneel', t: 0, names: ['CLE qb'], yds: -1 };
+
+function translateClockFixture(start: number, markers: readonly LegacyRow[], nextClock: number) {
+  return translateGame(
+    'clock-fixture',
+    {
+      result: {
+        playByPlay: [
+          { type: 'stat', pid: 0, t: 0, s: 'dummy' },
+          { type: 'stat', pid: 100, t: 1, s: 'dummy' },
+          { type: 'clock', clock: start, scrimmage: 35, t: 1 },
+          { type: 'kickoff', t: 1, names: ['NE kicker'], yds: 65, touchback: true },
+          { type: 'clock', clock: start, scrimmage: 35, t: 0, down: 1, toGo: 10 },
+          kneel,
+          ...markers,
+          { type: 'clock', clock: nextClock, scrimmage: 34, t: 0, down: 2, toGo: 11 },
+          kneel,
+        ],
+      },
+    },
+    casePlayers.map(playerToRow),
+    [{ ...gameToRow(caseGame), week: 1 }],
+  );
+}
+
+function validateTranslation(result: ReturnType<typeof translateGame>) {
+  checkGameRecords({
+    game: parseGameRow(result.game),
+    plays: result.plays.map(parsePlayRow),
+    states: result.states.map(parseGameStateRow),
+    events: result.events.map(parseEventRow),
+    players: casePlayers,
+    isComplete: true,
+    periodSeconds: null,
+    kickoffReceivingTeamIds: result.kickoffReceiving,
+  });
+}
+
+test('legacy Timeout with a repeated snap timestamp becomes a standalone Clock Play', () => {
+  const translated = translateClockFixture(
+    15,
+    [
+      { type: 'timeouts', timeouts: [3, 2] },
+      { type: 'timeout', clock: 15, t: 1, numLeft: 2, toStopClock: true },
+    ],
+    14.9,
+  );
+  validateTranslation(translated);
+  const timeout = translated.events.find(event => event.event_name === 'timeout');
+  assert.deepEqual([timeout?.event_details, timeout?.possession_team_id], ['opponent', caseGame.homeTeamId]);
+  assert.deepEqual(
+    translated.plays.slice(1, 4).map(play => [play.play_type, play.play_duration_seconds]),
+    [
+      ['rush', 6],
+      ['clock', 0],
+      ['rush', 894],
+    ],
+  );
+  assert.equal(translated.states[2]?.away_timeouts, 3);
+  assert.equal(translated.states[3]?.away_timeouts, 2);
+  assert.match(translated.reports.flatMap(report => report.notes).join(' '), /Timeout timing inferred at 894s/);
+});
+
+test('translation allocates known runoff and reports ambiguous Period timing', () => {
+  const boundary = { type: 'quarter', quarter: 2, clock: 1.5 };
+  const known = translateClockFixture(0.4, [{ type: 'clock', clock: 0.3 }, boundary], 1.5);
+  const ambiguous = translateClockFixture(0.4, [boundary], 1.5);
+  for (const result of [known, ambiguous]) {
+    validateTranslation(result);
+    assert.equal(result.events.find(event => event.play_id === 3)?.event_name, 'endOfQuarter');
+  }
+  assert.deepEqual(
+    known.plays.slice(1, 3).map(play => play.play_duration_seconds),
+    [6, 18],
+  );
+  assert.deepEqual(
+    ambiguous.plays.slice(1, 3).map(play => play.play_duration_seconds),
+    [24, 0],
+  );
+  assert.ok(ambiguous.reports.some(report => report.losses.some(loss => loss.kind === 'ambiguous Period runoff')));
+});
+
+test('translation rejects a Timeout that disagrees with the calling Team balance', () => {
+  assert.throws(
+    () =>
+      translateClockFixture(
+        15,
+        [
+          { type: 'timeouts', timeouts: [3, 1] },
+          { type: 'timeout', clock: 15, t: 1, numLeft: 1, toStopClock: true },
+        ],
+        14.9,
+      ),
+    /Timeout marker disagrees with the calling Team/,
+  );
 });

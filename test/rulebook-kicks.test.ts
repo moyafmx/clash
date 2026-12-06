@@ -101,10 +101,10 @@ test('Kickoff fair catches and returns end at the catch or return spot with the 
     ]);
     if (expected === 'touchdown') {
       assert.deepEqual([result.resultingState.homeScore, result.resultingState.possessionTeamId], [6, home]);
-      assert.deepEqual(result.allowedPlayTypes, new Set(['extraPoint', 'twoPointConversion']));
+      assert.deepEqual(result.allowedPlayTypes, new Set(['extraPoint', 'twoPointConversion', 'clock']));
     } else {
       assert.deepEqual(summary(result), expected, branch.join(' → '));
-      assert.deepEqual(result.allowedPlayTypes, new Set(['rush', 'pass', 'punt', 'fieldGoal']));
+      assert.deepEqual(result.allowedPlayTypes, new Set(['rush', 'pass', 'punt', 'fieldGoal', 'clock']));
     }
     validate(result, 35);
   }
@@ -325,7 +325,7 @@ test('a good Field Goal scores three from a 47-yard kick and the kicking Team fr
     { ...fixture.plays[0], playId: 31, driveNumber: 4, playOrder: 7, yardGain: 47, playDurationSeconds: 5 },
   ]);
   assert.deepEqual([result.resultingState.homeScore, result.resultingState.down], [3, null]);
-  assert.deepEqual(result.allowedPlayTypes, new Set(['kickoff', 'onsideKick']));
+  assert.deepEqual(result.allowedPlayTypes, new Set(['kickoff', 'onsideKick', 'clock']));
   assert.equal(result.nextPlaySetups?.get('kickoff')?.possessionTeamId, away);
   validate(result, 30);
   // 11-4-2 Note 5: a successful Field Goal runs at most five seconds.
