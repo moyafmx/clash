@@ -183,12 +183,20 @@ test('OT completion preserves six elapsed seconds and rejects invented time or a
 
 test('single OT rejects reentry and resetting its Clock in TypeScript and SQL', async () => {
   const reentry = buildClosingGameFixture();
-  reentry.states = reentry.states.map(s => parseGameState({ ...s, period: s.playId === 2 ? 'Q4' : 'OT' }));
+  reentry.states = reentry.states.map(s =>
+    parseGameState({ ...s, period: s.playId === 2 ? 'Q4' : 'OT', homeTimeouts: 2, awayTimeouts: 2 }),
+  );
   assert.throws(() => checkGameRecords(reentry), /one OT/);
   await assert.rejects(checkPersisted(reentry), /second_overtime_period/);
   const reset = buildClosingGameFixture();
   reset.states = reset.states.map(s =>
-    parseGameState({ ...s, period: 'OT', ...(s.playId === 4 ? { clockSecondsRemaining: 600 } : {}) }),
+    parseGameState({
+      ...s,
+      period: 'OT',
+      homeTimeouts: 2,
+      awayTimeouts: 2,
+      ...(s.playId === 4 ? { clockSecondsRemaining: 600 } : {}),
+    }),
   );
   assert.throws(() => checkGameRecords(reset), /Clock continuity/);
   await assert.rejects(checkPersisted(reset), /overtime_clock_reset/);

@@ -36,11 +36,11 @@ Implemented on main, based on 784e551. Pre-existing untracked notes, command log
 
 ## Progress
 
-The [spec](spec.md) is implemented. The Rulebook emits standalone Clock Plays and supports explicit Timeout, warning, runoff, and supplied overtime closure. The translator writes the new format. The Standards and Spec reviews identified timing, halftime, and translation coverage gaps that were corrected.
+The [spec](spec.md) is implemented. The Rulebook emits standalone Clock Plays and supports explicit Timeout, warning, runoff, and supplied overtime closure. The translator writes the new format. The Standards and Spec reviews identified timing, halftime, and translation coverage gaps that were corrected. The timeout follow-up checks balance continuity across ordinary Plays, caps overtime balances at two, and requires two per Team when a recorded Game enters overtime.
 
 ## Verification
 
-The repository check pipeline passed 399 tests. The additional exact-2:00 regression passed in the focused boundary suite. Six selected legacy Games (week 1 IDs 001, 004, 008, 011, 012, and 016) translated and passed completed-Game validation in memory. A constructed regulation Game including a Q3 pre-kickoff Timeout passed an in-memory DuckDB round trip.
+The repository check pipeline passed 403 tests with the timeout follow-up. Six selected legacy Games (week 1 IDs 001, 004, 008, 011, 012, and 016) translated and passed completed-Game validation in memory during the original Clock Play delivery. A constructed regulation Game including a Q3 pre-kickoff Timeout passed an in-memory DuckDB round trip.
 
 ## Deferred work
 

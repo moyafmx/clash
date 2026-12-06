@@ -35,11 +35,18 @@ interface DriveContext {
   active?: { possessionTeamId: TeamId; lastPlayOrder: number };
 }
 
+interface OvertimeHistory {
+  plays: readonly Play[];
+  events: readonly Event[];
+}
+
 interface RulebookAction {
   initialState: GameStateValues;
   events: readonly ActionEvent[];
   elapsedClockSeconds: number;
   lastUsedPlayId: number;
+  /** Recorded Plays and Events from the start of overtime through the preceding Play. */
+  overtimeHistory?: OvertimeHistory;
   /** Only when both flags fit the recorded enforcement: the accepted flag's index in the ordered Events. */
   acceptedFlagIndex?: number;
 }
@@ -79,7 +86,7 @@ export interface RulebookResult {
   timeoutTeams?: ReadonlySet<TeamId>;
   /** The completed action's ending Clock, when a Period boundary gives the next Game State a new Period. */
   endingClock?: Pick<GameState, 'period' | 'clockSecondsRemaining' | 'clockRunStopStatus'>;
-  /** Regulation is over: an untied Game is complete; a tie stays incomplete at Q4 0:00 until overtime is specified. */
+  /** A tied regulation offers the opening overtime Kickoff. */
   regulationEnd?: 'complete' | 'tied';
   /** The separate enforcement Play's Initial Game State: the end of the action that stands, before enforcement. */
   enforcementInitialState?: GameStateValues;
@@ -91,6 +98,7 @@ type ClockInput = {
   driveContext?: DriveContext;
   nextPlaySetups?: RulebookResult['nextPlaySetups'];
   allowedPlayTypes?: RulebookResult['allowedPlayTypes'];
+  overtimeHistory?: OvertimeHistory;
 } & (
   | { kind: 'warning' }
   | { kind: 'timeout'; callingTeamId: TeamId; elapsedClockSeconds: number }
@@ -107,6 +115,8 @@ interface RulebookGame {
   periodSeconds?: Partial<Record<Exclude<RegulationPeriod, 'Q1'>, number>>;
   openingKickoff?: Play;
   toss?: () => 'home' | 'away';
+  /** The visiting Team calls; the selected Team receives, as at the opening Kickoff. */
+  overtimeToss?: (callingTeamId: TeamId) => 'home' | 'away';
 }
 
 export function createRulebook({
@@ -115,6 +125,7 @@ export function createRulebook({
   periodSeconds = {},
   openingKickoff,
   toss = () => (Math.random() < 0.5 ? 'home' : 'away'),
+  overtimeToss = toss,
 }: RulebookGame) {
   const lengths: Record<RegulationPeriod, number> = {
     Q1: firstPeriodSeconds,
@@ -143,6 +154,12 @@ export function createRulebook({
     throw new RangeError('Expected the recorded opening Kickoff of this Game');
 
   const openingReceiver = openingKickoff?.possessionTeamId ?? (toss() === 'home' ? homeTeamId : awayTeamId);
+  let overtimeReceiver: TeamId | undefined;
+  const setup = {
+    openingReceiver,
+    lengths,
+    overtimeReceiver: () => (overtimeReceiver ??= overtimeToss(awayTeamId) === 'home' ? homeTeamId : awayTeamId),
+  };
   const initialState: GameStateValues = {
     leagueId,
     seasonId,
@@ -174,7 +191,25 @@ export function createRulebook({
       if (input.lastUsedPlayId === 0 && state.possessionTeamId !== openingReceiver)
         throw new RangeError('Opening Kickoff must use the Rulebook’s receiving Team');
       if (atRunningWarning(state)) throw new RangeError('Resolve the Two-Minute Warning before the next action');
-      return offerTimeout(closeAction(input, adjudicatePlay(input), { openingReceiver, lengths }));
+      if (state.period === 'OT') {
+        parseGameState({ ...state, playId: input.lastUsedPlayId + 1, gameStateSequence: input.lastUsedPlayId + 1 });
+        checkOvertimeHistory(state, input.lastUsedPlayId, input.overtimeHistory);
+        if (!input.overtimeHistory?.plays.length) {
+          if (
+            input.startingPlayType !== 'kickoff' ||
+            state.clockSecondsRemaining !== 600 ||
+            state.clockRunStopStatus !== 'stopped' ||
+            state.yardsToGoal !== 35 ||
+            state.homeScore !== state.awayScore ||
+            state.homeTimeouts !== 2 ||
+            state.awayTimeouts !== 2 ||
+            (overtimeReceiver !== undefined && state.possessionTeamId !== overtimeReceiver)
+          )
+            throw new RangeError('Overtime must open with its Kickoff at 10:00');
+        }
+      }
+      const result = closeAction(input, adjudicatePlay(input), setup);
+      return result.regulationEnd === 'tied' ? result : offerTimeout(result);
     },
     adjudicateClock(input: ClockInput): RulebookResult {
       const { state, lastUsedPlayId, driveContext } = input;
@@ -183,6 +218,10 @@ export function createRulebook({
       if (!Number.isInteger(lastUsedPlayId) || lastUsedPlayId < 1 || lastUsedPlayId >= 998)
         throw new RangeError('Clock Play requires a preceding Play and an available Play ID');
       parseGameState({ ...state, playId: lastUsedPlayId + 1, gameStateSequence: lastUsedPlayId + 1 });
+      if (state.period === 'OT' && input.kind !== 'overtimeEnd') {
+        checkOvertimeHistory(state, lastUsedPlayId, input.overtimeHistory);
+        if (!input.overtimeHistory?.plays.length) throw new RangeError('Overtime requires its recorded Kickoff');
+      }
       const result = {
         plays: [],
         events: [],
@@ -203,10 +242,12 @@ export function createRulebook({
       const record = { result, state, lastUsedPlayId, group };
       const before = state.clockSecondsRemaining;
       const running = state.clockRunStopStatus === 'running';
-      const warningPeriod = state.period === 'Q2' || state.period === 'Q4';
+      const warningPeriod = hasTwoMinuteWarning(state.period);
       if (input.kind === 'warning') {
         if (!warningPeriod || !running || before < 120)
-          throw new RangeError('A between-Play Two-Minute Warning requires a running Q2 or Q4 Clock at or above 2:00');
+          throw new RangeError(
+            'A between-Play Two-Minute Warning requires a running Q2, Q4 or OT Clock at or above 2:00',
+          );
         return offerTimeout(stopClock(record, ['twoMinuteWarning'], before - 120));
       }
       if (input.kind === 'timeout') {
@@ -231,38 +272,26 @@ export function createRulebook({
           (input.elapsedClockSeconds > 0 && (!running || input.elapsedClockSeconds !== before))
         )
           throw new RangeError('Invalid supplied overtime closure');
-        const complete = input.outcome === 'complete';
-        const closed = stopClock(
-          { ...record, group: null },
-          complete ? ['endOfOvertime', 'endOfGame'] : ['endOfOvertime'],
-          input.elapsedClockSeconds,
-        );
-        const { nextPlaySetups: _setups, ...closedValues } = closed;
-        return {
-          ...closedValues,
-          endingClock: {
-            period: 'OT',
-            clockSecondsRemaining: closed.resultingState.clockSecondsRemaining,
-            clockRunStopStatus: closed.resultingState.clockRunStopStatus,
-          },
-          resultingState: { ...closed.resultingState, down: null, yardsToDown: null },
-          allowedPlayTypes: new Set(),
-        };
+        return closeOvertime(record, input.elapsedClockSeconds, input.outcome);
       }
-      if (
-        state.period === 'OT' ||
-        (before > 0 && (!running || (warningPeriod && before >= 120))) ||
-        result.allowedPlayTypes.has('extraPoint')
-      )
+      if ((before > 0 && (!running || (warningPeriod && before >= 120))) || result.allowedPlayTypes.has('extraPoint'))
         throw new RangeError(
           'Period cannot close before a pending warning, required Conversion, or running Clock expiry',
         );
-      return offerTimeout(closeRegulation(record, { openingReceiver, lengths }, before));
+      if (state.period === 'OT') {
+        return closeOvertime(record, before);
+      }
+      const closed = closeRegulation(record, setup, before);
+      return closed.regulationEnd === 'tied' ? closed : offerTimeout(closed);
     },
   };
 }
 
-type RegulationSetup = { openingReceiver: TeamId; lengths: Record<RegulationPeriod, number> };
+type RegulationSetup = {
+  openingReceiver: TeamId;
+  lengths: Record<RegulationPeriod, number>;
+  overtimeReceiver: () => TeamId;
+};
 type ClockRecord = {
   result: RulebookResult;
   state: GameStateValues;
@@ -270,11 +299,13 @@ type ClockRecord = {
   group: { driveNumber: number; playOrder: number } | null;
 };
 
+function hasTwoMinuteWarning(period: GameState['period']): boolean {
+  return period === 'Q2' || period === 'Q4' || period === 'OT';
+}
+
 function atRunningWarning(state: GameStateValues): boolean {
   return (
-    (state.period === 'Q2' || state.period === 'Q4') &&
-    state.clockRunStopStatus === 'running' &&
-    state.clockSecondsRemaining === 120
+    hasTwoMinuteWarning(state.period) && state.clockRunStopStatus === 'running' && state.clockSecondsRemaining === 120
   );
 }
 
@@ -396,33 +427,141 @@ function closeRegulation(record: ClockRecord, game: RegulationSetup, elapsed: nu
     tied ? ['endOfRegulation'] : ['endOfRegulation', 'endOfGame'],
     elapsed,
   );
+  if (tied) {
+    const receiver = game.overtimeReceiver();
+    const kickoff: GameStateValues = {
+      ...closed.resultingState,
+      period: 'OT',
+      possessionTeamId: receiver,
+      down: null,
+      yardsToDown: null,
+      yardsToGoal: 35,
+      homeTimeouts: 2,
+      awayTimeouts: 2,
+      clockSecondsRemaining: 600,
+      clockRunStopStatus: 'stopped',
+    };
+    return {
+      ...closed,
+      endingClock,
+      regulationEnd: 'tied',
+      resultingState: kickoff,
+      ...offering(new Map([['kickoff', kickoff]])),
+    };
+  }
   return {
     ...closed,
     endingClock,
-    regulationEnd: tied ? 'tied' : 'complete',
+    regulationEnd: 'complete',
     allowedPlayTypes: new Set(),
     resultingState: { ...closed.resultingState, down: null, yardsToDown: null },
   };
 }
 
+function closeOvertime(
+  record: ClockRecord,
+  elapsed: number,
+  outcome: 'complete' | 'incomplete' = 'complete',
+): RulebookResult {
+  const { nextPlaySetups: _setups, ...closed } = stopClock(
+    { ...record, group: null },
+    outcome === 'complete' ? ['endOfOvertime', 'endOfGame'] : ['endOfOvertime'],
+    elapsed,
+  );
+  const { clockSecondsRemaining, clockRunStopStatus } = closed.resultingState;
+  return {
+    ...closed,
+    endingClock: { period: 'OT', clockSecondsRemaining, clockRunStopStatus },
+    resultingState: { ...closed.resultingState, down: null, yardsToDown: null },
+    allowedPlayTypes: new Set(),
+  };
+}
+
+function checkOvertimeHistory(state: GameStateValues, lastUsedPlayId: number, history?: OvertimeHistory) {
+  if (state.clockSecondsRemaining > 600) throw new RangeError('Overtime Clock cannot exceed 10:00');
+  if (!history) return;
+  const { plays, events } = history;
+  const belongs = (record: Play | Event) =>
+    record.gameId === state.gameId && record.leagueId === state.leagueId && record.seasonId === state.seasonId;
+  const ids = new Set(plays.map(play => play.playId));
+  if (
+    (plays.length > 0 && plays[0].playType !== 'kickoff') ||
+    plays.some((play, index) => !belongs(play) || play.playId !== lastUsedPlayId - plays.length + index + 1) ||
+    events.some(event => !belongs(event) || !ids.has(event.playId) || event.eventName === 'endOfOvertime')
+  )
+    throw new RangeError('Expected this Game’s recorded overtime Plays through the preceding Play');
+}
+
+function overtimeReadyToDecide(input: RulebookInput, result: RulebookResult): boolean {
+  const other = (team: TeamId) =>
+    team === input.initialState.homeTeamId ? input.initialState.awayTeamId : input.initialState.homeTeamId;
+  const plays = [...(input.overtimeHistory?.plays ?? []), ...result.plays];
+  const firstReceiver = plays[0]?.possessionTeamId;
+  const eventsByPlay = new Map<number, Event[]>();
+  for (const event of [...(input.overtimeHistory?.events ?? []), ...result.events]) {
+    if (!event.isRecorded) continue;
+    const group = eventsByPlay.get(event.playId) ?? [];
+    group.push(event);
+    eventsByPlay.set(event.playId, group);
+  }
+  const completed = new Set<TeamId>();
+  let active: TeamId | undefined;
+  let firstScoreless = false;
+  const finish = (outcome: 'score' | 'empty') => {
+    if (active === undefined) return;
+    if (active === firstReceiver && !completed.has(active)) firstScoreless = outcome === 'empty';
+    completed.add(active);
+    active = undefined;
+  };
+  const possess = (team: TeamId) => {
+    if (active === team) return;
+    finish('empty');
+    active = team;
+  };
+  for (const play of plays) {
+    if (['clock', 'penalty', 'extraPoint', 'twoPointConversion'].includes(play.playType)) continue;
+    // A free kick gives the receivers their opportunity even when the kicking Team recovers it.
+    possess(play.playType === 'onsideKick' ? other(play.possessionTeamId) : play.possessionTeamId);
+    for (const event of (eventsByPlay.get(play.playId) ?? []).sort((a, b) => a.eventOrder - b.eventOrder)) {
+      if (event.eventName === 'possessionChange') possess(other(event.possessionTeamId));
+      if (event.eventName === 'onsideKickSuccessful') possess(play.possessionTeamId);
+      if (event.eventName === 'touchdown' || event.eventName === 'fieldGoalGood') finish('score');
+      if (event.eventName === 'safety') finish('empty');
+    }
+  }
+  // A missed kick or turnover on downs can award a new series without a possessionChange Event.
+  if (result.resultingState.down !== null) possess(result.resultingState.possessionTeamId);
+  return firstScoreless || completed.size === 2;
+}
+
+function possessionScoreMargin(state: GameStateValues): number {
+  const homeMargin = state.homeScore - state.awayScore;
+  return state.possessionTeamId === state.homeTeamId ? homeMargin : -homeMargin;
+}
+
+function conversionCanChangeWinner(margin: number): boolean {
+  return margin >= -2 && margin <= 0;
+}
+
 function closeAction(input: RulebookInput, result: RulebookResult, game: RegulationSetup): RulebookResult {
   const { period, clockSecondsRemaining: before } = input.initialState;
-  if (period === 'OT') return result;
   const remaining = before - input.elapsedClockSeconds;
-  const warning = (period === 'Q2' || period === 'Q4') && before > 120 && remaining <= 120;
-  if (warning && remaining === 0) throw new RangeError('A live Play cannot cross the warning and expire the Period');
-  if (!warning && remaining > 0) return result;
+  const overtime = period === 'OT';
+  const warning = hasTwoMinuteWarning(period) && before > 120 && remaining <= 120;
   const last = result.plays.at(-1);
   if (!last) return result;
   const { resultingState, allowedPlayTypes } = result;
   const tryPending = allowedPlayTypes.has('extraPoint');
   const freeKickPending = allowedPlayTypes.has('kickoff');
-  const margin =
-    resultingState.possessionTeamId === resultingState.homeTeamId
-      ? resultingState.homeScore - resultingState.awayScore
-      : resultingState.awayScore - resultingState.homeScore;
-  const tryOmitted = tryPending && period === 'Q4' && (margin > 0 || margin <= -3);
-  if (tryPending && !tryOmitted && !warning) return result;
+  const margin = possessionScoreMargin(resultingState);
+  const deciding = overtime && overtimeReadyToDecide(input, result);
+  const tryOmitted =
+    tryPending &&
+    (period === 'Q4' || (overtime && (deciding || remaining === 0))) &&
+    !conversionCanChangeWinner(margin);
+  const overtimeEnds = overtime && (remaining === 0 || (deciding && margin !== 0)) && (!tryPending || tryOmitted);
+  if (warning && remaining === 0) throw new RangeError('A live Play cannot cross the warning and expire the Period');
+  if (!overtimeEnds && !warning && (remaining > 0 || (tryPending && !tryOmitted))) return result;
   const possessionTeamId = freeKickPending
     ? result.events
         .filter(e => e.playId === last.playId && e.isRecorded && e.eventName === 'possessionChange')
@@ -442,7 +581,9 @@ function closeAction(input: RulebookInput, result: RulebookResult, game: Regulat
       ? { driveNumber: last.driveNumber, playOrder: last.playOrder + 1 }
       : null;
   const record = { result, state, lastUsedPlayId: last.playId, group };
-  return warning ? stopClock(record, ['twoMinuteWarning'], 0) : closeRegulation(record, game, 0);
+  if (overtimeEnds) return closeOvertime(record, 0);
+  if (warning) return stopClock(record, ['twoMinuteWarning'], 0);
+  return closeRegulation(record, game, 0);
 }
 
 export function adjudicatePlay(input: RulebookInput): RulebookResult {
@@ -530,10 +671,9 @@ function assignGroups<G extends { events: readonly Event[] }>(groups: readonly G
   });
 }
 
-/** Regulation Period, an on-field Yards To Goal, and a possession Team that is one of the Game's Teams. */
-function isRegulationSpot({ period, yardsToGoal, possessionTeamId, homeTeamId, awayTeamId }: GameStateValues): boolean {
+/** An on-field spot and a Possession Team from this Game. */
+function isPlayingSpot({ yardsToGoal, possessionTeamId, homeTeamId, awayTeamId }: GameStateValues): boolean {
   return (
-    period !== 'OT' &&
     Number.isInteger(yardsToGoal) &&
     yardsToGoal >= 1 &&
     yardsToGoal < 100 &&
@@ -560,14 +700,14 @@ function adjudicateScrimmage(input: ScrimmageInput): RulebookResult {
   const { initialState, elapsedClockSeconds, driveContext, lastUsedPlayId } = input;
   const { down, yardsToDown, yardsToGoal, possessionTeamId, clockSecondsRemaining } = initialState;
   if (
-    !isRegulationSpot(initialState) ||
+    !isPlayingSpot(initialState) ||
     down === null ||
     yardsToDown === null ||
     !Number.isInteger(yardsToDown) ||
     yardsToDown < 1 ||
     yardsToDown > yardsToGoal
   )
-    throw new RangeError('Invalid Initial Game State for regulation scrimmage');
+    throw new RangeError('Invalid Initial Game State for scrimmage');
   if (initialState.clockRunStopStatus === 'expired' || !isTimedDuration(initialState, elapsedClockSeconds))
     throw new RangeError('Invalid Clock or Duration for scrimmage');
 
@@ -592,7 +732,7 @@ function adjudicateScrimmage(input: ScrimmageInput): RulebookResult {
   // snap, except after a change of possession, after the first half's two-minute warning, and in the last five minutes
   // of the second half. A Play lasts at most 10 seconds; a longer Duration means the Clock ran after the ready signal,
   // so the runner went out before the late window.
-  const lateLimit = initialState.period === 'Q2' ? 120 : initialState.period === 'Q4' ? 300 : -1;
+  const lateLimit = initialState.period === 'Q2' ? 120 : hasTwoMinuteWarning(initialState.period) ? 300 : -1;
   const outOfBoundsInLateWindow = remaining <= lateLimit && elapsedClockSeconds <= 10;
   const staysRunning =
     action.possessionChanges === 0 &&
@@ -727,8 +867,8 @@ function tryDrivePlay(context: DriveContext | undefined, team: TeamId) {
 function adjudicateTry(input: TryInput): RulebookResult {
   const { initialState, elapsedClockSeconds, driveContext, startingPlayType } = input;
   const { possessionTeamId, yardsToGoal, clockSecondsRemaining, clockRunStopStatus } = initialState;
-  if (!isRegulationSpot(initialState) || initialState.down !== null || initialState.yardsToDown !== null)
-    throw new RangeError('Invalid Initial Game State for a regulation Try');
+  if (!isPlayingSpot(initialState) || initialState.down !== null || initialState.yardsToDown !== null)
+    throw new RangeError('Invalid Initial Game State for an extra point or two-point conversion');
   if (
     !Number.isInteger(clockSecondsRemaining) ||
     clockSecondsRemaining < 0 ||
@@ -812,7 +952,7 @@ function adjudicateKick(input: FreeKickInput | ScrimmageKickInput): RulebookResu
   const { possessionTeamId: start, yardsToGoal, clockSecondsRemaining } = initialState;
   const freeKick = kind === 'kickoff' || kind === 'onsideKick';
   if (
-    !isRegulationSpot(initialState) ||
+    !isPlayingSpot(initialState) ||
     initialState.homeTeamId === initialState.awayTeamId ||
     (freeKick
       ? initialState.down !== null || initialState.yardsToDown !== null || initialState.clockRunStopStatus !== 'stopped'
@@ -821,7 +961,7 @@ function adjudicateKick(input: FreeKickInput | ScrimmageKickInput): RulebookResu
         initialState.yardsToDown > yardsToGoal ||
         initialState.clockRunStopStatus === 'expired')
   )
-    throw new RangeError(`Invalid Initial Game State for a regulation ${kind}`);
+    throw new RangeError(`Invalid Initial Game State for a ${kind}`);
   if (lastUsedPlayId === 0 && yardsToGoal !== 35) throw new RangeError('Invalid Kickoff origin');
   if (!isTimedDuration(initialState, elapsedClockSeconds))
     throw new RangeError(`Invalid Clock or Duration for a ${kind}`);
@@ -1004,7 +1144,6 @@ function adjudicatePenalties(input: RulebookInput): RulebookResult {
 /** Checks the penalty Events and the accepted flag, and returns the facts both enforcement paths use. */
 function readPenalties(input: RulebookInput) {
   const { initialState, lastUsedPlayId, startingPlayType: kind } = input;
-  if (initialState.period === 'OT') throw new RangeError('Overtime penalties are not supported yet');
   const { leagueId, seasonId, gameId, homeTeamId, awayTeamId, possessionTeamId: start } = initialState;
   const other = (team: TeamId) => (team === homeTeamId ? awayTeamId : homeTeamId);
   const playId = (lastUsedPlayId + 1) as Play['playId'];
@@ -1264,7 +1403,18 @@ function standThenEnforce({
   );
   const standing = adjudicateAction({ ...input, events: stripped } as RulebookInput);
   // At expiry a standing action keeps its original result, including any required conversion at its usual spots.
-  const dropsEnforcement = accepted !== undefined && standing.resultingState.clockSecondsRemaining === 0;
+  const margin = possessionScoreMargin(standing.resultingState);
+  const decidingTurnover =
+    accepted !== undefined &&
+    input.initialState.period === 'OT' &&
+    !cancelledIds.size &&
+    input.initialState.homeScore !== input.initialState.awayScore &&
+    margin !== 0 &&
+    (!standing.allowedPlayTypes.has('extraPoint') || !conversionCanChangeWinner(margin)) &&
+    standing.events.some(event => event.eventName === 'possessionChange') &&
+    overtimeReadyToDecide(input, standing);
+  const dropsEnforcement =
+    accepted !== undefined && (standing.resultingState.clockSecondsRemaining === 0 || decidingTurnover);
   const kept = dropsEnforcement
     ? events.filter(event => event !== accepted && event !== association?.flag)
     : events.filter(event => !separate.includes(event));
@@ -1293,7 +1443,7 @@ function standThenEnforce({
   const state = raw.resultingState;
   if (!lastPlay) throw new RangeError('Enforcement requires an action Play');
   if (raw.allowedPlayTypes.has('extraPoint') || state.down === null)
-    return enforceAfterScore({ raw, result, separate, accepted, association, lastPlay, other });
+    return enforceAfterScore({ raw, result, separate, accepted, association, lastPlay, other, dropsEnforcement });
   const holder = renumbered
     .at(-1)
     ?.reduce(
@@ -1389,6 +1539,7 @@ function enforceAfterScore({
   association,
   lastPlay,
   other,
+  dropsEnforcement,
 }: {
   raw: RulebookResult;
   result: RulebookResult;
@@ -1397,6 +1548,7 @@ function enforceAfterScore({
   association: { flag: Event; foulingTeamId: TeamId };
   lastPlay: Play;
   other: (team: TeamId) => TeamId;
+  dropsEnforcement: boolean;
 }): RulebookResult {
   if (accepted.eventDetails !== 'tackOn')
     throw new RangeError('Enforcement after a score is recorded as tackOn on the next Play (NFLRB 14-2-3)');
@@ -1408,7 +1560,7 @@ function enforceAfterScore({
   if (!nextTeam || (!touchdown && !kickoff)) throw new RangeError('A score must offer its next Play');
   if (accepted.possessionTeamId !== nextTeam)
     throw new RangeError('penaltyAccepted after a score belongs to the Team that next has the ball');
-  if (state.clockSecondsRemaining === 0) return result;
+  if (dropsEnforcement) return result;
   const yards = accepted.eventYards ?? 0;
   const before = touchdown ? (setups?.get('extraPoint') ?? setups?.get('twoPointConversion')) : kickoff;
   if (!before) throw new RangeError('A score must offer its next Play');

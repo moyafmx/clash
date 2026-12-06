@@ -152,7 +152,7 @@ test('a Try rejects elapsed time and a running Clock', () => {
   );
   assert.throws(
     () => rulebook.adjudicatePlay({ ...input, initialState: { ...input.initialState, down: 1, yardsToDown: 10 } }),
-    /regulation Try/,
+    /Invalid Initial Game State for an extra point or two-point conversion/,
   );
 });
 

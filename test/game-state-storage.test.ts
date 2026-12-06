@@ -256,7 +256,7 @@ test('numeric boundary values survive SQL and JSON without changing type or null
       yards_to_goal: 100,
       home_score: 2147483647,
       home_timeouts: 0,
-      away_timeouts: 3,
+      away_timeouts: 2,
       period: 'OT',
       clock_seconds_remaining: 1,
       clock_run_stop_status: 'running',
@@ -313,7 +313,14 @@ test('SQL validates both directions of the one-to-one relationship using the ful
 
 test('SQL accepts positive stopped OT completion and rejects Q4, OT2, running, and Down', async () => {
   await withDb(async connection => {
-    const overtime = { ...final, period: 'OT', clock_seconds_remaining: 401, clock_run_stop_status: 'stopped' };
+    const overtime = {
+      ...final,
+      period: 'OT',
+      home_timeouts: 2,
+      away_timeouts: 2,
+      clock_seconds_remaining: 401,
+      clock_run_stop_status: 'stopped',
+    };
     for (const patch of [
       { period: 'Q4' },
       { period: 'OT2' },

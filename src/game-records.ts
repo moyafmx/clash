@@ -33,6 +33,10 @@ export interface GameTimeline {
   readonly states: readonly GameState[];
 }
 
+function hasTwoMinuteWarning(period: GameState['period']): boolean {
+  return period === 'Q2' || period === 'Q4' || period === 'OT';
+}
+
 /** Validate a Game and return its timeline. Supplied outcomes describe Rulebook adjudication. */
 export function checkGameRecords(input: GameRecords): GameTimeline {
   checkGameStates(input);
@@ -106,6 +110,7 @@ export function checkGameRecords(input: GameRecords): GameTimeline {
   }));
   const scoringNames = ['touchdown', 'fieldGoalGood', 'extraPointGood', 'twoPointConversionGood', 'safety'];
   const warningPeriods = new Set<GameState['period']>();
+  let enteredOvertime = false;
   for (const [index, entry] of timeline.entries()) {
     const { initialState: initial, followingState: next, play, events: actionEvents, endClock } = entry;
     const nextPlay = timeline[index + 1]?.play;
@@ -115,12 +120,28 @@ export function checkGameRecords(input: GameRecords): GameTimeline {
       checkClockTransition(entry, timeline[index - 1], nextPlay, warningPeriods, priorCrossing, input.periodSeconds);
     }
     if (!next) continue;
+    if (initial.period !== 'OT' && next.period === 'OT') {
+      if (initial.period !== 'Q4' || actionEvents[0]?.eventName !== 'endOfRegulation')
+        throw new RangeError('Overtime must follow a tied End of Regulation');
+      enteredOvertime = true;
+    }
+    if (enteredOvertime && next.playId === 999) {
+      if (actionEvents[0]?.eventName !== 'endOfOvertime' || actionEvents.at(-1)?.eventName !== 'endOfGame')
+        throw new RangeError('A completed overtime Game requires End of Overtime and End of Game');
+      if (endClock > 0 && next.homeScore === next.awayScore)
+        throw new RangeError('Overtime cannot finish tied with time remaining');
+    }
     if (
       play.playType === 'penalty' &&
       entry.startClock === 0 &&
       (nextPlay?.playType !== 'clock' || next.homeScore !== initial.homeScore || next.awayScore !== initial.awayScore)
     )
       throw new RangeError('A cancelled attempt at 0:00 must close the Period without changing the score');
+    if (
+      play.playType !== 'clock' &&
+      (next.homeTimeouts !== initial.homeTimeouts || next.awayTimeouts !== initial.awayTimeouts)
+    )
+      throw new RangeError('Timeout balances cannot change during an ordinary Play');
     const nextEvent = timeline[index + 1]?.events[0];
     const linkedWarning =
       nextPlay?.playType === 'penalty' &&
@@ -128,7 +149,7 @@ export function checkGameRecords(input: GameRecords): GameTimeline {
       next.clockSecondsRemaining === endClock &&
       timeline[index + 2]?.events[0]?.eventName === 'twoMinuteWarning';
     const warningDue =
-      (initial.period === 'Q2' || initial.period === 'Q4') &&
+      hasTwoMinuteWarning(initial.period) &&
       ((entry.startClock > 120 && endClock <= 120) ||
         (play.clockRunStopAfterPlay === 'running' &&
           endClock >= 120 &&
@@ -138,6 +159,7 @@ export function checkGameRecords(input: GameRecords): GameTimeline {
       warningDue &&
       !warningPeriods.has(initial.period) &&
       nextEvent?.eventName !== 'twoMinuteWarning' &&
+      !(initial.period === 'OT' && nextEvent?.eventName === 'endOfOvertime') &&
       !linkedWarning
     )
       throw new RangeError('The Two-Minute Warning must be recorded before the next action');
@@ -199,14 +221,6 @@ function checkClockTransition(
   )
     throw new RangeError('Clock Play must start at the preceding Play’s ending Clock');
 
-  if (
-    continuesClock &&
-    previous.play.playType !== 'clock' &&
-    (state.homeTimeouts !== previous.initialState.homeTimeouts ||
-      state.awayTimeouts !== previous.initialState.awayTimeouts)
-  )
-    throw new RangeError('Timeout balances cannot change during the preceding action');
-
   const sameDrive = previous.play.driveNumber !== null && previous.play.possessionTeamId === play.possessionTeamId;
   const postScore =
     previous.events.some(e => e.isRecorded && ['fieldGoalGood', 'safety'].includes(e.eventName)) ||
@@ -225,14 +239,14 @@ function checkClockTransition(
       throw new RangeError('A Timeout or warning must stop a positive Clock in the same Period');
     if (event.eventName === 'twoMinuteWarning') {
       if (
-        (state.period !== 'Q2' && state.period !== 'Q4') ||
+        !hasTwoMinuteWarning(state.period) ||
         warningPeriods.has(state.period) ||
         (play.playDurationSeconds > 0 ? endClock !== 120 : endClock > 120 || (precedingLiveStart ?? 0) <= 120)
       )
         throw new RangeError('Invalid Two-Minute Warning timing');
       warningPeriods.add(state.period);
     } else if (
-      (state.period === 'Q2' || state.period === 'Q4') &&
+      hasTwoMinuteWarning(state.period) &&
       state.clockRunStopStatus === 'running' &&
       (state.clockSecondsRemaining === 120 || (state.clockSecondsRemaining > 120 && endClock <= 120))
     ) {
@@ -307,10 +321,20 @@ function checkClockTransition(
       next.yardsToGoal !== state.yardsToGoal)
   )
     throw new RangeError('The same Drive carries its situation across a quarter boundary');
-  if (
+  if (state.period === 'Q4' && next.period === 'OT') {
+    if (next.homeTimeouts !== 2 || next.awayTimeouts !== 2)
+      throw new RangeError('Overtime must start with two timeouts per Team');
+    if (
+      nextPlay?.playType !== 'kickoff' ||
+      next.clockSecondsRemaining !== 600 ||
+      next.clockRunStopStatus !== 'stopped' ||
+      next.yardsToGoal !== 35
+    )
+      throw new RangeError('Overtime must start with a Kickoff and a stopped 10:00 Clock');
+  } else if (
     state.period !== 'Q2' &&
-    next.period !== 'OT' &&
     (next.homeTimeouts !== state.homeTimeouts || next.awayTimeouts !== state.awayTimeouts)
-  )
-    throw new RangeError('Only Halftime can reset timeouts in regulation');
+  ) {
+    throw new RangeError('Timeout balances must carry through the Clock Play');
+  }
 }

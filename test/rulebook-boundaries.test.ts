@@ -171,7 +171,7 @@ test('a touchdown at Q2 0:00 keeps its Try in Q2 before halftime', () => {
   assert.deepEqual(result.allowedPlayTypes, new Set(['extraPoint', 'twoPointConversion']));
 });
 
-test('a tied Q4 ends regulation without End of Game and leaves the Game open with no next Play', () => {
+test('a tied Q4 ends regulation and sets up the overtime Kickoff', () => {
   const result = rush({ period: 'Q4', homeScore: 7, clockSecondsRemaining: 6 }, 6);
   assertBoundary(result, ['endOfRegulation'], home);
   assert.equal(result.regulationEnd, 'tied');
@@ -182,10 +182,10 @@ test('a tied Q4 ends regulation without End of Game and leaves the Game open wit
       result.resultingState.clockSecondsRemaining,
       result.resultingState.clockRunStopStatus,
     ],
-    ['Q4', 0, 'expired'],
+    ['OT', 600, 'stopped'],
   );
-  assert.deepEqual(result.allowedPlayTypes, new Set());
-  assert.equal(result.nextPlaySetups, undefined);
+  assert.deepEqual(result.allowedPlayTypes, new Set(['kickoff']));
+  assert.equal(result.nextPlaySetups?.get('kickoff')?.yardsToGoal, 35);
 });
 
 test('an untied Q4 ends regulation and the Game, with the boundary carrying the Team holding the ball', () => {
@@ -256,7 +256,7 @@ test('a final touchdown omits the Try when it cannot change the result, and keep
     });
     assertBoundary(result, names, home);
     assert.equal(result.regulationEnd, end);
-    assert.equal(result.resultingState.period, 'Q4');
+    assert.equal(result.resultingState.period, end === 'tied' ? 'OT' : 'Q4');
   }
 });
 
@@ -317,11 +317,11 @@ test('a between-Play warning owns the elapsed running time to 2:00', () => {
         state: { ...played.resultingState, period: 'Q3' },
         lastUsedPlayId: play.playId,
       }),
-    /running Q2 or Q4 Clock/,
+    /running Q2, Q4 or OT Clock/,
   );
   assert.throws(
     () => rulebook.adjudicateClock({ kind: 'warning', state: warned.resultingState, lastUsedPlayId: play.playId }),
-    /running Q2 or Q4 Clock/,
+    /running Q2, Q4 or OT Clock/,
   );
 });
 

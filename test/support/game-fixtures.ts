@@ -481,17 +481,26 @@ export function buildUntimedConversionFixture({
   fixture.events = fixture.events
     .filter(e => e.playId === 2 || e.playId === 3)
     .map(e => parseEvent({ ...e, playId: e.playId - 1 }));
+  const overtimeTimeouts = period === 'OT' ? { homeTimeouts: 2, awayTimeouts: 2 } : {};
   fixture.states = [
-    parseGameState({ ...touchdown, playId: 1, gameStateSequence: 1, period, clockSecondsRemaining: 15 }),
+    parseGameState({
+      ...touchdown,
+      ...overtimeTimeouts,
+      playId: 1,
+      gameStateSequence: 1,
+      period,
+      clockSecondsRemaining: 15,
+    }),
     parseGameState({
       ...tryState,
+      ...overtimeTimeouts,
       playId: 2,
       gameStateSequence: 2,
       period,
       clockSecondsRemaining: 0,
       clockRunStopStatus: 'expired',
     }),
-    parseGameState({ ...final, period, possessionTeamId: fixture.game.homeTeamId }),
+    parseGameState({ ...final, ...overtimeTimeouts, period, possessionTeamId: fixture.game.homeTeamId }),
   ];
   fixture.outcomes = [
     {
@@ -729,6 +738,8 @@ export function buildOvertimeFinishFixture(): ClosingGameFixture {
     parseGameState({
       ...state,
       period: 'OT',
+      homeTimeouts: 2,
+      awayTimeouts: 2,
       clockSecondsRemaining: state.playId === 999 ? 401 : 407,
       clockRunStopStatus: 'stopped',
       homeScore: state.playId === 999 ? 3 : 0,

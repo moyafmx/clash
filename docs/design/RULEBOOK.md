@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.22        | Draft  | 2026/12/05   |
+| 0.23        | Draft  | 2026/12/05   |
 
 ## Service contract
 
@@ -72,20 +72,28 @@ New Kickoffs require `kickFirstTouch` in every branch. Historical stored Kickoff
 
 ## Clock transitions
 
-The Game service emits a separate Clock Play when an adjudicated action reaches a regulation boundary or a warning. Save the returned `clockInitialState` for that Play. The action retains its own Duration, Events, and ending Clock. On a Period change the service also returns the Clock at the end of the closing Period. The standalone action adjudicator interprets only the action.
+The Game service emits a separate Clock Play when an adjudicated action reaches a Period boundary, warning, or overtime decision. Save the returned `clockInitialState` for that Play. The action retains its own Duration, Events, and ending Clock. On a Period change the service also returns the Clock at the end of the closing Period. The standalone action adjudicator interprets only the action.
 
 | Transition | Clock Events | Result |
 | --- | --- | --- |
 | Q1 or Q3 expires | `endOfQuarter` | Carry the situation and any next-Play setups into the next Period with its full, stopped Clock. |
 | Q2 expires | `endOfHalf → halftime` | Set up Q3 with the opening Kickoff receiver now kicking and three timeouts per Team. |
-| Q4 expires, tied | `endOfRegulation` | Leave the Game incomplete at Q4 0:00 with no next action until overtime is specified. |
+| Q4 expires, tied | `endOfRegulation` | Set up the overtime Kickoff with a stopped 10:00 Clock and two timeouts per Team. |
 | Q4 expires, untied | `endOfRegulation → endOfGame` | Complete the Game at Q4 0:00. |
-| A Q2 or Q4 live action reaches or crosses 2:00 | `twoMinuteWarning` | An instantaneous warning stops the Clock at the action's end. |
-| A running Q2 or Q4 Clock reaches 2:00 between Plays | `twoMinuteWarning` | The warning owns the running time to 2:00 and stops the Clock there. |
+| A Q2, Q4, or OT live action reaches or crosses 2:00 | `twoMinuteWarning` | An instantaneous warning stops the Clock when the action ends and play continues. |
+| A running Q2, Q4, or OT Clock reaches 2:00 between Plays | `twoMinuteWarning` | The warning owns the running time to 2:00 and stops the Clock there. |
 | A Team calls Timeout | `timeout` | Stop the Clock and charge the calling Team. Preserve possession, Down, field position, and the score. |
-| The caller supplies an overtime closure | `endOfOvertime`, then `endOfGame` if complete | Preserve positive time on a stopped Clock or record an expired Clock at zero. |
+| Overtime is decided or expires | `endOfOvertime → endOfGame` | Preserve positive time on a stopped Clock or record an expired Clock at zero. |
 
 Use `adjudicateClock` for a between-Play warning, Team Timeout, standalone Period expiry, or supplied overtime closure. Pass the preceding ending Game State, last Play ID, current Drive context when applicable, and existing next-Play offerings when they differ from the default. Timeout is available to either eligible Team while time remains and is the only selectable Clock action. Automatic milestones already reached take priority. The warning never charges a timeout. A required untimed Conversion stays before Period closure. The Rulebook keeps the existing rule for omitting a final Try when it cannot change the result.
+
+## Regular-season overtime
+
+The visiting Team calls the overtime toss (NFLRB 16-1-2). Clash uses the selected Team as the receiver and opens overtime with an ordinary Kickoff. Overtime uses fourth-quarter timing and lasts one Period of at most ten minutes. At 0:00 the leader wins or the Game ends tied (16-1-3).
+
+After the overtime Kickoff, pass the recorded overtime Plays and Events in `overtimeHistory` to `adjudicatePlay` and `adjudicateClock`. Include every overtime Play through the preceding Play, in Play order. The Rulebook recovers possession opportunities from those records whether the Game is new or reloaded.
+
+The initial scoring Team ordinarily gives its opponent an opportunity to answer. A safety by the kicking Team during the receiving Team's opening possession ends the Game. A free kick gives the receivers their opportunity even when the kicking Team recovers it. If the receiving Team fails to score on its opening possession or both Teams finish their opportunities tied, the next score wins. The Rulebook considers the whole deciding action, including any return and resulting score. After a deciding touchdown, the Rulebook offers an extra point or two-point conversion only if the attempt can still affect the result (16-1-3 and 16-1-5).
 
 
 ## Penalties
@@ -124,6 +132,7 @@ Clash rejects spot fouls that cancel a return touchdown. Only tackle and out-of-
 
 | Version | Date       | Summary of Changes                |
 | ------- | ---------- | --------------------------------- |
+| 0.23 | 2026/12/05 | Adjudicate regular-season overtime from recorded Plays and Events. |
 | 0.22 | 2026/12/05 | Close the Period after a cancelled extra point or two-point conversion at 0:00. |
 | 0.21 | 2026/12/05 | Close Periods after fouls at 0:00 and drop separate enforcement at expiry. |
 | 0.20 | 2026/12/05 | Record standalone Clock Plays and expose explicit Clock transitions. |

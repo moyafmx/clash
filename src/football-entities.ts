@@ -653,8 +653,8 @@ export function parseGameState(value: unknown): GameState {
     (value.possessionTeamId !== value.homeTeamId && value.possessionTeamId !== value.awayTeamId) ||
     !isInteger(value.homeScore, 0) ||
     !isInteger(value.awayScore, 0) ||
-    !isInteger(value.homeTimeouts, 0, 3) ||
-    !isInteger(value.awayTimeouts, 0, 3) ||
+    !isInteger(value.homeTimeouts, 0, value.period === 'OT' ? 2 : 3) ||
+    !isInteger(value.awayTimeouts, 0, value.period === 'OT' ? 2 : 3) ||
     !isDown(value.down) ||
     !isInteger(value.yardsToGoal, 0, 100) ||
     (value.yardsToDown !== null && !isInteger(value.yardsToDown, 1, value.yardsToGoal)) ||
@@ -732,6 +732,8 @@ export function checkGameStates({
   const seen = new Set<number>();
   for (const state of states) {
     if (!sameGame(state, game)) throw new RangeError('Game State belongs to another Game');
+    if (state.period === 'OT' && (state.homeTimeouts > 2 || state.awayTimeouts > 2))
+      throw new RangeError('Overtime allows at most two timeouts per Team');
     if (seen.has(state.playId)) throw new RangeError('Duplicate Game State');
     seen.add(state.playId);
     if (state.homeTeamId !== game.homeTeamId || state.awayTeamId !== game.awayTeamId)

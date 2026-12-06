@@ -50,12 +50,22 @@ function withFirstTouch(events: readonly Event[]): Event[] {
 
 /** Drives the Rulebook like the simulation: it supplies Play IDs, Drive context, and each Play's Initial Game State. */
 class Recorder {
-  readonly rulebook = createRulebook({ game: caseGame, firstPeriodSeconds: periodSeconds, toss: () => 'home' });
+  rulebook: ReturnType<typeof createRulebook>;
   plays: Play[] = [];
   events: Event[] = [];
   states: GameState[] = [];
   results: RulebookResult[] = [];
-  next: GameStateValues = this.rulebook.openingSetup.initialState;
+  next: GameStateValues;
+
+  constructor(overtimeToss?: Parameters<typeof createRulebook>[0]['overtimeToss']) {
+    this.rulebook = createRulebook({
+      game: caseGame,
+      firstPeriodSeconds: periodSeconds,
+      toss: () => 'home',
+      overtimeToss,
+    });
+    this.next = this.rulebook.openingSetup.initialState;
+  }
 
   private state(values: GameStateValues, playId: number) {
     this.states.push(parseGameState({ ...values, playId, gameStateSequence: playId }));
@@ -68,6 +78,14 @@ class Recorder {
     return last?.driveNumber != null && last.playOrder != null && last.possessionTeamId === this.next.possessionTeamId
       ? { lastDriveNumber, active: { possessionTeamId: last.possessionTeamId, lastPlayOrder: last.playOrder } }
       : { lastDriveNumber };
+  }
+
+  private overtimeHistory() {
+    const ids = new Set(this.states.filter(state => state.period === 'OT').map(state => state.playId));
+    return {
+      plays: this.plays.filter(play => ids.has(play.playId)),
+      events: this.events.filter(event => ids.has(event.playId)),
+    };
   }
 
   play(
@@ -86,6 +104,7 @@ class Recorder {
       startingPlayType,
       elapsedClockSeconds: seconds === 'rest' ? initialState.clockSecondsRemaining : seconds,
       driveContext: this.driveContext(),
+      overtimeHistory: this.overtimeHistory(),
     } as Input);
     result.plays.forEach((play, offset) => {
       // A continuation copies the action's state; separate enforcement starts where the action ended.
@@ -108,6 +127,7 @@ class Recorder {
       state: this.next,
       lastUsedPlayId: play.playId,
       driveContext: this.driveContext(),
+      overtimeHistory: this.overtimeHistory(),
     });
     this.state(this.next, play.playId + 1);
     this.plays.push(...warned.plays);
@@ -124,6 +144,7 @@ class Recorder {
       lastUsedPlayId: this.plays.length,
       driveContext: this.driveContext(),
       nextPlaySetups: this.results.at(-1)?.nextPlaySetups,
+      overtimeHistory: this.overtimeHistory(),
     });
     this.state(this.next, this.plays.length + 1);
     this.plays.push(...result.plays);
@@ -132,9 +153,23 @@ class Recorder {
     this.next = result.resultingState;
   }
 
-  /** Adds the final Game State once the Clock has run out. */
+  expireOvertime() {
+    const result = this.rulebook.adjudicateClock({
+      kind: 'periodEnd',
+      state: this.next,
+      lastUsedPlayId: this.plays.length,
+      driveContext: this.driveContext(),
+      overtimeHistory: this.overtimeHistory(),
+    });
+    this.state(this.next, this.plays.length + 1);
+    this.plays.push(...result.plays);
+    this.events.push(...result.events);
+    this.next = result.resultingState;
+  }
+
+  /** Adds the final Game State after End of Game. */
   finish() {
-    if (this.next.clockSecondsRemaining === 0)
+    if (this.events.at(-1)?.eventName === 'endOfGame')
       this.states.push(parseGameState({ ...this.next, playId: 999, gameStateSequence: 999 }));
     const lengths = { Q1: periodSeconds, Q2: periodSeconds, Q3: periodSeconds, Q4: periodSeconds, OT: 600 };
     return {
@@ -322,6 +357,196 @@ test('a complete Game records boundary fouls without carrying enforcement into t
   const records = playRegulationGame({ boundaryFouls: true }).finish();
   checkGameRecords(records);
   await checkStatsRoundTrip(records);
+});
+
+test('ordinary Plays cannot change stored timeout balances', () => {
+  const records = playRegulationGame().finish();
+  const states = records.states.map(state =>
+    state.playId === 2 ? { ...state, homeTimeouts: state.homeTimeouts - 1 } : state,
+  );
+  assert.throws(
+    () => checkGameRecords({ ...records, states }),
+    /Timeout balances cannot change during an ordinary Play/,
+  );
+});
+
+function startOvertime(overtimeToss?: Parameters<typeof createRulebook>[0]['overtimeToss']) {
+  const game = new Recorder(overtimeToss);
+  const kickoff = withFirstTouch(makePlayCase('kickoff', ['kickoff', 'touchback']).events);
+  const rush = makePlayCase('rush', ['snap', 'run', 'tackleInbounds'], { eventYards: { 1: 10 } }).events;
+  game.play('kickoff', kickoff, 0);
+  game.play('rush', rush, 'rest');
+  game.play('rush', rush, periodSeconds - 120);
+  game.play('rush', rush, 'rest');
+  game.play('kickoff', forTeam(kickoff, away), 0);
+  game.play('rush', forTeam(rush, away), 'rest');
+  game.play('rush', forTeam(rush, away), periodSeconds - 120);
+  const tied = game.play('rush', forTeam(rush, away), 'rest');
+  assert.equal(tied.regulationEnd, 'tied');
+
+  assert.deepEqual(
+    [game.next.period, game.next.clockSecondsRemaining, game.next.homeTimeouts, game.next.awayTimeouts],
+    ['OT', 600, 2, 2],
+  );
+  game.play('kickoff', kickoff, 0);
+  return { game, kickoff, rush };
+}
+
+test('overtime resets both Teams to two timeouts and rejects a third call', () => {
+  const callers: string[] = [];
+  const { game } = startOvertime(team => {
+    callers.push(team);
+    return 'home';
+  });
+  assert.deepEqual(callers, [away]);
+  const records = { ...game.finish(), isComplete: false };
+  checkGameRecords(records);
+  const opening = records.states.at(-1);
+  assert.ok(opening);
+  assert.throws(
+    () =>
+      checkGameRecords({
+        ...records,
+        states: [...records.states.slice(0, -1), { ...opening, awayTimeouts: 1 }],
+      }),
+    /Overtime must start with two timeouts per Team/,
+  );
+  game.timeout(home);
+  game.timeout(home);
+  assert.deepEqual([game.next.homeTimeouts, game.next.awayTimeouts], [0, 2]);
+  assert.throws(() => game.timeout(home), /Timeout is unavailable/);
+});
+
+test('both Teams can score in overtime before the next touchdown wins without an extra point', async () => {
+  const { game, kickoff } = startOvertime();
+  const fieldGoal = makePlayCase('fieldGoal', ['snap', 'fieldGoalKick', 'fieldGoalGood']).events;
+  const openingScore = game.play('fieldGoal', fieldGoal, 5);
+  assert.equal(openingScore.allowedPlayTypes.has('kickoff'), true);
+  game.play('kickoff', forTeam(kickoff, away), 0, 'kickoff');
+  const response = game.play('fieldGoal', forTeam(fieldGoal, away), 5);
+  assert.equal(response.allowedPlayTypes.has('kickoff'), true);
+  game.play('kickoff', kickoff, 0, 'kickoff');
+  const touchdown = makePlayCase('rush', ['snap', 'run', 'touchdown'], {
+    eventYards: { 1: game.next.yardsToGoal },
+  }).events;
+  const win = game.play('rush', touchdown, 8);
+  assert.deepEqual([...win.allowedPlayTypes], []);
+  assert.deepEqual([game.next.homeScore, game.next.awayScore, game.next.clockSecondsRemaining], [9, 3, 582]);
+  assert.deepEqual(
+    win.events.slice(-2).map(event => event.eventName),
+    ['endOfOvertime', 'endOfGame'],
+  );
+  await checkStatsRoundTrip(game.finish());
+});
+
+test('the opening touchdown offers an attempt and the answering interception finishes its return', async () => {
+  const { game, kickoff } = startOvertime();
+  const touchdown = makePlayCase('rush', ['snap', 'run', 'touchdown'], {
+    eventYards: { 1: game.next.yardsToGoal },
+  }).events;
+  const firstScore = game.play('rush', touchdown, 8);
+  assert.deepEqual([...firstScore.allowedPlayTypes].sort(), ['clock', 'extraPoint', 'twoPointConversion']);
+  game.play(
+    'extraPoint',
+    makePlayCase('extraPoint', ['snap', 'extraPointKick', 'extraPointGood']).events,
+    0,
+    'extraPoint',
+  );
+  game.play('kickoff', forTeam(kickoff, away), 0, 'kickoff');
+  game.rulebook = createRulebook({
+    game: caseGame,
+    openingKickoff: game.plays[0],
+    overtimeToss: () => {
+      throw new Error('The recorded overtime Kickoff has already settled the toss');
+    },
+  });
+  const interception = makePlayCase('interception', [
+    'snap',
+    'dropback',
+    'interception',
+    'possessionChange',
+    'interceptionReturn',
+    'tackleInbounds',
+  ]).events;
+  const returned = forTeam(interception, away);
+  const win = game.play(
+    'pass',
+    numbered([...returned, ...accepted(returned[5], 'unnecessaryRoughness', 15, home)]),
+    12,
+  );
+  assert.deepEqual(
+    win.plays.map(play => play.playType),
+    ['interception', 'clock'],
+  );
+  assert.deepEqual(
+    win.events.slice(-4).map(event => event.eventName),
+    ['interceptionReturn', 'tackleInbounds', 'endOfOvertime', 'endOfGame'],
+  );
+  assert.deepEqual([game.next.homeScore, game.next.awayScore, game.next.clockSecondsRemaining], [7, 0, 580]);
+  await checkStatsRoundTrip(game.finish());
+});
+
+test('an answering touchdown that ties overtime keeps the deciding extra point', async () => {
+  const { game, kickoff } = startOvertime();
+  const touchdown = makePlayCase('rush', ['snap', 'run', 'touchdown'], { eventYards: { 1: 80 } }).events;
+  game.play('rush', touchdown, 8);
+  game.play(
+    'extraPoint',
+    makePlayCase('extraPoint', ['snap', 'extraPointKick', 'extraPointMissed']).events,
+    0,
+    'extraPoint',
+  );
+  game.play('kickoff', forTeam(kickoff, away), 0, 'kickoff');
+  const response = game.play('rush', forTeam(touchdown, away), 8);
+  assert.equal(response.allowedPlayTypes.has('extraPoint'), true);
+  const win = game.play(
+    'extraPoint',
+    forTeam(makePlayCase('extraPoint', ['snap', 'extraPointKick', 'extraPointGood']).events, away),
+    0,
+    'extraPoint',
+  );
+  assert.deepEqual([game.next.homeScore, game.next.awayScore], [6, 7]);
+  assert.equal(win.events.at(-1)?.eventName, 'endOfGame');
+  await checkStatsRoundTrip(game.finish());
+});
+
+test('a safety by the kicking Team ends overtime on the receiving Team’s initial possession', async () => {
+  const { game } = startOvertime();
+  game.play('rush', makePlayCase('rush', ['snap', 'run', 'tackleInbounds'], { eventYards: { 1: -15 } }).events, 4);
+  const safety = makePlayCase('pass', ['snap', 'dropback', 'sack', 'tackleInbounds', 'safety'], {
+    eventYards: { 2: -5 },
+  }).events;
+  const win = game.play('pass', safety, 4);
+  assert.deepEqual([game.next.homeScore, game.next.awayScore], [0, 2]);
+  assert.deepEqual(
+    win.events.slice(-2).map(event => event.eventName),
+    ['endOfOvertime', 'endOfGame'],
+  );
+  await checkStatsRoundTrip(game.finish());
+});
+
+test('recovering an onside kick still gives the receiving Team its opportunity', async () => {
+  const { game } = startOvertime();
+  game.play('fieldGoal', makePlayCase('fieldGoal', ['snap', 'fieldGoalKick', 'fieldGoalGood']).events, 5);
+  const recovered = makePlayCase('onsideKick', ['onsideKick', 'onsideKickSuccessful', 'tackleInbounds']).events;
+  const win = game.play('onsideKick', recovered, 3, 'onsideKick');
+  assert.deepEqual([game.next.homeScore, game.next.awayScore], [3, 0]);
+  assert.deepEqual(
+    win.events.slice(-2).map(event => event.eventName),
+    ['endOfOvertime', 'endOfGame'],
+  );
+  await checkStatsRoundTrip(game.finish());
+});
+
+test('a running overtime Clock reaches the warning and can expire between Plays in a tie', async () => {
+  const { game, rush } = startOvertime();
+  game.play('rush', rush, 470);
+  game.warn();
+  assert.equal(game.next.clockSecondsRemaining, 120);
+  game.play('rush', rush, 5);
+  game.expireOvertime();
+  assert.deepEqual([game.next.homeScore, game.next.awayScore, game.next.clockSecondsRemaining], [0, 0, 0]);
+  await checkStatsRoundTrip(game.finish());
 });
 
 test('Clock Plays preserve football statistics and time of possession', () => {

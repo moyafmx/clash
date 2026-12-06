@@ -259,7 +259,7 @@ export function translateGame(file: string, legacy: L, players: L[], games: L[],
   }
   // NFLRB 11-4-2(5): a successful Field Goal runs at most five seconds off the Game Clock. Some legacy Field Goals
   // run six or more; the excess moves to the following Play by starting it at the five-second mark. When the Field
-  // Goal ends the Period, it starts at 0:05 and the preceding Play takes the excess. Other Clock times are unchanged.
+  // Goal ends the Period, it starts at 0:05 and the preceding Play takes the excess.
   for (const [si, s] of segs.entries()) {
     if (!s.rows.some(r => r.type === 'fieldGoalAttempt') || !s.rows.some(r => r.type === 'fieldGoal' && r.made))
       continue;
@@ -275,9 +275,17 @@ export function translateGame(file: string, legacy: L, players: L[], games: L[],
     }
     const old = segs[next].rows[0].clock;
     if (start - sec(old) <= 5) continue;
+    const correctedSeconds = start - 5;
+    const correctedClock = correctedSeconds / 60;
+    // A warning that shares the next snap's original timestamp marks the same stopped Clock.
+    if (correctedSeconds <= 120) {
+      for (const segment of segs.slice(si, next))
+        for (const row of segment.rows)
+          if (row.type === 'twoMinuteWarning' && row.clock === old) row.clock = correctedClock;
+    }
     for (const n of segs.slice(next)) {
       if (n.rows[0]?.clock !== old) break;
-      for (const r of n.rows) if (r.clock === old) r.clock = (start - 5) / 60;
+      for (const r of n.rows) if (r.clock === old) r.clock = correctedClock;
     }
   }
   const isPenalty = (s: Seg) => s.rows.some(r => PENALTY.includes(r.type));
@@ -1323,6 +1331,16 @@ export function translateGame(file: string, legacy: L, players: L[], games: L[],
       report.status = material.length ? 'loss' : 'exact';
     }
 
+    // A turnover on downs awards the opponent the dead-ball spot before any Clock Play.
+    const turnoverOnDowns =
+      (playType === 'rush' || playType === 'pass') &&
+      endTeam === possession &&
+      rows.some(row => row.type === 'turnoverOnDowns');
+    if (turnoverOnDowns) {
+      endTeam = other(possession);
+      if (endYtg !== null) endYtg = 100 - endYtg;
+    }
+
     // Field-position continuity against the next translated play
     const nextIdx = segs.findIndex((s, j) => j > si && (isPlay(s) || isPenalty(s)));
     const next = nextIdx >= 0 ? segs[nextIdx] : null;
@@ -1339,9 +1357,7 @@ export function translateGame(file: string, legacy: L, players: L[], games: L[],
     ) {
       const nTeam = tTeam[next.rows[0].t];
       const nYtg = 100 - next.rows[0].scrimmage;
-      const tod = rows.some(r => r.type === 'turnoverOnDowns');
-      const okSpot =
-        (nTeam === endTeam && nYtg === endYtg) || (tod && nTeam === other(endTeam) && nYtg === 100 - endYtg);
+      const okSpot = nTeam === endTeam && nYtg === endYtg;
       if (!okSpot) note(`Spot check: Events end ${endTeam} ${endYtg} to goal; legacy next spot ${nTeam} ${nYtg}`);
     }
 
@@ -1409,11 +1425,7 @@ export function translateGame(file: string, legacy: L, players: L[], games: L[],
     const markers: ClockTransition[] = [];
     for (const row of clockRows) {
       if (row.type === 'twoMinuteWarning') {
-        if (period > 4) {
-          loss('deferred overtime warning', 'Overtime warning awaits the overtime Rulebook');
-          continue;
-        }
-        if (typeof row.clock !== 'number' || (period !== 2 && period !== 4) || sec(row.clock) > 120)
+        if (typeof row.clock !== 'number' || (period !== 2 && period < 4) || sec(row.clock) > 120)
           checkClockSource(lines, 'Invalid Two-Minute Warning marker');
         markers.push({ names: ['twoMinuteWarning'], ending: sec(row.clock) });
       }
@@ -1446,7 +1458,7 @@ export function translateGame(file: string, legacy: L, players: L[], games: L[],
     const duration = clockSec - endOfAction;
     // Late out-of-bounds actions stop the Clock until the snap.
     const ending = curEvs.filter(e => e.rec && !PEN.has(e.name)).at(-1)?.name;
-    const lateWindow = (period === 2 && endOfAction <= 120) || (period === 4 && endOfAction <= 300);
+    const lateWindow = (period === 2 && endOfAction <= 120) || (period >= 4 && endOfAction <= 300);
     const outOfBoundsStop =
       (playType === 'rush' || playType === 'pass') &&
       ending === 'playerOutbounds' &&
@@ -1644,7 +1656,7 @@ export function translateGame(file: string, legacy: L, players: L[], games: L[],
         (elapsed > 0 && status !== 'running') ||
         (stoppage && marker.ending <= 0) ||
         (name === 'timeout' &&
-          (period === 2 || period === 4) &&
+          (period === 2 || period >= 4) &&
           status === 'running' &&
           (clock === 120 || (clock > 120 && marker.ending <= 120)))
       )

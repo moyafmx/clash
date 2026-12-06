@@ -63,7 +63,12 @@ test('translated Game files load with their Game Stats and pass the database che
 
 const kneel = { type: 'kneel', t: 0, names: ['CLE qb'], yds: -1 };
 
-function translateClockFixture(start: number, markers: readonly LegacyRow[], nextClock: number) {
+function translateClockFixture(
+  start: number,
+  markers: readonly LegacyRow[],
+  nextClock: number,
+  { turnoverOnDowns = false } = {},
+) {
   return translateGame(
     'clock-fixture',
     {
@@ -73,11 +78,14 @@ function translateClockFixture(start: number, markers: readonly LegacyRow[], nex
           { type: 'stat', pid: 100, t: 1, s: 'dummy' },
           { type: 'clock', clock: start, scrimmage: 35, t: 1 },
           { type: 'kickoff', t: 1, names: ['NE kicker'], yds: 65, touchback: true },
-          { type: 'clock', clock: start, scrimmage: 35, t: 0, down: 1, toGo: 10 },
+          { type: 'clock', clock: start, scrimmage: 35, t: 0, down: turnoverOnDowns ? 4 : 1, toGo: 10 },
           kneel,
+          ...(turnoverOnDowns ? [{ type: 'turnoverOnDowns' }] : []),
           ...markers,
-          { type: 'clock', clock: nextClock, scrimmage: 34, t: 0, down: 2, toGo: 11 },
-          kneel,
+          turnoverOnDowns
+            ? { type: 'clock', clock: nextClock, scrimmage: 66, t: 1, down: 1, toGo: 10 }
+            : { type: 'clock', clock: nextClock, scrimmage: 34, t: 0, down: 2, toGo: 11 },
+          turnoverOnDowns ? { ...kneel, t: 1, names: ['NE qb'] } : kneel,
         ],
       },
     },
@@ -124,6 +132,29 @@ test('legacy Timeout with a repeated snap timestamp becomes a standalone Clock P
   assert.match(translated.reports.flatMap(report => report.notes).join(' '), /Timeout timing inferred at 894s/);
 });
 
+test('legacy Timeout after a turnover on downs belongs to neither Drive', () => {
+  const translated = translateClockFixture(
+    15,
+    [
+      { type: 'timeouts', timeouts: [3, 2] },
+      { type: 'timeout', clock: 15, t: 1, numLeft: 2, toStopClock: true },
+    ],
+    14.9,
+    { turnoverOnDowns: true },
+  );
+  validateTranslation(translated);
+  assert.deepEqual(
+    translated.plays
+      .slice(1, 4)
+      .map(play => [play.play_type, play.possession_team_id, play.drive_number, play.play_order]),
+    [
+      ['rush', caseGame.homeTeamId, 1, 1],
+      ['clock', caseGame.awayTeamId, null, null],
+      ['rush', caseGame.awayTeamId, 2, 1],
+    ],
+  );
+});
+
 test('translation allocates known runoff and reports ambiguous Period timing', () => {
   const boundary = { type: 'quarter', quarter: 2, clock: 1.5 };
   const known = translateClockFixture(0.4, [{ type: 'clock', clock: 0.3 }, boundary], 1.5);
@@ -141,6 +172,53 @@ test('translation allocates known runoff and reports ambiguous Period timing', (
     [24, 0],
   );
   assert.ok(ambiguous.reports.some(report => report.losses.some(loss => loss.kind === 'ambiguous Period runoff')));
+});
+
+test('a warning shares the corrected Clock after a six-second legacy field goal', () => {
+  const snap = 124.225 / 60;
+  const stopped = 118.225 / 60;
+  const translated = translateGame(
+    'field-goal-warning',
+    {
+      result: {
+        playByPlay: [
+          { type: 'stat', pid: 0, t: 0, s: 'dummy' },
+          { type: 'stat', pid: 100, t: 1, s: 'dummy' },
+          { type: 'clock', clock: 0.1, scrimmage: 35, t: 1 },
+          { type: 'kickoff', t: 1, names: ['NE kicker'], yds: 65, touchback: true },
+          { type: 'clock', clock: 0.1, scrimmage: 35, t: 0, down: 1, toGo: 10 },
+          kneel,
+          { type: 'quarter', quarter: 2, clock: snap },
+          { type: 'clock', clock: snap, scrimmage: 65, t: 0, down: 4, toGo: 10 },
+          { type: 'fieldGoalAttempt', clock: snap, names: ['CLE kicker'], t: 0, yds: 52 },
+          { type: 'stat', t: 0, s: 'pts', amt: 3 },
+          { type: 'fieldGoal', clock: snap, names: ['CLE kicker'], t: 0, yds: 52, made: true },
+          { type: 'twoMinuteWarning', clock: stopped },
+          { type: 'clock', clock: stopped, scrimmage: 35, t: 0, awaitingKickoff: 0 },
+          { type: 'kickoff', clock: stopped, t: 0, names: ['CLE kicker'], yds: 65, touchback: true },
+          { type: 'clock', clock: stopped, scrimmage: 35, t: 1, down: 1, toGo: 10 },
+          { ...kneel, t: 1, names: ['NE qb'] },
+        ],
+      },
+    },
+    casePlayers.map(playerToRow),
+    [{ ...gameToRow(caseGame), week: 1 }],
+  );
+  validateTranslation(translated);
+  const kick = translated.plays.find(play => play.play_type === 'fieldGoal');
+  assert.ok(kick);
+  assert.equal(kick.play_duration_seconds, 5);
+  const warningId = translated.events.find(event => event.event_name === 'twoMinuteWarning')?.play_id;
+  assert.equal(warningId, kick.play_id + 1);
+  assert.deepEqual(
+    translated.states
+      .filter(state => state.play_id === warningId || state.play_id === warningId + 1)
+      .map(state => [state.clock_seconds_remaining, state.clock_run_stop_status]),
+    [
+      [120, 'stopped'],
+      [120, 'stopped'],
+    ],
+  );
 });
 
 test('translation rejects a Timeout that disagrees with the calling Team balance', () => {

@@ -38,7 +38,7 @@ test('parses self-contained initial and final Game States with all 18 fields', (
   assert.deepEqual(parseGameState(finalInput), finalInput);
   assert.equal(Object.keys(parseGameState(input)).length, 18);
   for (const period of ['Q1', 'Q2', 'Q3', 'Q4', 'OT'])
-    assert.equal(parseGameState({ ...input, period }).period, period);
+    assert.equal(parseGameState({ ...input, period, homeTimeouts: period === 'OT' ? 2 : 3 }).period, period);
   for (const playId of [1, 998])
     assert.equal(parseGameState({ ...input, playId, gameStateSequence: playId }).playId, playId);
   for (const down of [1, 4]) assert.equal(parseGameState({ ...input, down }).down, down);
@@ -201,7 +201,13 @@ test('Play and Initial Game State form a one-to-one relationship except the fina
 });
 
 test('only OT final states can retain positive stopped time, with null Down and distance', () => {
-  const final = { ...finalInput, period: 'OT', clockSecondsRemaining: 401, clockRunStopStatus: 'stopped' };
+  const final = {
+    ...finalInput,
+    period: 'OT',
+    homeTimeouts: 2,
+    clockSecondsRemaining: 401,
+    clockRunStopStatus: 'stopped',
+  };
   assert.deepEqual(parseGameState(JSON.parse(JSON.stringify(final))), final);
   for (const patch of [
     { period: 'Q4' },
