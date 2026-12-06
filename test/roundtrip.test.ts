@@ -19,7 +19,7 @@ type Row = Record<string, unknown>;
 
 // Loads rows, in order, into an in-memory DuckDB built from the real schema and returns each table's rows as read back.
 async function throughDuckDb(tables: [table: string, rows: object[]][]): Promise<Record<string, Row[]>> {
-  const instance = await DuckDBInstance.create(':memory:');
+  const instance = await DuckDBInstance.create(':memory:', { threads: '1' });
   const connection = await instance.connect();
   try {
     await connection.run(readFileSync('sql/schema.sql', 'utf8'));

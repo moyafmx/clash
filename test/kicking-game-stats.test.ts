@@ -11,7 +11,7 @@ import {
   buildTwoFieldGoalFixture,
 } from './support/game-fixtures.ts';
 import { caseGame } from './support/play-cases.ts';
-import { checkStatsRoundTrip } from './support/stored-game.ts';
+import { checkStatsRoundTrip, checkStatsRoundTrips, type RoundTripCase } from './support/stored-game.ts';
 
 test('a made field goal uses recorded kick distance for its band and longest', () => {
   const fixture = buildPlayTypeGameFixture({
@@ -32,6 +32,7 @@ test('a made field goal uses recorded kick distance for its band and longest', (
 });
 
 test('field-goal distance bands use recorded makes and estimated misses consistently in both implementations', async () => {
+  const roundTrips: RoundTripCase[] = [];
   for (const example of [
     { distance: 19, spot: 2, attempts: 'fgAttempts0To19', made: 'fgMade0To19' },
     { distance: 20, spot: 3, attempts: 'fgAttempts20To29', made: 'fgMade20To29' },
@@ -57,12 +58,14 @@ test('field-goal distance bands use recorded makes and estimated misses consiste
         [example.made]: outcome === 'fieldGoalGood' ? 1 : 0,
         fgLong: outcome === 'fieldGoalGood' ? example.distance : 0,
       });
-      await checkStatsRoundTrip(fixture);
+      roundTrips.push(fixture);
     }
   }
+  await checkStatsRoundTrips(roundTrips);
 });
 
 test('kickoffs, onside kicks, extra points, punts, and fair catches use their recorded roles', async () => {
+  const roundTrips: RoundTripCase[] = [];
   for (const example of [
     {
       playType: 'kickoff',
@@ -139,11 +142,13 @@ test('kickoffs, onside kicks, extra points, punts, and fair catches use their re
   }[]) {
     const fixture = buildPlayTypeGameFixture({ game: caseGame, ...example });
     assert.partialDeepStrictEqual(calculateGameStats(fixture).teams[example.team], example.expected);
-    await checkStatsRoundTrip(fixture);
+    roundTrips.push(fixture);
   }
+  await checkStatsRoundTrips(roundTrips);
 });
 
 test('inside-20 uses the final receiving-Team award and follows only linked enforcement', async () => {
+  const roundTrips: RoundTripCase[] = [];
   for (const example of [
     { spot: 79, count: 0 },
     { spot: 80, count: 0 },
@@ -157,16 +162,17 @@ test('inside-20 uses the final receiving-Team award and follows only linked enfo
       finalYardsToGoal: example.spot,
     });
     assert.equal(calculateGameStats(fixture).teams[0].puntsInside20, example.count);
-    await checkStatsRoundTrip(fixture);
+    roundTrips.push(fixture);
   }
   for (const linkedToPunt of [true, false]) {
     const fixture = buildPuntPenaltyFixture({ linkedToPunt });
     assert.equal(calculateGameStats(fixture).teams[0].puntsInside20, linkedToPunt ? 1 : 0);
-    await checkStatsRoundTrip(fixture);
+    roundTrips.push(fixture);
   }
   const split = buildTurnoverSplitFixture({ firstType: 'punt' });
   assert.partialDeepStrictEqual(calculateGameStats(split).teams[0], { punts: 1, puntsInside20: 0 });
-  await checkStatsRoundTrip(split);
+  roundTrips.push(split);
+  await checkStatsRoundTrips(roundTrips);
 });
 
 test('longest made field goal is the maximum across the Game and survives rows', async () => {
@@ -189,14 +195,16 @@ test('longest made field goal is the maximum across the Game and survives rows',
 });
 
 test('touchbacks and blocked punts remain excluded even when the awarded spot is inside the 20', async () => {
+  const roundTrips: RoundTripCase[] = [];
   for (const branch of [
     ['snap', 'punt', 'possessionChange', 'touchback'],
     ['snap', 'punt', 'puntBlocked', 'possessionChange'],
   ]) {
     const fixture = buildPlayTypeGameFixture({ game: caseGame, playType: 'punt', branch, finalYardsToGoal: 90 });
     assert.equal(calculateGameStats(fixture).teams[0].puntsInside20, 0);
-    await checkStatsRoundTrip(fixture);
+    roundTrips.push(fixture);
   }
+  await checkStatsRoundTrips(roundTrips);
 });
 
 test('cancelled punt action contributes no kicking or return metrics', async () => {

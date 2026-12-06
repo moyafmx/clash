@@ -27,11 +27,12 @@ export interface StorableGame {
   states: readonly GameState[];
 }
 
-/** Open an in-memory database holding the schema and the real seed Teams, then close it after `run`. */
+/** Open an in-memory database holding the schema and the real seed Teams, then close it after `run`.
+ * One thread each: test files run in parallel, and DuckDB's default of one thread per core oversubscribes the CPU. */
 export async function withTestDatabase(
   run: (db: DuckDBConnection, instance: DuckDBInstance) => Promise<void>,
 ): Promise<void> {
-  const instance = await DuckDBInstance.create(':memory:');
+  const instance = await DuckDBInstance.create(':memory:', { threads: '1' });
   const db = await instance.connect();
   try {
     await db.run(readFileSync('sql/schema.sql', 'utf8'));
@@ -54,12 +55,31 @@ async function insertRow(
   table: string,
   row: Record<string, DuckDBValue>,
 ) {
-  await db.run(
-    `${verb} INTO ${table} (${Object.keys(row).join(',')}) VALUES (${Object.keys(row)
+  await insertRows(db, verb, table, [row]);
+}
+
+/** Write rows that share one column list in a single statement: one statement per row is the slow part of a store. */
+async function insertRows(
+  db: DuckDBConnection,
+  verb: 'INSERT' | 'INSERT OR IGNORE',
+  table: string,
+  rows: readonly Record<string, DuckDBValue>[],
+) {
+  const byColumns = new Map<string, Record<string, DuckDBValue>[]>();
+  for (const row of rows) {
+    const columns = Object.keys(row).join(',');
+    byColumns.set(columns, [...(byColumns.get(columns) ?? []), row]);
+  }
+  for (const [columns, group] of byColumns) {
+    const placeholders = `(${columns
+      .split(',')
       .map(() => '?')
-      .join(',')})`,
-    Object.values(row),
-  );
+      .join(',')})`;
+    await db.run(
+      `${verb} INTO ${table} (${columns}) VALUES ${group.map(() => placeholders).join(',')}`,
+      group.flatMap(row => Object.values(row)),
+    );
+  }
 }
 
 /** Unchecked: add a Game with its Season, League and Scheduled Game, reusing any that already exist. */
@@ -77,13 +97,37 @@ export async function insertUncheckedGame(db: DuckDBConnection, game: Game) {
 /** Checked: write a Game's records, then run the TypeScript and SQL checks over the whole database.
  * It never needs the TypeScript stats calculator, which some tests deliberately remove. */
 export async function storeGame(db: DuckDBConnection, records: StorableGame) {
+  await insertGameRecords(db, records);
+  await checkStoredDatabaseStructure(db);
+}
+
+async function insertGameRecords(db: DuckDBConnection, records: StorableGame) {
   await insertUncheckedGame(db, records.game);
   // Players belong to the Season, so a second League's Game reuses them.
-  for (const p of records.players) await insertRow(db, 'INSERT OR IGNORE', 'dim_players', { ...playerToRow(p) });
-  for (const p of records.plays) await insertUncheckedRow(db, 'fact_plays', { ...playToRow(p) });
-  for (const e of records.events) await insertUncheckedRow(db, 'fact_events', { ...eventToRow(e) });
-  for (const s of records.states) await insertUncheckedRow(db, 'fact_game_states', { ...gameStateToRow(s) });
-  await checkStoredDatabaseStructure(db);
+  await insertRows(
+    db,
+    'INSERT OR IGNORE',
+    'dim_players',
+    records.players.map(p => ({ ...playerToRow(p) })),
+  );
+  await insertRows(
+    db,
+    'INSERT',
+    'fact_plays',
+    records.plays.map(p => ({ ...playToRow(p) })),
+  );
+  await insertRows(
+    db,
+    'INSERT',
+    'fact_events',
+    records.events.map(e => ({ ...eventToRow(e) })),
+  );
+  await insertRows(
+    db,
+    'INSERT',
+    'fact_game_states',
+    records.states.map(s => ({ ...gameStateToRow(s) })),
+  );
 }
 
 /** Open a test database holding one checked Game. */
@@ -104,35 +148,123 @@ export async function calculateStoredGameStats(db: DuckDBConnection): Promise<Ga
   };
 }
 
+export type RoundTripCase = GameRecords & StorableGame;
+
 /** Prove TypeScript and SQL calculate the same stats, and that they store and read back unchanged. */
 export async function checkStatsRoundTrip(fixture: GameRecords & StorableGame) {
+  return (await checkStatsRoundTrips([fixture]))[0];
+}
+
+/** The same proof for many cases at once. Each case becomes its own Game in a shared database, so the slow
+ * stats SQL and database checks run once per batch rather than once per case. A failure names its case's index. */
+export async function checkStatsRoundTrips(fixtures: readonly (GameRecords & StorableGame)[]) {
   // Loaded by path so this module still imports and typechecks where the calculator is removed.
   const { calculateGameStats }: { calculateGameStats: GameStatsCalculator } = await import(
     new URL('../../src/game-stats.ts', import.meta.url).href
   );
   const { checkStoredDatabase } = await import('../../src/db-validation.ts');
-  const expected = await calculateGameStats(fixture);
-  await withStoredGame(fixture, async db => {
-    const calculated = await calculateStoredGameStats(db);
-    assert.deepEqual(calculated.players, expected.players);
-    assert.deepEqual(calculated.teams, expected.teams);
-    for (const row of calculated.players)
-      await insertUncheckedRow(db, 'fact_player_game_stats', { ...playerGameStatsToRow(row) });
-    for (const row of calculated.teams)
-      await insertUncheckedRow(db, 'fact_team_game_stats', { ...teamGameStatsToRow(row) });
-    const storedPlayers = (
-      await db.runAndReadAll('SELECT * FROM fact_player_game_stats ORDER BY player_id')
-    ).getRowObjectsJson();
-    assert.deepEqual(storedPlayers.map(parsePlayerGameStatsRow), expected.players);
-    assert.deepEqual(
-      JSON.parse(JSON.stringify(expected.players.map(playerGameStatsToRow))).map(parsePlayerGameStatsRow),
-      expected.players,
+  const results: GameStatsResult[] = [];
+  for (const batch of databaseBatches(fixtures)) {
+    const games = batch.map((fixture, slot) => asBatchGame(fixture, slot));
+    const expected: GameStatsResult[] = [];
+    for (const game of games) expected.push(await calculateGameStats(game));
+    for (const [slot, { players, teams }] of expected.entries()) {
+      const label = `case ${results.length + slot}`;
+      assert.deepEqual(
+        JSON.parse(JSON.stringify(players.map(playerGameStatsToRow))).map(parsePlayerGameStatsRow),
+        players,
+        label,
+      );
+      assert.deepEqual(
+        JSON.parse(JSON.stringify(teams.map(teamGameStatsToRow))).map(parseTeamGameStatsRow),
+        teams,
+        label,
+      );
+    }
+    await withTestDatabase(async db => {
+      for (const game of games) await insertGameRecords(db, game);
+      await checkStoredDatabaseStructure(db);
+      const calculated = await calculateStoredGameStats(db);
+      for (const [slot, { players, teams }] of expected.entries()) {
+        const { gameId } = games[slot].game;
+        const label = `case ${results.length + slot}`;
+        assert.deepEqual(
+          calculated.players.filter(row => row.gameId === gameId),
+          players,
+          label,
+        );
+        assert.deepEqual(
+          calculated.teams.filter(row => row.gameId === gameId),
+          teams,
+          label,
+        );
+      }
+      assert.deepEqual(
+        calculated.players,
+        expected.flatMap(e => e.players),
+      );
+      assert.deepEqual(
+        calculated.teams,
+        expected.flatMap(e => e.teams),
+      );
+      await insertRows(
+        db,
+        'INSERT',
+        'fact_player_game_stats',
+        calculated.players.map(r => ({ ...playerGameStatsToRow(r) })),
+      );
+      await insertRows(
+        db,
+        'INSERT',
+        'fact_team_game_stats',
+        calculated.teams.map(r => ({ ...teamGameStatsToRow(r) })),
+      );
+      const storedPlayers = (
+        await db.runAndReadAll('SELECT * FROM fact_player_game_stats ORDER BY game_id, player_id')
+      ).getRowObjectsJson();
+      assert.deepEqual(storedPlayers.map(parsePlayerGameStatsRow), calculated.players);
+      await checkStoredDatabase(db, calculateGameStats);
+    });
+    for (const fixture of batch) results.push(await calculateGameStats(fixture));
+  }
+  return results;
+}
+
+/** A Season has 18 weeks and each Team plays once a week, so a batch holds at most 18 Games.
+ * A batch also never mixes two versions of one Season's Player, because stored Players are shared. */
+function databaseBatches<T extends StorableGame>(fixtures: readonly T[]): T[][] {
+  const batches: T[][] = [];
+  let players = new Map<string, string>();
+  for (const fixture of fixtures) {
+    const current = batches.at(-1);
+    const rows = fixture.players.map(p => [`${p.seasonId}/${p.playerId}`, JSON.stringify(playerToRow(p))] as const);
+    const clashes = rows.some(([key, row]) => players.has(key) && players.get(key) !== row);
+    if (!current || current.length === 18 || clashes) {
+      batches.push([fixture]);
+      players = new Map();
+    } else current.push(fixture);
+    for (const [key, row] of rows) players.set(key, row);
+  }
+  return batches;
+}
+
+/** The case's records as the batch's Game in `slot`: its own Game id, Scheduled Game and week. */
+function asBatchGame<T extends GameRecords & StorableGame>(fixture: T, slot: number): T {
+  const { gameId, scheduledGameId } = fixture.game;
+  const id = `gm${String(slot + 1).padStart(4, '0')}`;
+  const rename = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(rename);
+    if (value instanceof Map) return new Map([...value].map(([key, field]) => [key, rename(field)]));
+    if (value === null || typeof value !== 'object' || Object.getPrototypeOf(value) !== Object.prototype) return value;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, field]) => [
+        key,
+        (key === 'gameId' && field === gameId) || (key === 'scheduledGameId' && field === scheduledGameId)
+          ? id
+          : rename(field),
+      ]),
     );
-    assert.deepEqual(
-      JSON.parse(JSON.stringify(expected.teams.map(teamGameStatsToRow))).map(parseTeamGameStatsRow),
-      expected.teams,
-    );
-    await checkStoredDatabase(db, calculateGameStats);
-  });
-  return expected;
+  };
+  const renamed = rename(fixture) as T;
+  return { ...renamed, game: { ...renamed.game, week: slot + 1 } };
 }

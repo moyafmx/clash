@@ -21,7 +21,13 @@ import {
   checkClosingGameFixture,
 } from './support/game-fixtures.ts';
 import { caseGame } from './support/play-cases.ts';
-import { checkStatsRoundTrip, insertUncheckedRow, withStoredGame } from './support/stored-game.ts';
+import {
+  checkStatsRoundTrip,
+  checkStatsRoundTrips,
+  insertUncheckedRow,
+  type RoundTripCase,
+  withStoredGame,
+} from './support/stored-game.ts';
 
 test('mixed scoring, kicking, returns and defense produce independently expected completed-Game totals', async () => {
   const fixture = buildClosingGameFixture();
@@ -88,6 +94,7 @@ test('mixed scoring, kicking, returns and defense produce independently expected
 });
 
 test('mixed Game rows reconcile every shared additive metric with summed Player credit', async () => {
+  const roundTrips: RoundTripCase[] = [];
   for (const fixture of [
     buildClosingGameFixture(),
     buildTurnoverSplitFixture(),
@@ -126,8 +133,9 @@ test('mixed Game rows reconcile every shared additive metric with summed Player 
       );
     }
     assert.deepEqual(calculateGameStats(fixture), stats);
-    await checkStatsRoundTrip(fixture);
+    roundTrips.push(fixture);
   }
+  await checkStatsRoundTrips(roundTrips);
 });
 
 test('SQL statistics isolate Leagues sharing a Scheduled Game and exclude other Season Players', async () => {

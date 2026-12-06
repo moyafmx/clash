@@ -18,7 +18,7 @@ import {
   buildTwoRushFixture,
 } from './support/game-fixtures.ts';
 import { caseGame } from './support/play-cases.ts';
-import { checkStatsRoundTrip, insertUncheckedRow, withStoredGame } from './support/stored-game.ts';
+import { checkStatsRoundTrips, insertUncheckedRow, type RoundTripCase, withStoredGame } from './support/stored-game.ts';
 
 test('completed passing action credits the passer and receiver and reconciles Team offense', () => {
   const fixture = buildPlayTypeGameFixture({
@@ -65,6 +65,7 @@ test('SQL independently calculates offensive passing rows', async () => {
 });
 
 test('ordinary rushes, kneels, incompletions, sacks, and interceptions retain their distinct statistics', async () => {
+  const roundTrips: RoundTripCase[] = [];
   for (const example of [
     {
       playType: 'rush',
@@ -129,11 +130,13 @@ test('ordinary rushes, kneels, incompletions, sacks, and interceptions retain th
       example.expected,
     );
     if (example.team) assert.partialDeepStrictEqual(stats.teams[0], example.team);
-    await checkStatsRoundTrip(fixture);
+    roundTrips.push(fixture);
   }
+  await checkStatsRoundTrips(roundTrips);
 });
 
 test('own recoveries continue offensive yards and touchdown families without extra attempts or receptions', async () => {
+  const roundTrips: RoundTripCase[] = [];
   const examples: {
     playType: import('../src/football-entities.ts').PlayType;
     branch: string[];
@@ -189,7 +192,7 @@ test('own recoveries continue offensive yards and touchdown families without ext
       example.carrier,
     );
     if (example.team) assert.partialDeepStrictEqual(stats.teams[0], example.team);
-    await checkStatsRoundTrip(fixture);
+    roundTrips.push(fixture);
   }
   const fixture = buildPlayTypeGameFixture({
     game: caseGame,
@@ -217,10 +220,12 @@ test('own recoveries continue offensive yards and touchdown families without ext
     stats.players.find(p => p.playerId === 'pl1002'),
     { receivingYards: 52, receivingLong: 52, receptions: 0, targets: 0, receivingTouchdowns: 1, rushYards: 0 },
   );
-  await checkStatsRoundTrip(fixture);
+  roundTrips.push(fixture);
+  await checkStatsRoundTrips(roundTrips);
 });
 
 test('cancellation, conversions, and opponent returns do not inflate offensive production', async () => {
+  const roundTrips: RoundTripCase[] = [];
   const cancelled = buildPenaltyGameFixture({ cancelTouchdown: true });
   assert.partialDeepStrictEqual(calculateGameStats(cancelled).teams[0], {
     rushAttempts: 0,
@@ -228,14 +233,14 @@ test('cancellation, conversions, and opponent returns do not inflate offensive p
     rushTouchdowns: 0,
     totalYards: 0,
   });
-  await checkStatsRoundTrip(cancelled);
+  roundTrips.push(cancelled);
   const conversion = buildClosingGameFixture({ conversion: 'twoPointConversion' });
   assert.partialDeepStrictEqual(calculateGameStats(conversion).teams[0], {
     rushAttempts: 1,
     rushYards: 80,
     rushTouchdowns: 1,
   });
-  await checkStatsRoundTrip(conversion);
+  roundTrips.push(conversion);
   const split = buildTurnoverSplitFixture();
   const stats = calculateGameStats(split);
   assert.partialDeepStrictEqual(stats.teams[0], {
@@ -252,7 +257,7 @@ test('cancellation, conversions, and opponent returns do not inflate offensive p
     rushYards: 0,
     totalYards: 0,
   });
-  await checkStatsRoundTrip(split);
+  roundTrips.push(split);
   const recovery = buildPlayTypeGameFixture({
     game: caseGame,
     playType: 'interception',
@@ -269,10 +274,12 @@ test('cancellation, conversions, and opponent returns do not inflate offensive p
     caseOptions: { eventYards: { 6: 6 }, namedRecoveryTackles: true },
   });
   assert.partialDeepStrictEqual(calculateGameStats(recovery).teams[1], { fumbles: 1, rushYards: 0, totalYards: 0 });
-  await checkStatsRoundTrip(recovery);
+  roundTrips.push(recovery);
+  await checkStatsRoundTrips(roundTrips);
 });
 
 test('Game longest combines movement within each action but never sums separate actions', async () => {
+  const roundTrips: RoundTripCase[] = [];
   for (const example of [
     { fixture: buildTwoRushFixture(), expected: { rushAttempts: 2, rushYards: 13, rushLong: 8 } },
     {
@@ -295,7 +302,7 @@ test('Game longest combines movement within each action but never sums separate 
       example.expected,
     );
     assert.partialDeepStrictEqual(stats.teams[0], example.expected);
-    await checkStatsRoundTrip(example.fixture);
+    roundTrips.push(example.fixture);
     assert.deepEqual(
       calculateGameStats({
         ...example.fixture,
@@ -306,9 +313,11 @@ test('Game longest combines movement within each action but never sums separate 
       stats,
     );
   }
+  await checkStatsRoundTrips(roundTrips);
 });
 
 test('incomplete depth, unnamed targets, and kick-travel distance never become offensive yards', async () => {
+  const roundTrips: RoundTripCase[] = [];
   const incomplete = buildPlayTypeGameFixture({
     game: caseGame,
     playType: 'pass',
@@ -325,7 +334,7 @@ test('incomplete depth, unnamed targets, and kick-travel distance never become o
     stats.players.reduce((n, p) => n + p.targets, 0),
     0,
   );
-  await checkStatsRoundTrip(incomplete);
+  roundTrips.push(incomplete);
   for (const example of [
     { playType: 'punt', branch: ['snap', 'punt', 'puntBlocked', 'possessionChange'] },
     { playType: 'fieldGoal', branch: ['snap', 'fieldGoalKick', 'fieldGoalBlocked', 'possessionChange'] },
@@ -337,11 +346,13 @@ test('incomplete depth, unnamed targets, and kick-travel distance never become o
       rushLong: 0,
       totalYards: 0,
     });
-    await checkStatsRoundTrip(fixture);
+    roundTrips.push(fixture);
   }
+  await checkStatsRoundTrips(roundTrips);
 });
 
 test('a later lost fumble belongs to its actual carrier while earlier passing credit remains', async () => {
+  const roundTrips: RoundTripCase[] = [];
   const fixture = buildPlayTypeGameFixture({
     game: caseGame,
     playType: 'fumble',
@@ -380,7 +391,7 @@ test('a later lost fumble belongs to its actual carrier while earlier passing cr
     { receivingYards: 5, receptions: 0, fumbles: 1, fumblesLost: 1 },
   );
   assert.partialDeepStrictEqual(stats.teams[0], { fumbles: 2, fumblesLost: 1, totalYards: 13, turnovers: 1 });
-  await checkStatsRoundTrip(fixture);
+  roundTrips.push(fixture);
   const negative = buildPlayTypeGameFixture({
     game: caseGame,
     playType: 'pass',
@@ -393,7 +404,8 @@ test('a later lost fumble belongs to its actual carrier while earlier passing cr
     negStats.players.find(p => p.playerId === 'pl1001'),
     { receivingYards: -2, receivingLong: -2 },
   );
-  await checkStatsRoundTrip(negative);
+  roundTrips.push(negative);
+  await checkStatsRoundTrips(roundTrips);
 });
 
 test('offensive properties preserve signed values through public row parsers', async () => {

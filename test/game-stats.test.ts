@@ -6,7 +6,7 @@ import { parseGameState, parsePlayer, parsePlayerGameStats, parseTeamGameStats }
 import { calculateGameStats } from '../src/game-stats.ts';
 import { parseTeamGameStatsRow, playerGameStatsToRow, teamGameStatsToRow } from '../src/rows.ts';
 import { buildClosingGameFixture, buildOvertimeFinishFixture } from './support/game-fixtures.ts';
-import { checkStatsRoundTrip, insertUncheckedRow, withStoredGame } from './support/stored-game.ts';
+import { checkStatsRoundTrips, insertUncheckedRow, type RoundTripCase, withStoredGame } from './support/stored-game.ts';
 
 test('completed-Game summaries include the full Team Rosters and final and Period scores', () => {
   const fixture = buildClosingGameFixture();
@@ -63,13 +63,15 @@ test('completed-Game summaries include the full Team Rosters and final and Perio
 });
 
 test('TypeScript and SQL summaries survive JSON and real DuckDB storage', async () => {
+  const roundTrips: RoundTripCase[] = [];
   for (const fixture of [
     buildClosingGameFixture(),
     buildClosingGameFixture({ conversion: 'twoPointConversion' }),
     buildOvertimeFinishFixture(),
   ]) {
-    await checkStatsRoundTrip(fixture);
+    roundTrips.push(fixture);
   }
+  await checkStatsRoundTrips(roundTrips);
 });
 
 test('summaries reject incomplete records and duplicate roster identities', () => {

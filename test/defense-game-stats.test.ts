@@ -8,9 +8,10 @@ import {
   checkClosingGameFixture,
 } from './support/game-fixtures.ts';
 import { caseGame } from './support/play-cases.ts';
-import { checkStatsRoundTrip } from './support/stored-game.ts';
+import { checkStatsRoundTrip, checkStatsRoundTrips, type RoundTripCase } from './support/stored-game.ts';
 
 test('solo and assisted tackles credit the named defenders and reconcile Team totals', async () => {
+  const roundTrips: RoundTripCase[] = [];
   for (const assisted of [false, true]) {
     const fixture = buildPlayTypeGameFixture({
       game: caseGame,
@@ -32,11 +33,13 @@ test('solo and assisted tackles credit the named defenders and reconcile Team to
       tacklesSolo: assisted ? 0 : 1,
       tacklesAssisted: assisted ? 2 : 0,
     });
-    await checkStatsRoundTrip(fixture);
+    roundTrips.push(fixture);
   }
+  await checkStatsRoundTrips(roundTrips);
 });
 
 test('negative rushing and assisted sacks credit each defender without duplicating the sacker TFL', async () => {
+  const roundTrips: RoundTripCase[] = [];
   for (const sack of [false, true]) {
     const fixture = buildPlayTypeGameFixture({
       game: caseGame,
@@ -56,8 +59,9 @@ test('negative rushing and assisted sacks credit each defender without duplicati
       { tacklesAssisted: 1, tacklesForLoss: 1, sacks: 0 },
     );
     assert.partialDeepStrictEqual(stats.teams[1], { tacklesAssisted: 2, tacklesForLoss: 2, sacks: sack ? 1 : 0 });
-    await checkStatsRoundTrip(fixture);
+    roundTrips.push(fixture);
   }
+  await checkStatsRoundTrips(roundTrips);
 });
 
 test('sack fumbles synthesize the sacker tackle while recovery movement cannot inherit its TFL', async () => {
@@ -167,6 +171,7 @@ test('cancelled interceptions cannot create defensive credits', async () => {
 });
 
 test('conversion tackles and interceptions are excluded from defensive production', async () => {
+  const roundTrips: RoundTripCase[] = [];
   for (const branch of [
     ['snap', 'dropback', 'interception', 'twoPointConversionFailed'],
     ['snap', 'dropback', 'sack', 'tackleInbounds', 'twoPointConversionFailed'],
@@ -175,11 +180,13 @@ test('conversion tackles and interceptions are excluded from defensive productio
     const stats = calculateGameStats(fixture);
     for (const team of stats.teams)
       assert.partialDeepStrictEqual(team, { interceptions: 0, tacklesSolo: 0, tacklesAssisted: 0, sacks: 0 });
-    await checkStatsRoundTrip(fixture);
+    roundTrips.push(fixture);
   }
+  await checkStatsRoundTrips(roundTrips);
 });
 
 test('a push out of bounds credits its named tackler like an inbounds tackle, and an unforced exit credits none', async () => {
+  const roundTrips: RoundTripCase[] = [];
   for (const [branch, solo, assisted] of [
     [['snap', 'handoff', 'run', 'playerOutbounds(T)'], 1, 0],
     [['snap', 'handoff', 'run', 'tackleAssist', 'playerOutbounds(T)'], 0, 2],
@@ -197,6 +204,7 @@ test('a push out of bounds credits its named tackler like an inbounds tackle, an
       tacklesAssisted: assisted,
       tacklesForLoss: solo + assisted,
     });
-    await checkStatsRoundTrip(fixture);
+    roundTrips.push(fixture);
   }
+  await checkStatsRoundTrips(roundTrips);
 });

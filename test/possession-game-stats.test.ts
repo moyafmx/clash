@@ -15,7 +15,7 @@ import {
   buildRunningPeriodExpiryFixture,
   buildTurnoverGapFixture,
 } from './support/possession-stat-fixtures.ts';
-import { checkStatsRoundTrip } from './support/stored-game.ts';
+import { checkStatsRoundTrip, checkStatsRoundTrips, type RoundTripCase } from './support/stored-game.ts';
 
 test('Drives use their first field position and kick time belongs to receiving Teams', async () => {
   const fixture = buildClosingGameFixture();
@@ -26,6 +26,7 @@ test('Drives use their first field position and kick time belongs to receiving T
 });
 
 test('possession includes running gaps and cancelled elapsed action, without copied continuation time', async () => {
+  const roundTrips: RoundTripCase[] = [];
   for (const [fixture, seconds] of [
     [buildRunningGapFixture(), 35],
     [buildRunningPeriodExpiryFixture(), 55],
@@ -42,11 +43,13 @@ test('possession includes running gaps and cancelled elapsed action, without cop
       stats.teams.find(team => team.teamId === 'NE'),
       { timeOfPossession: 0 },
     );
-    await checkStatsRoundTrip(fixture);
+    roundTrips.push(fixture);
   }
+  await checkStatsRoundTrips(roundTrips);
 });
 
 test('linked enforcement remains in the original possession action; a new foul starts its own', async () => {
+  const roundTrips: RoundTripCase[] = [];
   for (const linkedToPunt of [true, false]) {
     const fixture = buildPuntPenaltyFixture({ linkedToPunt });
     const stats = calculateGameStats(fixture);
@@ -58,8 +61,9 @@ test('linked enforcement remains in the original possession action; a new foul s
       stats.teams.find(team => team.teamId === 'NE'),
       { timeOfPossession: linkedToPunt ? 0 : 25 },
     );
-    await checkStatsRoundTrip(fixture);
+    roundTrips.push(fixture);
   }
+  await checkStatsRoundTrips(roundTrips);
 });
 
 test('successful onside kick time belongs to the receiving Team despite recovery by the kicker', async () => {
@@ -81,6 +85,7 @@ test('successful onside kick time belongs to the receiving Team despite recovery
 });
 
 test('the next awarded Team receives post-turnover gaps, while internal enforcement gaps stay with the action', async () => {
+  const roundTrips: RoundTripCase[] = [];
   for (const linkedToPunt of [false, true]) {
     const fixture = buildTurnoverGapFixture({ linkedToPunt });
     const stats = calculateGameStats(fixture);
@@ -92,6 +97,7 @@ test('the next awarded Team receives post-turnover gaps, while internal enforcem
       stats.teams.find(team => team.teamId === 'NE'),
       { timeOfPossession: linkedToPunt ? 0 : 30 },
     );
-    await checkStatsRoundTrip(fixture);
+    roundTrips.push(fixture);
   }
+  await checkStatsRoundTrips(roundTrips);
 });

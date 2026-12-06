@@ -9,7 +9,7 @@ import {
   buildTurnoverSplitFixture,
 } from './support/game-fixtures.ts';
 import { caseGame } from './support/play-cases.ts';
-import { checkStatsRoundTrip } from './support/stored-game.ts';
+import { checkStatsRoundTrip, checkStatsRoundTrips, type RoundTripCase } from './support/stored-game.ts';
 
 test('a recorded kickoff return credits its Player and Team without offensive yardage', () => {
   const fixture = buildPlayTypeGameFixture({
@@ -34,6 +34,7 @@ test('a recorded kickoff return credits its Player and Team without offensive ya
 });
 
 test('all five return families preserve counts, yardage, longest, and SQL parity', async () => {
+  const roundTrips: RoundTripCase[] = [];
   for (const example of [
     {
       playType: 'kickoff',
@@ -91,11 +92,13 @@ test('all five return families preserve counts, yardage, longest, and SQL parity
     assert.partialDeepStrictEqual(stats.teams[example.team], { ...example.expected, totalYards: 0 });
     const carrier = stats.players.find(p => p.playerId === (example.team === 0 ? 'pl1001' : 'pl1101'));
     assert.partialDeepStrictEqual(carrier, example.expected);
-    await checkStatsRoundTrip(fixture);
+    roundTrips.push(fixture);
   }
+  await checkStatsRoundTrips(roundTrips);
 });
 
 test('own recoveries retain each return family without adding another return', async () => {
+  const roundTrips: RoundTripCase[] = [];
   for (const example of [
     {
       playType: 'kickoff',
@@ -181,8 +184,9 @@ test('own recoveries retain each return family without adding another return', a
       stats.players.find(p => p.playerId === (example.team === 0 ? 'pl1001' : 'pl1101')),
       example.expected,
     );
-    await checkStatsRoundTrip(fixture);
+    roundTrips.push(fixture);
   }
+  await checkStatsRoundTrips(roundTrips);
 });
 
 test('teammate recovery touchdowns keep the return family and credit only the scorer', async () => {
@@ -265,6 +269,7 @@ test('a return turnover starts a new fumble-return family across continuation Pl
 });
 
 test('zero and negative returns retain their attempts and signed longest values', async () => {
+  const roundTrips: RoundTripCase[] = [];
   for (const yards of [0, -3]) {
     const fixture = buildPlayTypeGameFixture({
       game: caseGame,
@@ -282,7 +287,7 @@ test('zero and negative returns retain their attempts and signed longest values'
       stats.players.find(p => p.playerId === 'pl1101'),
       { puntReturns: 1, puntReturnYards: yards, puntReturnLong: yards, gamesPlayed: 1 },
     );
-    await checkStatsRoundTrip(fixture);
+    roundTrips.push(fixture);
   }
   const fixture = buildPlayTypeGameFixture({
     game: caseGame,
@@ -295,10 +300,12 @@ test('zero and negative returns retain their attempts and signed longest values'
     puntReturnYards: -3,
     puntReturnLong: -3,
   });
-  await checkStatsRoundTrip(fixture);
+  roundTrips.push(fixture);
+  await checkStatsRoundTrips(roundTrips);
 });
 
 test('recoveries without return action, fair catches, and cancelled returns add no return count', async () => {
+  const roundTrips: RoundTripCase[] = [];
   for (const example of [
     { playType: 'onsideKick', branch: ['onsideKick', 'onsideKickSuccessful', 'tackleInbounds'] },
     { playType: 'kickoff', branch: ['kickoff', 'touchback'] },
@@ -312,7 +319,7 @@ test('recoveries without return action, fair catches, and cancelled returns add 
     const stats = calculateGameStats(fixture);
     for (const t of stats.teams)
       assert.partialDeepStrictEqual(t, { kickReturns: 0, puntReturns: 0, fumbleReturns: 0, fieldGoalReturns: 0 });
-    await checkStatsRoundTrip(fixture);
+    roundTrips.push(fixture);
   }
   const cancelled = buildCancelledInterceptionFixture();
   for (const t of calculateGameStats(cancelled).teams)
@@ -321,10 +328,12 @@ test('recoveries without return action, fair catches, and cancelled returns add 
       interceptionReturnLong: 0,
       interceptionReturnTouchdowns: 0,
     });
-  await checkStatsRoundTrip(cancelled);
+  roundTrips.push(cancelled);
+  await checkStatsRoundTrips(roundTrips);
 });
 
 test('return touchdowns never earn offensive touchdown credit', async () => {
+  const roundTrips: RoundTripCase[] = [];
   for (const example of [
     {
       playType: 'kickoff',
@@ -375,8 +384,9 @@ test('return touchdowns never earn offensive touchdown credit', async () => {
       rushTouchdowns: 0,
       totalYards: 0,
     });
-    await checkStatsRoundTrip(fixture);
+    roundTrips.push(fixture);
   }
+  await checkStatsRoundTrips(roundTrips);
 });
 
 test('return row properties preserve signed totals and longest', () => {
