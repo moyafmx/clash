@@ -1186,6 +1186,16 @@ function replayDown({
     clockRunStopAfterPlay: clockAfter,
   });
   const after = { ...stateValues(initialState), clockSecondsRemaining: remaining, clockRunStopStatus: clockAfter };
+  if (conversion && remaining === 0) {
+    if (initialState.down !== null || initialState.clockRunStopStatus !== 'expired')
+      throw new RangeError('A cancelled attempt at 0:00 requires an expired conversion state');
+    return {
+      plays: [play],
+      events: renumber(events, playId),
+      resultingState: after,
+      ...offering(freeKickSetups(after, start)),
+    };
+  }
   if (conversion) {
     // 11-3-3: the attempt is replayed. Team A may enforce from the spot it attempted from or from the other
     // option's spot; each setup applies the recorded yards to its own spot.

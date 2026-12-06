@@ -12,9 +12,9 @@ import {
 import { foulNames } from '../src/penalties.ts';
 import { parsePlayRow } from '../src/rows.ts';
 import { createRulebook, type RulebookResult } from '../src/rulebook.ts';
-import { buildKickoffTouchbackFixture } from './support/game-fixtures.ts';
+import { buildKickoffTouchbackFixture, buildUntimedConversionFixture } from './support/game-fixtures.ts';
 import { caseGame, casePlayers, makePlayCase } from './support/play-cases.ts';
-import { withStoredGame } from './support/stored-game.ts';
+import { checkStatsRoundTrip, withStoredGame } from './support/stored-game.ts';
 
 const home = caseGame.homeTeamId;
 const away = caseGame.awayTeamId;
@@ -787,6 +787,66 @@ test('an accepted foul that cancels the attempt replays it from either option (N
       ),
     /untimed/,
   );
+});
+
+test('a cancelled attempt at 0:00 scores zero and ends the half', () => {
+  const kick = makePlayCase('extraPoint', ['snap', 'extraPointKick', 'extraPointGood']).events;
+  const result = conversion(
+    'extraPoint',
+    15,
+    [...cancel(kick.slice(0, 1)), flag('holding', 'offense'), ...cancel(kick.slice(1)), accept(-10)],
+    {
+      initialState: { ...afterTouchdown, yardsToGoal: 15, clockSecondsRemaining: 0, clockRunStopStatus: 'expired' },
+    },
+  );
+  assert.deepEqual(
+    result.plays.map(play => play.playType),
+    ['penalty', 'clock'],
+  );
+  assert.equal(result.events.find(event => event.eventName === 'extraPointGood')?.isRecorded, false);
+  assert.equal(result.events.at(-1)?.eventName, 'halftime');
+  assert.equal(result.resultingState.homeScore, 6);
+  assert.equal(result.resultingState.period, 'Q3');
+  assert.deepEqual(spots(result), { kickoff: 35, onsideKick: 65 });
+  validate(result);
+});
+
+test('cancelled attempts at 0:00 can complete a Game and round-trip through DuckDB', async () => {
+  for (const kind of ['extraPoint', 'twoPointConversion'] as const) {
+    const fixture = buildUntimedConversionFixture({ conversion: kind, period: 'Q4' });
+    const [beforeTouchdown, beforeAttempt] = fixture.states.map(state => parseGameState({ ...state, awayScore: 7 }));
+    const cancelled = cancel(fixture.events.filter(event => event.playId === 2));
+    const penalty =
+      kind === 'extraPoint'
+        ? [flag('holding', 'offense'), accept(-10)]
+        : [flag('holding', 'offense'), flag('holding', 'defense'), offsetting];
+    const result = rulebook.adjudicatePlay({
+      initialState: beforeAttempt,
+      startingPlayType: kind,
+      events: action([...cancelled, ...penalty]),
+      elapsedClockSeconds: 0,
+      lastUsedPlayId: 1,
+      driveContext: { lastDriveNumber: 1, active: { possessionTeamId: home, lastPlayOrder: 1 } },
+    });
+    assert.deepEqual([result.resultingState.homeScore, result.resultingState.awayScore], [6, 7]);
+    assert.equal(result.regulationEnd, 'complete');
+    const [penaltyPlay, clock] = result.plays;
+    assert.equal(penaltyPlay.playType, 'penalty');
+    assert.equal(clock.playType, 'clock');
+    await checkStatsRoundTrip({
+      ...fixture,
+      outcomes: undefined,
+      finalSituation: result.resultingState,
+      plays: [fixture.plays[0], ...result.plays],
+      events: [...fixture.events.filter(event => event.playId === 1), ...result.events],
+      states: [
+        beforeTouchdown,
+        beforeAttempt,
+        parseGameState({ ...result.clockInitialState, playId: clock.playId, gameStateSequence: clock.playId }),
+        parseGameState({ ...result.resultingState, playId: 999, gameStateSequence: 999 }),
+      ],
+    });
+  }
 });
 
 test('a foul during a good extra point is enforced on the Kickoff (NFLRB 11-3-3-Item 4)', () => {

@@ -115,6 +115,12 @@ export function checkGameRecords(input: GameRecords): GameTimeline {
       checkClockTransition(entry, timeline[index - 1], nextPlay, warningPeriods, priorCrossing, input.periodSeconds);
     }
     if (!next) continue;
+    if (
+      play.playType === 'penalty' &&
+      entry.startClock === 0 &&
+      (nextPlay?.playType !== 'clock' || next.homeScore !== initial.homeScore || next.awayScore !== initial.awayScore)
+    )
+      throw new RangeError('A cancelled attempt at 0:00 must close the Period without changing the score');
     const nextEvent = timeline[index + 1]?.events[0];
     const linkedWarning =
       nextPlay?.playType === 'penalty' &&
@@ -205,7 +211,8 @@ function checkClockTransition(
   const postScore =
     previous.events.some(e => e.isRecorded && ['fieldGoalGood', 'safety'].includes(e.eventName)) ||
     previous.play.playType === 'extraPoint' ||
-    previous.play.playType === 'twoPointConversion';
+    previous.play.playType === 'twoPointConversion' ||
+    (previous.play.playType === 'penalty' && previous.startClock === 0);
   const closingDrive = ['endOfHalf', 'endOfRegulation', 'endOfOvertime'].includes(event.eventName);
   const belongsToDrive = sameDrive && !postScore && !closingDrive;
   if (belongsToDrive !== (play.driveNumber !== null))

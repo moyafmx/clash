@@ -1,3 +1,4 @@
+import { penaltyEventNames } from './event-interpretation.ts';
 import { type PlayerMetrics, parsePlayerMetrics, parseTeamMetrics, type TeamMetrics } from './game-stat-metrics.ts';
 import type { EnforcementSpot, FoulName } from './penalties.ts';
 import { foulNames, isEnforcementSpot, isFoulName } from './penalties.ts';
@@ -409,7 +410,7 @@ export interface PlayContext {
     | 'clockRunStopStatus'
     | 'period'
   > &
-    Partial<Pick<GameState, 'homeScore' | 'awayScore' | 'homeTeamId'>>;
+    Partial<Pick<GameState, 'homeScore' | 'awayScore' | 'homeTeamId' | 'down'>>;
   possessionTeamIdAfterPlay: TeamId;
   touchdownTeamId: TeamId | null;
   mayOmitRegulationTry?: true;
@@ -480,7 +481,27 @@ export function checkPlays<State extends PlayContext['initialState']>({
     if (!copied && play.possessionTeamId !== state.possessionTeamId)
       throw new RangeError('Play possession disagrees with Initial Game State');
     if (state.gameStateSequence !== play.playId) throw new RangeError('Game State sequence must match Play number');
-    const conversion = play.playType === 'extraPoint' || play.playType === 'twoPointConversion';
+    const playEvents = eventsOf(play.gameId, play.playId);
+    const cancelledConversion =
+      play.playType === 'penalty' &&
+      startClock === 0 &&
+      state.down === null &&
+      prior?.play.clockRunStopAfterPlay === 'expired' &&
+      playEvents.some(
+        event =>
+          event.eventName === 'penaltiesOffset' ||
+          (event.eventName === 'penaltyAccepted' &&
+            (event.eventDetails === 'scrimmage' || event.eventDetails === 'spotFoul')),
+      ) &&
+      playEvents.every(event => penaltyEventNames.has(event.eventName) || !event.isRecorded) &&
+      (playEvents.every(event => penaltyEventNames.has(event.eventName)) ||
+        playEvents.some(
+          event =>
+            event.eventName === 'extraPointKick' ||
+            event.eventName === 'twoPointConversionGood' ||
+            event.eventName === 'twoPointConversionFailed',
+        ));
+    const conversion = play.playType === 'extraPoint' || play.playType === 'twoPointConversion' || cancelledConversion;
     // Enforcement between a score and its free kick (NFLRB 14-2-3, 11-3-3) has no Drive and, like the free kick, the
     // receiving Team's possession.
     const freeKickEnforcement =
@@ -578,7 +599,7 @@ export function checkPlays<State extends PlayContext['initialState']>({
       throw new RangeError('Play possession disagrees with previous outcome');
     // Enforcement after a touchdown comes before its conversion (NFLRB 14-2-3), which still follows that touchdown.
     const carried =
-      (play.playType === 'penalty' ||
+      ((play.playType === 'penalty' && !cancelledConversion) ||
         (play.playType === 'clock' &&
           eventsOf(play.gameId, play.playId).some(
             e => e.eventName === 'twoMinuteWarning' || e.eventName === 'timeout',
