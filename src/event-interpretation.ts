@@ -8,6 +8,43 @@ interface ActionContext<T extends EventFacts> {
   opposingTeamId: TeamId;
 }
 
+/** What an Event must carry in one slot: `'present'` for any non-null value, `null` for none, else exactly that value. */
+type Expected<V> = V | null | 'present';
+interface EventShape {
+  name?: string;
+  main?: Expected<PlayerId>;
+  related?: Expected<PlayerId>;
+  relatedTeam?: Expected<TeamId>;
+  yards?: Expected<number>;
+}
+type Narrowed<S extends EventShape> = (S extends { main: infer M }
+  ? { mainPlayerId: M extends null ? null : PlayerId }
+  : unknown) &
+  (S extends { related: infer R } ? { relatedPlayerId: R extends null ? null : PlayerId } : unknown) &
+  (S extends { relatedTeam: infer R } ? { relatedPlayerTeamId: R extends null ? null : TeamId } : unknown) &
+  (S extends { yards: infer Y } ? { eventYards: Y extends null ? null : number } : unknown);
+
+function slotMatches(actual: unknown, expected: unknown) {
+  return expected === undefined || (expected === 'present' ? actual !== null : actual === expected);
+}
+
+/** Throws unless the Event exists and every slot named in `shape` matches; omitted slots are unchecked. */
+function expectShape<T extends EventFacts, const S extends EventShape>(
+  event: T | undefined,
+  shape: S,
+  message: string,
+): asserts event is T & Narrowed<S> {
+  if (
+    !event ||
+    (shape.name !== undefined && event.eventName !== shape.name) ||
+    !slotMatches(event.mainPlayerId, shape.main) ||
+    !slotMatches(event.relatedPlayerId, shape.related) ||
+    !slotMatches(event.relatedPlayerTeamId, shape.relatedTeam) ||
+    !slotMatches(event.eventYards, shape.yards)
+  )
+    throw new RangeError(message);
+}
+
 function checkPossession({ events, possessionTeamId }: ActionContext<EventFacts>) {
   const wrongTeam = events.find(event => event.possessionTeamId !== possessionTeamId);
   if (wrongTeam) throw new RangeError(`${wrongTeam.eventName} has incorrect pre-Event possession`);
@@ -95,16 +132,16 @@ export function interpretTry<T extends EventFacts>(
   checkPossession(context);
   if (context.tryType === 'twoPointConversion') return interpretTwoPointConversion(context);
   const [snap, kick, result] = events;
-  if (
-    snap?.eventName !== 'snap' ||
-    snap.mainPlayerId === null ||
-    snap.relatedPlayerId === null ||
-    snap.relatedPlayerTeamId !== offense ||
-    snap.eventYards !== null
-  )
-    throw new RangeError('snap requires related Player on the kicking Team');
-  if (kick?.eventName !== 'extraPointKick' || kick.mainPlayerId === null || kick.relatedPlayerId !== null)
-    throw new RangeError('Expected extraPointKick by the kicker');
+  expectShape(
+    snap,
+    { name: 'snap', main: 'present', related: 'present', relatedTeam: offense, yards: null },
+    'snap requires related Player on the kicking Team',
+  );
+  expectShape(
+    kick,
+    { name: 'extraPointKick', main: 'present', related: null },
+    'Expected extraPointKick by the kicker',
+  );
   if (kick.eventYards !== null) throw new RangeError('extraPointKick has incorrect Event Yards');
   const kicker = kick.mainPlayerId;
   const blocked = result?.eventName === 'extraPointBlocked';
@@ -131,6 +168,27 @@ export function interpretTry<T extends EventFacts>(
     result: blocked ? 'blocked' : result.eventName === 'extraPointGood' ? 'good' : 'missed',
     points: result.eventName === 'extraPointGood' && result.isRecorded ? 1 : 0,
   };
+}
+
+/** A completion to a teammate or a sack by the defense, both from a dropback; a sack never gains yards. */
+function readCompletionOrSack(
+  action: Pick<EventFacts, 'eventName' | 'relatedPlayerId' | 'relatedPlayerTeamId'> & { eventYards: number },
+  {
+    dropback,
+    quarterback,
+    offense,
+    defense,
+  }: { dropback: boolean; quarterback: PlayerId; offense: TeamId; defense: TeamId },
+) {
+  const relatedTeam = action.eventName === 'passComplete' ? offense : defense;
+  if (
+    !dropback ||
+    action.relatedPlayerId === null ||
+    action.relatedPlayerTeamId !== relatedTeam ||
+    (action.eventName === 'sack' && action.eventYards > 0)
+  )
+    throw new RangeError('Invalid completion or sack');
+  return { mainPlayerId: quarterback, relatedPlayerId: action.relatedPlayerId, relatedPlayerTeamId: relatedTeam };
 }
 
 function interpretTwoPointConversion<T extends EventFacts>(
@@ -185,7 +243,7 @@ function interpretTwoPointConversion<T extends EventFacts>(
       };
     return failure('passIncomplete', 0);
   }
-  if (action.eventYards === null) throw new RangeError(`${action.eventName} requires movement Event Yards`);
+  expectShape(action, { yards: 'present' }, `${action.eventName} requires movement Event Yards`);
   if (action.eventName === 'interception') {
     if (!dropback || action.relatedPlayerId === null || action.relatedPlayerTeamId !== defense)
       throw new RangeError('Invalid interception');
@@ -193,20 +251,8 @@ function interpretTwoPointConversion<T extends EventFacts>(
     return failure('interception', 0);
   }
   if (action.eventName === 'passComplete' || action.eventName === 'sack') {
-    const relatedTeam = action.eventName === 'passComplete' ? offense : defense;
-    if (
-      !dropback ||
-      action.relatedPlayerId === null ||
-      action.relatedPlayerTeamId !== relatedTeam ||
-      (action.eventName === 'sack' && action.eventYards > 0)
-    )
-      throw new RangeError('Invalid completion or sack');
-    participants = {
-      mainPlayerId: quarterback,
-      relatedPlayerId: action.relatedPlayerId,
-      relatedPlayerTeamId: relatedTeam,
-    };
-    if (action.eventName === 'passComplete') carrier = action.relatedPlayerId;
+    participants = readCompletionOrSack(action, { dropback, quarterback, offense, defense });
+    if (action.eventName === 'passComplete') carrier = participants.relatedPlayerId;
   } else if (action.eventName !== 'run' || action.relatedPlayerId !== null)
     throw new RangeError('Expected a supported conversion action');
   const movement = action.isRecorded ? action.eventYards : 0;
@@ -214,8 +260,7 @@ function interpretTwoPointConversion<T extends EventFacts>(
   const result = events[index];
   if (result?.eventName === 'twoPointConversionGood') {
     if (action.eventName === 'sack') throw new RangeError('Sack requires inbounds tackle');
-    if (result.mainPlayerId !== carrier || result.relatedPlayerId !== null || result.eventYards !== null)
-      throw new RangeError('twoPointConversionGood requires the scorer');
+    expectShape(result, { main: carrier, related: null, yards: null }, 'twoPointConversionGood requires the scorer');
     if (index + 1 !== events.length) throw new RangeError('Unexpected trailing Event');
     if (initialYardsToGoal !== undefined && action.isRecorded && action.eventYards < initialYardsToGoal)
       throw new RangeError('A successful conversion must reach the goal line');
@@ -295,33 +340,27 @@ export interface ActionInterpretation<T extends EventFacts> {
 
 function readSnapOpening<T extends EventFacts>(events: readonly T[], offense: TeamId) {
   const [snap] = events;
-  if (
-    snap?.eventName !== 'snap' ||
-    snap.mainPlayerId === null ||
-    snap.relatedPlayerId === null ||
-    snap.relatedPlayerTeamId !== offense ||
-    snap.eventYards !== null
-  )
-    throw new RangeError('Scrimmage requires a Snap to the QB');
+  expectShape(
+    snap,
+    { name: 'snap', main: 'present', related: 'present', relatedTeam: offense, yards: null },
+    'Scrimmage requires a Snap to the QB',
+  );
   const quarterback = snap.mainPlayerId;
   const opening = events[1];
   let carrier = quarterback;
   let participants: ScrimmagePlayers = { mainPlayerId: quarterback, relatedPlayerId: null, relatedPlayerTeamId: null };
   let index = 1;
   if (opening?.eventName === 'handoff') {
-    if (
-      opening.mainPlayerId === null ||
-      opening.relatedPlayerId !== quarterback ||
-      opening.relatedPlayerTeamId !== offense ||
-      opening.eventYards !== null
-    )
-      throw new RangeError('Invalid handoff');
+    expectShape(
+      opening,
+      { main: 'present', related: quarterback, relatedTeam: offense, yards: null },
+      'Invalid handoff',
+    );
     carrier = opening.mainPlayerId;
     participants = { mainPlayerId: carrier, relatedPlayerId: quarterback, relatedPlayerTeamId: offense };
     index++;
   } else if (opening?.eventName === 'dropback') {
-    if (opening.mainPlayerId !== quarterback || opening.relatedPlayerId !== null || opening.eventYards !== null)
-      throw new RangeError('Invalid dropback');
+    expectShape(opening, { main: quarterback, related: null, yards: null }, 'Invalid dropback');
     index++;
   }
   return { quarterback, center: snap.relatedPlayerId, opening, carrier, participants, index };
@@ -441,8 +480,11 @@ export function interpretAction<T extends EventFacts>(
   }
   function changePossession(recoverer: PlayerId | null) {
     const change = take('possessionChange');
-    if (change.mainPlayerId !== null || change.relatedPlayerId !== recoverer || change.eventYards !== null)
-      throw new RangeError('Incorrect possessionChange Players or Event Yards');
+    expectShape(
+      change,
+      { main: null, related: recoverer, yards: null },
+      'Incorrect possessionChange Players or Event Yards',
+    );
     if (recoverer !== null && change.relatedPlayerTeamId !== other(historical))
       throw new RangeError('possessionChange must name the gaining Player');
     historical = other(historical);
@@ -502,8 +544,11 @@ export function interpretAction<T extends EventFacts>(
   function interceptionTouchback(interceptor: PlayerId, returned: T) {
     if (returned.eventYards !== 0) throw new RangeError('interceptionReturn has incorrect Event Yards');
     const touchback = take('touchback');
-    if (touchback.mainPlayerId !== interceptor || touchback.relatedPlayerId !== null || touchback.eventYards !== null)
-      throw new RangeError('Interception touchback must name the interceptor');
+    expectShape(
+      touchback,
+      { main: interceptor, related: null, yards: null },
+      'Interception touchback must name the interceptor',
+    );
     group.touchback = touchback.isRecorded;
     close('touchback');
   }
@@ -544,17 +589,19 @@ export function interpretAction<T extends EventFacts>(
       const change = changePossession(null);
       turnover(change, { playType: 'fumble', players: { mainPlayerId: carrier, ...noRelatedPlayer } });
       const touchback = take('touchback');
-      if (touchback.mainPlayerId !== null || touchback.relatedPlayerId !== null || touchback.eventYards !== null)
-        throw new RangeError('Unrecovered fumble touchback has no Players');
+      expectShape(touchback, { main: null, related: null, yards: null }, 'Unrecovered fumble touchback has no Players');
       group.touchback = touchback.isRecorded;
       return close('touchback');
     }
     const recovery = events[index];
     if (recovery?.eventName === 'fumbleRecovered') {
       take('fumbleRecovered');
+      expectShape(
+        recovery,
+        { main: null, related: 'present', relatedTeam: historical },
+        'Own recovery must name a recoverer on the fumbling Team',
+      );
       const recoverer = recovery.relatedPlayerId;
-      if (recovery.mainPlayerId !== null || recoverer === null || recovery.relatedPlayerTeamId !== historical)
-        throw new RangeError('Own recovery must name a recoverer on the fumbling Team');
       if (recovery.eventYards === null) throw new RangeError('Own recovery requires signed Event Yards');
       move(recovery);
       const scoring = events[index]?.eventName === 'touchdown';
@@ -568,22 +615,19 @@ export function interpretAction<T extends EventFacts>(
       const next = events[index];
       if (recovery.eventYards === 0 && next?.eventName === 'tackleInbounds' && next.mainPlayerId === null) {
         const tackle = take('tackleInbounds');
-        if (tackle.relatedPlayerId !== null || tackle.eventYards !== null)
-          throw new RangeError('A recovery tackle has no Players or Event Yards');
+        expectShape(tackle, { related: null, yards: null }, 'A recovery tackle has no Players or Event Yards');
         return close('recoveryTackle');
       }
       return close(ending(recoverer).eventName);
     }
     if (recovery?.eventName !== 'fumbleLost') throw new RangeError('Expected fumble recovery');
     take('fumbleLost');
+    expectShape(
+      recovery,
+      { main: null, related: 'present', relatedTeam: other(historical), yards: null },
+      'A lost fumble must name an opposing recoverer',
+    );
     const recoverer = recovery.relatedPlayerId;
-    if (
-      recovery.mainPlayerId !== null ||
-      recoverer === null ||
-      recovery.relatedPlayerTeamId !== other(historical) ||
-      recovery.eventYards !== null
-    )
-      throw new RangeError('A lost fumble must name an opposing recoverer');
     turnover(recovery, {
       playType: 'fumble',
       players: { mainPlayerId: carrier, relatedPlayerId: recoverer, relatedPlayerTeamId: other(historical) },
@@ -591,44 +635,46 @@ export function interpretAction<T extends EventFacts>(
     changePossession(recoverer);
     if (original && events[index]?.eventName === 'touchback') {
       const touchback = take('touchback');
-      if (touchback.mainPlayerId !== recoverer || touchback.relatedPlayerId !== null || touchback.eventYards !== null)
-        throw new RangeError('Recovered fumble touchback must name the recoverer');
+      expectShape(
+        touchback,
+        { main: recoverer, related: null, yards: null },
+        'Recovered fumble touchback must name the recoverer',
+      );
       group.touchback = touchback.isRecorded;
       return close('touchback');
     }
     if (mode !== 'original') {
       const tackle = take('tackleInbounds');
-      if (tackle.mainPlayerId !== null || tackle.relatedPlayerId !== null || tackle.eventYards !== null)
-        throw new RangeError('A recovery tackle has no Players or Event Yards');
+      expectShape(
+        tackle,
+        { main: null, related: null, yards: null },
+        'A recovery tackle has no Players or Event Yards',
+      );
       return close('recoveryTackle');
     }
     const returned = take('fumbleReturn');
-    if (returned.mainPlayerId !== recoverer || returned.relatedPlayerId !== null)
-      throw new RangeError('fumbleReturn must name the recoverer');
+    expectShape(returned, { main: recoverer, related: null }, 'fumbleReturn must name the recoverer');
     move(returned);
     group.inReturn = true;
     afterReturn(recoverer);
   }
 
   function noPlayers(event: T) {
-    if (event.mainPlayerId !== null || event.relatedPlayerId !== null || event.eventYards !== null)
-      throw new RangeError(`${event.eventName} has no Players or Event Yards`);
+    expectShape(event, { main: null, related: null, yards: null }, `${event.eventName} has no Players or Event Yards`);
   }
   /** Free kicks and scrimmage kicks with their documented outcomes; returns reuse the scrimmage return readers. */
   function readKick(kind: 'kickoff' | 'onsideKick' | 'punt' | 'fieldGoal') {
     if (kind === 'kickoff' || kind === 'onsideKick') return readFreeKick(kind);
     const snap = take('snap');
-    if (
-      snap.mainPlayerId === null ||
-      snap.relatedPlayerId === null ||
-      snap.relatedPlayerTeamId !== start ||
-      snap.eventYards !== null
-    )
-      throw new RangeError('snap requires related Player on the kicking Team');
+    expectShape(
+      snap,
+      { main: 'present', related: 'present', relatedTeam: start, yards: null },
+      'snap requires related Player on the kicking Team',
+    );
     const kickName = kind === 'punt' ? 'punt' : 'fieldGoalKick';
     const kicked = take(kickName);
+    expectShape(kicked, { main: 'present', related: null }, `${kickName} must name the kicker`);
     const kicker = kicked.mainPlayerId;
-    if (kicker === null || kicked.relatedPlayerId !== null) throw new RangeError(`${kickName} must name the kicker`);
     if (kind === 'punt' && snap.mainPlayerId !== kicker) throw new RangeError('Punter must receive the Snap');
     kick = { kickerId: kicker, snapperId: snap.relatedPlayerId, returnFromGoalLine: false };
     group.participants = { mainPlayerId: kicker, ...noRelatedPlayer };
@@ -648,13 +694,11 @@ export function interpretAction<T extends EventFacts>(
         );
       move(kicked);
       const block = take(blockName);
-      if (
-        block.mainPlayerId !== kicker ||
-        block.relatedPlayerId === null ||
-        block.relatedPlayerTeamId !== opposingTeamId ||
-        block.eventYards !== null
-      )
-        throw new RangeError(`${blockName} must name the kicker and an opposing blocker`);
+      expectShape(
+        block,
+        { main: kicker, related: 'present', relatedTeam: opposingTeamId, yards: null },
+        `${blockName} must name the kicker and an opposing blocker`,
+      );
       group.participants = {
         mainPlayerId: kicker,
         relatedPlayerId: block.relatedPlayerId,
@@ -669,8 +713,7 @@ export function interpretAction<T extends EventFacts>(
       if (result?.eventName !== 'fieldGoalGood' && result?.eventName !== 'fieldGoalMissed')
         throw new RangeError('Expected a Field Goal result');
       take(result.eventName);
-      if (result.mainPlayerId !== kicker || result.relatedPlayerId !== null || result.eventYards !== null)
-        throw new RangeError(`${result.eventName} must name the kicker`);
+      expectShape(result, { main: kicker, related: null, yards: null }, `${result.eventName} must name the kicker`);
       if (result.eventName === 'fieldGoalGood') {
         if (result.isRecorded) score = { kind: 'fieldGoal', teamId: start };
         return close('fieldGoalGood');
@@ -690,8 +733,7 @@ export function interpretAction<T extends EventFacts>(
     if (outcome?.eventName === 'touchback' || outcome?.eventName === 'puntOutbounds') {
       changePossession(null);
       take(outcome.eventName);
-      if (outcome.mainPlayerId !== null || outcome.relatedPlayerId !== kicker || outcome.eventYards !== null)
-        throw new RangeError(`${outcome.eventName} must name the punter`);
+      expectShape(outcome, { main: null, related: kicker, yards: null }, `${outcome.eventName} must name the punter`);
       if (outcome.eventName === 'puntOutbounds') return close('puntOutbounds');
       if (initialYardsToGoal !== undefined && kicked.isRecorded && kicked.eventYards !== initialYardsToGoal)
         throw new RangeError('Punt touchback distance must end at the goal line');
@@ -701,13 +743,11 @@ export function interpretAction<T extends EventFacts>(
     if (outcome?.eventName === 'puntDowned') {
       changePossession(null);
       take('puntDowned');
-      if (
-        outcome.mainPlayerId !== null ||
-        outcome.relatedPlayerId === null ||
-        outcome.relatedPlayerTeamId !== start ||
-        outcome.eventYards !== null
-      )
-        throw new RangeError('puntDowned must name the kicking Team Player');
+      expectShape(
+        outcome,
+        { main: null, related: 'present', relatedTeam: start, yards: null },
+        'puntDowned must name the kicking Team Player',
+      );
       group.participants = {
         mainPlayerId: kicker,
         relatedPlayerId: outcome.relatedPlayerId,
@@ -721,8 +761,7 @@ export function interpretAction<T extends EventFacts>(
     group.participants = { mainPlayerId: kicker, relatedPlayerId: receiver, relatedPlayerTeamId: opposingTeamId };
     if (events[index]?.eventName === 'fairCatch') {
       const caught = take('fairCatch');
-      if (caught.mainPlayerId !== receiver || caught.relatedPlayerId !== null || caught.eventYards !== null)
-        throw new RangeError('fairCatch must name the receiver');
+      expectShape(caught, { main: receiver, related: null, yards: null }, 'fairCatch must name the receiver');
       return close('fairCatch');
     }
     return readReturn('puntReturn', receiver);
@@ -738,33 +777,27 @@ export function interpretAction<T extends EventFacts>(
   function readFreeKick(kind: 'kickoff' | 'onsideKick') {
     const kicking = kind === 'kickoff' ? opposingTeamId : start;
     const kicked = take(kind);
+    expectShape(
+      kicked,
+      { main: null, related: 'present', relatedTeam: kicking, yards: 'present' },
+      kind === 'kickoff'
+        ? 'Kickoff requires the opposing kicker and kick travel'
+        : 'Onside Kick requires its kicker and kick travel',
+    );
     const kicker = kicked.relatedPlayerId;
-    if (
-      kicked.mainPlayerId !== null ||
-      kicker === null ||
-      kicked.relatedPlayerTeamId !== kicking ||
-      kicked.eventYards === null
-    )
-      throw new RangeError(
-        kind === 'kickoff'
-          ? 'Kickoff requires the opposing kicker and kick travel'
-          : 'Onside Kick requires its kicker and kick travel',
-      );
     move(kicked);
     kick = { kickerId: kicker, snapperId: null, returnFromGoalLine: false };
     if (kind === 'onsideKick') {
       group.participants = { mainPlayerId: kicker, ...noRelatedPlayer };
       const kept = events[index]?.eventName === 'onsideKickSuccessful';
       const outcome = take(kept ? 'onsideKickSuccessful' : 'onsideKickFailed');
-      const recoverer = outcome.relatedPlayerId;
       const recoveringTeam = kept ? start : opposingTeamId;
-      if (
-        outcome.mainPlayerId !== null ||
-        recoverer === null ||
-        outcome.relatedPlayerTeamId !== recoveringTeam ||
-        outcome.eventYards !== null
-      )
-        throw new RangeError(`${outcome.eventName} must name the recoverer`);
+      expectShape(
+        outcome,
+        { main: null, related: 'present', relatedTeam: recoveringTeam, yards: null },
+        `${outcome.eventName} must name the recoverer`,
+      );
+      const recoverer = outcome.relatedPlayerId;
       if (recoverer !== kicker)
         group.participants = { mainPlayerId: kicker, relatedPlayerId: recoverer, relatedPlayerTeamId: recoveringTeam };
       if (kept) {
@@ -773,8 +806,7 @@ export function interpretAction<T extends EventFacts>(
       }
       changePossession(recoverer);
       const returned = take('onsideKickReturn');
-      if (returned.mainPlayerId !== recoverer || returned.relatedPlayerId !== null)
-        throw new RangeError('onsideKickReturn must name the recoverer');
+      expectShape(returned, { main: recoverer, related: null }, 'onsideKickReturn must name the recoverer');
       move(returned);
       return close(ending(recoverer).eventName);
     }
@@ -788,15 +820,17 @@ export function interpretAction<T extends EventFacts>(
     const next = events[index];
     if (next?.eventName === 'touchback') {
       take('touchback');
-      if (next.mainPlayerId !== null || next.relatedPlayerId !== kicker || next.eventYards !== null)
-        throw new RangeError('Touchback must name the kicker and have null Event Yards');
+      expectShape(
+        next,
+        { main: null, related: kicker, yards: null },
+        'Touchback must name the kicker and have null Event Yards',
+      );
       group.touchback = next.isRecorded;
       return close('touchback');
     }
     if (next?.eventName === 'fairCatch') {
       take('fairCatch');
-      if (next.mainPlayerId === null || next.relatedPlayerId !== null || next.eventYards !== null)
-        throw new RangeError('fairCatch must name the receiver');
+      expectShape(next, { main: 'present', related: null, yards: null }, 'fairCatch must name the receiver');
       group.participants = { mainPlayerId: next.mainPlayerId, relatedPlayerId: kicker, relatedPlayerTeamId: kicking };
       return close('fairCatch');
     }
@@ -877,24 +911,17 @@ export function interpretAction<T extends EventFacts>(
       afterReturn(interceptor, returned);
     } else {
       index++;
-      if (action.eventYards === null) throw new RangeError('Scrimmage movement requires Event Yards');
+      expectShape(action, { yards: 'present' }, 'Scrimmage movement requires Event Yards');
       if (action.eventName === 'run') {
         if (action.relatedPlayerId !== null) throw new RangeError('A run has no Related Player');
       } else if (action.eventName === 'passComplete' || action.eventName === 'sack') {
-        const relatedTeam = action.eventName === 'passComplete' ? start : opposingTeamId;
-        if (
-          !dropback ||
-          action.relatedPlayerId === null ||
-          action.relatedPlayerTeamId !== relatedTeam ||
-          (action.eventName === 'sack' && action.eventYards > 0)
-        )
-          throw new RangeError('Invalid completion or sack');
-        group.participants = {
-          mainPlayerId: qb,
-          relatedPlayerId: action.relatedPlayerId,
-          relatedPlayerTeamId: relatedTeam,
-        };
-        if (action.eventName === 'passComplete') carrier = action.relatedPlayerId;
+        group.participants = readCompletionOrSack(action, {
+          dropback,
+          quarterback: qb,
+          offense: start,
+          defense: opposingTeamId,
+        });
+        if (action.eventName === 'passComplete') carrier = group.participants.relatedPlayerId;
       } else throw new RangeError('Expected a supported scrimmage action');
       move(action);
       if (events[index]?.eventName === 'fumble') recoverFumble(carrier, 'original');
