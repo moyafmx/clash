@@ -872,8 +872,17 @@ function downAfterEnforcement(
  * separate Penalty Play with zero Duration (ADR-0004). Every enforcement stops the Clock (4-3-2(e)).
  */
 function adjudicatePenalties(input: RulebookInput): RulebookResult {
-  const { initialState, lastUsedPlayId, elapsedClockSeconds, startingPlayType: kind } = input;
-  const conversion = kind === 'extraPoint' || kind === 'twoPointConversion';
+  const reading = readPenalties(input);
+  const { action, offset, returnCancelled } = reading;
+  // The Down is replayed before the snap, after offsetting fouls, or when the action is cancelled (14-1-2, 14-4).
+  return !action.length || offset || (action.some(event => !event.isRecorded) && !returnCancelled)
+    ? replayDown(reading)
+    : standThenEnforce(reading);
+}
+
+/** Checks the penalty Events and the accepted flag, and returns the facts both enforcement paths use. */
+function readPenalties(input: RulebookInput) {
+  const { initialState, lastUsedPlayId, startingPlayType: kind } = input;
   if (initialState.period === 'OT') throw new RangeError('Overtime penalties are not supported yet');
   const { leagueId, seasonId, gameId, homeTeamId, awayTeamId, possessionTeamId: start } = initialState;
   const other = (team: TeamId) => (team === homeTeamId ? awayTeamId : homeTeamId);
@@ -961,104 +970,152 @@ function adjudicatePenalties(input: RulebookInput): RulebookResult {
     )
       throw new RangeError('A spot foul may cancel only the return movement after the foul');
   }
+  return {
+    input,
+    kind,
+    start,
+    other,
+    playId,
+    events,
+    action,
+    flags,
+    accepted,
+    offset,
+    association,
+    enforcedYards,
+    keepsDown,
+    cancelledIds,
+    returnCancelled,
+  };
+}
 
-  if (!action.length || offset || (action.some(event => !event.isRecorded) && !returnCancelled)) {
-    // The Down is replayed from the previous spot: before the snap, or with the action cancelled (14-1-2, 14-4).
-    if (!accepted && !offset) throw new RangeError('Cancelled action Events require an accepted or offsetting foul');
-    if (action.some(event => event.isRecorded))
-      throw new RangeError('A foul that replays the Down cancels every action Event');
-    if (accepted?.eventDetails === 'tackOn')
-      throw new RangeError('A replayed Down is enforced from the previous spot or the spot of the foul');
-    if (accepted?.eventDetails === 'kickEndOrFoulSpot')
-      throw new RangeError('kickEndOrFoulSpot requires the Punt to stand (NFLRB 9-5-1-Item 4)');
-    const freeKick = kind === 'kickoff' || kind === 'onsideKick';
-    if (accepted?.eventDetails === 'spotFoul' && freeKick)
-      throw new RangeError('A replayed free kick is enforced from the previous spot (NFLRB 14-5-2-Item 1)');
-    if (!action.length && elapsedClockSeconds !== 0)
-      throw new RangeError('A foul before the snap takes no Game Clock time');
-    if (conversion && elapsedClockSeconds !== 0)
-      throw new RangeError('An extra point or two-point conversion is untimed (NFLRB 4-3-2(h))');
-    if (action.length && (kind === 'extraPoint' || kind === 'twoPointConversion'))
-      interpretTry({ events: action, tryType: kind, possessionTeamId: start, opposingTeamId: other(start) });
-    else if (action.length) {
-      const entry = kind === 'rush' || kind === 'pass' ? 'snap' : kind;
-      if (
-        entry === 'interception' ||
-        entry === 'fumble' ||
-        entry === 'penalty' ||
-        entry === 'extraPoint' ||
-        entry === 'twoPointConversion'
-      )
-        throw new RangeError(`Unsupported Rulebook starting Play Type: ${kind}`);
-      interpretAction({ events: action, entry, possessionTeamId: start, opposingTeamId: other(start) });
-    }
-    if (accepted && accepted.possessionTeamId !== start)
-      throw new RangeError('penaltyAccepted has incorrect pre-Event possession');
-    const before = initialState.clockSecondsRemaining;
-    if (!Number.isInteger(elapsedClockSeconds) || elapsedClockSeconds < 0 || elapsedClockSeconds > before)
-      throw new RangeError('Invalid Clock or Duration for a penalty');
-    const remaining = before - elapsedClockSeconds;
-    const foulByOffense = association ? association.foulingTeamId === start : false;
-    // 4-8-2: the last down of a half is extended after offsetting fouls or an accepted defensive foul.
-    if (remaining === 0 && initialState.down !== null && (offset || !foulByOffense))
-      throw new RangeError('An untimed down to extend the Period (NFLRB 4-8-2) is not supported yet');
-    const clockAfter: 'expired' | 'stopped' = remaining === 0 ? 'expired' : 'stopped';
-    const yards = enforcedYards({ possessionTeamId: start, yardsToGoal: initialState.yardsToGoal });
-    const play = parsePlay({
-      ...initialState,
-      playId,
-      ...(freeKick
-        ? { driveNumber: null, playOrder: null }
-        : conversion
-          ? tryDrivePlay(driveContextOf(input), start)
-          : nextDrivePlay(driveContextOf(input), start)),
-      possessionTeamId: start,
-      playType: 'penalty',
-      ...foulerSummary(offset ? flags : association ? [association.flag] : [], start),
-      yardGain: yards,
-      playDurationSeconds: elapsedClockSeconds,
-      clockRunStopAfterPlay: clockAfter,
-    });
-    const after = { ...stateValues(initialState), clockSecondsRemaining: remaining, clockRunStopStatus: clockAfter };
-    if (conversion) {
-      // 11-3-3: the attempt is replayed. Team A may enforce from the spot it attempted from or from the other
-      // option's spot; each setup applies the recorded yards to its own spot.
-      const nextPlaySetups = conversionSetups(after, start, kind, initialState.yardsToGoal, yards);
-      return {
-        plays: [play],
-        events: renumber(events, playId),
-        resultingState: nextPlaySetups.get(kind) ?? [...nextPlaySetups.values()][0] ?? after,
-        ...offering(nextPlaySetups),
-      };
-    }
-    if (freeKick) {
-      // 6-1-3: the free kick is replayed from the enforced kick spot, kept in each kick's own view.
-      // Yards favor the free kick's Possession Team: the receivers on a Kickoff, the kickers on an Onside Kick.
-      const receiverYardsToGoal =
-        kind === 'onsideKick' ? 100 - (initialState.yardsToGoal - yards) : initialState.yardsToGoal - yards;
-      if (receiverYardsToGoal < 1 || receiverYardsToGoal >= 100)
-        throw new RangeError('Enforcement crosses a goal line');
-      const kicker = kind === 'onsideKick' ? start : other(start);
-      const nextPlaySetups = freeKickSetups({ ...after, clockRunStopStatus: 'stopped' }, kicker, receiverYardsToGoal);
-      return {
-        plays: [play],
-        events: renumber(events, playId),
-        resultingState: nextPlaySetups.get(kind === 'onsideKick' ? 'onsideKick' : 'kickoff') ?? after,
-        ...offering(nextPlaySetups),
-      };
-    }
-    const down = offset
-      ? {}
-      : downAfterEnforcement(initialState, { yards, possessionChanged: false, foulByOffense, keepsDown });
+/** One Penalty Play holding the whole history; the Down, extra point, two-point conversion or free kick is replayed. */
+function replayDown({
+  input,
+  kind,
+  start,
+  other,
+  playId,
+  events,
+  action,
+  flags,
+  accepted,
+  offset,
+  association,
+  enforcedYards,
+  keepsDown,
+}: ReturnType<typeof readPenalties>): RulebookResult {
+  const { initialState, elapsedClockSeconds } = input;
+  const conversion = kind === 'extraPoint' || kind === 'twoPointConversion';
+  if (!accepted && !offset) throw new RangeError('Cancelled action Events require an accepted or offsetting foul');
+  if (action.some(event => event.isRecorded))
+    throw new RangeError('A foul that replays the Down cancels every action Event');
+  if (accepted?.eventDetails === 'tackOn')
+    throw new RangeError('A replayed Down is enforced from the previous spot or the spot of the foul');
+  if (accepted?.eventDetails === 'kickEndOrFoulSpot')
+    throw new RangeError('kickEndOrFoulSpot requires the Punt to stand (NFLRB 9-5-1-Item 4)');
+  const freeKick = kind === 'kickoff' || kind === 'onsideKick';
+  if (accepted?.eventDetails === 'spotFoul' && freeKick)
+    throw new RangeError('A replayed free kick is enforced from the previous spot (NFLRB 14-5-2-Item 1)');
+  if (!action.length && elapsedClockSeconds !== 0)
+    throw new RangeError('A foul before the snap takes no Game Clock time');
+  if (conversion && elapsedClockSeconds !== 0)
+    throw new RangeError('An extra point or two-point conversion is untimed (NFLRB 4-3-2(h))');
+  if (action.length && (kind === 'extraPoint' || kind === 'twoPointConversion'))
+    interpretTry({ events: action, tryType: kind, possessionTeamId: start, opposingTeamId: other(start) });
+  else if (action.length) {
+    const entry = kind === 'rush' || kind === 'pass' ? 'snap' : kind;
+    if (
+      entry === 'interception' ||
+      entry === 'fumble' ||
+      entry === 'penalty' ||
+      entry === 'extraPoint' ||
+      entry === 'twoPointConversion'
+    )
+      throw new RangeError(`Unsupported Rulebook starting Play Type: ${kind}`);
+    interpretAction({ events: action, entry, possessionTeamId: start, opposingTeamId: other(start) });
+  }
+  if (accepted && accepted.possessionTeamId !== start)
+    throw new RangeError('penaltyAccepted has incorrect pre-Event possession');
+  const before = initialState.clockSecondsRemaining;
+  if (!Number.isInteger(elapsedClockSeconds) || elapsedClockSeconds < 0 || elapsedClockSeconds > before)
+    throw new RangeError('Invalid Clock or Duration for a penalty');
+  const remaining = before - elapsedClockSeconds;
+  const foulByOffense = association ? association.foulingTeamId === start : false;
+  // 4-8-2: the last down of a half is extended after offsetting fouls or an accepted defensive foul.
+  if (remaining === 0 && initialState.down !== null && (offset || !foulByOffense))
+    throw new RangeError('An untimed down to extend the Period (NFLRB 4-8-2) is not supported yet');
+  const clockAfter: 'expired' | 'stopped' = remaining === 0 ? 'expired' : 'stopped';
+  const yards = enforcedYards({ possessionTeamId: start, yardsToGoal: initialState.yardsToGoal });
+  const play = parsePlay({
+    ...initialState,
+    playId,
+    ...(freeKick
+      ? { driveNumber: null, playOrder: null }
+      : conversion
+        ? tryDrivePlay(driveContextOf(input), start)
+        : nextDrivePlay(driveContextOf(input), start)),
+    possessionTeamId: start,
+    playType: 'penalty',
+    ...foulerSummary(offset ? flags : association ? [association.flag] : [], start),
+    yardGain: yards,
+    playDurationSeconds: elapsedClockSeconds,
+    clockRunStopAfterPlay: clockAfter,
+  });
+  const after = { ...stateValues(initialState), clockSecondsRemaining: remaining, clockRunStopStatus: clockAfter };
+  if (conversion) {
+    // 11-3-3: the attempt is replayed. Team A may enforce from the spot it attempted from or from the other
+    // option's spot; each setup applies the recorded yards to its own spot.
+    const nextPlaySetups = conversionSetups(after, start, kind, initialState.yardsToGoal, yards);
     return {
       plays: [play],
       events: renumber(events, playId),
-      resultingState: { ...after, ...down },
-      allowedPlayTypes: scrimmagePlayTypes(),
+      resultingState: nextPlaySetups.get(kind) ?? [...nextPlaySetups.values()][0] ?? after,
+      ...offering(nextPlaySetups),
     };
   }
+  if (freeKick) {
+    // 6-1-3: the free kick is replayed from the enforced kick spot, kept in each kick's own view.
+    // Yards favor the free kick's Possession Team: the receivers on a Kickoff, the kickers on an Onside Kick.
+    const receiverYardsToGoal =
+      kind === 'onsideKick' ? 100 - (initialState.yardsToGoal - yards) : initialState.yardsToGoal - yards;
+    if (receiverYardsToGoal < 1 || receiverYardsToGoal >= 100) throw new RangeError('Enforcement crosses a goal line');
+    const kicker = kind === 'onsideKick' ? start : other(start);
+    const nextPlaySetups = freeKickSetups({ ...after, clockRunStopStatus: 'stopped' }, kicker, receiverYardsToGoal);
+    return {
+      plays: [play],
+      events: renumber(events, playId),
+      resultingState: nextPlaySetups.get(kind === 'onsideKick' ? 'onsideKick' : 'kickoff') ?? after,
+      ...offering(nextPlaySetups),
+    };
+  }
+  const down = offset
+    ? {}
+    : downAfterEnforcement(initialState, { yards, possessionChanged: false, foulByOffense, keepsDown });
+  return {
+    plays: [play],
+    events: renumber(events, playId),
+    resultingState: { ...after, ...down },
+    allowedPlayTypes: scrimmagePlayTypes(),
+  };
+}
 
-  // The action stands. A declined foul stays in its Play; a tack-on acceptance becomes its own Penalty Play.
+/** The action stands. A declined foul stays in its Play; a tack-on acceptance becomes its own Penalty Play. */
+function standThenEnforce({
+  input,
+  kind,
+  start,
+  other,
+  playId,
+  events,
+  action,
+  accepted,
+  association,
+  enforcedYards,
+  keepsDown,
+  cancelledIds,
+}: ReturnType<typeof readPenalties>): RulebookResult {
+  const { initialState } = input;
   const lastAction = action.at(-1);
   const separate = accepted
     ? events.filter(
