@@ -9,6 +9,7 @@ import {
   interpretAction,
   interpretTry,
   kickEndOrFoulSpotYardsToGoal,
+  penaltyEventNames,
   splitBoundaryEvents,
   spotFoulYardsToGoal,
 } from './event-interpretation.ts';
@@ -59,8 +60,6 @@ export interface PlayOutcome {
   touchdownTeamId: TeamId | null;
 }
 
-const penaltyNames = new Set(['flag', 'penaltyAccepted', 'penaltyDeclined', 'penaltiesOffset']);
-
 /** Validate one action and its optional following enforcement as one supported foul group. */
 export function checkPenaltyGroups({
   plays,
@@ -95,7 +94,7 @@ export function checkPenaltyGroups({
     if (attached) consumed.add(next);
     const group = [...own, ...following];
     const flags = group.filter(e => e.eventName === 'flag');
-    const outcomes = group.filter(e => penaltyNames.has(e.eventName) && e.eventName !== 'flag');
+    const outcomes = group.filter(e => penaltyEventNames.has(e.eventName) && e.eventName !== 'flag');
     checkPenaltyOutcomes(
       flags.length,
       outcomes.map(e => e.eventName),
@@ -111,7 +110,7 @@ export function checkPenaltyGroups({
     }
     checkFlagLocations({ flags, accepted: accepts });
     for (const e of group) {
-      if (penaltyNames.has(e.eventName) && !e.isRecorded)
+      if (penaltyEventNames.has(e.eventName) && !e.isRecorded)
         throw new RangeError('Flags and penalty outcomes must be recorded');
       if (!e.isRecorded && !accepts.length && !own.some(item => item.eventName === 'penaltiesOffset'))
         throw new RangeError('Cancelled Event requires accepted or offsetting penalty');
@@ -154,7 +153,7 @@ export function checkPlayType({
   }
   const { boundary } = split;
   events = split.play;
-  const actions = events.filter(e => !penaltyNames.has(e.eventName));
+  const actions = events.filter(e => !penaltyEventNames.has(e.eventName));
   const other = (team: TeamId) => (team === game.homeTeamId ? game.awayTeamId : game.homeTeamId);
   const hasFollowingFumble = followingPlay?.playType === 'fumble' && followingEvents[0]?.eventName === 'fumble';
   const returnMovement = (name: string | undefined) =>
@@ -258,7 +257,7 @@ export function checkPlayType({
       situation.initialYardsToGoal -
       (possession === play.possessionTeamId ? situation.endingYardsToGoal : 100 - situation.endingYardsToGoal);
   }
-  const finalOutcome = [...events].reverse().find(e => penaltyNames.has(e.eventName) && e.eventName !== 'flag');
+  const finalOutcome = [...events].reverse().find(e => penaltyEventNames.has(e.eventName) && e.eventName !== 'flag');
   if (finalOutcome && finalOutcome !== events.at(-1)) fail('Final penalty outcome must end its containing Play');
   const accepted = events.find(e => e.eventName === 'penaltyAccepted');
   const offset = events.some(e => e.eventName === 'penaltiesOffset');
@@ -370,7 +369,7 @@ export function isContinuationFumble({
   const first = [...events].sort((a, b) => a.eventOrder - b.eventOrder)[0];
   const last = [...previousEvents]
     .sort((a, b) => b.eventOrder - a.eventOrder)
-    .find(e => !penaltyNames.has(e.eventName));
+    .find(e => !penaltyEventNames.has(e.eventName));
   return (
     play.playType === 'fumble' &&
     play.driveNumber === null &&

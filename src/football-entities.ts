@@ -411,6 +411,18 @@ export interface PlayTiming<State extends PlayContext['initialState']> {
   readonly endClock: number;
 }
 
+/** Each Play's Events in their given order, grouped once. */
+function eventLookup(events: readonly Event[]) {
+  const groups = new Map<string, Event[]>();
+  for (const event of events) {
+    const id = `${event.gameId}:${event.playId}`;
+    const group = groups.get(id);
+    if (group) group.push(event);
+    else groups.set(id, [event]);
+  }
+  return (gameId: GameId, playId: number): readonly Event[] => groups.get(`${gameId}:${playId}`) ?? [];
+}
+
 export function checkPlays<State extends PlayContext['initialState']>({
   plays,
   contexts,
@@ -421,6 +433,7 @@ export function checkPlays<State extends PlayContext['initialState']>({
   events?: readonly Event[];
 }): readonly PlayTiming<State>[] {
   const key = (gameId: GameId, playId: number) => `${gameId}:${playId}`;
+  const eventsOf = eventLookup(events);
   const byPlay = new Map<string, PlayContext & { initialState: State }>();
   for (const context of contexts) {
     const state = context.initialState;
@@ -439,9 +452,9 @@ export function checkPlays<State extends PlayContext['initialState']>({
     const prior = previous.get(play.gameId);
     const continuation = isContinuationFumble({
       play,
-      events: events.filter(e => e.gameId === play.gameId && e.playId === play.playId),
+      events: eventsOf(play.gameId, play.playId),
       previousPlay: prior?.play,
-      previousEvents: events.filter(e => e.gameId === play.gameId && e.playId === play.playId - 1),
+      previousEvents: eventsOf(play.gameId, play.playId - 1),
     });
     const copied =
       continuation &&
@@ -464,12 +477,8 @@ export function checkPlays<State extends PlayContext['initialState']>({
       prior !== undefined &&
       (prior.play.playType === 'extraPoint' ||
         prior.play.playType === 'twoPointConversion' ||
-        events.some(
-          e =>
-            e.gameId === play.gameId &&
-            e.playId === prior.play.playId &&
-            e.isRecorded &&
-            (e.eventName === 'fieldGoalGood' || e.eventName === 'safety'),
+        eventsOf(play.gameId, prior.play.playId).some(
+          e => e.isRecorded && (e.eventName === 'fieldGoalGood' || e.eventName === 'safety'),
         ));
     if (
       !isInteger(startClock, conversion ? 0 : 1) ||
@@ -653,6 +662,7 @@ export function checkGameStates({
   finalSituation,
   events = [],
 }: GameStateRecords): void {
+  const eventsOf = eventLookup(events);
   const byPlay = new Map<number, Play>();
   for (const play of plays) {
     if (!sameGame(play, game)) throw new RangeError('Play belongs to another Game');
@@ -690,9 +700,9 @@ export function checkGameStates({
     const previousState = states.find(s => s.playId === play.playId - 1 && s.gameId === play.gameId);
     const continuation = isContinuationFumble({
       play,
-      events: events.filter(e => e.gameId === play.gameId && e.playId === play.playId),
+      events: eventsOf(play.gameId, play.playId),
       previousPlay,
-      previousEvents: events.filter(e => e.gameId === play.gameId && e.playId === play.playId - 1),
+      previousEvents: eventsOf(play.gameId, play.playId - 1),
     });
     const copiedFields: readonly (keyof GameState)[] = [
       'homeTeamId',

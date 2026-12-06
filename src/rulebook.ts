@@ -498,20 +498,9 @@ function adjudicateScrimmage(input: ScrimmageInput): RulebookResult {
   };
 
   if (action.score?.kind === 'touchdown') {
-    const scorer = action.score.teamId;
-    if (facing(scorer, stopYardsToGoal) > 0)
+    if (facing(action.score.teamId, stopYardsToGoal) > 0)
       throw new RangeError('Touchdown movement must reach the opposing goal line');
-    const scored = { ...scoreScrimmage(endState, scorer, 6), possessionTeamId: scorer };
-    const nextPlaySetups = new Map<Play['playType'], GameStateValues>([
-      ['extraPoint', { ...scored, yardsToGoal: 15 }],
-      ['twoPointConversion', { ...scored, yardsToGoal: 2 }],
-    ]);
-    return {
-      ...result,
-      resultingState: { ...scored, yardsToGoal: 0 },
-      allowedPlayTypes: new Set(nextPlaySetups.keys()),
-      nextPlaySetups,
-    };
+    return { ...result, ...touchdownResult(endState, action.score.teamId) };
   }
 
   if (action.score?.kind === 'safety') {
@@ -531,31 +520,25 @@ function adjudicateScrimmage(input: ScrimmageInput): RulebookResult {
         },
       ],
     ]);
-    return { ...result, resultingState: scored, allowedPlayTypes: new Set(nextPlaySetups.keys()), nextPlaySetups };
+    return { ...result, resultingState: scored, ...offering(nextPlaySetups) };
   }
 
   const nextScrimmage = scrimmagePlayTypes();
   if (action.ending === 'touchback')
     return {
       ...result,
-      resultingState: { ...endState, possessionTeamId: finalTeam, down: 1, yardsToDown: 10, yardsToGoal: 80 },
+      resultingState: awardSeries(endState, finalTeam, 80),
       allowedPlayTypes: nextScrimmage,
     };
   const spot = facing(finalTeam, stopYardsToGoal);
   if (spot < 1 || spot >= 100) throw new RangeError('Scrimmage movement crosses a goal line');
   // A change of possession gives whoever holds the ball at the end of the down a new series (NFLRB 7-3-1(c), 7-3-2(b)).
   if (action.possessionChanges > 0 || turnoverOnDowns) {
-    const team = turnoverOnDowns ? opponent : finalTeam;
-    const awarded = turnoverOnDowns ? 100 - spot : spot;
     return {
       ...result,
-      resultingState: {
-        ...endState,
-        possessionTeamId: team,
-        down: 1,
-        yardsToDown: Math.min(10, awarded),
-        yardsToGoal: awarded,
-      },
+      resultingState: turnoverOnDowns
+        ? awardSeries(endState, opponent, 100 - spot)
+        : awardSeries(endState, finalTeam, spot),
       allowedPlayTypes: nextScrimmage,
     };
   }
@@ -569,6 +552,30 @@ function adjudicateScrimmage(input: ScrimmageInput): RulebookResult {
     },
     allowedPlayTypes: nextScrimmage,
   };
+}
+
+/** Offers exactly the Play Types the next-Play setups provide. */
+function offering(nextPlaySetups: ReadonlyMap<Play['playType'], GameStateValues>) {
+  return { allowedPlayTypes: new Set(nextPlaySetups.keys()), nextPlaySetups };
+}
+
+/** NFLRB 11-3-1: the scorer tries from the 15 for a kick or the 2 for a run or pass. */
+function touchdownResult(endState: GameStateValues, scorer: TeamId) {
+  const scored = { ...scoreScrimmage(endState, scorer, 6), possessionTeamId: scorer };
+  return {
+    resultingState: { ...scored, yardsToGoal: 0 },
+    ...offering(
+      new Map<Play['playType'], GameStateValues>([
+        ['extraPoint', { ...scored, yardsToGoal: 15 }],
+        ['twoPointConversion', { ...scored, yardsToGoal: 2 }],
+      ]),
+    ),
+  };
+}
+
+/** First and 10, or first and goal inside the 10, for the Team awarded the ball. */
+function awardSeries(state: GameStateValues, team: TeamId, yardsToGoal: number): GameStateValues {
+  return { ...state, possessionTeamId: team, down: 1, yardsToDown: Math.min(10, yardsToGoal), yardsToGoal };
 }
 
 function scoreScrimmage(state: GameStateValues, scoringTeam: TeamId, points: 2 | 6): GameStateValues {
@@ -633,8 +640,7 @@ function adjudicateTry(input: TryInput): RulebookResult {
     plays: [play],
     events,
     resultingState,
-    allowedPlayTypes: new Set(nextPlaySetups.keys()),
-    nextPlaySetups,
+    ...offering(nextPlaySetups),
   };
 }
 
@@ -785,39 +791,20 @@ function settleKick(
 ): Pick<RulebookResult, 'resultingState' | 'allowedPlayTypes' | 'nextPlaySetups'> {
   const { kind, start, opponent, yardsToGoal, spotYardsToGoal, facing, endState } = context;
   if (action.score?.kind === 'touchdown') {
-    const scorer = action.score.teamId;
-    if (facing(scorer, spotYardsToGoal) > 0)
+    if (facing(action.score.teamId, spotYardsToGoal) > 0)
       throw new RangeError('Touchdown movement must reach the opposing goal line');
-    const scored = { ...scoreScrimmage(endState, scorer, 6), possessionTeamId: scorer };
-    const nextPlaySetups = new Map<Play['playType'], GameStateValues>([
-      ['extraPoint', { ...scored, yardsToGoal: 15 }],
-      ['twoPointConversion', { ...scored, yardsToGoal: 2 }],
-    ]);
-    return {
-      resultingState: { ...scored, yardsToGoal: 0 },
-      allowedPlayTypes: new Set(nextPlaySetups.keys()),
-      nextPlaySetups,
-    };
+    return touchdownResult(endState, action.score.teamId);
   }
   if (action.score?.kind === 'fieldGoal') {
     // 11-4-6: the Team scored upon receives the next free kick.
     const scored = { ...addPoints(endState, start, 3), down: null, yardsToDown: null };
     const nextPlaySetups = freeKickSetups(scored, start);
-    return { resultingState: scored, allowedPlayTypes: new Set(nextPlaySetups.keys()), nextPlaySetups };
+    return { resultingState: scored, ...offering(nextPlaySetups) };
   }
   const award = (team: TeamId, awardedYardsToGoal: number) => {
     if (!Number.isInteger(awardedYardsToGoal) || awardedYardsToGoal < 1 || awardedYardsToGoal >= 100)
       throw new RangeError('Kick movement crosses a goal line');
-    return {
-      resultingState: {
-        ...endState,
-        possessionTeamId: team,
-        down: 1 as const,
-        yardsToDown: Math.min(10, awardedYardsToGoal),
-        yardsToGoal: awardedYardsToGoal,
-      },
-      allowedPlayTypes: scrimmagePlayTypes(),
-    };
+    return { resultingState: awardSeries(endState, team, awardedYardsToGoal), allowedPlayTypes: scrimmagePlayTypes() };
   };
   switch (action.ending) {
     case 'touchback':
@@ -1048,8 +1035,7 @@ function adjudicatePenalties(input: RulebookInput): RulebookResult {
         plays: [play],
         events: renumber(events, playId),
         resultingState: nextPlaySetups.get(kind) ?? [...nextPlaySetups.values()][0] ?? after,
-        allowedPlayTypes: new Set(nextPlaySetups.keys()),
-        nextPlaySetups,
+        ...offering(nextPlaySetups),
       };
     }
     if (freeKick) {
@@ -1065,8 +1051,7 @@ function adjudicatePenalties(input: RulebookInput): RulebookResult {
         plays: [play],
         events: renumber(events, playId),
         resultingState: nextPlaySetups.get(kind === 'onsideKick' ? 'onsideKick' : 'kickoff') ?? after,
-        allowedPlayTypes: new Set(nextPlaySetups.keys()),
-        nextPlaySetups,
+        ...offering(nextPlaySetups),
       };
     }
     const down = offset
@@ -1278,8 +1263,7 @@ function enforceAfterScore({
     plays: [...raw.plays, enforcement],
     events: [...result.events, ...renumber(separate, enforcementId)],
     resultingState: state,
-    allowedPlayTypes: new Set(nextPlaySetups.keys()),
-    nextPlaySetups,
+    ...offering(nextPlaySetups),
   };
 }
 
