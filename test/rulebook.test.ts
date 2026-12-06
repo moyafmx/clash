@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseEventRow } from '../src/rows.ts';
-import { adjudicatePlay } from '../src/rulebook.ts';
+import { checkEvents, parseEvent } from '../src/football-entities.ts';
+import { parseEventRow, parsePlayRow } from '../src/rows.ts';
+import { adjudicatePlay, createRulebook } from '../src/rulebook.ts';
 import { buildKickoffTouchbackFixture } from './support/game-fixtures.ts';
 import { withStoredGame } from './support/stored-game.ts';
 
@@ -15,12 +16,10 @@ const input = {
   elapsedClockSeconds: 0,
 } satisfies Omit<Parameters<typeof adjudicatePlay>[0], 'events'>;
 
-for (const [eventDetails, yardsToGoal] of [
-  [null, 65],
-  ['landingZone', 80],
-] as const) {
-  test(`Rulebook adjudicates opening Kickoff touchback with first touch ${eventDetails}`, async () => {
-    const firstTouch = {
+function touchbackEvents(eventDetails: 'landingZone' | null, kickTravel = kickoff.eventYards) {
+  return [
+    { ...kickoff, eventYards: kickTravel },
+    {
       ...kickoff,
       eventId: 21,
       eventOrder: 2,
@@ -30,9 +29,19 @@ for (const [eventDetails, yardsToGoal] of [
       relatedPlayerId: null,
       relatedPlayerTeamId: null,
       isPlayStart: false,
-    };
-    const events = [kickoff, firstTouch, { ...touchback, eventOrder: 3 }];
-    const result = adjudicatePlay({ ...input, events });
+    },
+    { ...touchback, eventOrder: 3 },
+  ];
+}
+
+for (const [eventDetails, yardsToGoal] of [
+  [null, 65],
+  ['landingZone', 80],
+] as const) {
+  test(`Rulebook adjudicates opening Kickoff touchback with first touch ${eventDetails}`, async () => {
+    const events = touchbackEvents(eventDetails);
+    const rulebook = createRulebook({ game: fixture.game, toss: () => 'home' });
+    const result = rulebook.adjudicatePlay({ ...input, initialState: rulebook.openingSetup.initialState, events });
     assert.deepEqual(result.plays, fixture.plays);
     assert.deepEqual(
       result.events.map(event => event.playId),
@@ -59,21 +68,7 @@ test('Rulebook deducts recorded Clock time for landing-zone contact before a tou
   const result = adjudicatePlay({
     ...input,
     elapsedClockSeconds: 2,
-    events: [
-      kickoff,
-      {
-        ...kickoff,
-        eventId: 21,
-        eventOrder: 2,
-        eventName: 'kickFirstTouch',
-        eventDetails: 'landingZone',
-        eventYards: null,
-        relatedPlayerId: null,
-        relatedPlayerTeamId: null,
-        isPlayStart: false,
-      },
-      { ...touchback, eventOrder: 3 },
-    ],
+    events: touchbackEvents('landingZone'),
   });
   assert.equal(result.plays[0]?.playDurationSeconds, 2);
   assert.equal(result.resultingState.clockSecondsRemaining, 898);
@@ -82,4 +77,91 @@ test('Rulebook deducts recorded Clock time for landing-zone contact before a tou
 
 test('Rulebook rejects a Kickoff missing explicit first-touch information', () => {
   assert.throws(() => adjudicatePlay({ ...input, events: fixture.events }), /kickFirstTouch/);
+});
+
+test('the Rulebook tosses once and sets up the first Kickoff for the selected Team', () => {
+  let tosses = 0;
+  const rulebook = createRulebook({
+    game: fixture.game,
+    toss: () => {
+      tosses++;
+      return 'away';
+    },
+  });
+  assert.equal(rulebook.openingSetup.initialState.possessionTeamId, fixture.game.awayTeamId);
+  assert.equal(rulebook.openingSetup.initialState.clockSecondsRemaining, 900);
+  assert.equal(rulebook.openingSetup.initialState.clockRunStopStatus, 'stopped');
+  assert.equal(rulebook.openingSetup.initialState.yardsToGoal, 35);
+  assert.equal(rulebook.openingSetup.initialState.homeTimeouts, 3);
+  assert.equal(rulebook.openingSetup.initialState.awayTimeouts, 3);
+  assert.equal(rulebook.openingSetup.initialState.down, null);
+  assert.equal(rulebook.openingSetup.lastUsedPlayId, 0);
+  assert.deepEqual(rulebook.openingSetup.allowedPlayTypes, new Set(['kickoff']));
+  assert.equal(tosses, 1);
+});
+
+test('reloading a Game restores the opening receiver from a historical Kickoff record', async () => {
+  await withStoredGame(fixture, async db => {
+    const [row] = (await db.runAndReadAll('SELECT * FROM fact_plays WHERE play_id = 1')).getRowObjectsJson();
+    const rulebook = createRulebook({
+      game: fixture.game,
+      openingKickoff: parsePlayRow(row),
+      toss: () => {
+        throw new Error('A recorded Kickoff already establishes the receiver');
+      },
+    });
+    assert.equal(rulebook.openingSetup.initialState.possessionTeamId, fixture.game.homeTeamId);
+  });
+});
+
+for (const { origin, detail, elapsed, award } of [
+  { origin: 35, detail: null, elapsed: 0, award: 35 },
+  { origin: 35, detail: 'landingZone', elapsed: 2, award: 20 },
+  { origin: 50, detail: null, elapsed: 0, award: 20 },
+  { origin: 50, detail: 'landingZone', elapsed: 2, award: 20 },
+  { origin: 20, detail: null, elapsed: 0, award: 35 },
+  { origin: 20, detail: 'landingZone', elapsed: 2, award: 20 },
+] as const) {
+  test(`Rulebook adjudicates a later Kickoff from the ${origin} with first touch ${detail}`, () => {
+    const rulebook = createRulebook({ game: fixture.game, openingKickoff: fixture.plays[0] });
+    const result = rulebook.adjudicatePlay({
+      ...input,
+      initialState: { ...initialState, period: 'Q3', clockSecondsRemaining: 612, yardsToGoal: origin },
+      lastUsedPlayId: 61,
+      elapsedClockSeconds: elapsed,
+      events: touchbackEvents(detail, origin - 100),
+    });
+
+    assert.deepEqual(
+      result.plays.map(play => [play.playId, play.playDurationSeconds]),
+      [[62, elapsed]],
+    );
+    assert.deepEqual(
+      result.events.map(event => event.playId),
+      [62, 62, 62],
+    );
+    assert.equal(result.resultingState.possessionTeamId, fixture.game.homeTeamId);
+    assert.equal(result.resultingState.yardsToGoal, 100 - award);
+    assert.equal(result.resultingState.down, 1);
+    assert.equal(result.resultingState.yardsToDown, 10);
+    assert.equal(result.resultingState.clockSecondsRemaining, 612 - elapsed);
+    assert.equal(result.resultingState.clockRunStopStatus, 'stopped');
+    assert.deepEqual(result.allowedPlayTypes, new Set(['rush', 'pass', 'punt', 'fieldGoal']));
+  });
+}
+
+test('new and stored Kickoffs reject a touchback that carries Event Yards for the same reason', () => {
+  const malformed = touchbackEvents(null).map(event =>
+    parseEvent({
+      ...event,
+      gameId: initialState.gameId,
+      leagueId: initialState.leagueId,
+      seasonId: initialState.seasonId,
+      playId: 1,
+      eventYards: event.eventName === 'touchback' ? 1 : event.eventYards,
+    }),
+  );
+  const fault = /Touchback must name the kicker and have null Event Yards/;
+  assert.throws(() => adjudicatePlay({ ...input, events: malformed }), fault);
+  assert.throws(() => checkEvents({ ...fixture, games: [fixture.game], events: malformed }), fault);
 });

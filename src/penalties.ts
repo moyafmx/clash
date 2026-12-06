@@ -29,12 +29,13 @@ export const foulNames = Object.freeze({
 } satisfies Record<string, 'player' | 'offense' | 'defense'>);
 
 export type FoulName = keyof typeof foulNames;
-export type EnforcementSpot = 'scrimmage' | 'spotFoul' | 'tackOn';
+/** `kickEndOrFoulSpot`: a receiving-team foul during a Punt, enforced from the end of the kick or the foul spot (9-5-1). */
+export type EnforcementSpot = 'scrimmage' | 'spotFoul' | 'tackOn' | 'kickEndOrFoulSpot';
 export type EventDetails = FoulName | EnforcementSpot;
 
 export function isFoulName(value: unknown): value is FoulName {
   return typeof value === 'string' && Object.hasOwn(foulNames, value);
 }
 export function isEnforcementSpot(value: unknown): value is EnforcementSpot {
-  return value === 'scrimmage' || value === 'spotFoul' || value === 'tackOn';
+  return value === 'scrimmage' || value === 'spotFoul' || value === 'tackOn' || value === 'kickEndOrFoulSpot';
 }

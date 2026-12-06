@@ -13,6 +13,7 @@ import { checkGameRecords } from '../../src/game-records.ts';
 import { checkPlayType } from '../../src/play-types.ts';
 import { parseEventRow, parseGameRow, parseGameStateRow, parsePlayerRow, parsePlayRow } from '../../src/rows.ts';
 import { TRANSLATED_GAMES } from '../translated-games.ts';
+import { correctLegacy } from './legacy-corrections.ts';
 import { type LegacyRow, translateGame } from './translate-game.ts';
 
 const BASE = 'local-only/legacy-translation';
@@ -67,7 +68,10 @@ for (const week of weeks) {
     .sort()) {
     const tag = `w${week} ${f.slice(0, 3)}`;
     try {
-      const res = translateGame(f.slice(0, 3), JSON.parse(readFileSync(join(source, f), 'utf8')), players, games, week);
+      const legacy = JSON.parse(readFileSync(join(source, f), 'utf8'));
+      for (const c of correctLegacy(f.slice(0, 3), legacy))
+        tally(summary.losses, 'legacy correction', 1, `${tag}: ${c}`);
+      const res = translateGame(f.slice(0, 3), legacy, players, games, week);
       const gameTeams = [res.game.home_team_id, res.game.away_team_id];
       const gamePlayers = players.filter(p => gameTeams.includes(p.team_id));
       // Validation only: a specialist who filled the other kicking role gets a second roster entry in that role.

@@ -1,4 +1,27 @@
-import { type Event, type GameState, type Play, parseEvent, parsePlay } from './football-entities.ts';
+import {
+  type ActionInterpretation,
+  associateAcceptedFlag,
+  type BoundaryEventName,
+  checkFlagLocations,
+  checkPenaltyOutcomes,
+  interpretAction,
+  interpretTry,
+  keepsDownForDefense,
+  kickEndOrFoulSpotYardsToGoal,
+  locatesFoul,
+  penaltyEventNames,
+  spotFoulYardsToGoal,
+} from './event-interpretation.ts';
+import {
+  type Event,
+  type Game,
+  type GameState,
+  type Play,
+  type PlayerId,
+  parseEvent,
+  parsePlay,
+  type TeamId,
+} from './football-entities.ts';
 
 type GameStateValues = Omit<GameState, 'playId' | 'gameStateSequence'>;
 type ActionEvent = Omit<Event, 'gameId' | 'leagueId' | 'seasonId' | 'playId' | 'eventId' | 'eventName'> & {
@@ -6,127 +29,1297 @@ type ActionEvent = Omit<Event, 'gameId' | 'leagueId' | 'seasonId' | 'playId' | '
   eventName: string;
 };
 
-export interface RulebookInput {
+interface DriveContext {
+  lastDriveNumber: number;
+  active?: { possessionTeamId: TeamId; lastPlayOrder: number };
+}
+
+interface RulebookAction {
   initialState: GameStateValues;
   events: readonly ActionEvent[];
   elapsedClockSeconds: number;
-  startingPlayType: Play['playType'];
   lastUsedPlayId: number;
+  /** Only when both flags fit the recorded enforcement: the accepted flag's index in the ordered Events. */
+  acceptedFlagIndex?: number;
 }
+
+type ScrimmageInput = RulebookAction & {
+  startingPlayType: 'rush' | 'pass';
+  driveContext: DriveContext;
+};
+
+type TryInput = RulebookAction & {
+  startingPlayType: 'extraPoint' | 'twoPointConversion';
+  driveContext: DriveContext;
+};
+
+type ScrimmageKickInput = RulebookAction & {
+  startingPlayType: 'punt' | 'fieldGoal';
+  driveContext: DriveContext;
+};
+
+type FreeKickInput = RulebookAction & { startingPlayType: 'kickoff' | 'onsideKick' };
+
+export type RulebookInput =
+  | ScrimmageInput
+  | TryInput
+  | ScrimmageKickInput
+  | FreeKickInput
+  | (RulebookAction & { startingPlayType: 'interception' | 'fumble' | 'penalty' });
 
 export interface RulebookResult {
   plays: readonly Play[];
   events: readonly Event[];
   resultingState: GameStateValues;
   allowedPlayTypes: ReadonlySet<Play['playType']>;
+  nextPlaySetups?: ReadonlyMap<Play['playType'], GameStateValues>;
+  /** The completed action's ending Clock, when a Period boundary gives the next Game State a new Period. */
+  endingClock?: Pick<GameState, 'period' | 'clockSecondsRemaining' | 'clockRunStopStatus'>;
+  /** Regulation is over: an untied Game is complete; a tie stays incomplete at Q4 0:00 until overtime is specified. */
+  regulationEnd?: 'complete' | 'tied';
+  /** The separate enforcement Play's Initial Game State: the end of the action that stands, before enforcement. */
+  enforcementInitialState?: GameStateValues;
+}
+
+type RegulationPeriod = Exclude<GameState['period'], 'OT'>;
+
+interface RulebookGame {
+  game: Game;
+  firstPeriodSeconds?: number;
+  /** Later regulation Period lengths; each defaults to the first Period's. */
+  periodSeconds?: Partial<Record<Exclude<RegulationPeriod, 'Q1'>, number>>;
+  openingKickoff?: Play;
+  toss?: () => 'home' | 'away';
+}
+
+export function createRulebook({
+  game,
+  firstPeriodSeconds = 900,
+  periodSeconds = {},
+  openingKickoff,
+  toss = () => (Math.random() < 0.5 ? 'home' : 'away'),
+}: RulebookGame) {
+  const lengths: Record<RegulationPeriod, number> = {
+    Q1: firstPeriodSeconds,
+    Q2: periodSeconds.Q2 ?? firstPeriodSeconds,
+    Q3: periodSeconds.Q3 ?? firstPeriodSeconds,
+    Q4: periodSeconds.Q4 ?? firstPeriodSeconds,
+  };
+  // The Two-Minute Warning needs a Q2 and Q4 longer than two minutes.
+  if (
+    Object.values(lengths).some(seconds => !Number.isSafeInteger(seconds) || seconds <= 0) ||
+    lengths.Q2 <= 120 ||
+    lengths.Q4 <= 120
+  )
+    throw new RangeError('Each regulation Period requires a positive whole number of seconds');
+
+  const { leagueId, seasonId, gameId, homeTeamId, awayTeamId } = game;
+  const isGameRecord = (record: Pick<Game, 'gameId' | 'leagueId' | 'seasonId'>) =>
+    record.gameId === gameId && record.leagueId === leagueId && record.seasonId === seasonId;
+  if (
+    openingKickoff &&
+    (!isGameRecord(openingKickoff) ||
+      openingKickoff.playType !== 'kickoff' ||
+      openingKickoff.playId !== 1 ||
+      (openingKickoff.possessionTeamId !== homeTeamId && openingKickoff.possessionTeamId !== awayTeamId))
+  )
+    throw new RangeError('Expected the recorded opening Kickoff of this Game');
+
+  const openingReceiver = openingKickoff?.possessionTeamId ?? (toss() === 'home' ? homeTeamId : awayTeamId);
+  const initialState: GameStateValues = {
+    leagueId,
+    seasonId,
+    gameId,
+    homeTeamId,
+    awayTeamId,
+    possessionTeamId: openingReceiver,
+    homeScore: 0,
+    awayScore: 0,
+    homeTimeouts: 3,
+    awayTimeouts: 3,
+    down: null,
+    yardsToDown: null,
+    yardsToGoal: 35,
+    period: 'Q1',
+    clockSecondsRemaining: firstPeriodSeconds,
+    clockRunStopStatus: 'stopped',
+  };
+  return {
+    openingSetup: {
+      initialState,
+      lastUsedPlayId: 0,
+      allowedPlayTypes: new Set<Play['playType']>(['kickoff']),
+    },
+    adjudicatePlay(input: RulebookInput): RulebookResult {
+      const state = input.initialState;
+      if (!isGameRecord(state) || state.homeTeamId !== homeTeamId || state.awayTeamId !== awayTeamId)
+        throw new RangeError('Rulebook requires the Initial Game State of its Game');
+      if (input.lastUsedPlayId === 0 && state.possessionTeamId !== openingReceiver)
+        throw new RangeError('Opening Kickoff must use the Rulebook’s receiving Team');
+      return closeAction(input, adjudicatePlay(input), { openingReceiver, lengths });
+    },
+    /**
+     * A running Clock that reaches 2:00 between Plays (NFLRB 4-8): the timing simulation calls at that instant. The
+     * warning closes the preceding Play without changing its Duration or ending Clock, charges no timeout, and stops
+     * the Clock for the next Play.
+     */
+    twoMinuteWarning({ state, play, events }: { state: GameStateValues; play: Play; events: readonly Event[] }): {
+      events: Event[];
+      resultingState: GameStateValues;
+    } {
+      if (
+        !isGameRecord(state) ||
+        !isGameRecord(play) ||
+        state.homeTeamId !== homeTeamId ||
+        state.awayTeamId !== awayTeamId
+      )
+        throw new RangeError('Rulebook requires a Game State and Play of its Game');
+      if (
+        (state.period !== 'Q2' && state.period !== 'Q4') ||
+        state.clockSecondsRemaining !== 120 ||
+        state.clockRunStopStatus !== 'running' ||
+        play.clockRunStopAfterPlay !== 'running'
+      )
+        throw new RangeError('A between-Play Two-Minute Warning requires a Q2 or Q4 Clock running at 2:00');
+      if (events.some(event => event.playId !== play.playId || !isGameRecord(event)))
+        throw new RangeError('Warning Events must belong to the preceding Play');
+      if (events.some(event => event.eventName === 'twoMinuteWarning' || event.eventName.startsWith('end')))
+        throw new RangeError('The preceding Play is already closed by a boundary Event');
+      return {
+        events: appendBoundaryEvents(events, ['twoMinuteWarning'], state.possessionTeamId),
+        resultingState: { ...stateValues(state), clockRunStopStatus: 'stopped' },
+      };
+    },
+  };
+}
+
+/**
+ * Applies regulation boundaries to an adjudicated action (NFLRB 4-1, 4-2, 4-5, 4-8, 11-3). A required Try keeps the
+ * Period open; the last Play of the Period then receives the closing Events and the next Game State starts the next
+ * Period. The action itself never changes.
+ */
+function closeAction(
+  input: RulebookInput,
+  result: RulebookResult,
+  game: { openingReceiver: TeamId; lengths: Record<RegulationPeriod, number> },
+): RulebookResult {
+  const { period, clockSecondsRemaining: before } = input.initialState;
+  if (period === 'OT') return result;
+  const remaining = before - input.elapsedClockSeconds;
+  const lastPlay = result.plays.at(-1);
+  if (!lastPlay) return result;
+  const names: BoundaryEventName[] = [];
+  let { resultingState, nextPlaySetups, allowedPlayTypes } = result;
+  let endingClock: RulebookResult['endingClock'];
+  let regulationEnd: RulebookResult['regulationEnd'];
+
+  // A live Play that crosses or reaches 2:00 finishes first; the warning stops the Clock (4-8).
+  if ((period === 'Q2' || period === 'Q4') && before > 120 && remaining <= 120 && remaining > 0) {
+    names.push('twoMinuteWarning');
+    resultingState = { ...resultingState, clockRunStopStatus: 'stopped' };
+  }
+
+  if (remaining === 0) {
+    const tryPending = allowedPlayTypes.has('extraPoint');
+    const scorer = resultingState.possessionTeamId;
+    const [own, other] =
+      scorer === resultingState.homeTeamId
+        ? [resultingState.homeScore, resultingState.awayScore]
+        : [resultingState.awayScore, resultingState.homeScore];
+    // 4-8-2(c): the final Try is omitted when a successful Try cannot change the result: a lead, or a deficit of three or more.
+    const tryOmitted = tryPending && period === 'Q4' && (other < own || other > own + 2);
+    if (!tryPending || tryOmitted) {
+      const ended = { period, clockSecondsRemaining: 0, clockRunStopStatus: 'expired' as const };
+      const carry = (state: GameStateValues, next: RegulationPeriod): GameStateValues => ({
+        ...state,
+        period: next,
+        clockSecondsRemaining: game.lengths[next],
+        clockRunStopStatus: 'stopped',
+      });
+      if (period === 'Q1' || period === 'Q3') {
+        // 4-1: the situation carries into the next Period of the half with a reset, stopped Clock.
+        const next = period === 'Q1' ? 'Q2' : 'Q4';
+        names.push('endOfPeriod');
+        endingClock = ended;
+        resultingState = carry(resultingState, next);
+        nextPlaySetups =
+          nextPlaySetups && new Map([...nextPlaySetups].map(([type, setup]) => [type, carry(setup, next)]));
+      } else if (period === 'Q2') {
+        // 4-2, 4-5, 6-1-1: the opening Kickoff's receiver kicks off the second half; each Team gets three timeouts.
+        names.push('halftime');
+        endingClock = ended;
+        const half = carry({ ...resultingState, homeTimeouts: 3, awayTimeouts: 3 }, 'Q3');
+        nextPlaySetups = freeKickSetups(half, game.openingReceiver);
+        resultingState = nextPlaySetups.get('kickoff') ?? half;
+        allowedPlayTypes = new Set(nextPlaySetups.keys());
+      } else {
+        names.push('endOfRegulation');
+        const tied = resultingState.homeScore === resultingState.awayScore;
+        if (!tied) names.push('endOfGame');
+        regulationEnd = tied ? 'tied' : 'complete';
+        // The final Game State has no Down (logical model).
+        resultingState = { ...resultingState, ...ended, down: null, yardsToDown: null };
+        nextPlaySetups = undefined;
+        allowedPlayTypes = new Set();
+      }
+    }
+  }
+  if (!names.length) return result;
+
+  const lastEvents = result.events.filter(event => event.playId === lastPlay.playId);
+  const otherEvents = result.events.filter(event => event.playId !== lastPlay.playId);
+  const unusedId = Math.max(...result.events.map(event => event.eventId)) + 1;
+  // The boundary carries the Team holding the ball when the last Play ended, before any next-Play setup.
+  const possession = lastEvents.reduce(
+    (team, event) =>
+      event.eventName === 'possessionChange' && event.isRecorded
+        ? team === resultingState.homeTeamId
+          ? resultingState.awayTeamId
+          : resultingState.homeTeamId
+        : team,
+    lastPlay.possessionTeamId,
+  );
+  const { nextPlaySetups: _setups, endingClock: _clock, regulationEnd: _end, ...unchanged } = result;
+  return {
+    ...unchanged,
+    events: [...otherEvents, ...appendBoundaryEvents(lastEvents, names, possession, unusedId)],
+    resultingState,
+    allowedPlayTypes,
+    ...(nextPlaySetups ? { nextPlaySetups } : {}),
+    ...(endingClock ? { endingClock } : {}),
+    ...(regulationEnd ? { regulationEnd } : {}),
+  };
+}
+
+/** Boundary Events close their Play: recorded, playerless, with the next orders and the moved Play End marker. */
+function appendBoundaryEvents(
+  events: readonly Event[],
+  names: readonly BoundaryEventName[],
+  possessionTeamId: TeamId,
+  firstId = Math.max(...events.map(event => event.eventId)) + 1,
+): Event[] {
+  const ordered = [...events].sort((a, b) => a.eventOrder - b.eventOrder);
+  const last = ordered.at(-1);
+  if (!last) throw new RangeError('A boundary Event requires a Play with Events');
+  const generated = names.map((eventName, offset) =>
+    parseEvent({
+      leagueId: last.leagueId,
+      seasonId: last.seasonId,
+      gameId: last.gameId,
+      playId: last.playId,
+      eventId: firstId + offset,
+      eventOrder: ordered.length + offset + 1,
+      eventName,
+      possessionTeamId,
+      mainPlayerId: null,
+      relatedPlayerId: null,
+      relatedPlayerTeamId: null,
+      eventDetails: null,
+      eventYards: null,
+      isRecorded: true,
+      isPlayStart: false,
+      isPlayEnd: offset === names.length - 1,
+    }),
+  );
+  return [...ordered.map(event => (event === last ? parseEvent({ ...event, isPlayEnd: false }) : event)), ...generated];
 }
 
 export function adjudicatePlay(input: RulebookInput): RulebookResult {
+  if (!Number.isInteger(input.lastUsedPlayId) || input.lastUsedPlayId < 0 || input.lastUsedPlayId >= 998)
+    throw new RangeError('Invalid last used Play ID');
+  if (input.lastUsedPlayId === 0 && (input.startingPlayType !== 'kickoff' || input.initialState.period !== 'Q1'))
+    throw new RangeError('The opening Play must be a Q1 Kickoff');
+  if (input.events.some(isPenaltyEvent)) return adjudicatePenalties(input);
+  return adjudicateAction(input);
+}
+
+function adjudicateAction(input: RulebookInput): RulebookResult {
   switch (input.startingPlayType) {
     case 'kickoff':
-      return adjudicateOpeningKickoffTouchback(input);
+    case 'onsideKick':
+    case 'punt':
+    case 'fieldGoal':
+      return adjudicateKick(input);
+    case 'rush':
+    case 'pass':
+      return adjudicateScrimmage(input);
+    case 'extraPoint':
+    case 'twoPointConversion':
+      return adjudicateTry(input);
     default:
       throw new RangeError(`Unsupported Rulebook starting Play Type: ${input.startingPlayType}`);
   }
 }
 
-function adjudicateOpeningKickoffTouchback(input: RulebookInput): RulebookResult {
-  const { lastUsedPlayId, initialState, elapsedClockSeconds } = input;
-  if (lastUsedPlayId !== 0 || initialState.period !== 'Q1')
-    throw new RangeError('The Rulebook currently supports opening Kickoff touchbacks');
-  if (
-    !Number.isInteger(elapsedClockSeconds) ||
-    elapsedClockSeconds < 0 ||
-    elapsedClockSeconds >= initialState.clockSecondsRemaining ||
-    initialState.clockRunStopStatus !== 'stopped' ||
-    initialState.clockSecondsRemaining <= 0 ||
-    initialState.down !== null ||
-    initialState.yardsToDown !== null
-  )
-    throw new RangeError('Invalid Clock or Down for an opening Kickoff touchback');
-
-  if (initialState.yardsToGoal !== 35) throw new RangeError('Opening Kickoff must start at the kicking Team’s own 35');
-  const { leagueId, seasonId, gameId, possessionTeamId, homeTeamId, awayTeamId } = initialState;
-  if (homeTeamId === awayTeamId || (possessionTeamId !== homeTeamId && possessionTeamId !== awayTeamId))
-    throw new RangeError('Opening Kickoff requires a receiving Team in the Game');
-
-  const playId = lastUsedPlayId + 1;
-  const identity = { leagueId, seasonId, gameId, playId };
-  const events = input.events.map(event => parseEvent({ ...event, ...identity }));
-  const [kick, firstTouch, end] = events;
-  if (
-    events.length !== 3 ||
-    kick?.eventName !== 'kickoff' ||
-    firstTouch?.eventName !== 'kickFirstTouch' ||
-    end?.eventName !== 'touchback'
-  )
-    throw new RangeError('Expected kickoff, kickFirstTouch, and touchback in action order');
-
-  if (firstTouch.eventDetails === null && elapsedClockSeconds !== 0)
-    throw new RangeError('A direct opening Kickoff touchback does not consume Game Clock time');
-
+function recordSinglePossessionAction({ initialState, events: actionEvents, lastUsedPlayId }: RulebookInput) {
+  const { leagueId, seasonId, gameId } = initialState;
+  const identity = { leagueId, seasonId, gameId, playId: lastUsedPlayId + 1 };
+  const events = actionEvents.map(event => parseEvent({ ...event, ...identity }));
   if (
     new Set(events.map(event => event.eventId)).size !== events.length ||
     events.some(
       (event, index) =>
-        event.possessionTeamId !== possessionTeamId ||
         !event.isRecorded ||
         event.eventOrder !== index + 1 ||
         event.isPlayStart !== (index === 0) ||
         event.isPlayEnd !== (index === events.length - 1),
     )
   )
-    throw new RangeError('Invalid Event identity, order, boundary, or possession for opening Kickoff');
+    throw new RangeError('Invalid Event identity, order, boundary, or recorded status');
+  return { identity, events };
+}
 
-  const kickingTeam = possessionTeamId === homeTeamId ? awayTeamId : homeTeamId;
+function scrimmagePlayTypes(): ReadonlySet<Play['playType']> {
+  return new Set(['rush', 'pass', 'punt', 'fieldGoal']);
+}
+
+function nextDrivePlay(context: DriveContext | undefined, team: TeamId) {
+  if (!context || !Number.isInteger(context.lastDriveNumber) || context.lastDriveNumber < 0)
+    throw new RangeError('Scrimmage requires the last assigned Drive number');
+  if (!context.active) return { driveNumber: context.lastDriveNumber + 1, playOrder: 1 };
+  const { possessionTeamId, lastPlayOrder } = context.active;
   if (
-    kick.mainPlayerId !== null ||
-    kick.relatedPlayerId === null ||
-    kick.relatedPlayerTeamId !== kickingTeam ||
-    kick.eventYards === null ||
-    end.mainPlayerId !== null ||
-    end.eventYards !== null ||
-    end.relatedPlayerId !== kick.relatedPlayerId ||
-    end.relatedPlayerTeamId !== kickingTeam
+    context.lastDriveNumber === 0 ||
+    possessionTeamId !== team ||
+    !Number.isInteger(lastPlayOrder) ||
+    lastPlayOrder < 1
   )
-    throw new RangeError('Invalid kicker or Event Yards for opening Kickoff touchback');
+    throw new RangeError('Invalid active Drive for the Possession Team');
+  return { driveNumber: context.lastDriveNumber, playOrder: lastPlayOrder + 1 };
+}
 
+/** Assigns consecutive Play IDs to the interpreted groups, with row-local Event order and boundary markers. */
+function assignGroups<G extends { events: readonly Event[] }>(groups: readonly G[], lastUsedPlayId: number) {
+  return groups.map((group, offset) => {
+    const playId = lastUsedPlayId + 1 + offset;
+    if (playId >= 999) throw new RangeError('Invalid last used Play ID');
+    return {
+      group,
+      playId,
+      events: group.events.map((event, index) =>
+        parseEvent({
+          ...event,
+          playId,
+          eventOrder: index + 1,
+          isPlayStart: index === 0,
+          isPlayEnd: index === group.events.length - 1,
+        }),
+      ),
+    };
+  });
+}
+
+/**
+ * NFLRB 7-2, 7-3, 8-7 and 11-2: field position follows effective movement across every change of possession.
+ * A failed fourth down awards the opponent the dead-ball spot (3-2-3(d)); any change of possession stops the Clock (4-4(i)).
+ */
+function adjudicateScrimmage(input: ScrimmageInput): RulebookResult {
+  const { initialState, elapsedClockSeconds, driveContext, lastUsedPlayId } = input;
+  const { down, yardsToDown, yardsToGoal, possessionTeamId, clockSecondsRemaining } = initialState;
+  if (
+    initialState.period === 'OT' ||
+    down === null ||
+    yardsToDown === null ||
+    !Number.isInteger(yardsToGoal) ||
+    yardsToGoal < 1 ||
+    yardsToGoal >= 100 ||
+    !Number.isInteger(yardsToDown) ||
+    yardsToDown < 1 ||
+    yardsToDown > yardsToGoal ||
+    (possessionTeamId !== initialState.homeTeamId && possessionTeamId !== initialState.awayTeamId)
+  )
+    throw new RangeError('Invalid Initial Game State for regulation scrimmage');
+  if (
+    !Number.isInteger(clockSecondsRemaining) ||
+    clockSecondsRemaining <= 0 ||
+    initialState.clockRunStopStatus === 'expired' ||
+    !Number.isInteger(elapsedClockSeconds) ||
+    elapsedClockSeconds < 0 ||
+    elapsedClockSeconds > clockSecondsRemaining
+  )
+    throw new RangeError('Invalid Clock or Duration for scrimmage');
+
+  const { events } = recordSinglePossessionAction(input);
+  const opponent = possessionTeamId === initialState.homeTeamId ? initialState.awayTeamId : initialState.homeTeamId;
+  const action = interpretAction({
+    events,
+    entry: 'snap',
+    startingPlayType: input.startingPlayType,
+    possessionTeamId,
+    opposingTeamId: opponent,
+    initialYardsToGoal: yardsToGoal,
+  });
+  const remaining = clockSecondsRemaining - elapsedClockSeconds;
+  const finalTeam = action.endingPossessionTeamId;
+  const facing = (team: TeamId, startYardsToGoal: number) =>
+    team === possessionTeamId ? startYardsToGoal : 100 - startYardsToGoal;
+  const stopYardsToGoal = yardsToGoal - action.movement;
+  const newSeries = action.movement >= yardsToDown;
+  const turnoverOnDowns = action.score === null && action.possessionChanges === 0 && !newSeries && down === 4;
+  // 4-3-2(a): after a runner goes out of bounds the Clock restarts on the ready signal, so it is running at the next
+  // snap, except after a change of possession, after the first half's two-minute warning, and in the last five minutes
+  // of the second half. A Play lasts at most 10 seconds; a longer Duration means the Clock ran after the ready signal,
+  // so the runner went out before the late window.
+  const lateLimit = initialState.period === 'Q2' ? 120 : initialState.period === 'Q4' ? 300 : -1;
+  const outOfBoundsInLateWindow = remaining <= lateLimit && elapsedClockSeconds <= 10;
+  const staysRunning =
+    action.possessionChanges === 0 &&
+    !turnoverOnDowns &&
+    (action.ending === 'tackleInbounds' ||
+      action.ending === 'kneel' ||
+      action.ending === 'recoveryTackle' ||
+      (action.ending === 'playerOutbounds' && !outOfBoundsInLateWindow));
+  const clockAfter = remaining === 0 ? 'expired' : staysRunning ? 'running' : 'stopped';
+
+  // A touchback awards the Team in possession its own 20 (NFLRB 7-3-2, 8-7-3, 11-6); the Yard Gain follows the award.
+  const touchbackYardsToGoal = facing(finalTeam, 80);
+  const assigned = assignGroups(action.groups, lastUsedPlayId);
+  const last = assigned.length - 1;
+  const plays = assigned.map(({ group, playId }, offset) =>
+    parsePlay({
+      ...initialState,
+      playId,
+      ...(offset === 0 ? nextDrivePlay(driveContext, possessionTeamId) : { driveNumber: null, playOrder: null }),
+      possessionTeamId: group.possessionTeamId,
+      playType: group.playType,
+      mainPlayerId: group.mainPlayerId,
+      relatedPlayerId: group.relatedPlayerId,
+      relatedPlayerTeamId: group.relatedPlayerTeamId,
+      yardGain: group.touchback ? yardsToGoal - touchbackYardsToGoal : group.yardGain,
+      playDurationSeconds: offset === last ? elapsedClockSeconds : 0,
+      clockRunStopAfterPlay: offset === last ? clockAfter : 'running',
+    }),
+  );
+  const result = { plays, events: assigned.flatMap(({ events: rows }) => rows) };
+  const endState: GameStateValues = {
+    ...stateValues(initialState),
+    clockSecondsRemaining: remaining,
+    clockRunStopStatus: clockAfter,
+  };
+
+  if (action.score?.kind === 'touchdown') {
+    const scorer = action.score.teamId;
+    if (facing(scorer, stopYardsToGoal) > 0)
+      throw new RangeError('Touchdown movement must reach the opposing goal line');
+    const scored = { ...scoreScrimmage(endState, scorer, 6), possessionTeamId: scorer };
+    const nextPlaySetups = new Map<Play['playType'], GameStateValues>([
+      ['extraPoint', { ...scored, yardsToGoal: 15 }],
+      ['twoPointConversion', { ...scored, yardsToGoal: 2 }],
+    ]);
+    return {
+      ...result,
+      resultingState: { ...scored, yardsToGoal: 0 },
+      allowedPlayTypes: new Set(nextPlaySetups.keys()),
+      nextPlaySetups,
+    };
+  }
+
+  if (action.score?.kind === 'safety') {
+    if (stopYardsToGoal < 100) throw new RangeError('Safety movement must reach the Possession Team’s goal line');
+    const scored = { ...scoreScrimmage(endState, opponent, 2), yardsToGoal: 100 };
+    // NFLRB 6-1-1: the scored-upon Team free-kicks from its 20. Kickoff Yards To Goal is the receiving Team's view.
+    const nextPlaySetups = new Map<Play['playType'], GameStateValues>([
+      [
+        'kickoff',
+        {
+          ...scored,
+          possessionTeamId: opponent,
+          down: null,
+          yardsToDown: null,
+          yardsToGoal: 20,
+          clockRunStopStatus: 'stopped',
+        },
+      ],
+    ]);
+    return { ...result, resultingState: scored, allowedPlayTypes: new Set(nextPlaySetups.keys()), nextPlaySetups };
+  }
+
+  const nextScrimmage = scrimmagePlayTypes();
+  if (action.ending === 'touchback')
+    return {
+      ...result,
+      resultingState: { ...endState, possessionTeamId: finalTeam, down: 1, yardsToDown: 10, yardsToGoal: 80 },
+      allowedPlayTypes: nextScrimmage,
+    };
+  const spot = facing(finalTeam, stopYardsToGoal);
+  if (spot < 1 || spot >= 100) throw new RangeError('Scrimmage movement crosses a goal line');
+  // A change of possession gives whoever holds the ball at the end of the down a new series (NFLRB 7-3-1(c), 7-3-2(b)).
+  if (action.possessionChanges > 0 || turnoverOnDowns) {
+    const team = turnoverOnDowns ? opponent : finalTeam;
+    const awarded = turnoverOnDowns ? 100 - spot : spot;
+    return {
+      ...result,
+      resultingState: {
+        ...endState,
+        possessionTeamId: team,
+        down: 1,
+        yardsToDown: Math.min(10, awarded),
+        yardsToGoal: awarded,
+      },
+      allowedPlayTypes: nextScrimmage,
+    };
+  }
+  return {
+    ...result,
+    resultingState: {
+      ...endState,
+      down: newSeries ? 1 : down === 1 ? 2 : down === 2 ? 3 : 4,
+      yardsToDown: newSeries ? Math.min(10, spot) : yardsToDown - action.movement,
+      yardsToGoal: spot,
+    },
+    allowedPlayTypes: nextScrimmage,
+  };
+}
+
+function scoreScrimmage(state: GameStateValues, scoringTeam: TeamId, points: 2 | 6): GameStateValues {
+  return { ...addPoints(state, scoringTeam, points), down: null, yardsToDown: null };
+}
+
+/** The Team holding a Drive keeps its Try in that Drive; any other Try is a Transition Play (ADR-0003). */
+function tryDrivePlay(context: DriveContext | undefined, team: TeamId) {
+  if (!context || !Number.isInteger(context.lastDriveNumber) || context.lastDriveNumber < 0)
+    throw new RangeError('A Try requires the last assigned Drive number');
+  return context.active?.possessionTeamId === team
+    ? nextDrivePlay(context, team)
+    : { driveNumber: null, playOrder: null };
+}
+
+/** NFLRB 11-3: a Try is untimed and scores one (kick) or two (run or pass); then the scoring Team kicks (6-1-1, 6-1-6). */
+function adjudicateTry(input: TryInput): RulebookResult {
+  const { initialState, elapsedClockSeconds, driveContext, startingPlayType } = input;
+  const { possessionTeamId, yardsToGoal, clockSecondsRemaining, clockRunStopStatus } = initialState;
+  if (
+    initialState.period === 'OT' ||
+    initialState.down !== null ||
+    initialState.yardsToDown !== null ||
+    !Number.isInteger(yardsToGoal) ||
+    yardsToGoal < 1 ||
+    yardsToGoal >= 100 ||
+    (possessionTeamId !== initialState.homeTeamId && possessionTeamId !== initialState.awayTeamId)
+  )
+    throw new RangeError('Invalid Initial Game State for a regulation Try');
+  if (
+    !Number.isInteger(clockSecondsRemaining) ||
+    clockSecondsRemaining < 0 ||
+    clockRunStopStatus !== (clockSecondsRemaining === 0 ? 'expired' : 'stopped')
+  )
+    throw new RangeError('A Try starts with a stopped Clock, or an expired Clock at zero');
+  if (elapsedClockSeconds !== 0) throw new RangeError('A Try is untimed and consumes no Game Clock time');
+
+  const { events, identity } = recordSinglePossessionAction(input);
+  const opponent = possessionTeamId === initialState.homeTeamId ? initialState.awayTeamId : initialState.homeTeamId;
+  const attempt = interpretTry({
+    events,
+    tryType: startingPlayType,
+    possessionTeamId,
+    opposingTeamId: opponent,
+    initialYardsToGoal: yardsToGoal,
+  });
   const play = parsePlay({
     ...identity,
-    playType: 'kickoff',
+    ...tryDrivePlay(driveContext, possessionTeamId),
     possessionTeamId,
-    driveNumber: null,
-    playOrder: null,
-    mainPlayerId: null,
-    relatedPlayerId: kick.relatedPlayerId,
-    relatedPlayerTeamId: kickingTeam,
+    playType: attempt.playType,
+    mainPlayerId: attempt.mainPlayerId,
+    relatedPlayerId: attempt.relatedPlayerId,
+    relatedPlayerTeamId: attempt.relatedPlayerTeamId,
     yardGain: null,
-    playDurationSeconds: elapsedClockSeconds,
-    clockRunStopAfterPlay: 'stopped',
+    playDurationSeconds: 0,
+    clockRunStopAfterPlay: clockRunStopStatus,
   });
-  const awardedYardLine = firstTouch.eventDetails === 'landingZone' ? 20 : 35;
-
+  const resultingState = addPoints(stateValues(initialState), possessionTeamId, attempt.points);
+  const nextPlaySetups = freeKickSetups(resultingState, possessionTeamId);
   return {
     plays: [play],
     events,
-    resultingState: {
-      leagueId,
-      seasonId,
-      gameId,
-      homeTeamId,
-      awayTeamId,
-      possessionTeamId,
-      homeScore: initialState.homeScore,
-      awayScore: initialState.awayScore,
-      homeTimeouts: initialState.homeTimeouts,
-      awayTimeouts: initialState.awayTimeouts,
-      down: 1,
-      yardsToDown: 10,
-      yardsToGoal: 100 - awardedYardLine,
-      period: initialState.period,
-      clockSecondsRemaining: initialState.clockSecondsRemaining - elapsedClockSeconds,
-      clockRunStopStatus: 'stopped',
-    },
-    allowedPlayTypes: new Set(['rush', 'pass', 'punt', 'fieldGoal']),
+    resultingState,
+    allowedPlayTypes: new Set(nextPlaySetups.keys()),
+    nextPlaySetups,
   };
+}
+
+function stateValues(state: GameStateValues): GameStateValues {
+  const withIdentity: GameStateValues & Partial<Pick<GameState, 'playId' | 'gameStateSequence'>> = state;
+  const { playId: _playId, gameStateSequence: _sequence, ...values } = withIdentity;
+  return values;
+}
+
+function addPoints(state: GameStateValues, scoringTeam: TeamId, points: number): GameStateValues {
+  return {
+    ...state,
+    homeScore: state.homeScore + (scoringTeam === state.homeTeamId ? points : 0),
+    awayScore: state.awayScore + (scoringTeam === state.awayTeamId ? points : 0),
+  };
+}
+
+/**
+ * After a score the scorer free-kicks from its own 35 (NFLRB 6-1-1(b)) and may declare an onside kick (6-1-6).
+ * A Kickoff state carries the receiving Team; an Onside Kick state carries the kicking Team.
+ */
+/** Kickoff Yards To Goal is the receiving Team's view of the kick spot; an Onside Kick keeps the kicking Team's view. */
+function freeKickSetups(
+  state: GameStateValues,
+  kickingTeam: TeamId,
+  receiverYardsToGoal = 35,
+): ReadonlyMap<Play['playType'], GameStateValues> {
+  const receivingTeam = kickingTeam === state.homeTeamId ? state.awayTeamId : state.homeTeamId;
+  const freeKick = { ...state, down: null, yardsToDown: null, clockRunStopStatus: 'stopped' as const };
+  return new Map<Play['playType'], GameStateValues>([
+    ['kickoff', { ...freeKick, possessionTeamId: receivingTeam, yardsToGoal: receiverYardsToGoal }],
+    ['onsideKick', { ...freeKick, possessionTeamId: kickingTeam, yardsToGoal: 100 - receiverYardsToGoal }],
+  ]);
+}
+
+/** Clash places new unblocked Field Goal attempts seven yards behind the line, never behind the kicking Team's 1. */
+const fieldGoalKickSpot = (yardsToGoal: number) => Math.min(yardsToGoal + 7, 99);
+
+/**
+ * Free kicks (NFLRB 6-1, 6-2) and scrimmage kicks (9, 10, 11-4), with returns adjudicated like scrimmage movement.
+ * Every kick ends with a stopped Clock (4-4(a), 4-4(i)) and a new series for the Team awarded the ball (7-3).
+ */
+function adjudicateKick(input: FreeKickInput | ScrimmageKickInput): RulebookResult {
+  const { initialState, elapsedClockSeconds, lastUsedPlayId, startingPlayType: kind } = input;
+  const { possessionTeamId: start, yardsToGoal, clockSecondsRemaining } = initialState;
+  const freeKick = kind === 'kickoff' || kind === 'onsideKick';
+  if (
+    initialState.period === 'OT' ||
+    !Number.isInteger(yardsToGoal) ||
+    yardsToGoal < 1 ||
+    yardsToGoal >= 100 ||
+    (start !== initialState.homeTeamId && start !== initialState.awayTeamId) ||
+    initialState.homeTeamId === initialState.awayTeamId ||
+    (freeKick
+      ? initialState.down !== null || initialState.yardsToDown !== null || initialState.clockRunStopStatus !== 'stopped'
+      : initialState.down === null ||
+        initialState.yardsToDown === null ||
+        initialState.yardsToDown > yardsToGoal ||
+        initialState.clockRunStopStatus === 'expired')
+  )
+    throw new RangeError(`Invalid Initial Game State for a regulation ${kind}`);
+  if (lastUsedPlayId === 0 && yardsToGoal !== 35) throw new RangeError('Invalid Kickoff origin');
+  if (
+    !Number.isInteger(clockSecondsRemaining) ||
+    clockSecondsRemaining <= 0 ||
+    !Number.isInteger(elapsedClockSeconds) ||
+    elapsedClockSeconds < 0 ||
+    elapsedClockSeconds > clockSecondsRemaining
+  )
+    throw new RangeError(`Invalid Clock or Duration for a ${kind}`);
+
+  const { events } = recordSinglePossessionAction(input);
+  const opponent = start === initialState.homeTeamId ? initialState.awayTeamId : initialState.homeTeamId;
+  const action = interpretAction({
+    events,
+    entry: kind,
+    possessionTeamId: start,
+    opposingTeamId: opponent,
+    initialYardsToGoal: yardsToGoal,
+  });
+  const firstTouch = action.kick?.firstTouch;
+  if (kind === 'kickoff' && firstTouch === 'unknown') throw new RangeError('New Kickoff requires kickFirstTouch');
+  if (
+    kind === 'kickoff' &&
+    action.ending === 'touchback' &&
+    firstTouch === 'outsideLandingZone' &&
+    elapsedClockSeconds !== 0
+  )
+    throw new RangeError('A direct Kickoff touchback does not consume Game Clock time');
+  if (kind === 'kickoff' && action.ending === 'fairCatch' && elapsedClockSeconds !== 0)
+    throw new RangeError('A Kickoff fair catch does not start the Game Clock');
+  if (action.ending === 'fieldGoalGood' && elapsedClockSeconds > 5)
+    throw new RangeError('A successful Field Goal runs at most five seconds off the Game Clock');
+
+  const remaining = clockSecondsRemaining - elapsedClockSeconds;
+  const clockAfter = remaining === 0 ? 'expired' : 'stopped';
+  const facing = (team: TeamId, startYardsToGoal: number) =>
+    team === start ? startYardsToGoal : 100 - startYardsToGoal;
+  const spotYardsToGoal = (action.kick?.returnFromGoalLine ? 0 : yardsToGoal) - action.movement;
+  const assigned = assignGroups(action.groups, lastUsedPlayId);
+  const last = assigned.length - 1;
+  // Kickoff and Onside Kick are Transition Plays outside Drives (ADR-0003); Punt and Field Goal belong to the Drive.
+  const drive = freeKick ? { driveNumber: null, playOrder: null } : nextDrivePlay(driveContextOf(input), start);
+  const plays = assigned.map(({ group, playId }, offset) =>
+    parsePlay({
+      ...initialState,
+      playId,
+      ...(offset === 0 ? drive : { driveNumber: null, playOrder: null }),
+      possessionTeamId: group.possessionTeamId,
+      playType: group.playType,
+      mainPlayerId: group.mainPlayerId,
+      relatedPlayerId: group.relatedPlayerId,
+      relatedPlayerTeamId: group.relatedPlayerTeamId,
+      // 11-4-1: a good Field Goal records the distance from the kick spot through the 10-yard end zone.
+      yardGain:
+        group.playType === 'fumble'
+          ? group.yardGain
+          : group.ending === 'fieldGoalGood'
+            ? fieldGoalKickSpot(yardsToGoal) + 10
+            : null,
+      playDurationSeconds: offset === last ? elapsedClockSeconds : 0,
+      clockRunStopAfterPlay: offset === last ? clockAfter : 'running',
+    }),
+  );
+  const result = { plays, events: assigned.flatMap(({ events: rows }) => rows) };
+  const endState: GameStateValues = {
+    ...stateValues(initialState),
+    clockSecondsRemaining: remaining,
+    clockRunStopStatus: clockAfter,
+  };
+  return {
+    ...result,
+    ...settleKick(action, { kind, start, opponent, yardsToGoal, spotYardsToGoal, facing, endState }),
+  };
+}
+
+function settleKick(
+  action: ActionInterpretation<Event>,
+  context: {
+    kind: 'kickoff' | 'onsideKick' | 'punt' | 'fieldGoal';
+    start: TeamId;
+    opponent: TeamId;
+    yardsToGoal: number;
+    spotYardsToGoal: number;
+    facing: (team: TeamId, startYardsToGoal: number) => number;
+    endState: GameStateValues;
+  },
+): Pick<RulebookResult, 'resultingState' | 'allowedPlayTypes' | 'nextPlaySetups'> {
+  const { kind, start, opponent, yardsToGoal, spotYardsToGoal, facing, endState } = context;
+  if (action.score?.kind === 'touchdown') {
+    const scorer = action.score.teamId;
+    if (facing(scorer, spotYardsToGoal) > 0)
+      throw new RangeError('Touchdown movement must reach the opposing goal line');
+    const scored = { ...scoreScrimmage(endState, scorer, 6), possessionTeamId: scorer };
+    const nextPlaySetups = new Map<Play['playType'], GameStateValues>([
+      ['extraPoint', { ...scored, yardsToGoal: 15 }],
+      ['twoPointConversion', { ...scored, yardsToGoal: 2 }],
+    ]);
+    return {
+      resultingState: { ...scored, yardsToGoal: 0 },
+      allowedPlayTypes: new Set(nextPlaySetups.keys()),
+      nextPlaySetups,
+    };
+  }
+  if (action.score?.kind === 'fieldGoal') {
+    // 11-4-6: the Team scored upon receives the next free kick.
+    const scored = { ...addPoints(endState, start, 3), down: null, yardsToDown: null };
+    const nextPlaySetups = freeKickSetups(scored, start);
+    return { resultingState: scored, allowedPlayTypes: new Set(nextPlaySetups.keys()), nextPlaySetups };
+  }
+  const award = (team: TeamId, awardedYardsToGoal: number) => {
+    if (!Number.isInteger(awardedYardsToGoal) || awardedYardsToGoal < 1 || awardedYardsToGoal >= 100)
+      throw new RangeError('Kick movement crosses a goal line');
+    return {
+      resultingState: {
+        ...endState,
+        possessionTeamId: team,
+        down: 1 as const,
+        yardsToDown: Math.min(10, awardedYardsToGoal),
+        yardsToGoal: awardedYardsToGoal,
+      },
+      allowedPlayTypes: scrimmagePlayTypes(),
+    };
+  };
+  switch (action.ending) {
+    case 'touchback':
+      // 6-1-5 and 11-6-3: a free-kick touchback awards the 20 after landing-zone contact or from midfield, else the 35.
+      if (kind === 'kickoff')
+        return award(start, yardsToGoal === 50 || action.kick?.firstTouch === 'landingZone' ? 80 : 65);
+      // 11-6: a punt touchback awards the receiving Team its 20.
+      return award(opponent, 80);
+    case 'fieldGoalMissed':
+      // 11-4-2: the receivers take the ball at the spot of the kick, or at their 20 when the kick was inside it.
+      return award(opponent, Math.min(80, 100 - fieldGoalKickSpot(yardsToGoal)));
+    case 'continues':
+      throw new RangeError('A Rulebook action cannot end inside a return');
+    default:
+      return award(action.endingPossessionTeamId, facing(action.endingPossessionTeamId, spotYardsToGoal));
+  }
+}
+
+const isPenaltyEvent = (event: { eventName: string }) => penaltyEventNames.has(event.eventName);
+
+/** Renumber one Play's Events from 1 and mark its first and last. */
+function renumber(events: readonly Event[], playId: Play['playId']): Event[] {
+  return events.map((event, index) =>
+    parseEvent({
+      ...event,
+      playId,
+      eventOrder: index + 1,
+      isPlayStart: index === 0,
+      isPlayEnd: index === events.length - 1,
+    }),
+  );
+}
+
+/** The Penalty Play's summary: the possession Team's fouler as Main Player, the opposing fouler as Related Player. */
+function foulerSummary(flags: readonly Event[], possessionTeamId: TeamId) {
+  let mainPlayerId: PlayerId | null = null;
+  let related: { relatedPlayerId: PlayerId; relatedPlayerTeamId: TeamId } | null = null;
+  for (const flag of flags) {
+    const player = flag.mainPlayerId ?? flag.relatedPlayerId;
+    const team = flag.mainPlayerId !== null ? flag.possessionTeamId : flag.relatedPlayerTeamId;
+    if (player === null || team === null) continue;
+    if (team === possessionTeamId) mainPlayerId = player;
+    else related = { relatedPlayerId: player, relatedPlayerTeamId: team };
+  }
+  return { mainPlayerId, ...(related ?? { relatedPlayerId: null, relatedPlayerTeamId: null }) };
+}
+
+/**
+ * The Down after an accepted distance penalty (NFLRB 14-1-2). After a change of possession during the down, the Team
+ * holding the ball has first-and-10 (Item 6). A Team B foul gives first-and-10 except the Item 5 exceptions; otherwise
+ * the Down stays unless the distance reaches the line to gain (Items 1, 4, 5, 7). The line to gain stays where it was
+ * (Item 3). No supported Foul Name carries loss of Down (Item 2).
+ */
+function downAfterEnforcement(
+  state: GameStateValues,
+  context: { yards: number; possessionChanged: boolean; foulByOffense: boolean; keepsDown: boolean },
+): Pick<GameStateValues, 'down' | 'yardsToDown' | 'yardsToGoal'> {
+  const yardsToGoal = state.yardsToGoal - context.yards;
+  if (!Number.isInteger(yardsToGoal) || yardsToGoal < 1 || yardsToGoal >= 100)
+    throw new RangeError('Enforcement crosses a goal line; record the half-distance yards actually enforced (14-2-1)');
+  const firstAndTen = { down: 1 as const, yardsToDown: Math.min(10, yardsToGoal), yardsToGoal };
+  if (state.down === null || state.yardsToDown === null) throw new RangeError('Enforcement requires a scrimmage Down');
+  if (context.possessionChanged || (!context.foulByOffense && !context.keepsDown)) return firstAndTen;
+  const yardsToDown = state.yardsToDown - context.yards;
+  return yardsToDown <= 0 ? firstAndTen : { down: state.down, yardsToDown, yardsToGoal };
+}
+
+/**
+ * Applies recorded penalty dispositions (NFLRB 14). A foul that replays the Down, including a foul before the snap, an
+ * accepted foul that cancels the action, or offsetting fouls (14-1-2-Item 8), is one Penalty Play holding the whole
+ * history. A declined foul leaves the action's own records. Tack-on enforcement after an action that stands is a
+ * separate Penalty Play with zero Duration (ADR-0004). Every enforcement stops the Clock (4-3-2(e)).
+ */
+function adjudicatePenalties(input: RulebookInput): RulebookResult {
+  const { initialState, lastUsedPlayId, elapsedClockSeconds, startingPlayType: kind } = input;
+  const conversion = kind === 'extraPoint' || kind === 'twoPointConversion';
+  if (initialState.period === 'OT') throw new RangeError('Overtime penalties are not supported yet');
+  const { leagueId, seasonId, gameId, homeTeamId, awayTeamId, possessionTeamId: start } = initialState;
+  const other = (team: TeamId) => (team === homeTeamId ? awayTeamId : homeTeamId);
+  const playId = (lastUsedPlayId + 1) as Play['playId'];
+  const events = input.events.map(event => parseEvent({ ...event, leagueId, seasonId, gameId, playId }));
+  if (
+    new Set(events.map(event => event.eventId)).size !== events.length ||
+    events.some(
+      (event, index) =>
+        event.eventOrder !== index + 1 ||
+        event.isPlayStart !== (index === 0) ||
+        event.isPlayEnd !== (index === events.length - 1),
+    )
+  )
+    throw new RangeError('Invalid Event identity, order, or boundary');
+
+  const action = events.filter(event => !isPenaltyEvent(event));
+  const flags = events.filter(event => event.eventName === 'flag');
+  const outcomes = events.filter(event => isPenaltyEvent(event) && event.eventName !== 'flag');
+  checkPenaltyOutcomes(
+    flags.length,
+    outcomes.map(event => event.eventName),
+  );
+  if (outcomes.at(-1) !== events.at(-1)) throw new RangeError('The final penalty outcome must end the action');
+  const accepted = outcomes.find(event => event.eventName === 'penaltyAccepted');
+  const offset = outcomes.some(event => event.eventName === 'penaltiesOffset');
+  const scrimmageKick = kind === 'punt' || kind === 'fieldGoal';
+  const association = accepted
+    ? associateAcceptedFlag({
+        events,
+        accepted,
+        opposingTeamOf: other,
+        ...(input.acceptedFlagIndex === undefined ? {} : { acceptedFlagIndex: input.acceptedFlagIndex }),
+      })
+    : undefined;
+  if (association === 'ambiguous')
+    throw new RangeError('Both flags fit the enforcement; identify the accepted flag by its Event position');
+  if (accepted && !association) throw new RangeError('Enforcement yard direction disagrees with fouling Team');
+  checkFlagLocations({
+    flags,
+    accepted: accepted ? [accepted] : [],
+    ...(association ? { acceptedFlag: association.flag } : {}),
+  });
+  // 14-1-1 and spec Q9: a spot foul moves the ball from the foul spot its flag records.
+  const actionStart = { possessionTeamId: start, yardsToGoal: initialState.yardsToGoal };
+  const enforcedYards = (from: { possessionTeamId: TeamId; yardsToGoal: number }) => {
+    if (!accepted || !association) return accepted?.eventYards ?? 0;
+    if (accepted.eventDetails === 'spotFoul')
+      return from.yardsToGoal - spotFoulYardsToGoal({ flag: association.flag, accepted, actionStart });
+    if (accepted.eventDetails === 'kickEndOrFoulSpot')
+      return (
+        from.yardsToGoal -
+        kickEndOrFoulSpotYardsToGoal({
+          events,
+          flag: association.flag,
+          accepted,
+          foulingTeamId: association.foulingTeamId,
+          actionStart,
+        })
+      );
+    return accepted.eventYards ?? 0;
+  };
+  const keepsDown = association ? keepsDownForDefense(String(association.flag.eventDetails), { scrimmageKick }) : false;
+
+  // A spot foul during a return that stands: the return after the foul is cancelled and the ball goes back from the
+  // foul spot (14-1-1). Only return movement after the foul may be cancelled.
+  const cancelledIds = new Set(action.filter(event => !event.isRecorded).map(event => event.eventId));
+  const firstCancelled = action.find(event => !event.isRecorded);
+  const returnCancelled =
+    locatesFoul(accepted?.eventDetails) &&
+    association !== undefined &&
+    firstCancelled !== undefined &&
+    action[0]?.isRecorded === true &&
+    action.slice(action.indexOf(firstCancelled)).every(event => !event.isRecorded) &&
+    firstCancelled.eventOrder > association.flag.eventOrder;
+  if (returnCancelled) {
+    const cancelled = action.filter(event => !event.isRecorded);
+    if (
+      !cancelled[0]?.eventName.endsWith('Return') ||
+      cancelled.some(
+        event =>
+          !event.eventName.endsWith('Return') &&
+          !['tackleInbounds', 'tackleAssist', 'playerOutbounds'].includes(event.eventName),
+      )
+    )
+      throw new RangeError('A spot foul may cancel only the return movement after the foul');
+  }
+
+  if (!action.length || offset || (action.some(event => !event.isRecorded) && !returnCancelled)) {
+    // The Down is replayed from the previous spot: before the snap, or with the action cancelled (14-1-2, 14-4).
+    if (!accepted && !offset) throw new RangeError('Cancelled action Events require an accepted or offsetting foul');
+    if (action.some(event => event.isRecorded))
+      throw new RangeError('A foul that replays the Down cancels every action Event');
+    if (accepted?.eventDetails === 'tackOn')
+      throw new RangeError('A replayed Down is enforced from the previous spot or the spot of the foul');
+    if (accepted?.eventDetails === 'kickEndOrFoulSpot')
+      throw new RangeError('kickEndOrFoulSpot requires the Punt to stand (NFLRB 9-5-1-Item 4)');
+    const freeKick = kind === 'kickoff' || kind === 'onsideKick';
+    if (accepted?.eventDetails === 'spotFoul' && freeKick)
+      throw new RangeError('A replayed free kick is enforced from the previous spot (NFLRB 14-5-2-Item 1)');
+    if (!action.length && elapsedClockSeconds !== 0)
+      throw new RangeError('A foul before the snap takes no Game Clock time');
+    if (conversion && elapsedClockSeconds !== 0)
+      throw new RangeError('An extra point or two-point conversion is untimed (NFLRB 4-3-2(h))');
+    if (action.length && (kind === 'extraPoint' || kind === 'twoPointConversion'))
+      interpretTry({ events: action, tryType: kind, possessionTeamId: start, opposingTeamId: other(start) });
+    else if (action.length) {
+      const entry = kind === 'rush' || kind === 'pass' ? 'snap' : kind;
+      if (
+        entry === 'interception' ||
+        entry === 'fumble' ||
+        entry === 'penalty' ||
+        entry === 'extraPoint' ||
+        entry === 'twoPointConversion'
+      )
+        throw new RangeError(`Unsupported Rulebook starting Play Type: ${kind}`);
+      interpretAction({ events: action, entry, possessionTeamId: start, opposingTeamId: other(start) });
+    }
+    if (accepted && accepted.possessionTeamId !== start)
+      throw new RangeError('penaltyAccepted has incorrect pre-Event possession');
+    const before = initialState.clockSecondsRemaining;
+    if (!Number.isInteger(elapsedClockSeconds) || elapsedClockSeconds < 0 || elapsedClockSeconds > before)
+      throw new RangeError('Invalid Clock or Duration for a penalty');
+    const remaining = before - elapsedClockSeconds;
+    const foulByOffense = association ? association.foulingTeamId === start : false;
+    // 4-8-2: the last down of a half is extended after offsetting fouls or an accepted defensive foul.
+    if (remaining === 0 && initialState.down !== null && (offset || !foulByOffense))
+      throw new RangeError('An untimed down to extend the Period (NFLRB 4-8-2) is not supported yet');
+    const clockAfter: 'expired' | 'stopped' = remaining === 0 ? 'expired' : 'stopped';
+    const yards = enforcedYards({ possessionTeamId: start, yardsToGoal: initialState.yardsToGoal });
+    const play = parsePlay({
+      ...initialState,
+      playId,
+      ...(freeKick
+        ? { driveNumber: null, playOrder: null }
+        : conversion
+          ? tryDrivePlay(driveContextOf(input), start)
+          : nextDrivePlay(driveContextOf(input), start)),
+      possessionTeamId: start,
+      playType: 'penalty',
+      ...foulerSummary(offset ? flags : association ? [association.flag] : [], start),
+      yardGain: yards,
+      playDurationSeconds: elapsedClockSeconds,
+      clockRunStopAfterPlay: clockAfter,
+    });
+    const after = { ...stateValues(initialState), clockSecondsRemaining: remaining, clockRunStopStatus: clockAfter };
+    if (conversion) {
+      // 11-3-3: the attempt is replayed. Team A may enforce from the spot it attempted from or from the other
+      // option's spot; each setup applies the recorded yards to its own spot.
+      const nextPlaySetups = conversionSetups(after, start, kind, initialState.yardsToGoal, yards);
+      return {
+        plays: [play],
+        events: renumber(events, playId),
+        resultingState: nextPlaySetups.get(kind) ?? [...nextPlaySetups.values()][0] ?? after,
+        allowedPlayTypes: new Set(nextPlaySetups.keys()),
+        nextPlaySetups,
+      };
+    }
+    if (freeKick) {
+      // 6-1-3: the free kick is replayed from the enforced kick spot, kept in each kick's own view.
+      // Yards favor the free kick's Possession Team: the receivers on a Kickoff, the kickers on an Onside Kick.
+      const receiverYardsToGoal =
+        kind === 'onsideKick' ? 100 - (initialState.yardsToGoal - yards) : initialState.yardsToGoal - yards;
+      if (receiverYardsToGoal < 1 || receiverYardsToGoal >= 100)
+        throw new RangeError('Enforcement crosses a goal line');
+      const kicker = kind === 'onsideKick' ? start : other(start);
+      const nextPlaySetups = freeKickSetups({ ...after, clockRunStopStatus: 'stopped' }, kicker, receiverYardsToGoal);
+      return {
+        plays: [play],
+        events: renumber(events, playId),
+        resultingState: nextPlaySetups.get(kind === 'onsideKick' ? 'onsideKick' : 'kickoff') ?? after,
+        allowedPlayTypes: new Set(nextPlaySetups.keys()),
+        nextPlaySetups,
+      };
+    }
+    const down = offset
+      ? {}
+      : downAfterEnforcement(initialState, { yards, possessionChanged: false, foulByOffense, keepsDown });
+    return {
+      plays: [play],
+      events: renumber(events, playId),
+      resultingState: { ...after, ...down },
+      allowedPlayTypes: scrimmagePlayTypes(),
+    };
+  }
+
+  // The action stands. A declined foul stays in its Play; a tack-on acceptance becomes its own Penalty Play.
+  const lastAction = action.at(-1);
+  const separate = accepted
+    ? events.filter(
+        event =>
+          event === accepted || (event.eventName === 'flag' && lastAction && event.eventOrder > lastAction.eventOrder),
+      )
+    : [];
+  if (accepted?.eventDetails === 'scrimmage')
+    throw new RangeError('Previous-spot enforcement cancels the action; record its Events as cancelled');
+  const kept = events.filter(event => !separate.includes(event));
+  const stripped = renumber(
+    kept.filter(event => !isPenaltyEvent(event)).map(event => parseEvent({ ...event, isRecorded: true })),
+    playId,
+  );
+  const raw = cancelReturn(adjudicateAction({ ...input, events: stripped } as RulebookInput), cancelledIds, input);
+  const rows = raw.plays.map(play => raw.events.filter(event => event.playId === play.playId));
+  // Each kept flag or decline follows the action Event it was recorded after.
+  for (const penalty of kept.filter(isPenaltyEvent)) {
+    const preceding = [...kept.slice(0, kept.indexOf(penalty))].reverse().find(event => !isPenaltyEvent(event));
+    const rowIndex = preceding ? rows.findIndex(row => row.some(event => event.eventId === preceding.eventId)) : 0;
+    const row = rows[rowIndex] ?? [];
+    // Keep later penalty Events after earlier ones that follow the same action Event.
+    let at = preceding ? row.findIndex(event => event.eventId === preceding.eventId) + 1 : 0;
+    while (row[at] && isPenaltyEvent(row[at] as Event)) at++;
+    const anchored = [...row.slice(0, at), penalty, ...row.slice(at)];
+    rows[rowIndex] = anchored;
+  }
+  const renumbered = rows.map((row, index) => renumber(row, raw.plays[index]?.playId ?? playId));
+  for (const row of renumbered) {
+    const final = [...row].reverse().find(event => isPenaltyEvent(event) && event.eventName !== 'flag');
+    if (final && final !== row.at(-1)) throw new RangeError('The final penalty outcome must end its Play');
+  }
+  const result = { ...raw, events: renumbered.flat() };
+  if (!accepted || !association) return result;
+
+  const lastPlay = raw.plays.at(-1);
+  const state = raw.resultingState;
+  if (!lastPlay) throw new RangeError('Enforcement requires an action Play');
+  if (raw.allowedPlayTypes.has('extraPoint') || state.down === null)
+    return enforceAfterScore({ raw, result, separate, accepted, association, lastPlay, other });
+  const holder = renumbered
+    .at(-1)
+    ?.reduce(
+      (team, event) => (event.eventName === 'possessionChange' && event.isRecorded ? other(team) : team),
+      lastPlay.possessionTeamId,
+    );
+  if (holder !== state.possessionTeamId || accepted.possessionTeamId !== holder)
+    throw new RangeError('Tack-on enforcement requires the Team holding the ball at the end of the action');
+  if (state.clockSecondsRemaining === 0)
+    throw new RangeError(
+      'Enforcement after the last Play of a Period (NFLRB 4-8-2) is not supported yet: no Play may start at 0:00',
+    );
+  const possessionChanged = kind === 'kickoff' || holder !== start;
+  const foulByOffense = association.foulingTeamId === holder;
+  const yards = enforcedYards(state);
+  // A flag before the action's last Event is a foul during the down; a later one is a dead-ball foul after it.
+  const duringDown = lastAction !== undefined && association.flag.eventOrder < lastAction.eventOrder;
+  const down =
+    duringDown && !possessionChanged && (foulByOffense || keepsDown) && initialState.yardsToDown !== null
+      ? // 14-1-2-Items 1 and 5: the Down of the play just run is repeated unless the ball reaches the original line to gain.
+        downAfterEnforcement(
+          {
+            ...state,
+            down: initialState.down,
+            yardsToDown: state.yardsToGoal - (initialState.yardsToGoal - initialState.yardsToDown),
+          },
+          { yards, possessionChanged, foulByOffense, keepsDown },
+        )
+      : // 14-4-9: after a dead-ball foul the Down counts (14-1-2-Item 4 for Team A, Items 5 and 6 otherwise).
+        downAfterEnforcement(state, { yards, possessionChanged, foulByOffense, keepsDown });
+  const first = raw.plays[0];
+  const clockAfter: 'expired' | 'stopped' = state.clockSecondsRemaining === 0 ? 'expired' : 'stopped';
+  const enforcementId = (lastPlay.playId + 1) as Play['playId'];
+  if (enforcementId >= 999) throw new RangeError('Invalid last used Play ID');
+  const enforcement = parsePlay({
+    ...initialState,
+    playId: enforcementId,
+    // A tack-on without a change of possession stays in the Drive; post-turnover enforcement has none (ADR-0004).
+    ...(!possessionChanged && raw.plays.length === 1 && first?.driveNumber !== null && first?.playOrder != null
+      ? { driveNumber: first.driveNumber, playOrder: first.playOrder + 1 }
+      : { driveNumber: null, playOrder: null }),
+    possessionTeamId: holder,
+    playType: 'penalty',
+    ...foulerSummary([association.flag], holder),
+    yardGain: yards,
+    playDurationSeconds: 0,
+    clockRunStopAfterPlay: clockAfter,
+  });
+  return {
+    enforcementInitialState: { ...state, clockRunStopStatus: clockAfter },
+    plays: [...raw.plays, enforcement],
+    events: [...result.events, ...renumber(separate, enforcementId)],
+    resultingState: { ...state, ...down, clockRunStopStatus: clockAfter },
+    allowedPlayTypes: scrimmagePlayTypes(),
+  };
+}
+
+/**
+ * Setups for an extra point or two-point conversion after enforcement (11-3-3): the attempted option from the spot it
+ * was attempted from, any other from its own spot (11-3-1: the 15 for a kick, the 2 for a run or pass). An option whose
+ * enforced spot would cross a goal line is not offered.
+ */
+function conversionSetups(
+  state: GameStateValues,
+  team: TeamId,
+  attempted: 'extraPoint' | 'twoPointConversion' | null,
+  attemptedYardsToGoal: number,
+  yards: number,
+): ReadonlyMap<Play['playType'], GameStateValues> {
+  const setups = new Map<Play['playType'], GameStateValues>();
+  for (const [type, standard] of [
+    ['extraPoint', 15],
+    ['twoPointConversion', 2],
+  ] as const) {
+    // The recorded yards were enforced for the attempted option. Applied to another spot, a gain is limited to half
+    // the distance to the goal (14-2-1).
+    const yardsToGoal =
+      type === attempted ? attemptedYardsToGoal - yards : standard - Math.min(yards, Math.floor(standard / 2));
+    if (yardsToGoal >= 1 && yardsToGoal < 100)
+      setups.set(type, { ...state, possessionTeamId: team, down: null, yardsToDown: null, yardsToGoal });
+  }
+  if (!setups.size) throw new RangeError('Enforcement crosses a goal line');
+  return setups;
+}
+
+/**
+ * NFLRB 14-2-3 and 11-3-3: a foul during a down that scores, with the score standing, is enforced on the next Play: a
+ * touchdown's extra point or two-point conversion, or the free kick after any other score. It is a separate untimed
+ * Penalty Play, recorded `tackOn`, whose Possession Team is the Team that next has the ball.
+ */
+function enforceAfterScore({
+  raw,
+  result,
+  separate,
+  accepted,
+  association,
+  lastPlay,
+  other,
+}: {
+  raw: RulebookResult;
+  result: RulebookResult;
+  separate: readonly Event[];
+  accepted: Event;
+  association: { flag: Event; foulingTeamId: TeamId };
+  lastPlay: Play;
+  other: (team: TeamId) => TeamId;
+}): RulebookResult {
+  if (accepted.eventDetails !== 'tackOn')
+    throw new RangeError('Enforcement after a score is recorded as tackOn on the next Play (NFLRB 14-2-3)');
+  const state = raw.resultingState;
+  if (state.clockSecondsRemaining === 0)
+    throw new RangeError(
+      'Enforcement after the last Play of a Period (NFLRB 4-8-2) is not supported yet: no Play may start at 0:00',
+    );
+  const touchdown = raw.allowedPlayTypes.has('extraPoint') || raw.allowedPlayTypes.has('twoPointConversion');
+  const setups = raw.nextPlaySetups;
+  const kickoff = setups?.get('kickoff');
+  const nextTeam = touchdown ? state.possessionTeamId : kickoff?.possessionTeamId;
+  if (!nextTeam || (!touchdown && !kickoff)) throw new RangeError('A score must offer its next Play');
+  if (accepted.possessionTeamId !== nextTeam)
+    throw new RangeError('penaltyAccepted after a score belongs to the Team that next has the ball');
+  const yards = accepted.eventYards ?? 0;
+  const before = touchdown ? (setups?.get('extraPoint') ?? setups?.get('twoPointConversion')) : kickoff;
+  if (!before) throw new RangeError('A score must offer its next Play');
+  const nextPlaySetups = touchdown
+    ? conversionSetups(before, nextTeam, null, 15, yards)
+    : freeKickSetups(before, other(nextTeam), before.yardsToGoal - yards);
+  if (
+    !touchdown &&
+    ((nextPlaySetups.get('kickoff')?.yardsToGoal ?? 0) < 1 ||
+      (nextPlaySetups.get('kickoff')?.yardsToGoal ?? 100) >= 100)
+  )
+    throw new RangeError('Enforcement crosses a goal line');
+  const enforcementId = (lastPlay.playId + 1) as Play['playId'];
+  if (enforcementId >= 999) throw new RangeError('Invalid last used Play ID');
+  // The scoring Team keeps a touchdown's Drive for the extra point or two-point conversion; enforcement before a free
+  // kick belongs to no Drive (ADR-0003, ADR-0004).
+  const drive =
+    touchdown && lastPlay.possessionTeamId === nextTeam && lastPlay.driveNumber !== null && lastPlay.playOrder !== null
+      ? { driveNumber: lastPlay.driveNumber, playOrder: lastPlay.playOrder + 1 }
+      : { driveNumber: null, playOrder: null };
+  const enforcement = parsePlay({
+    ...lastPlay,
+    playId: enforcementId,
+    ...drive,
+    possessionTeamId: nextTeam,
+    playType: 'penalty',
+    ...foulerSummary([association.flag], nextTeam),
+    yardGain: yards,
+    playDurationSeconds: 0,
+    clockRunStopAfterPlay: 'stopped',
+  });
+  return {
+    enforcementInitialState: { ...before, clockRunStopStatus: 'stopped' },
+    plays: [...raw.plays, enforcement],
+    events: [...result.events, ...renumber(separate, enforcementId)],
+    resultingState: state,
+    allowedPlayTypes: new Set(nextPlaySetups.keys()),
+    nextPlaySetups,
+  };
+}
+
+/**
+ * Marks the return Events after a spot foul as cancelled in an action adjudicated as fully run. The ball stays where
+ * the recorded Events left it, and the Play's net Yard Gain counts only recorded movement.
+ */
+function cancelReturn(result: RulebookResult, cancelledIds: ReadonlySet<number>, input: RulebookInput): RulebookResult {
+  if (!cancelledIds.size) return result;
+  const [play] = result.plays;
+  if (!play || result.plays.length !== 1) throw new RangeError('A cancelled return must stay in one action Play');
+  const events = result.events.map(event =>
+    cancelledIds.has(event.eventId) ? parseEvent({ ...event, isRecorded: false }) : event,
+  );
+  const returned = events
+    .filter(event => !event.isRecorded && event.eventName.endsWith('Return'))
+    .reduce((total, event) => total + (event.eventYards ?? 0), 0);
+  const yardsToGoal = result.resultingState.yardsToGoal + returned;
+  if (yardsToGoal < 1 || yardsToGoal >= 100) throw new RangeError('The cancelled return leaves the ball off the field');
+  const { initialState, startingPlayType: kind } = input;
+  const opposing =
+    initialState.possessionTeamId === initialState.homeTeamId ? initialState.awayTeamId : initialState.homeTeamId;
+  const net =
+    play.yardGain === null
+      ? null
+      : (interpretAction({
+          events,
+          entry: kind === 'punt' || kind === 'fieldGoal' ? kind : 'snap',
+          possessionTeamId: initialState.possessionTeamId,
+          opposingTeamId: opposing,
+          initialYardsToGoal: initialState.yardsToGoal,
+        }).groups[0]?.yardGain ?? null);
+  return {
+    ...result,
+    plays: [parsePlay({ ...play, yardGain: net })],
+    events,
+    resultingState: { ...result.resultingState, yardsToGoal, yardsToDown: Math.min(10, yardsToGoal) },
+  };
+}
+
+function driveContextOf(input: RulebookInput): DriveContext | undefined {
+  return 'driveContext' in input ? input.driveContext : undefined;
 }

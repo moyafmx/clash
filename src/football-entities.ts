@@ -2,7 +2,9 @@ import { type PlayerMetrics, parsePlayerMetrics, parseTeamMetrics, type TeamMetr
 import type { EnforcementSpot, FoulName } from './penalties.ts';
 import { foulNames, isEnforcementSpot, isFoulName } from './penalties.ts';
 import type { PlayOutcome, PlaySituation } from './play-types.ts';
-import { checkPenaltyGroups, checkPlayType, isContinuationFumble } from './play-types.ts';
+import { checkActionDetails, checkPenaltyGroups, checkPlayType, isContinuationFumble } from './play-types.ts';
+
+export { checkActionDetails } from './play-types.ts';
 
 export type TeamId = string & { readonly __brand: 'TeamId' };
 export type TeamCode = string & { readonly __brand: 'TeamCode' };
@@ -311,35 +313,6 @@ function parseActionDetails(value: Record<string, unknown>): ActionDetails {
   };
 }
 
-export function checkActionDetails({
-  action,
-  game,
-  players,
-}: {
-  action: ActionDetails;
-  game: Game;
-  players: readonly Player[];
-}): void {
-  if (action.possessionTeamId !== game.homeTeamId && action.possessionTeamId !== game.awayTeamId)
-    throw new RangeError('Possession Team must participate in Game');
-  if (
-    action.relatedPlayerTeamId !== null &&
-    action.relatedPlayerTeamId !== game.homeTeamId &&
-    action.relatedPlayerTeamId !== game.awayTeamId
-  )
-    throw new RangeError('Related Player Team must participate in Game');
-  for (const [id, team] of [
-    [action.mainPlayerId, action.possessionTeamId],
-    [action.relatedPlayerId, action.relatedPlayerTeamId],
-  ]) {
-    if (
-      id !== null &&
-      !players.some(player => player.seasonId === game.seasonId && player.playerId === id && player.teamId === team)
-    )
-      throw new RangeError('Player reference or current Team membership is invalid');
-  }
-}
-
 export type DriveGrouping = { driveNumber: number; playOrder: number } | { driveNumber: null; playOrder: null };
 
 export type Play = ActionDetails &
@@ -483,6 +456,21 @@ export function checkPlays<State extends PlayContext['initialState']>({
       throw new RangeError('Play possession disagrees with Initial Game State');
     if (state.gameStateSequence !== play.playId) throw new RangeError('Game State sequence must match Play number');
     const conversion = play.playType === 'extraPoint' || play.playType === 'twoPointConversion';
+    // Enforcement between a score and its free kick (NFLRB 14-2-3, 11-3-3) has no Drive and, like the free kick, the
+    // receiving Team's possession.
+    const freeKickEnforcement =
+      play.playType === 'penalty' &&
+      play.driveNumber === null &&
+      prior !== undefined &&
+      (prior.play.playType === 'extraPoint' ||
+        prior.play.playType === 'twoPointConversion' ||
+        events.some(
+          e =>
+            e.gameId === play.gameId &&
+            e.playId === prior.play.playId &&
+            e.isRecorded &&
+            (e.eventName === 'fieldGoalGood' || e.eventName === 'safety'),
+        ));
     if (
       !isInteger(startClock, conversion ? 0 : 1) ||
       play.playDurationSeconds > startClock ||
@@ -513,10 +501,14 @@ export function checkPlays<State extends PlayContext['initialState']>({
       play.playType === 'kickoff' ||
       play.playType === 'onsideKick' ||
       continuation ||
+      // Enforcement after a turnover or a free kick, or before a free kick, belongs to no Drive (ADR-0004).
+      freeKickEnforcement ||
       (play.playType === 'penalty' &&
         play.driveNumber === null &&
         prior !== undefined &&
-        prior.context.possessionTeamIdAfterPlay !== prior.play.possessionTeamId &&
+        (prior.context.possessionTeamIdAfterPlay !== prior.play.possessionTeamId ||
+          prior.play.playType === 'kickoff' ||
+          prior.play.playType === 'onsideKick') &&
         play.possessionTeamId === prior.context.possessionTeamIdAfterPlay) ||
       (conversion && (prior?.play.driveNumber === null || prior?.play.possessionTeamId !== state.possessionTeamId));
     const drive = drives.get(play.gameId);
@@ -542,10 +534,16 @@ export function checkPlays<State extends PlayContext['initialState']>({
     if (
       prior &&
       !['kickoff', 'onsideKick'].includes(play.playType) &&
+      !freeKickEnforcement &&
       play.possessionTeamId !== (conversion ? prior.context.touchdownTeamId : prior.context.possessionTeamIdAfterPlay)
     )
       throw new RangeError('Play possession disagrees with previous outcome');
-    previous.set(play.gameId, { play, context, endClock });
+    // Enforcement after a touchdown comes before its conversion (NFLRB 14-2-3), which still follows that touchdown.
+    const carried =
+      play.playType === 'penalty' && context.touchdownTeamId === null && prior?.context.touchdownTeamId
+        ? { ...context, touchdownTeamId: prior.context.touchdownTeamId }
+        : context;
+    previous.set(play.gameId, { play, context: carried, endClock });
     timings.push({ play, initialState: state, continuation, startClock, endClock });
   }
   const playKeys = new Set(plays.map(play => key(play.gameId, play.playId)));
@@ -757,7 +755,7 @@ export type Event = ActionDetails &
         isPlayStart: false;
         isPlayEnd: false;
       })
-    | { eventName: 'flag'; eventDetails: FoulName; isRecorded: true; eventYards: null }
+    | { eventName: 'flag'; eventDetails: FoulName; isRecorded: true; eventYards: number | null }
     | (NoEventPlayers & {
         eventName: 'penaltyAccepted';
         eventDetails: EnforcementSpot;
@@ -833,8 +831,7 @@ export function parseEvent(value: unknown): Event {
     };
   }
   if (eventName === 'flag') {
-    if (!isFoulName(value.eventDetails) || eventYards !== null || !value.isRecorded)
-      throw new TypeError('Invalid flag');
+    if (!isFoulName(value.eventDetails) || !value.isRecorded) throw new TypeError('Invalid flag');
     if (foulNames[value.eventDetails] === 'player') {
       if (
         (players.mainPlayerId === null) === (players.relatedPlayerId === null) ||
@@ -844,7 +841,7 @@ export function parseEvent(value: unknown): Event {
     } else if (players.mainPlayerId !== null || players.relatedPlayerId !== null) {
       throw new TypeError('Team foul cannot name a Player');
     }
-    return { ...common, eventName: 'flag', eventDetails: value.eventDetails, isRecorded: true, eventYards: null };
+    return { ...common, eventName: 'flag', eventDetails: value.eventDetails, isRecorded: true, eventYards };
   }
   if (eventName === 'penaltyAccepted') {
     if (
@@ -930,7 +927,7 @@ export function checkEvents({
     group.ids.add(event.eventId);
     group.orders.add(event.eventOrder);
   }
-  checkPenaltyGroups({ plays, events });
+  checkPenaltyGroups({ plays, events, games });
   for (const [id, group] of groups) {
     if (group.ids.size === 0) throw new RangeError(`Play requires at least one Event: ${id}`);
     for (let order = 1; order <= group.orders.size; order++)
@@ -961,6 +958,7 @@ export function checkEvents({
           .filter(e => e.gameId === group.play.gameId && e.playId === group.play.playId + 1)
           .sort((a, b) => a.eventOrder - b.eventOrder),
         situation: situations.find(s => s.gameId === group.play.gameId && s.playId === group.play.playId),
+        previousSituation: situations.find(s => s.gameId === group.play.gameId && s.playId === group.play.playId - 1),
       }),
     );
   }

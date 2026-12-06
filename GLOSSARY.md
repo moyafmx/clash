@@ -121,10 +121,10 @@ The points a Team has accumulated in a Game.
 _Avoid_: Simulated Team Score
 
 **Drive**:
-A numbered grouping of Plays within a Game assigned to one Team, rather than an entity with its own identity. Kickoff, Onside Kick, continuation Fumble, and post-turnover enforcement Plays belong to no Drive. The next offensive series starts a new Drive; a separate tack-on Penalty without a turnover stays in the existing Drive.
+A numbered grouping of Plays within a Game assigned to one Team, rather than an entity with its own identity. Kickoff, Onside Kick, continuation Fumble, and enforcement Plays after a turnover, after a free kick, or before the free kick that follows a score belong to no Drive. The next offensive series starts a new Drive; a separate tack-on Penalty without a turnover stays in the existing Drive.
 
 **Transition Play**:
-A Play that belongs to no Drive, including Kickoff, Onside Kick, a continuation Fumble during a return, post-turnover penalty enforcement, or a conversion after a transition-play or defending-Team return touchdown.
+A Play that belongs to no Drive, including Kickoff, Onside Kick, a continuation Fumble during a return, penalty enforcement after a turnover, after a free kick, or before the free kick that follows a score, or a conversion after a transition-play or defending-Team return touchdown.
 
 **Play Type**:
 A classification of a Play by its action, turnover, penalty, or scoring context. An effective interception or lost fumble changes the classification; Two Point Conversion retains its conversion classification regardless of the action used.

@@ -154,6 +154,22 @@ export function translateGame(file: string, legacy: L, players: L[], games: L[],
     g => g.week === week && [g.home_team_id, g.away_team_id].sort().join() === [tTeam[0], tTeam[1]].sort().join(),
   )!;
   const other = (t: string) => (t === game.home_team_id ? game.away_team_id : game.home_team_id);
+  // Each Team's leading tackler in this Game (most legacy tackle stats, then lowest Player ID). Clash requires a named
+  // tackler on an in-bounds tackle, so it is assigned when the legacy Clock proves one happened but no stat names it.
+  const leadingTackler = new Map<string, string>();
+  {
+    const counts = new Map<string, number>();
+    for (const r of pbp)
+      if (r.type === 'stat' && (r.s === 'defTckSolo' || r.s === 'defTckAst') && r.amt > 0) {
+        const id = fromPid(r.pid);
+        counts.set(id, (counts.get(id) ?? 0) + 1);
+      }
+    const ranked = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    for (const [id] of ranked) {
+      const team = teamOf(id);
+      if (team && !leadingTackler.has(team)) leadingTackler.set(team, id);
+    }
+  }
   const idx = (team: string) => (tTeam[0] === team ? 0 : 1);
   const gameTeams = [tTeam[0], tTeam[1]];
   const byName = (n: string, team?: string) => {
@@ -232,6 +248,29 @@ export function translateGame(file: string, legacy: L, players: L[], games: L[],
       }
     }
   }
+  // NFLRB 11-4-2(5): a successful Field Goal runs at most five seconds off the Game Clock. Some legacy Field Goals
+  // run six or more; the excess moves to the following Play by starting it at the five-second mark. When the Field
+  // Goal ends the Period, it starts at 0:05 and the preceding Play takes the excess. Other Clock times are unchanged.
+  for (const [si, s] of segs.entries()) {
+    if (!s.rows.some(r => r.type === 'fieldGoalAttempt') || !s.rows.some(r => r.type === 'fieldGoal' && r.made))
+      continue;
+    const start = sec(s.rows[0].clock);
+    const next = segs.findIndex((n, j) => j > si && typeof n.rows[0]?.clock === 'number');
+    if (next < 0 || segPeriod[next] !== segPeriod[si]) {
+      // The Field Goal ends the Period: it starts at 0:05 instead, and the Play before it takes the excess.
+      if (start <= 5 || segPeriod[si] > 4) continue;
+      const old = s.rows[0].clock;
+      for (let j = si; j >= 0 && segs[j].rows[0]?.clock === old && segPeriod[j] === segPeriod[si]; j--)
+        for (const r of segs[j].rows) if (r.clock === old) r.clock = 5 / 60;
+      continue;
+    }
+    const old = segs[next].rows[0].clock;
+    if (start - sec(old) <= 5) continue;
+    for (const n of segs.slice(next)) {
+      if (n.rows[0]?.clock !== old) break;
+      for (const r of n.rows) if (r.clock === old) r.clock = (start - 5) / 60;
+    }
+  }
   const isPenalty = (s: Seg) => s.rows.some(r => PENALTY.includes(r.type));
   const isPlay = (s: Seg) => s.rows.some(r => ACTIONS.includes(r.type));
   const SNAPPED = ['kickoff', 'onsideKick', 'punt', 'dropback', 'handoff', 'run', 'kneel', 'fieldGoal', 'extraPoint'];
@@ -248,6 +287,19 @@ export function translateGame(file: string, legacy: L, players: L[], games: L[],
     if (si > 0 && segPeriod[si] >= 5 && segPeriod[si - 1] !== segPeriod[si]) timeouts = [2, 2];
     const startScore = { ...score };
     const startTimeouts = [...timeouts];
+    // NFLRB 4-3-2(a)(2), (3): late in a half a runner out of bounds stops the Clock until the snap. When a Play starts
+    // inside that window and more than 10 seconds run before the next snap, the runner was down in bounds.
+    const nextSnapSeg = segs.findIndex(
+      (n, j) => j > si && (isPlay(n) || isPenalty(n)) && (sec(n.rows[0].clock) > 0 || isConvSeg(n)),
+    );
+    const nextSnap = nextSnapSeg >= 0 ? sec(segs[nextSnapSeg].rows[0].clock) : -1;
+    const ranLate =
+      nextSnapSeg >= 0 &&
+      segPeriod[nextSnapSeg] === segPeriod[si] &&
+      ((segPeriod[si] === 2 && sec(seg.rows[0].clock) <= 120) ||
+        (segPeriod[si] === 4 && sec(seg.rows[0].clock) <= 300)) &&
+      sec(seg.rows[0].clock) - nextSnap > 10 &&
+      !seg.rows.some(r => r.type === 'timeout' || r.type === 'twoMinuteWarning');
     // Score and timeouts change after the play; apply them once this segment is handled
     const applySegment = () => {
       for (const r of rows) {
@@ -399,7 +451,12 @@ export function translateGame(file: string, legacy: L, players: L[], games: L[],
         dropTackles(from, rows.length, 'on a touchdown play');
         return 'touchdown';
       }
-      const t = tackler(other(team), from);
+      let t = tackler(other(team), from);
+      if (!t && ranLate && down !== null && team === possession) {
+        t = leadingTackler.get(other(team)) ?? null;
+        if (t)
+          loss('tackler assigned', `In-bounds tackle shown by the running Clock; credited to leading tackler ${nm(t)}`);
+      }
       if (t && lastAssist) ev('tackleAssist', team, carrier, lastAssist, null);
       if (t) ev('tackleInbounds', team, carrier, t, null);
       else {
@@ -497,6 +554,8 @@ export function translateGame(file: string, legacy: L, players: L[], games: L[],
         stops = true;
       } else if (find('kickoff')) {
         playType = 'kickoff';
+        // NFLRB 4-4(a): the Clock stops at the end of every free-kick down.
+        stops = true;
         const k = find('kickoff')!;
         const kicker = byName(k.names[0], tTeam[k.t]);
         possession = other(tTeam[k.t]);
@@ -529,6 +588,8 @@ export function translateGame(file: string, legacy: L, players: L[], games: L[],
         kickoffReceiving.set(playId, possession as TeamId);
       } else if (find('onsideKick')) {
         playType = 'onsideKick';
+        // NFLRB 4-4(a): the Clock stops at the end of every free-kick down.
+        stops = true;
         const k = find('onsideKick')!;
         const kicker = byName(k.names[0], tTeam[k.t]);
         possession = tTeam[k.t];
@@ -809,7 +870,8 @@ export function translateGame(file: string, legacy: L, players: L[], games: L[],
             ev('fumble', possession, fumbler, forcer, spot);
             const recoverer = byName(r1.names[0], tTeam[r1.t]);
             if (!r1.lost) {
-              let adv = nonneg(r1.yds, r1.names[0]);
+              const lostSecond = fumbles.length > 1 && recs[1]?.lost ? (recs[1].yds ?? 0) : 0;
+              let adv = nonneg(r1.yds, r1.names[0]) - lostSecond;
               ev('fumbleRecovered', possession, null, recoverer, adv);
               let carrier2 = recoverer;
               let lastIdx = fIdx;
@@ -832,10 +894,15 @@ export function translateGame(file: string, legacy: L, players: L[], games: L[],
                 } else {
                   ev('fumbleLost', possession, null, rec2, null);
                   ev('possessionChange', possession, null, rec2, null);
-                  if (r2.yds)
-                    loss('second-fumble return', `Return of ${r2.yds} yds after a second fumble not recorded`);
+                  // Clash records no return after a lost second fumble. To keep the legacy spot, the return is moved
+                  // onto the first recovery's advance (the second fumble happens that much further back).
+                  if (r2.yds) {
+                    if (r2.td) throw new Error('Second-fumble return touchdown is not representable');
+                    loss('second-fumble return', `Return of ${r2.yds} yds moved onto the first recovery's advance`);
+                  }
                   dropTackles(rows.indexOf(r2), rows.length, 'after a second-fumble recovery (playerless tackle)');
                   ev('tackleInbounds', other(possession), null, null, null);
+                  stops = true; // NFLRB: a change of possession stops the Clock, as for a single lost fumble
                   endPos = other(possession);
                   carrier2 = '';
                 }
@@ -885,20 +952,34 @@ export function translateGame(file: string, legacy: L, players: L[], games: L[],
               } else {
                 ev('possessionChange', possession, null, recoverer, null);
                 const B = other(possession);
-                ev('fumbleReturn', B, recoverer, null, r1.yds);
-                if (fumbles.length > 1) {
-                  const res = returnFumble(B, recoverer, 1, rows.indexOf(r1));
-                  endTeam = res.team;
-                  endYtg =
-                    res.team === B ? 100 - (ytg - movement) - r1.yds - res.yds : ytg - movement + r1.yds - res.yds;
-                  net = movement - r1.yds - (res.split ? 0 : res.yds);
-                } else {
-                  finish(B, recoverer, r1.td, fIdx);
+                if (r1.touchback && fumbles.length === 1) {
+                  // Legacy carries the recovery back to the goal line and calls it a touchback, which 11-6-1 forbids
+                  // (the recoverer supplied the impetus). Recorded as a recovery in the end zone, a touchback with no
+                  // return (user decision), keeping the legacy result.
+                  if (r1.yds)
+                    loss('touchback return', `Fumble return of ${r1.yds} yds before touchback recorded as none`);
+                  ev('touchback', B, recoverer, null, null);
+                  dropTackles(fIdx, rows.length, 'on a fumble touchback');
+                  awardedTouchback = true;
                   endTeam = B;
-                  endYtg = 100 - (ytg - movement) - r1.yds;
-                  net = movement - r1.yds;
+                  endYtg = null;
+                  stops = true;
+                } else {
+                  ev('fumbleReturn', B, recoverer, null, r1.yds);
+                  if (fumbles.length > 1) {
+                    const res = returnFumble(B, recoverer, 1, rows.indexOf(r1));
+                    endTeam = res.team;
+                    endYtg =
+                      res.team === B ? 100 - (ytg - movement) - r1.yds - res.yds : ytg - movement + r1.yds - res.yds;
+                    net = movement - r1.yds - (res.split ? 0 : res.yds);
+                  } else {
+                    finish(B, recoverer, r1.td, fIdx);
+                    endTeam = B;
+                    endYtg = 100 - (ytg - movement) - r1.yds;
+                    net = movement - r1.yds;
+                  }
+                  stops = true;
                 }
-                stops = true;
               }
             }
             playYg = isConversion ? null : net;
@@ -933,6 +1014,21 @@ export function translateGame(file: string, legacy: L, players: L[], games: L[],
               } else ending = finish(possession, carrier, actionTd, -1);
               playYg = movement;
               if (ending === 'touchdown') stops = true;
+              // NFLRB 11-5-1: the ball carrier downed or out of bounds in his own end zone is a safety. Clash records
+              // it as `tackleInbounds → safety`, so an untackled runner is credited to the leading tackler.
+              if (rows.some(r => (r.type === 'sack' || r.type === 'run') && r.safety)) {
+                const downed = isSack ? qb : carrier;
+                const last = curEvs.at(-1);
+                if (last?.name === 'playerOutbounds') {
+                  const tackler = leadingTackler.get(other(possession)) ?? null;
+                  if (!tackler) throw new Error('Safety out of bounds without a tackler to credit');
+                  last.name = 'tackleInbounds';
+                  last.related = tackler;
+                  loss('tackler assigned', `Safety requires a tackle; credited to leading tackler ${nm(tackler)}`);
+                }
+                ev('safety', possession, downed, null, null);
+                stops = true;
+              }
             }
             endTeam = possession;
             endYtg = actionTd ? null : ytg - movement;
@@ -990,7 +1086,7 @@ export function translateGame(file: string, legacy: L, players: L[], games: L[],
             team: flagTeam,
             main: mine ? fouler : null,
             related: fouler && !mine ? fouler : null,
-            yg: null,
+            yg: null as number | null,
             rec: true,
             det: foulDetails(p),
             _fouler: fouler,
@@ -1010,7 +1106,42 @@ export function translateGame(file: string, legacy: L, players: L[], games: L[],
         };
         const outcome = (name: string, list: L[], det: string | null, yg: number | null, startTeam = possession) =>
           list.push({ name, team: walk(list, true, startTeam).team, main: null, related: null, yg, rec: true, det });
-        const basis = (a: L) => (a.tackOn ? 'tackOn' : a.spotFoul ? 'spotFoul' : 'scrimmage');
+        // NFLRB 9-5-1-Item 4: a receiving-team foul during a Punt whose kick stands is enforced from the end of the
+        // kick or the foul spot. Legacy marks it as neither a spot foul nor a tack-on and enforces it from the end of
+        // the kick, so the foul spot is placed there.
+        const basis = (a: L, kickEnd = false) =>
+          a.tackOn ? 'tackOn' : a.spotFoul ? 'spotFoul' : kickEnd ? 'kickEndOrFoulSpot' : 'scrimmage';
+        // Spec Q9: a spot foul's flag records the foul spot, measured from the action's start in the flag Team's
+        // direction. Legacy data has no foul spot, so it is placed the official penalty distance from the legacy next
+        // spot. Without a usable next spot or distance, the foul spot is the enforcement base and the yards are kept.
+        const locate = (a: L, acceptTeam: string, baseY: number, y: number, kickEnd = false) => {
+          const placeFlag = (foul: number) => {
+            const flagEv = flagEvs[pens.indexOf(a)];
+            if (!flagEv) return;
+            const foulForFlag = flagEv.team === acceptTeam ? foul : 100 - foul;
+            const startForFlag = flagEv.team === possession ? ytg : 100 - ytg;
+            flagEv.yg = startForFlag - foulForFlag;
+          };
+          if (basis(a, kickEnd) === 'kickEndOrFoulSpot') {
+            placeFlag(baseY);
+            return { accepted: y, result: baseY - y };
+          }
+          if (basis(a, kickEnd) !== 'spotFoul') return { accepted: y, result: baseY - y };
+          const nextY = tTeam[a.possessionAfter] === acceptTeam ? 100 - a.scrimmageAfter : null;
+          const official = (tTeam[a.t] === acceptTeam ? -1 : 1) * Math.abs(a.yds);
+          let foul = baseY;
+          let accepted = y;
+          if (nextY !== null && official !== 0 && nextY + official >= 1 && nextY + official <= 99) {
+            foul = nextY + official;
+            accepted = official;
+          } else
+            loss(
+              'spot foul located at the enforcement base',
+              `${a.penaltyName}: no usable legacy next spot or distance`,
+            );
+          placeFlag(foul);
+          return { accepted, result: foul - accepted };
+        };
         // Actual enforced yards from the effective spot to the legacy next spot; null when direction or team disagree
         const enforced = (a: L, spot: { team: string; y: number }) => {
           if (tTeam[a.possessionAfter] !== spot.team) return null;
@@ -1081,8 +1212,10 @@ export function translateGame(file: string, legacy: L, players: L[], games: L[],
           if (mode === 'single') {
             for (const e of evs) if (!PEN.has(e.name)) e.rec = false;
             for (const _ of declined) outcome('penaltyDeclined', evs, null, null);
-            const y = enforced(a, { team: possession, y: ytg }) ?? approx(a, possession);
-            outcome('penaltyAccepted', evs, basis(a), y);
+            const raw = enforced(a, { team: possession, y: ytg }) ?? approx(a, possession);
+            const located = locate(a, possession, ytg, raw);
+            const y = ytg - located.result;
+            outcome('penaltyAccepted', evs, basis(a), located.accepted);
             if (playType === 'kickoff' || playType === 'onsideKick')
               throw new Error(
                 'Foul cancels a kickoff and forces a re-kick: a Penalty Play replacing a kickoff fits no Drive rule',
@@ -1114,6 +1247,10 @@ export function translateGame(file: string, legacy: L, players: L[], games: L[],
                 );
             }
             if (y === null) y = approx(a, spot.team);
+            const kickEnd =
+              mode === 'returnCancel' && playType === 'punt' && tTeam[a.t] !== possession && !a.tackOn && !a.spotFoul;
+            const located = locate(a, spot.team, spot.y, y, kickEnd);
+            y = spot.y - located.result;
             // The action expired the Clock: it ends at 0:01 and the separate Penalty Play takes the last second
             if (!clockLeft) lastSecond = true;
             for (const _ of declined) outcome('penaltyDeclined', evs, null, null);
@@ -1124,7 +1261,8 @@ export function translateGame(file: string, legacy: L, players: L[], games: L[],
               ytg: spot.y,
               ...slots(spot.team, false, a),
               yg: y,
-              drive: kickoffish ? 'new' : spot.team !== possession ? 'none' : 'same',
+              // Enforcement after a free kick, like post-turnover enforcement, belongs to no Drive (user decision).
+              drive: kickoffish || spot.team !== possession ? 'none' : 'same',
               downFrom: {
                 down,
                 toGo,
@@ -1133,7 +1271,7 @@ export function translateGame(file: string, legacy: L, players: L[], games: L[],
                 kick: kickoffish,
               },
             });
-            outcome('penaltyAccepted', curEvs, basis(a), y, spot.team);
+            outcome('penaltyAccepted', curEvs, basis(a, kickEnd), located.accepted, spot.team);
           }
           endTeam = afterTeam;
           endYtg = 100 - a.scrimmageAfter;
@@ -1254,13 +1392,28 @@ export function translateGame(file: string, legacy: L, players: L[], games: L[],
       (s, j) => j > si && (isPlay(s) || isPenalty(s)) && (sec(s.rows[0].clock) > 0 || isConvSeg(s)),
     );
     const samePeriodNext = nextAny >= 0 && segPeriod[nextAny] === period;
-    const stoppedBy = rows.some(r => r.type === 'timeout' || r.type === 'twoMinuteWarning');
+    // NFLRB 4-4(i), 3-2-3(d): a turnover on downs is a change of possession, which stops the Clock.
+    const stoppedBy = rows.some(
+      r => r.type === 'timeout' || r.type === 'twoMinuteWarning' || r.type === 'turnoverOnDowns',
+    );
     if (playType === 'extraPoint' || playType === 'twoPointConversion') {
       duration = 0;
       after = clockSec === 0 ? 'expired' : 'stopped';
     } else if (samePeriodNext) {
       duration = clockSec - sec(segs[nextAny].rows[0].clock);
-      after = sec(segs[nextAny].rows[0].clock) === 0 ? 'expired' : stops || stoppedBy ? 'stopped' : 'running';
+      // NFLRB 4-3-2(a)(2), (3): after a runner goes out of bounds following the first-half Two-Minute Warning, or in
+      // the last five minutes of the game, the Clock stays stopped until the snap. The legacy Clock shows it: the next
+      // snap follows within the Play's own time (at most 10 seconds).
+      const nextClock = sec(segs[nextAny].rows[0].clock);
+      const lateWindow = (period === 2 && nextClock <= 120) || (period === 4 && nextClock <= 300);
+      const ending = curEvs.filter(e => e.rec && !PEN.has(e.name)).at(-1)?.name;
+      const outOfBoundsStop =
+        (playType === 'rush' || playType === 'pass') &&
+        ending === 'playerOutbounds' &&
+        !curEvs.some(e => e.rec && e.name === 'possessionChange') &&
+        lateWindow &&
+        duration <= 10;
+      after = nextClock === 0 ? 'expired' : stops || stoppedBy || outOfBoundsStop ? 'stopped' : 'running';
     } else {
       // A Game decided in overtime keeps its remaining Clock (legacy gameOver row)
       const over = rows.find(r => r.type === 'gameOver');

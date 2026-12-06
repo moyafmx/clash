@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.70        | Draft  | 2026/12/05   |
+| 0.74        | Draft  | 2026/12/05   |
 
 This design follows the [glossary](../../GLOSSARY.md), [conceptual model](./CONCEPTUAL-MODEL.md), and [data-first approach](./01-A-data-first-approach-to-domain-modeling.md). It defines the confirmed Event sequences, participant assignments, Yard Gain conventions, and Drive grouping for each Play Type. Generation algorithms and probabilities remain deferred.
 
@@ -59,7 +59,7 @@ Rush, Pass, Interception, and Fumble include this signed movement in net Play Ya
 
 ### Drive grouping
 
-Kickoff and Onside Kick are Transition Plays outside all Drives. Their `driveNumber` and `playOrder` are null together. Global Play numbering includes transitions; Drive numbering skips them. Continuation Fumble and post-turnover Penalty Plays also have paired null Drive fields. The next offensive series starts a new Drive assigned to the Team with possession. A separate tack-on Penalty without turnover stays in the existing Drive and advances Play order; order counts rows, not snaps.
+Kickoff and Onside Kick are Transition Plays outside all Drives. Their `driveNumber` and `playOrder` are null together. Global Play numbering includes transitions; Drive numbering skips them. Continuation Fumble Plays, and Penalty Plays enforcing after a turnover or a free kick, also have paired null Drive fields. The next offensive series starts a new Drive assigned to the Team with possession. A separate tack-on Penalty without turnover stays in the existing Drive and advances Play order; order counts rows, not snaps.
 
 A conversion stays in the touchdown Drive when that Drive's Team scored. An Extra Point or Two Point Conversion following a transition-play touchdown or a defending-Team return touchdown is also a Transition Play. The scoring return remains in its original Drive when it began as a Drive Play. These rules preserve the common starting Possession Team within each Drive. See [ADR-0003](../adr/0003-transition-plays-outside-drives.md).
 
@@ -575,14 +575,14 @@ Ordinary return endings also include named out-of-bounds and touchdown endings. 
 
 ## Penalty
 
-Penalty is an outcome Play Type, not a Play Sheet starting action. Before-snap accepted fouls contain no snap. An accepted penalty cancelling an original action keeps its historical action Events in one Penalty Play. With a standing possession change, enforcement is a separate Penalty Play. A preserved run and tack-on enforcement also form separate Plays.
+Penalty is an outcome Play Type, not a Play Sheet starting action. Before-snap accepted fouls contain no snap. An accepted penalty cancelling an original action keeps its historical action Events in one Penalty Play. With a standing possession change, enforcement is a separate Penalty Play. A foul enforced on the next Play after a score that stands is also a separate Penalty Play, recorded `tackOn`, with the Possession Team that next has the ball. A Penalty Play that cancels a two-point conversion keeps its outcome Event, which identifies the attempt. A preserved run and tack-on enforcement also form separate Plays.
 
 ### Event participants
 
 | Event | Main Player | Related Player | Event Details | Event Yards |
 |---|---|---|---|---|
-| `flag` | Fouler on Possession Team, if any | Opposing fouler, if any | Supported Foul Name | Null |
-| `penaltyAccepted` | None | None | `scrimmage`, `spotFoul`, or `tackOn` | Actual signed enforced yards |
+| `flag` | Fouler on Possession Team, if any | Opposing fouler, if any | Supported Foul Name | Foul spot for an accepted spot foul, otherwise null |
+| `penaltyAccepted` | None | None | `scrimmage`, `spotFoul`, `tackOn`, or `kickEndOrFoulSpot` | Actual signed enforced yards |
 | `penaltyDeclined` | None | None | Null | Null |
 | `penaltiesOffset` | None | None | Null | Null |
 
@@ -596,7 +596,7 @@ Penalty is an outcome Play Type, not a Play Sheet starting action. Before-snap a
 
 Flags retain their positions within action Events and need not be adjacent to each other or outcomes. A flag during a preserved run remains there; its following enforcement Play may contain only `penaltyAccepted`. Accepted and declined outcomes do not link to individual flags. A declined foul retains the original action type and summary Players. The final outcome is Play End in its containing Play.
 
-At most two flags and one acceptance apply across original action and enforcement together. Allowed outcome combinations are one acceptance, one decline, two declines, decline followed by acceptance, or offsetting. Unknown legacy offsetting cases may omit both unknown flags. Offsetting Play Yard Gain is zero; accepted Penalty Yard Gain equals actual enforcement. Main Player belongs to the Penalty Play's Possession Team; an opposing fouler uses Related Player and Related Player Team. Offsetting records both foulers when known.
+At most two flags and one acceptance apply across original action and enforcement together. Allowed outcome combinations are one acceptance, one decline, two declines, decline followed by acceptance, or offsetting. Unknown legacy offsetting cases may omit both unknown flags. Offsetting Play Yard Gain is zero; accepted Penalty Yard Gain equals actual enforcement. Its Event Yards record the foul spot only for the flag of an accepted `spotFoul`: the signed distance from the action's starting spot, toward the goal of the flag's Possession Team (spec Q9). Every other flag has null Event Yards. `kickEndOrFoulSpot` records a receiving-team foul during a Punt, enforced from whichever of the end of the kick and the foul spot is worse for the receivers (NFLRB 9-5-1-Item 4); its flag records the foul spot, like `spotFoul`. A spot foul's acceptance yards count from the foul spot, so its Penalty Yard Gain is the ball's movement from the Penalty Play's starting spot to the enforced spot. After a return that stands, the return after the foul may be recorded as cancelled. Main Player belongs to the Penalty Play's Possession Team; an opposing fouler uses Related Player and Related Player Team. Offsetting records both foulers when known.
 
 Every Event has recorded status. Flags and outcomes are always TRUE. Accepted penalties can cancel selected action Events, and offsetting can cancel action; FALSE Events contribute no result to stats, score, or effective possession. FALSE requires acceptance or offsetting in the same Play, or acceptance in the immediately following Penalty Play. Historical sequence remains intact and cancellation alone does not reverse elapsed time. A cancelled touchdown awards nothing.
 
@@ -612,6 +612,10 @@ The catalogue uses `rush` with kneel as a branch and includes `onsideKick`. Tran
 
 | Version | Date | Summary of changes |
 | --- | --- | --- |
+| 0.74 | 2026/12/05 | Record enforcement after a score, and Penalty Plays that cancel a two-point conversion. |
+| 0.73 | 2026/12/05 | Add `kickEndOrFoulSpot` enforcement for receiving-team fouls during a Punt. |
+| 0.72 | 2026/12/05 | Place enforcement after a free kick outside all Drives. |
+| 0.71 | 2026/12/05 | Locate spot fouls on flag Event Yards. |
 | 0.70 | 2026/12/05 | Add the first-touch Event to new Kickoff branches. |
 | 0.69 | 2026/12/04 | Stop stating a fixed number of Play Types, since more may be added. |
 | 0.68 | 2026/12/04 | Rename foul category and foul type to Foul Name, the glossary term. |

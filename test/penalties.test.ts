@@ -156,6 +156,8 @@ test('a recorded interception and cancelled return are followed by separate enfo
     possessionTeamId: 'NE',
     mainPlayerId: 'pl1102',
     isPlayStart: false,
+    // Spec Q9: the spot foul's flag locates the foul.
+    eventYards: 5,
   });
   const events = [
     ...f.events.slice(0, 4),

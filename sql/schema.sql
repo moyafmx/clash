@@ -199,7 +199,7 @@ CREATE TABLE fact_events (
     related_player_team_id varchar(3),
     -- Event distance is distinct from Play yard_gain. Incomplete depth may be signed or NULL.
     -- Completed-batch validation enforces kneel loss, direct dropback loss, signed recovery movement,
-    -- and NULL on tackleAssist and other non-distance Events.
+    -- and NULL on tackleAssist and other non-distance Events. A flag may hold its spot foul's location (spec Q9).
     event_yards integer,
     event_details varchar,
     is_recorded boolean NOT NULL,
@@ -216,9 +216,9 @@ CREATE TABLE fact_events (
     CONSTRAINT fact_events_penalty_details CHECK (
         CASE WHEN event_name = 'flag' THEN
             event_details IS NOT NULL AND event_details IN ('holding', 'passInterference', 'unnecessaryRoughness', 'illegalBlockInTheBack', 'roughingThePasser', 'illegalUseOfHands', 'faceMask', 'illegalContact', 'falseStart', 'neutralZoneInfraction', 'offsides', 'illegalMotion', 'delayOfGame', 'tooManyMenOnField', 'illegalFormation', 'unsportsmanlikeConduct', 'ineligibleReceiverDownfield', 'ineligibleKickingPlayerDownfield', 'illegalBlock', 'illegalSubstitution', 'illegalTouching', 'offensiveDelayOfGame', 'defensiveDelayOfGame', 'offensiveTooManyMenOnField', 'defensiveTooManyMenOnField', 'offensiveIllegalFormation')
-            AND event_yards IS NULL AND is_recorded
+            AND is_recorded
         WHEN event_name = 'penaltyAccepted' THEN
-            event_details IS NOT NULL AND event_details IN ('scrimmage', 'spotFoul', 'tackOn')
+            event_details IS NOT NULL AND event_details IN ('scrimmage', 'spotFoul', 'tackOn', 'kickEndOrFoulSpot')
             AND event_yards IS NOT NULL AND is_recorded
             AND main_player_id IS NULL AND related_player_id IS NULL
         WHEN event_name = 'kickFirstTouch' THEN

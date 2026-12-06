@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.52        | Draft  | 2026/12/05   |
+| 0.56        | Draft  | 2026/12/05   |
 
 This model defines Teams, Games, Players, Plays, Game States, Events, Player Game Stats, and Team Game Stats, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). The [Play Type design](./PLAY-TYPES.md) defines the confirmed sequence, participant, and Yard Gain rules; completed-batch validation and stored-database auditing enforce those rules. Remaining details of Teams and Players are deferred. Drive is an optional grouping property of Play, not an entity.
 
@@ -230,7 +230,7 @@ An incomplete Game has no final state; a completed Game has exactly one. Interme
 
 ### Play
 
-The model makes `driveNumber` and `playOrder` null together for Transition Plays: Kickoff, Onside Kick, continuation Fumble, post-turnover enforcement, and conversions after transition-play or defending-Team return touchdowns. Drive Plays retain positive values. Global Play numbering includes transitions; Drive numbering skips them. A conversion after a touchdown by the Drive's Team remains in that Drive. Grouping validation must check the preceding scoring context for conversions.
+The model makes `driveNumber` and `playOrder` null together for Transition Plays: Kickoff, Onside Kick, continuation Fumble, enforcement after a turnover, after a free kick, or before the free kick that follows a score, and conversions after transition-play or defending-Team return touchdowns. Drive Plays retain positive values. Global Play numbering includes transitions; Drive numbering skips them. A conversion after a touchdown by the Drive's Team remains in that Drive. Grouping validation must check the preceding scoring context for conversions.
 
 The Play Type values are `kickoff`, `rush`, `pass`, `punt`, `extraPoint`, `fieldGoal`, `twoPointConversion`, `onsideKick`, `interception`, `fumble`, and `penalty`. Kneel is a Rush branch. The declarations, SQL, row mapping, and bound JSON examples use this catalogue and paired nullable Drive grouping.
 
@@ -306,7 +306,7 @@ Boundary parsers validate formats, integer values, null combinations, and distin
 ```ts
 // Category keys are defined in src/penalties.ts.
 type FoulName = keyof typeof foulNames;
-type EnforcementSpot = "scrimmage" | "spotFoul" | "tackOn";
+type EnforcementSpot = "scrimmage" | "spotFoul" | "tackOn" | "kickEndOrFoulSpot";
 type EventDetails = FoulName | EnforcementSpot | 'landingZone';
 
 type EventId = number & { readonly __brand: 'EventId' };
@@ -332,7 +332,7 @@ type Event = ActionDetails &
         isPlayStart: false;
         isPlayEnd: false;
       })
-    | { eventName: 'flag'; eventDetails: FoulName; isRecorded: true; eventYards: null }
+    | { eventName: 'flag'; eventDetails: FoulName; isRecorded: true; eventYards: number | null }
     | (NoEventPlayers & {
         eventName: 'penaltyAccepted';
         eventDetails: EnforcementSpot;
@@ -360,7 +360,7 @@ An interception Event records the passing Team as possessing, with the QB as Mai
 
 ### Penalty Event Details
 
-The canonical catalogue in [`src/penalties.ts`](../../src/penalties.ts) defines `FoulName`. Named-Player flags require exactly one fouler: Main Player on the Event Possession Team, or Related Player on the opponent with its Team. Unnamed Team variants require both Players and Related Player Team to be null; their prefix identifies the fouling side relative to Event possession. No fouling-Team column or flag reference is stored.
+The canonical catalogue in [`src/penalties.ts`](../../src/penalties.ts) defines `FoulName`. Named-Player flags require exactly one fouler: Main Player on the Event Possession Team, or Related Player on the opponent with its Team. Unnamed Team variants require both Players and Related Player Team to be null; their prefix identifies the fouling side relative to Event possession. No fouling-Team column or flag reference is stored. Its Event Yards record the foul spot only for the flag of an accepted `spotFoul`: the signed distance from the action's starting spot, toward the goal of the flag's Possession Team (spec Q9). Every other flag has null Event Yards. `kickEndOrFoulSpot` records a receiving-team foul during a Punt, enforced from whichever of the end of the kick and the foul spot is worse for the receivers (NFLRB 9-5-1-Item 4); its flag records the foul spot, like `spotFoul`. The SQL row check allows either value; completed-batch validation requires it exactly where the accepted outcome is a spot foul.
 
 | Named-Player `eventDetails` | Legacy names represented |
 |---|---|
@@ -396,8 +396,8 @@ The canonical catalogue in [`src/penalties.ts`](../../src/penalties.ts) defines 
 
 | Event Name | `eventDetails` | `eventYards` | Players | `isRecorded` |
 |---|---|---|---|---|
-| `flag` | One supported Foul Name | null | As above | TRUE |
-| `penaltyAccepted` | `scrimmage`, `spotFoul`, or `tackOn` | Actual signed enforcement | None | TRUE |
+| `flag` | One supported Foul Name | Foul spot of an accepted `spotFoul`, otherwise null | As above | TRUE |
+| `penaltyAccepted` | `scrimmage`, `spotFoul`, `tackOn`, or `kickEndOrFoulSpot` | Actual signed enforcement | None | TRUE |
 | `penaltyDeclined` | null | null | None | TRUE |
 | `penaltiesOffset` | null | null | None | TRUE |
 | Other Names | null | Existing action-specific value | Existing action-specific Players | TRUE or permitted cancellation |
@@ -414,7 +414,7 @@ A penalty cancelling the original action, including its interception or lost fum
 
 An effective interception or first lost fumble reclassifies the original action as Interception or Fumble. Interception Play Players are passer and interceptor; Fumble Play Players are fumbler and opposing recoverer, or null Related Player/Team for an unrecovered end-zone touchback. A second lost fumble during a return starts a new Fumble Play at `fumble`; the preceding return ends the original Play. Own-Team recovery stays in the current type. Apply the split after Interception, Fumble, Punt, Kickoff, and Field Goal returns. Two Point Conversion excludes fumbles and records an interception as a failed attempt without a defensive return or possession change.
 
-Continuation Fumble and post-turnover Penalty Plays have paired null Drive fields. A Fumble following an Interception has a separately identified Initial Game State copying the Interception's nonidentity values. Preserve its Play's actual starting Possession Team even when the copied state differs. State generation and Rulebook determination of Down, awards, and timing remain outside scope.
+Continuation Fumble Plays, and Penalty Plays enforcing after a turnover, after a free kick, or before the free kick that follows a score, have paired null Drive fields. A Fumble following an Interception has a separately identified Initial Game State copying the Interception's nonidentity values. Preserve its Play's actual starting Possession Team even when the copied state differs. State generation and Rulebook determination of Down, awards, and timing remain outside scope.
 
 ## Completed-Game statistics
 
@@ -684,9 +684,9 @@ CREATE TABLE fact_events (
     CONSTRAINT fact_events_penalty_details CHECK (
         CASE WHEN event_name = 'flag' THEN
             event_details IS NOT NULL AND event_details IN ('holding', 'passInterference', 'unnecessaryRoughness', 'illegalBlockInTheBack', 'roughingThePasser', 'illegalUseOfHands', 'faceMask', 'illegalContact', 'falseStart', 'neutralZoneInfraction', 'offsides', 'illegalMotion', 'delayOfGame', 'tooManyMenOnField', 'illegalFormation', 'unsportsmanlikeConduct', 'ineligibleReceiverDownfield', 'ineligibleKickingPlayerDownfield', 'illegalBlock', 'illegalSubstitution', 'illegalTouching', 'offensiveDelayOfGame', 'defensiveDelayOfGame', 'offensiveTooManyMenOnField', 'defensiveTooManyMenOnField', 'offensiveIllegalFormation')
-            AND event_yards IS NULL AND is_recorded
+            AND is_recorded
         WHEN event_name = 'penaltyAccepted' THEN
-            event_details IS NOT NULL AND event_details IN ('scrimmage', 'spotFoul', 'tackOn')
+            event_details IS NOT NULL AND event_details IN ('scrimmage', 'spotFoul', 'tackOn', 'kickEndOrFoulSpot')
             AND event_yards IS NOT NULL AND is_recorded
             AND main_player_id IS NULL AND related_player_id IS NULL
         WHEN event_name = 'kickFirstTouch' THEN
@@ -1917,6 +1917,10 @@ The standalone Player and Team SELECT queries embed query-local WITH components:
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.56 | 2026/12/05 | Bring the EnforcementSpot type and SQL check excerpt in line with the schema; enforcement before a free kick belongs to no Drive. |
+| 0.55 | 2026/12/05 | Add the `kickEndOrFoulSpot` enforcement value. |
+| 0.54 | 2026/12/05 | Place enforcement after a free kick outside all Drives. |
+| 0.53 | 2026/12/05 | Record a spot foul's location on its flag Event Yards. |
 | 0.52 | 2026/12/05 | Define the first-touch Event for Kickoffs. |
 | 0.51 | 2026/12/04 | Rename foul category and foul type to Foul Name, the glossary term. |
 | 0.50 | 2026/12/03 | Align the schema examples and seed mappings with Season and League storage. |

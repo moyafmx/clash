@@ -58,6 +58,8 @@ test('penalty Events reject invalid qualifiers, recording status, Players, and d
 test('flags distinguish named foulers from side-specific unnamed Team fouls', () => {
   const flag = { ...input, eventName: 'flag', eventDetails: 'holding', eventYards: null, mainPlayerId: 'pl1000' };
   assert.equal(parseEvent(flag).mainPlayerId, 'pl1000');
+  // Spec Q9: Event Yards may locate a spot foul.
+  assert.equal(parseEvent({ ...flag, eventYards: -5 }).eventYards, -5);
   assert.equal(
     parseEvent({ ...flag, mainPlayerId: null, relatedPlayerId: 'pl1001', relatedPlayerTeamId: 'NE' }).relatedPlayerId,
     'pl1001',
@@ -66,7 +68,6 @@ test('flags distinguish named foulers from side-specific unnamed Team fouls', ()
     { mainPlayerId: null },
     { eventDetails: 'taunting' },
     { eventDetails: 'constructor' },
-    { eventYards: 5 },
     { isRecorded: false },
     { relatedPlayerId: 'pl1001', relatedPlayerTeamId: 'NE' },
     { mainPlayerId: null, relatedPlayerId: 'pl1001', relatedPlayerTeamId: 'CLE' },
@@ -234,13 +235,14 @@ test('DuckDB distinguishes unnamed Team fouls from named Player fouls', async ()
       { event_details: 'unknownFoul' },
       { event_details: null },
       { is_recorded: false },
-      { event_yards: 5 },
       { related_player_id: 'pl1001', related_player_team_id: 'NE' },
       { main_player_id: null, related_player_id: 'pl1000', related_player_team_id: 'CLE' },
       { event_details: 'defensiveTooManyMenOnField' },
     ])
       await assert.rejects(insert('fact_events', { ...flag, ...patch }), /Constraint Error/);
     await insert('fact_events', { ...flag });
+    // Spec Q9: a flag may store the foul spot; batch validation decides when it is required.
+    await insert('fact_events', { ...flag, event_id: 9, event_order: 9, event_yards: 5 });
     await insert('fact_events', {
       ...flag,
       event_id: 2,
@@ -258,7 +260,7 @@ test('DuckDB distinguishes unnamed Team fouls from named Player fouls', async ()
     });
     assert.equal(
       (await connection.runAndReadAll('SELECT count(*) AS n FROM fact_events')).getRowObjectsJson()[0].n,
-      '3',
+      '4',
     );
   });
 });
