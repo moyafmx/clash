@@ -12,6 +12,7 @@ import {
   playerGameStatsToRow,
   teamGameStatsToRow,
 } from '../src/rows.ts';
+import { dbTest } from './support/db-test.ts';
 
 const contract = JSON.parse(readFileSync('test/support/statistics-representation-contract.json', 'utf8'));
 
@@ -50,7 +51,7 @@ test('stored statistics preserve baseline fields, mappings, integer constraints,
   check({ row: contract.team, parseRow: parseTeamGameStatsRow, toRow: teamGameStatsToRow, parse: parseTeamGameStats });
 });
 
-test('representation generation, imports, and typechecking work with calculation modules unavailable', () => {
+dbTest('representation generation, imports, and typechecking work with calculation modules unavailable', () => {
   const directory = mkdtempSync(join(tmpdir(), 'clash-stat-representation-'));
   try {
     for (const folder of ['src', 'scripts', 'sql', 'docs']) {

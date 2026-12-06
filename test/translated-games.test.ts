@@ -20,11 +20,12 @@ import {
   playToRow,
   scheduledGameToRow,
 } from '../src/rows.ts';
+import { dbTest } from './support/db-test.ts';
 import { buildPlayTypeGameFixture } from './support/game-fixtures.ts';
 import { caseGame, casePlayers } from './support/play-cases.ts';
 import { insertUncheckedRow, withTestDatabase } from './support/stored-game.ts';
 
-test('translated Game files load with their Game Stats and pass the database checks', async () => {
+dbTest('translated Game files load with their Game Stats and pass the database checks', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'clash-translated-'));
   try {
     const fixture = buildPlayTypeGameFixture({ game: caseGame, playType: 'kickoff', branch: ['kickoff', 'touchback'] });

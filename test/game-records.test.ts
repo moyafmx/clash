@@ -5,6 +5,7 @@ import { parseEvent, parseGameState, parsePlay } from '../src/football-entities.
 import { checkGameRecords } from '../src/game-records.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
 import { eventToRow, gameStateToRow, playerToRow, playToRow } from '../src/rows.ts';
+import { dbTest } from './support/db-test.ts';
 import {
   buildClosingGameFixture,
   buildImplicitTurnoverFixture,
@@ -36,7 +37,7 @@ async function checkPersisted(fixture: Fixture) {
   });
 }
 
-test('fixtures and stored Games share the same complete-record acceptance contract', async () => {
+dbTest('fixtures and stored Games share the same complete-record acceptance contract', async () => {
   for (const fixture of [
     buildOvertimeFinishFixture(),
     buildClosingGameFixture(),
@@ -163,7 +164,7 @@ test('completed Game stats accept shuffled records and reject invalid Play links
   }
 });
 
-test('OT completion preserves six elapsed seconds and rejects invented time or a running ending', async () => {
+dbTest('OT completion preserves six elapsed seconds and rejects invented time or a running ending', async () => {
   const fixture = buildOvertimeFinishFixture();
   assert.equal(fixture.plays[0].playDurationSeconds, 6);
   assert.equal(fixture.states[0].clockSecondsRemaining, 407);
@@ -181,7 +182,7 @@ test('OT completion preserves six elapsed seconds and rejects invented time or a
   await assert.rejects(checkPersisted(running), /final_clock_mismatch/);
 });
 
-test('single OT rejects reentry and resetting its Clock in TypeScript and SQL', async () => {
+dbTest('single OT rejects reentry and resetting its Clock in TypeScript and SQL', async () => {
   const reentry = buildClosingGameFixture();
   reentry.states = reentry.states.map(s =>
     parseGameState({ ...s, period: s.playId === 2 ? 'Q4' : 'OT', homeTimeouts: 2, awayTimeouts: 2 }),

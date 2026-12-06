@@ -10,6 +10,7 @@ import {
   playerGameStatsToRow,
   teamGameStatsToRow,
 } from '../src/rows.ts';
+import { dbTest } from './support/db-test.ts';
 import {
   buildClosingGameFixture,
   buildPenaltyGameFixture,
@@ -45,7 +46,7 @@ test('completed passing action credits the passer and receiver and reconciles Te
   assert.equal(stats.teams[0].totalYards, 8);
 });
 
-test('SQL independently calculates offensive passing rows', async () => {
+dbTest('SQL independently calculates offensive passing rows', async () => {
   const fixture = buildPlayTypeGameFixture({
     game: caseGame,
     playType: 'pass',
@@ -64,167 +65,173 @@ test('SQL independently calculates offensive passing rows', async () => {
   });
 });
 
-test('ordinary rushes, kneels, incompletions, sacks, and interceptions retain their distinct statistics', async () => {
-  const roundTrips: RoundTripCase[] = [];
-  for (const example of [
-    {
-      playType: 'rush',
-      branch: ['snap', 'handoff', 'run', 'tackleInbounds'],
-      player: 'pl1001',
-      expected: { rushAttempts: 1, rushYards: 8, rushLong: 8 },
-    },
-    {
-      playType: 'rush',
-      branch: ['snap', 'kneel'],
-      player: 'pl1000',
-      expected: { rushAttempts: 1, rushYards: -1, rushLong: -1, gamesPlayed: 1 },
-      team: { rushLong: -1, totalYards: -1 },
-    },
-    {
-      playType: 'pass',
-      branch: ['snap', 'dropback', 'passIncomplete'],
-      player: 'pl1000',
-      expected: { passAttempts: 1, passCompletions: 0, passYards: 0, passLong: 0 },
-    },
-    {
-      playType: 'pass',
-      branch: ['snap', 'dropback', 'sack', 'tackleInbounds'],
-      player: 'pl1000',
-      expected: { passAttempts: 0, sacked: 1, sackedYards: 7, rushAttempts: 0 },
-      team: { netPassYards: -7, totalYards: -7 },
-    },
-    {
-      playType: 'interception',
-      branch: ['snap', 'dropback', 'interception', 'possessionChange', 'interceptionReturn', 'tackleInbounds'],
-      player: 'pl1000',
-      expected: { passAttempts: 1, interceptionsThrown: 1, passYards: 0 },
-      team: { turnovers: 1, totalYards: 0 },
-    },
-    {
-      playType: 'fumble',
-      branch: [
-        'snap',
-        'handoff',
-        'run',
-        'fumble',
-        'fumbleLost(B)',
-        'possessionChange',
-        'fumbleReturn',
-        'tackleInbounds',
-      ],
-      player: 'pl1001',
-      expected: { rushAttempts: 1, rushYards: 8, fumbles: 1, fumblesLost: 1 },
-      team: { totalYards: 8, turnovers: 1 },
-    },
-  ] satisfies {
-    playType: import('../src/football-entities.ts').PlayType;
-    branch: string[];
-    player: string;
-    expected: object;
-    team?: object;
-  }[]) {
-    const fixture = buildPlayTypeGameFixture({ game: caseGame, playType: example.playType, branch: example.branch });
-    const stats = calculateGameStats(fixture);
-    assert.partialDeepStrictEqual(
-      stats.players.find(p => p.playerId === example.player),
-      example.expected,
-    );
-    if (example.team) assert.partialDeepStrictEqual(stats.teams[0], example.team);
-    roundTrips.push(fixture);
-  }
-  await checkStatsRoundTrips(roundTrips);
-});
+dbTest(
+  'ordinary rushes, kneels, incompletions, sacks, and interceptions retain their distinct statistics',
+  async () => {
+    const roundTrips: RoundTripCase[] = [];
+    for (const example of [
+      {
+        playType: 'rush',
+        branch: ['snap', 'handoff', 'run', 'tackleInbounds'],
+        player: 'pl1001',
+        expected: { rushAttempts: 1, rushYards: 8, rushLong: 8 },
+      },
+      {
+        playType: 'rush',
+        branch: ['snap', 'kneel'],
+        player: 'pl1000',
+        expected: { rushAttempts: 1, rushYards: -1, rushLong: -1, gamesPlayed: 1 },
+        team: { rushLong: -1, totalYards: -1 },
+      },
+      {
+        playType: 'pass',
+        branch: ['snap', 'dropback', 'passIncomplete'],
+        player: 'pl1000',
+        expected: { passAttempts: 1, passCompletions: 0, passYards: 0, passLong: 0 },
+      },
+      {
+        playType: 'pass',
+        branch: ['snap', 'dropback', 'sack', 'tackleInbounds'],
+        player: 'pl1000',
+        expected: { passAttempts: 0, sacked: 1, sackedYards: 7, rushAttempts: 0 },
+        team: { netPassYards: -7, totalYards: -7 },
+      },
+      {
+        playType: 'interception',
+        branch: ['snap', 'dropback', 'interception', 'possessionChange', 'interceptionReturn', 'tackleInbounds'],
+        player: 'pl1000',
+        expected: { passAttempts: 1, interceptionsThrown: 1, passYards: 0 },
+        team: { turnovers: 1, totalYards: 0 },
+      },
+      {
+        playType: 'fumble',
+        branch: [
+          'snap',
+          'handoff',
+          'run',
+          'fumble',
+          'fumbleLost(B)',
+          'possessionChange',
+          'fumbleReturn',
+          'tackleInbounds',
+        ],
+        player: 'pl1001',
+        expected: { rushAttempts: 1, rushYards: 8, fumbles: 1, fumblesLost: 1 },
+        team: { totalYards: 8, turnovers: 1 },
+      },
+    ] satisfies {
+      playType: import('../src/football-entities.ts').PlayType;
+      branch: string[];
+      player: string;
+      expected: object;
+      team?: object;
+    }[]) {
+      const fixture = buildPlayTypeGameFixture({ game: caseGame, playType: example.playType, branch: example.branch });
+      const stats = calculateGameStats(fixture);
+      assert.partialDeepStrictEqual(
+        stats.players.find(p => p.playerId === example.player),
+        example.expected,
+      );
+      if (example.team) assert.partialDeepStrictEqual(stats.teams[0], example.team);
+      roundTrips.push(fixture);
+    }
+    await checkStatsRoundTrips(roundTrips);
+  },
+);
 
-test('own recoveries continue offensive yards and touchdown families without extra attempts or receptions', async () => {
-  const roundTrips: RoundTripCase[] = [];
-  const examples: {
-    playType: import('../src/football-entities.ts').PlayType;
-    branch: string[];
-    caseOptions: { eventYards: Record<number, number> };
-    expected: object;
-    carrier: object;
-    team?: object;
-  }[] = [
-    {
-      playType: 'pass',
-      branch: ['snap', 'dropback', 'passComplete', 'fumble', 'fumbleRecovered', 'tackleInbounds'],
-      caseOptions: { eventYards: { 4: 5 } },
-      expected: { passYards: 13, passLong: 13 },
-      carrier: { receivingYards: 13, receivingLong: 13, receptions: 1, fumbles: 1 },
-    },
-    {
-      playType: 'rush',
-      branch: ['snap', 'handoff', 'run', 'fumble', 'fumbleRecovered', 'tackleInbounds'],
-      caseOptions: { eventYards: { 4: 5 } },
-      expected: { passYards: 0 },
-      carrier: { rushYards: 13, rushLong: 13, rushAttempts: 1, fumbles: 1 },
-    },
-    {
-      playType: 'pass',
-      branch: ['snap', 'dropback', 'fumble', 'fumbleRecovered', 'tackleInbounds'],
-      caseOptions: { eventYards: { 2: -8, 3: 9 } },
-      expected: { rushAttempts: 1, rushYards: -8, rushLong: -8, sacked: 0, fumbles: 1 },
-      carrier: { rushYards: 9, rushLong: 9, rushAttempts: 0 },
-      team: { totalYards: 1, rushLong: 9 },
-    },
-    {
-      playType: 'pass',
-      branch: ['snap', 'dropback', 'sack', 'fumble', 'fumbleRecovered', 'tackleInbounds'],
-      caseOptions: { eventYards: { 4: 9 } },
-      expected: { sacked: 1, sackedYards: 7, fumbles: 1, rushAttempts: 0 },
-      carrier: { rushYards: 9, rushAttempts: 0 },
-      team: { netPassYards: -7, totalYards: 2 },
-    },
-  ];
-  for (const example of examples) {
+dbTest(
+  'own recoveries continue offensive yards and touchdown families without extra attempts or receptions',
+  async () => {
+    const roundTrips: RoundTripCase[] = [];
+    const examples: {
+      playType: import('../src/football-entities.ts').PlayType;
+      branch: string[];
+      caseOptions: { eventYards: Record<number, number> };
+      expected: object;
+      carrier: object;
+      team?: object;
+    }[] = [
+      {
+        playType: 'pass',
+        branch: ['snap', 'dropback', 'passComplete', 'fumble', 'fumbleRecovered', 'tackleInbounds'],
+        caseOptions: { eventYards: { 4: 5 } },
+        expected: { passYards: 13, passLong: 13 },
+        carrier: { receivingYards: 13, receivingLong: 13, receptions: 1, fumbles: 1 },
+      },
+      {
+        playType: 'rush',
+        branch: ['snap', 'handoff', 'run', 'fumble', 'fumbleRecovered', 'tackleInbounds'],
+        caseOptions: { eventYards: { 4: 5 } },
+        expected: { passYards: 0 },
+        carrier: { rushYards: 13, rushLong: 13, rushAttempts: 1, fumbles: 1 },
+      },
+      {
+        playType: 'pass',
+        branch: ['snap', 'dropback', 'fumble', 'fumbleRecovered', 'tackleInbounds'],
+        caseOptions: { eventYards: { 2: -8, 3: 9 } },
+        expected: { rushAttempts: 1, rushYards: -8, rushLong: -8, sacked: 0, fumbles: 1 },
+        carrier: { rushYards: 9, rushLong: 9, rushAttempts: 0 },
+        team: { totalYards: 1, rushLong: 9 },
+      },
+      {
+        playType: 'pass',
+        branch: ['snap', 'dropback', 'sack', 'fumble', 'fumbleRecovered', 'tackleInbounds'],
+        caseOptions: { eventYards: { 4: 9 } },
+        expected: { sacked: 1, sackedYards: 7, fumbles: 1, rushAttempts: 0 },
+        carrier: { rushYards: 9, rushAttempts: 0 },
+        team: { netPassYards: -7, totalYards: 2 },
+      },
+    ];
+    for (const example of examples) {
+      const fixture = buildPlayTypeGameFixture({
+        game: caseGame,
+        ...example,
+        caseOptions: { ...example.caseOptions, namedRecoveryTackles: true },
+      });
+      const stats = calculateGameStats(fixture);
+      assert.partialDeepStrictEqual(
+        stats.players.find(p => p.playerId === 'pl1000'),
+        example.expected,
+      );
+      assert.partialDeepStrictEqual(
+        stats.players.find(p => p.playerId === 'pl1001'),
+        example.carrier,
+      );
+      if (example.team) assert.partialDeepStrictEqual(stats.teams[0], example.team);
+      roundTrips.push(fixture);
+    }
     const fixture = buildPlayTypeGameFixture({
       game: caseGame,
-      ...example,
-      caseOptions: { ...example.caseOptions, namedRecoveryTackles: true },
+      playType: 'pass',
+      branch: ['snap', 'dropback', 'passComplete', 'fumble', 'fumbleRecovered', 'touchdown'],
+      caseOptions: { eventYards: { 4: 52 } },
     });
+    fixture.events = fixture.events.map(e =>
+      e.eventName === 'fumbleRecovered'
+        ? parseEvent({ ...e, relatedPlayerId: 'pl1002' })
+        : e.eventName === 'touchdown'
+          ? parseEvent({ ...e, mainPlayerId: 'pl1002' })
+          : e,
+    );
     const stats = calculateGameStats(fixture);
     assert.partialDeepStrictEqual(
       stats.players.find(p => p.playerId === 'pl1000'),
-      example.expected,
+      { passYards: 60, passLong: 60, passTouchdowns: 1 },
     );
     assert.partialDeepStrictEqual(
       stats.players.find(p => p.playerId === 'pl1001'),
-      example.carrier,
+      { receivingYards: 8, receivingLong: 8, receptions: 1, receivingTouchdowns: 0 },
     );
-    if (example.team) assert.partialDeepStrictEqual(stats.teams[0], example.team);
+    assert.partialDeepStrictEqual(
+      stats.players.find(p => p.playerId === 'pl1002'),
+      { receivingYards: 52, receivingLong: 52, receptions: 0, targets: 0, receivingTouchdowns: 1, rushYards: 0 },
+    );
     roundTrips.push(fixture);
-  }
-  const fixture = buildPlayTypeGameFixture({
-    game: caseGame,
-    playType: 'pass',
-    branch: ['snap', 'dropback', 'passComplete', 'fumble', 'fumbleRecovered', 'touchdown'],
-    caseOptions: { eventYards: { 4: 52 } },
-  });
-  fixture.events = fixture.events.map(e =>
-    e.eventName === 'fumbleRecovered'
-      ? parseEvent({ ...e, relatedPlayerId: 'pl1002' })
-      : e.eventName === 'touchdown'
-        ? parseEvent({ ...e, mainPlayerId: 'pl1002' })
-        : e,
-  );
-  const stats = calculateGameStats(fixture);
-  assert.partialDeepStrictEqual(
-    stats.players.find(p => p.playerId === 'pl1000'),
-    { passYards: 60, passLong: 60, passTouchdowns: 1 },
-  );
-  assert.partialDeepStrictEqual(
-    stats.players.find(p => p.playerId === 'pl1001'),
-    { receivingYards: 8, receivingLong: 8, receptions: 1, receivingTouchdowns: 0 },
-  );
-  assert.partialDeepStrictEqual(
-    stats.players.find(p => p.playerId === 'pl1002'),
-    { receivingYards: 52, receivingLong: 52, receptions: 0, targets: 0, receivingTouchdowns: 1, rushYards: 0 },
-  );
-  roundTrips.push(fixture);
-  await checkStatsRoundTrips(roundTrips);
-});
+    await checkStatsRoundTrips(roundTrips);
+  },
+);
 
-test('cancellation, conversions, and opponent returns do not inflate offensive production', async () => {
+dbTest('cancellation, conversions, and opponent returns do not inflate offensive production', async () => {
   const roundTrips: RoundTripCase[] = [];
   const cancelled = buildPenaltyGameFixture({ cancelTouchdown: true });
   assert.partialDeepStrictEqual(calculateGameStats(cancelled).teams[0], {
@@ -278,7 +285,7 @@ test('cancellation, conversions, and opponent returns do not inflate offensive p
   await checkStatsRoundTrips(roundTrips);
 });
 
-test('Game longest combines movement within each action but never sums separate actions', async () => {
+dbTest('Game longest combines movement within each action but never sums separate actions', async () => {
   const roundTrips: RoundTripCase[] = [];
   for (const example of [
     { fixture: buildTwoRushFixture(), expected: { rushAttempts: 2, rushYards: 13, rushLong: 8 } },
@@ -316,7 +323,7 @@ test('Game longest combines movement within each action but never sums separate 
   await checkStatsRoundTrips(roundTrips);
 });
 
-test('incomplete depth, unnamed targets, and kick-travel distance never become offensive yards', async () => {
+dbTest('incomplete depth, unnamed targets, and kick-travel distance never become offensive yards', async () => {
   const roundTrips: RoundTripCase[] = [];
   const incomplete = buildPlayTypeGameFixture({
     game: caseGame,
@@ -351,7 +358,7 @@ test('incomplete depth, unnamed targets, and kick-travel distance never become o
   await checkStatsRoundTrips(roundTrips);
 });
 
-test('a later lost fumble belongs to its actual carrier while earlier passing credit remains', async () => {
+dbTest('a later lost fumble belongs to its actual carrier while earlier passing credit remains', async () => {
   const roundTrips: RoundTripCase[] = [];
   const fixture = buildPlayTypeGameFixture({
     game: caseGame,
@@ -408,7 +415,7 @@ test('a later lost fumble belongs to its actual carrier while earlier passing cr
   await checkStatsRoundTrips(roundTrips);
 });
 
-test('offensive properties preserve signed values through public row parsers', async () => {
+dbTest('offensive properties preserve signed values through public row parsers', async () => {
   const fixture = buildTwoRushFixture();
   const stats = calculateGameStats(fixture);
   const team = parseTeamGameStats({ ...stats.teams[0], rushYards: -3, rushLong: -3 });

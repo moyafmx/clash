@@ -46,7 +46,7 @@ import {
   playerToRow,
   playToRow,
 } from '../src/rows.ts';
-
+import { dbTest } from './support/db-test.ts';
 import { buildClosingGameFixture, checkClosingGameFixture } from './support/game-fixtures.ts';
 
 const row = {
@@ -86,7 +86,7 @@ async function insert(connection: DuckDBConnection, value: Record<string, string
     Object.values(value),
   );
 }
-test('SQL stores initial and final states without requiring a fictitious Play 999', async () => {
+dbTest('SQL stores initial and final states without requiring a fictitious Play 999', async () => {
   await withDb(async connection => {
     await insert(connection, row);
     await insert(connection, final);
@@ -105,7 +105,7 @@ test('SQL stores initial and final states without requiring a fictitious Play 99
       await assert.rejects(insert(connection, bad), /Constraint Error/);
   });
 });
-test('SQL rejects invalid Game State values including partial null pairs', async () => {
+dbTest('SQL rejects invalid Game State values including partial null pairs', async () => {
   const bad = [
     { play_id: 0, game_state_sequence: 0 },
     { play_id: 1000, game_state_sequence: 1000 },
@@ -185,7 +185,7 @@ test('maps all Game State fields and rejects malformed rows while preserving exp
   ])
     assert.throws(() => parseGameStateRow(bad), TypeError);
 });
-test('initial, kickoff, conversion, and final states survive DuckDB and JSON with real Play context', async () => {
+dbTest('initial, kickoff, conversion, and final states survive DuckDB and JSON with real Play context', async () => {
   for (const fixture of [buildClosingGameFixture(), buildClosingGameFixture({ conversion: 'twoPointConversion' })]) {
     const { plays, states } = fixture;
     await withDb(async connection => {
@@ -244,7 +244,7 @@ test('initial, kickoff, conversion, and final states survive DuckDB and JSON wit
   }
 });
 
-test('numeric boundary values survive SQL and JSON without changing type or nulls', async () => {
+dbTest('numeric boundary values survive SQL and JSON without changing type or nulls', async () => {
   const boundaries = [
     row,
     {
@@ -274,7 +274,7 @@ test('numeric boundary values survive SQL and JSON without changing type or null
   });
 });
 
-test('SQL validates both directions of the one-to-one relationship using the full composite key', async () => {
+dbTest('SQL validates both directions of the one-to-one relationship using the full composite key', async () => {
   await withDb(async connection => {
     await checkStoredPlayStates(connection);
     // Final states have no Play and must not be reported as orphans.
@@ -311,7 +311,7 @@ test('SQL validates both directions of the one-to-one relationship using the ful
   });
 });
 
-test('SQL accepts positive stopped OT completion and rejects Q4, OT2, running, and Down', async () => {
+dbTest('SQL accepts positive stopped OT completion and rejects Q4, OT2, running, and Down', async () => {
   await withDb(async connection => {
     const overtime = {
       ...final,

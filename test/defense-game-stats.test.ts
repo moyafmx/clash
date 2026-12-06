@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
 import { parseEvent } from '../src/football-entities.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
+import { dbTest } from './support/db-test.ts';
 import {
   buildCancelledInterceptionFixture,
   buildPlayTypeGameFixture,
@@ -10,7 +10,7 @@ import {
 import { caseGame } from './support/play-cases.ts';
 import { checkStatsRoundTrip, checkStatsRoundTrips, type RoundTripCase } from './support/stored-game.ts';
 
-test('solo and assisted tackles credit the named defenders and reconcile Team totals', async () => {
+dbTest('solo and assisted tackles credit the named defenders and reconcile Team totals', async () => {
   const roundTrips: RoundTripCase[] = [];
   for (const assisted of [false, true]) {
     const fixture = buildPlayTypeGameFixture({
@@ -38,7 +38,7 @@ test('solo and assisted tackles credit the named defenders and reconcile Team to
   await checkStatsRoundTrips(roundTrips);
 });
 
-test('negative rushing and assisted sacks credit each defender without duplicating the sacker TFL', async () => {
+dbTest('negative rushing and assisted sacks credit each defender without duplicating the sacker TFL', async () => {
   const roundTrips: RoundTripCase[] = [];
   for (const sack of [false, true]) {
     const fixture = buildPlayTypeGameFixture({
@@ -64,7 +64,7 @@ test('negative rushing and assisted sacks credit each defender without duplicati
   await checkStatsRoundTrips(roundTrips);
 });
 
-test('sack fumbles synthesize the sacker tackle while recovery movement cannot inherit its TFL', async () => {
+dbTest('sack fumbles synthesize the sacker tackle while recovery movement cannot inherit its TFL', async () => {
   const fixture = buildPlayTypeGameFixture({
     game: caseGame,
     playType: 'pass',
@@ -88,7 +88,7 @@ test('sack fumbles synthesize the sacker tackle while recovery movement cannot i
   await checkStatsRoundTrip(fixture);
 });
 
-test('playerless recovery endings do not invent a tackle and recoveries belong to the recovering Team', async () => {
+dbTest('playerless recovery endings do not invent a tackle and recoveries belong to the recovering Team', async () => {
   const fixture = buildPlayTypeGameFixture({
     game: caseGame,
     playType: 'rush',
@@ -100,7 +100,7 @@ test('playerless recovery endings do not invent a tackle and recoveries belong t
   await checkStatsRoundTrip(fixture);
 });
 
-test('assisted safety credits only the final tackler with the safety', async () => {
+dbTest('assisted safety credits only the final tackler with the safety', async () => {
   const fixture = buildPlayTypeGameFixture({
     game: caseGame,
     playType: 'pass',
@@ -120,7 +120,7 @@ test('assisted safety credits only the final tackler with the safety', async () 
   await checkStatsRoundTrip(fixture);
 });
 
-test('interceptions count separately from the existing interception return metrics', async () => {
+dbTest('interceptions count separately from the existing interception return metrics', async () => {
   const fixture = buildPlayTypeGameFixture({
     game: caseGame,
     playType: 'pass',
@@ -135,7 +135,7 @@ test('interceptions count separately from the existing interception return metri
   await checkStatsRoundTrip(fixture);
 });
 
-test('named fumble forcer and opponent recovery receive independent defensive credits', async () => {
+dbTest('named fumble forcer and opponent recovery receive independent defensive credits', async () => {
   const fixture = buildPlayTypeGameFixture({
     game: caseGame,
     playType: 'rush',
@@ -160,7 +160,7 @@ test('named fumble forcer and opponent recovery receive independent defensive cr
   await checkStatsRoundTrip(fixture);
 });
 
-test('cancelled interceptions cannot create defensive credits', async () => {
+dbTest('cancelled interceptions cannot create defensive credits', async () => {
   const fixture = buildCancelledInterceptionFixture();
   const stats = calculateGameStats(fixture);
   assert.equal(
@@ -170,7 +170,7 @@ test('cancelled interceptions cannot create defensive credits', async () => {
   await checkStatsRoundTrip(fixture);
 });
 
-test('conversion tackles and interceptions are excluded from defensive production', async () => {
+dbTest('conversion tackles and interceptions are excluded from defensive production', async () => {
   const roundTrips: RoundTripCase[] = [];
   for (const branch of [
     ['snap', 'dropback', 'interception', 'twoPointConversionFailed'],
@@ -185,26 +185,29 @@ test('conversion tackles and interceptions are excluded from defensive productio
   await checkStatsRoundTrips(roundTrips);
 });
 
-test('a push out of bounds credits its named tackler like an inbounds tackle, and an unforced exit credits none', async () => {
-  const roundTrips: RoundTripCase[] = [];
-  for (const [branch, solo, assisted] of [
-    [['snap', 'handoff', 'run', 'playerOutbounds(T)'], 1, 0],
-    [['snap', 'handoff', 'run', 'tackleAssist', 'playerOutbounds(T)'], 0, 2],
-    [['snap', 'handoff', 'run', 'playerOutbounds'], 0, 0],
-  ] as const) {
-    const fixture = buildPlayTypeGameFixture({
-      game: caseGame,
-      playType: 'rush',
-      branch: [...branch],
-      caseOptions: { eventYards: { 2: -2 } },
-    });
-    const stats = calculateGameStats(fixture);
-    assert.partialDeepStrictEqual(stats.teams[1], {
-      tacklesSolo: solo,
-      tacklesAssisted: assisted,
-      tacklesForLoss: solo + assisted,
-    });
-    roundTrips.push(fixture);
-  }
-  await checkStatsRoundTrips(roundTrips);
-});
+dbTest(
+  'a push out of bounds credits its named tackler like an inbounds tackle, and an unforced exit credits none',
+  async () => {
+    const roundTrips: RoundTripCase[] = [];
+    for (const [branch, solo, assisted] of [
+      [['snap', 'handoff', 'run', 'playerOutbounds(T)'], 1, 0],
+      [['snap', 'handoff', 'run', 'tackleAssist', 'playerOutbounds(T)'], 0, 2],
+      [['snap', 'handoff', 'run', 'playerOutbounds'], 0, 0],
+    ] as const) {
+      const fixture = buildPlayTypeGameFixture({
+        game: caseGame,
+        playType: 'rush',
+        branch: [...branch],
+        caseOptions: { eventYards: { 2: -2 } },
+      });
+      const stats = calculateGameStats(fixture);
+      assert.partialDeepStrictEqual(stats.teams[1], {
+        tacklesSolo: solo,
+        tacklesAssisted: assisted,
+        tacklesForLoss: solo + assisted,
+      });
+      roundTrips.push(fixture);
+    }
+    await checkStatsRoundTrips(roundTrips);
+  },
+);

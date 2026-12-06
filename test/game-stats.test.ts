@@ -5,6 +5,7 @@ import { checkStoredDatabase } from '../src/db-validation.ts';
 import { parseGameState, parsePlayer, parsePlayerGameStats, parseTeamGameStats } from '../src/football-entities.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
 import { parseTeamGameStatsRow, playerGameStatsToRow, teamGameStatsToRow } from '../src/rows.ts';
+import { dbTest } from './support/db-test.ts';
 import { buildClosingGameFixture, buildOvertimeFinishFixture } from './support/game-fixtures.ts';
 import { checkStatsRoundTrips, insertUncheckedRow, type RoundTripCase, withStoredGame } from './support/stored-game.ts';
 
@@ -62,7 +63,7 @@ test('completed-Game summaries include the full Team Rosters and final and Perio
   );
 });
 
-test('TypeScript and SQL summaries survive JSON and real DuckDB storage', async () => {
+dbTest('TypeScript and SQL summaries survive JSON and real DuckDB storage', async () => {
   const roundTrips: RoundTripCase[] = [];
   for (const fixture of [
     buildClosingGameFixture(),
@@ -90,7 +91,7 @@ test('summaries reject incomplete records and duplicate roster identities', () =
   );
 });
 
-test('Period scoring uses boundary scores and stopped overtime can finish with time remaining', async () => {
+dbTest('Period scoring uses boundary scores and stopped overtime can finish with time remaining', async () => {
   for (const period of ['Q1', 'Q2', 'Q3', 'Q4']) {
     const fixture = buildClosingGameFixture();
     fixture.states = fixture.states.map(s => parseGameState({ ...s, period: s.playId <= 3 ? period : 'Q4' }));
@@ -119,7 +120,7 @@ test('Period scoring uses boundary scores and stopped overtime can finish with t
   assert.equal(conversion.teams[0].pointsQ4, 8);
 });
 
-test('stored summaries require complete, matching Games and full result coverage', async () => {
+dbTest('stored summaries require complete, matching Games and full result coverage', async () => {
   const fixture = buildClosingGameFixture();
   await withStoredGame(fixture, async db => {
     const stats = calculateGameStats(fixture);
@@ -147,7 +148,7 @@ test('stored summaries require complete, matching Games and full result coverage
   });
 });
 
-test('summary parsing and SQL enforce participation, score, key, and opponent constraints', async () => {
+dbTest('summary parsing and SQL enforce participation, score, key, and opponent constraints', async () => {
   const fixture = buildClosingGameFixture();
   const stats = calculateGameStats(fixture);
   const player = stats.players[0];

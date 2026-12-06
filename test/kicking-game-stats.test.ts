@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { parsePlay } from '../src/football-entities.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
 import { parseTeamGameStatsRow, teamGameStatsToRow } from '../src/rows.ts';
+import { dbTest } from './support/db-test.ts';
 import {
   buildCancelledPuntFixture,
   buildPlayTypeGameFixture,
@@ -31,40 +32,43 @@ test('a made field goal uses recorded kick distance for its band and longest', (
   );
 });
 
-test('field-goal distance bands use recorded makes and estimated misses consistently in both implementations', async () => {
-  const roundTrips: RoundTripCase[] = [];
-  for (const example of [
-    { distance: 19, spot: 2, attempts: 'fgAttempts0To19', made: 'fgMade0To19' },
-    { distance: 20, spot: 3, attempts: 'fgAttempts20To29', made: 'fgMade20To29' },
-    { distance: 29, spot: 12, attempts: 'fgAttempts20To29', made: 'fgMade20To29' },
-    { distance: 30, spot: 13, attempts: 'fgAttempts30To39', made: 'fgMade30To39' },
-    { distance: 39, spot: 22, attempts: 'fgAttempts30To39', made: 'fgMade30To39' },
-    { distance: 40, spot: 23, attempts: 'fgAttempts40To49', made: 'fgMade40To49' },
-    { distance: 49, spot: 32, attempts: 'fgAttempts40To49', made: 'fgMade40To49' },
-    { distance: 50, spot: 33, attempts: 'fgAttempts50Plus', made: 'fgMade50Plus' },
-  ]) {
-    for (const outcome of ['fieldGoalGood', 'fieldGoalMissed']) {
-      const fixture = buildPlayTypeGameFixture({
-        game: caseGame,
-        playType: 'fieldGoal',
-        branch: ['snap', 'fieldGoalKick', outcome],
-        initialYardsToGoal: outcome === 'fieldGoalGood' ? 60 : example.spot,
-      });
-      if (outcome === 'fieldGoalGood')
-        fixture.plays = fixture.plays.map(p => parsePlay({ ...p, yardGain: example.distance }));
-      const stats = calculateGameStats(fixture);
-      assert.partialDeepStrictEqual(stats.teams[0], {
-        [example.attempts]: 1,
-        [example.made]: outcome === 'fieldGoalGood' ? 1 : 0,
-        fgLong: outcome === 'fieldGoalGood' ? example.distance : 0,
-      });
-      roundTrips.push(fixture);
+dbTest(
+  'field-goal distance bands use recorded makes and estimated misses consistently in both implementations',
+  async () => {
+    const roundTrips: RoundTripCase[] = [];
+    for (const example of [
+      { distance: 19, spot: 2, attempts: 'fgAttempts0To19', made: 'fgMade0To19' },
+      { distance: 20, spot: 3, attempts: 'fgAttempts20To29', made: 'fgMade20To29' },
+      { distance: 29, spot: 12, attempts: 'fgAttempts20To29', made: 'fgMade20To29' },
+      { distance: 30, spot: 13, attempts: 'fgAttempts30To39', made: 'fgMade30To39' },
+      { distance: 39, spot: 22, attempts: 'fgAttempts30To39', made: 'fgMade30To39' },
+      { distance: 40, spot: 23, attempts: 'fgAttempts40To49', made: 'fgMade40To49' },
+      { distance: 49, spot: 32, attempts: 'fgAttempts40To49', made: 'fgMade40To49' },
+      { distance: 50, spot: 33, attempts: 'fgAttempts50Plus', made: 'fgMade50Plus' },
+    ]) {
+      for (const outcome of ['fieldGoalGood', 'fieldGoalMissed']) {
+        const fixture = buildPlayTypeGameFixture({
+          game: caseGame,
+          playType: 'fieldGoal',
+          branch: ['snap', 'fieldGoalKick', outcome],
+          initialYardsToGoal: outcome === 'fieldGoalGood' ? 60 : example.spot,
+        });
+        if (outcome === 'fieldGoalGood')
+          fixture.plays = fixture.plays.map(p => parsePlay({ ...p, yardGain: example.distance }));
+        const stats = calculateGameStats(fixture);
+        assert.partialDeepStrictEqual(stats.teams[0], {
+          [example.attempts]: 1,
+          [example.made]: outcome === 'fieldGoalGood' ? 1 : 0,
+          fgLong: outcome === 'fieldGoalGood' ? example.distance : 0,
+        });
+        roundTrips.push(fixture);
+      }
     }
-  }
-  await checkStatsRoundTrips(roundTrips);
-});
+    await checkStatsRoundTrips(roundTrips);
+  },
+);
 
-test('kickoffs, onside kicks, extra points, punts, and fair catches use their recorded roles', async () => {
+dbTest('kickoffs, onside kicks, extra points, punts, and fair catches use their recorded roles', async () => {
   const roundTrips: RoundTripCase[] = [];
   for (const example of [
     {
@@ -147,7 +151,7 @@ test('kickoffs, onside kicks, extra points, punts, and fair catches use their re
   await checkStatsRoundTrips(roundTrips);
 });
 
-test('inside-20 uses the final receiving-Team award and follows only linked enforcement', async () => {
+dbTest('inside-20 uses the final receiving-Team award and follows only linked enforcement', async () => {
   const roundTrips: RoundTripCase[] = [];
   for (const example of [
     { spot: 79, count: 0 },
@@ -175,7 +179,7 @@ test('inside-20 uses the final receiving-Team award and follows only linked enfo
   await checkStatsRoundTrips(roundTrips);
 });
 
-test('longest made field goal is the maximum across the Game and survives rows', async () => {
+dbTest('longest made field goal is the maximum across the Game and survives rows', async () => {
   const fixture = buildTwoFieldGoalFixture();
   const stats = calculateGameStats(fixture);
   assert.partialDeepStrictEqual(stats.teams[0], {
@@ -194,7 +198,7 @@ test('longest made field goal is the maximum across the Game and survives rows',
   assert.throws(() => parseTeamGameStatsRow({ ...row, xp_attempts: -1 }), /Invalid game metric/);
 });
 
-test('touchbacks and blocked punts remain excluded even when the awarded spot is inside the 20', async () => {
+dbTest('touchbacks and blocked punts remain excluded even when the awarded spot is inside the 20', async () => {
   const roundTrips: RoundTripCase[] = [];
   for (const branch of [
     ['snap', 'punt', 'possessionChange', 'touchback'],
@@ -207,7 +211,7 @@ test('touchbacks and blocked punts remain excluded even when the awarded spot is
   await checkStatsRoundTrips(roundTrips);
 });
 
-test('cancelled punt action contributes no kicking or return metrics', async () => {
+dbTest('cancelled punt action contributes no kicking or return metrics', async () => {
   const fixture = buildCancelledPuntFixture();
   for (const team of calculateGameStats(fixture).teams)
     assert.partialDeepStrictEqual(team, { punts: 0, puntYards: 0, puntLong: 0, puntReturns: 0, puntsInside20: 0 });

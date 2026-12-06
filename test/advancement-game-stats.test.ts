@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
 import { parseEvent, parseGameState, parsePlay } from '../src/football-entities.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
+import { dbTest } from './support/db-test.ts';
 import {
   buildCancelledInterceptionFixture,
   buildClosingGameFixture,
@@ -13,7 +13,7 @@ import {
 import { caseGame } from './support/play-cases.ts';
 import { checkStatsRoundTrip } from './support/stored-game.ts';
 
-test('offensive touchdowns earn first downs and conversions are Team-only', async () => {
+dbTest('offensive touchdowns earn first downs and conversions are Team-only', async () => {
   const fixture = buildClosingGameFixture({ conversion: 'twoPointConversion' });
   assert.partialDeepStrictEqual(calculateGameStats(fixture).teams[0], {
     firstDowns: 1,
@@ -25,7 +25,7 @@ test('offensive touchdowns earn first downs and conversions are Team-only', asyn
   await checkStatsRoundTrip(fixture);
 });
 
-test('Period-ending third-down gain earns an action first down and conversion', async () => {
+dbTest('Period-ending third-down gain earns an action first down and conversion', async () => {
   const fixture = buildPlayTypeGameFixture({
     game: caseGame,
     playType: 'pass',
@@ -43,7 +43,7 @@ test('Period-ending third-down gain earns an action first down and conversion', 
 });
 
 for (const down of [3, 4]) {
-  test(`down ${down} incomplete attempts count without conversions`, async () => {
+  dbTest(`down ${down} incomplete attempts count without conversions`, async () => {
     const fixture = buildPlayTypeGameFixture({
       game: caseGame,
       playType: 'pass',
@@ -63,7 +63,7 @@ for (const down of [3, 4]) {
   });
 }
 
-test('same-down first-down action is established by the next same-Drive state', async () => {
+dbTest('same-down first-down action is established by the next same-Drive state', async () => {
   const fixture = buildTwoRushFixture({ firstYards: 8, secondYards: 2 });
   fixture.states = fixture.states.map(state =>
     state.playId === 2
@@ -122,7 +122,7 @@ function retainedPenalty({ yards = 8, defense = true, replay = false } = {}) {
   return fixture;
 }
 
-test('one resulting first-down state does not double-count action and penalty awards', async () => {
+dbTest('one resulting first-down state does not double-count action and penalty awards', async () => {
   const fixture = retainedPenalty();
   assert.partialDeepStrictEqual(calculateGameStats(fixture).teams[0], {
     firstDowns: 1,
@@ -134,7 +134,7 @@ test('one resulting first-down state does not double-count action and penalty aw
   await checkStatsRoundTrip(fixture);
 });
 
-test('penalty-only first down preserves retained action attempt without a conversion', async () => {
+dbTest('penalty-only first down preserves retained action attempt without a conversion', async () => {
   const fixture = retainedPenalty({ yards: 3 });
   assert.partialDeepStrictEqual(calculateGameStats(fixture).teams[0], {
     firstDowns: 1,
@@ -147,7 +147,7 @@ test('penalty-only first down preserves retained action attempt without a conver
   await checkStatsRoundTrip(fixture);
 });
 
-test('offensive same-down replay excludes efficiency while preserving action yardage', async () => {
+dbTest('offensive same-down replay excludes efficiency while preserving action yardage', async () => {
   const fixture = retainedPenalty({ yards: 3, defense: false, replay: true });
   assert.partialDeepStrictEqual(calculateGameStats(fixture).teams[0], {
     firstDowns: 0,
@@ -158,7 +158,7 @@ test('offensive same-down replay excludes efficiency while preserving action yar
   await checkStatsRoundTrip(fixture);
 });
 
-test('cancelled action has no attempts or first downs', async () => {
+dbTest('cancelled action has no attempts or first downs', async () => {
   const fixture = buildCancelledInterceptionFixture();
   assert.partialDeepStrictEqual(calculateGameStats(fixture).teams[0], {
     firstDowns: 0,
@@ -168,7 +168,7 @@ test('cancelled action has no attempts or first downs', async () => {
   await checkStatsRoundTrip(fixture);
 });
 
-test('separate enforcement can establish both an action first down and a subsequent penalty first down', async () => {
+dbTest('separate enforcement can establish both an action first down and a subsequent penalty first down', async () => {
   const fixture = retainedPenalty();
   const original = buildTwoRushFixture({ firstYards: 8, secondYards: 2 });
   const enforcement = fixture.plays[0];
@@ -209,7 +209,7 @@ test('separate enforcement can establish both an action first down and a subsequ
   await checkStatsRoundTrip(fixture);
 });
 
-test('touchdowns earn fourth-down conversions even short of the recorded line to gain', async () => {
+dbTest('touchdowns earn fourth-down conversions even short of the recorded line to gain', async () => {
   const fixture = buildClosingGameFixture();
   fixture.states = fixture.states.map(state => (state.playId === 2 ? parseGameState({ ...state, down: 4 }) : state));
   fixture.plays = fixture.plays.map(play => (play.playId === 2 ? parsePlay({ ...play, yardGain: 5 }) : play));
@@ -226,7 +226,7 @@ test('touchdowns earn fourth-down conversions even short of the recorded line to
   await checkStatsRoundTrip(fixture);
 });
 
-test('return touchdowns never earn offensive first downs or conversions', async () => {
+dbTest('return touchdowns never earn offensive first downs or conversions', async () => {
   const fixture = buildPlayTypeGameFixture({
     game: caseGame,
     playType: 'interception',
@@ -241,7 +241,7 @@ test('return touchdowns never earn offensive first downs or conversions', async 
 });
 
 for (const family of ['pass', 'rush'] as const) {
-  test(`own-Team recovery retains the ${family} first-down family`, async () => {
+  dbTest(`own-Team recovery retains the ${family} first-down family`, async () => {
     const fixture = buildPlayTypeGameFixture({
       game: caseGame,
       playType: family,

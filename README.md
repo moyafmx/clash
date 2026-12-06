@@ -18,7 +18,7 @@ The methodology separates record design from the behavior that generates records
 1. **Domain modeling.** A [data-first approach](docs/design/01-A-data-first-approach-to-domain-modeling.md) establishes terminology, entities, relationships, and constraints before generation algorithms. The glossary and models define the TypeScript, SQL, and JSON representations.
 2. **Specification.** Specifications and tickets in `.scratch/` define scope, decisions, and verification requirements. Architectural decision records explain choices such as legible Team keys.
 3. **AI-assisted implementation.** The human confirms scope and design choices. Agents implement specified work under the [repository instructions](AGENTS.md). Tickets record implementation and verification results.
-4. **Verification.** Parsers, contextual validation, SQL constraints, and JSON and DuckDB round-trip tests check the model. Documentation checks validate model examples against parsers and shared fixtures. `npm run check` combines source checks, linting, type checking, documentation checks, and tests.
+4. **Verification.** Parsers, contextual validation, SQL constraints, and JSON and DuckDB round-trip tests check the model. Documentation checks validate model examples against parsers and shared fixtures. `npm run check` combines source checks, linting, type checking, documentation checks, and every test. `npm run check:fast`, which the pre-commit hook runs, makes the same checks but skips the tests that need DuckDB.
 
 ## Current status
 
@@ -30,7 +30,7 @@ No production code stores Games yet. `npm run db:rebuild` loads the seed data, p
 
 ## Browse gameplay examples
 
-Run `npm run examples:export` to validate and export the documented branch examples and model-adjustment cases. The generated guide reports the current example count. The full test suite (`npm test`) also refreshes these files under `tmp/play-type-examples/`:
+Run `npm run examples:export` to validate and export the documented branch examples and model-adjustment cases. The generated guide reports the current example count. The full test suite (`npm run test:full`) also refreshes these files under `tmp/play-type-examples/`:
 
 - `json/`: one JSON file per exported Play Type, containing its branch examples, Teams, Players, Plays, Events, and Game States. Each example identifies its target Play and Event sequence. Conversion examples include the preceding touchdown.
 - `csv/`: `fact_plays.csv`, `fact_events.csv`, and `fact_game_states.csv`, with the database column names and all example rows. Empty cells represent NULL; zero remains `0`.

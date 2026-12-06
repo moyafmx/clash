@@ -14,6 +14,7 @@ import {
   scheduledGameToRow,
   teamToRow,
 } from '../src/rows.ts';
+import { dbTest } from './support/db-test.ts';
 
 type Row = Record<string, unknown>;
 
@@ -45,7 +46,7 @@ async function throughDuckDb(tables: [table: string, rows: object[]][]): Promise
   }
 }
 
-test('Team, Scheduled Game, Game, and Player survive a JSON and DuckDB round trip', async () => {
+dbTest('Team, Scheduled Game, Game, and Player survive a JSON and DuckDB round trip', async () => {
   const home = parseTeam({ teamId: 'CLE', teamCode: 'tm01', teamName: ' Browns ', region: ' Cleveland ' });
   const away = parseTeam({ teamId: 'NE', teamCode: 'tm02', teamName: 'Patriots', region: 'New England' });
   const game = parseGame({
@@ -85,7 +86,7 @@ test('Team, Scheduled Game, Game, and Player survive a JSON and DuckDB round tri
   assert.deepEqual(output.dim_players.map(parsePlayerRow), [player]);
 });
 
-test('the database rejects invalid Seasons and duplicate home or away Scheduled Games', async () => {
+dbTest('the database rejects invalid Seasons and duplicate home or away Scheduled Games', async () => {
   const teams = ['CLE', 'NE', 'KC'].map((teamId, index) => ({
     team_id: teamId,
     team_code: `tm0${index + 1}`,
@@ -112,7 +113,7 @@ function readScheduleSeed() {
   return rows.map(({ game_id, ...row }) => parseScheduledGameRow({ ...row, scheduled_game_id: game_id }));
 }
 
-test('every seeded Team, Player, and Scheduled Game loads with resolved references', async () => {
+dbTest('every seeded Team, Player, and Scheduled Game loads with resolved references', async () => {
   const teamRows: Row[] = JSON.parse(readFileSync('data/teams.json', 'utf8'));
   const playerRows: Row[] = JSON.parse(readFileSync('data/players.json', 'utf8'));
   // References hold the legible team ID, never a former tm-format code.

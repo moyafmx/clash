@@ -14,6 +14,7 @@ import {
   playerToRow,
   playToRow,
 } from '../src/rows.ts';
+import { dbTest } from './support/db-test.ts';
 import { buildKickoffTouchbackFixture } from './support/game-fixtures.ts';
 import { makePlayCase } from './support/play-cases.ts';
 import { insertUncheckedGame, withTestDatabase } from './support/stored-game.ts';
@@ -173,188 +174,194 @@ test('interception and return preserve possession before each Event and validate
   assert.throws(() => validate([parseEvent(eventInput)]));
 });
 
-test('real DuckDB and JSON preserve Players, signed distances, and Booleans and reject invalid relationships', async () => {
-  await withTestDatabase(async connection => {
-    const insert = async (table: string, row: Record<string, string | number | boolean | null>) => {
-      await connection.run(
-        `INSERT INTO ${table} (${Object.keys(row).join(',')}) VALUES (${Object.keys(row)
-          .map(() => '?')
-          .join(',')})`,
-        Object.values(row),
+dbTest(
+  'real DuckDB and JSON preserve Players, signed distances, and Booleans and reject invalid relationships',
+  async () => {
+    await withTestDatabase(async connection => {
+      const insert = async (table: string, row: Record<string, string | number | boolean | null>) => {
+        await connection.run(
+          `INSERT INTO ${table} (${Object.keys(row).join(',')}) VALUES (${Object.keys(row)
+            .map(() => '?')
+            .join(',')})`,
+          Object.values(row),
+        );
+      };
+      await insertUncheckedGame(
+        connection,
+        parseGame({
+          gameId: 'gm0001',
+          leagueId: 'TEST',
+          seasonId: 'TEST',
+          scheduledGameId: 'gm0001',
+          week: 1,
+          homeTeamId: 'CLE',
+          awayTeamId: 'NE',
+        }),
       );
-    };
-    await insertUncheckedGame(
-      connection,
-      parseGame({
-        gameId: 'gm0001',
-        leagueId: 'TEST',
-        seasonId: 'TEST',
-        scheduledGameId: 'gm0001',
-        week: 1,
-        homeTeamId: 'CLE',
-        awayTeamId: 'NE',
-      }),
-    );
-    for (const player of players) await insert('dim_players', { ...playerToRow(player) });
-    const play = parsePlay({
-      ...playInput,
-      mainPlayerId: 'pl1000',
-      relatedPlayerId: 'pl1001',
-      relatedPlayerTeamId: 'CLE',
-      yardGain: -2,
-    });
-    const event = parseEvent({
-      ...eventInput,
-      mainPlayerId: 'pl1000',
-      relatedPlayerId: 'pl1002',
-      relatedPlayerTeamId: 'NE',
-      eventYards: -2,
-    });
-    for (const [table, valid] of [
-      ['fact_plays', playToRow(play)],
-      ['fact_events', eventToRow(event)],
-    ] as const) {
-      for (const patch of [
-        { main_player_id: 'pl9999' },
-        { main_player_id: 'pl1002' },
-        { related_player_id: null },
-        { related_player_team_id: null },
-        { related_player_id: 'pl9999' },
-        { related_player_id: 'pl1000', related_player_team_id: 'CLE' },
-        { related_player_team_id: valid.related_player_team_id === 'CLE' ? 'NE' : 'CLE' },
-      ])
-        await assert.rejects(insert(table, { ...valid, ...patch }), /Constraint Error/);
-      await insert(table, { ...valid });
-    }
-    for (const [table, expected, parse] of [
-      ['fact_plays', play, parsePlayRow],
-      ['fact_events', event, parseEventRow],
-    ] as const) {
-      const [row] = (await connection.runAndReadAll(`SELECT * FROM ${table}`)).getRowObjectsJson();
-      assert.deepEqual(parse(JSON.parse(JSON.stringify(row))), expected);
-    }
-    await checkStoredEvents(connection);
-    for (const patch of ['is_play_start=false', 'is_play_end=false']) {
-      await connection.run(`UPDATE fact_events SET ${patch}`);
+      for (const player of players) await insert('dim_players', { ...playerToRow(player) });
+      const play = parsePlay({
+        ...playInput,
+        mainPlayerId: 'pl1000',
+        relatedPlayerId: 'pl1001',
+        relatedPlayerTeamId: 'CLE',
+        yardGain: -2,
+      });
+      const event = parseEvent({
+        ...eventInput,
+        mainPlayerId: 'pl1000',
+        relatedPlayerId: 'pl1002',
+        relatedPlayerTeamId: 'NE',
+        eventYards: -2,
+      });
+      for (const [table, valid] of [
+        ['fact_plays', playToRow(play)],
+        ['fact_events', eventToRow(event)],
+      ] as const) {
+        for (const patch of [
+          { main_player_id: 'pl9999' },
+          { main_player_id: 'pl1002' },
+          { related_player_id: null },
+          { related_player_team_id: null },
+          { related_player_id: 'pl9999' },
+          { related_player_id: 'pl1000', related_player_team_id: 'CLE' },
+          { related_player_team_id: valid.related_player_team_id === 'CLE' ? 'NE' : 'CLE' },
+        ])
+          await assert.rejects(insert(table, { ...valid, ...patch }), /Constraint Error/);
+        await insert(table, { ...valid });
+      }
+      for (const [table, expected, parse] of [
+        ['fact_plays', play, parsePlayRow],
+        ['fact_events', event, parseEventRow],
+      ] as const) {
+        const [row] = (await connection.runAndReadAll(`SELECT * FROM ${table}`)).getRowObjectsJson();
+        assert.deepEqual(parse(JSON.parse(JSON.stringify(row))), expected);
+      }
+      await checkStoredEvents(connection);
+      for (const patch of ['is_play_start=false', 'is_play_end=false']) {
+        await connection.run(`UPDATE fact_events SET ${patch}`);
+        await assert.rejects(checkStoredEvents(connection), /invalid_event_boundaries/);
+        await connection.run('UPDATE fact_events SET is_play_start=true, is_play_end=true');
+      }
+      // A no-Player Event may refer to either Game Team, but its first possession must match Play.
+      await connection.run(
+        'UPDATE fact_events SET main_player_id=NULL, related_player_id=NULL, related_player_team_id=NULL',
+      );
+      await connection.run("UPDATE fact_events SET possession_team_id='NE'");
       await assert.rejects(checkStoredEvents(connection), /invalid_event_boundaries/);
-      await connection.run('UPDATE fact_events SET is_play_start=true, is_play_end=true');
-    }
-    // A no-Player Event may refer to either Game Team, but its first possession must match Play.
-    await connection.run(
-      'UPDATE fact_events SET main_player_id=NULL, related_player_id=NULL, related_player_team_id=NULL',
-    );
-    await connection.run("UPDATE fact_events SET possession_team_id='NE'");
-    await assert.rejects(checkStoredEvents(connection), /invalid_event_boundaries/);
-    await connection.run("UPDATE fact_events SET possession_team_id='CLE'");
-    // All Events in a group must reference a participating Team, including non-boundary Events.
-    await connection.run('UPDATE fact_events SET is_play_end=false');
-    await insert('fact_events', {
-      ...eventToRow(parseEvent(eventInput)),
-      event_id: 2,
-      event_order: 2,
-      is_play_start: false,
-      possession_team_id: 'BUF',
-    });
-    await assert.rejects(checkStoredEvents(connection), /team_not_in_game/);
-    await connection.run("UPDATE fact_events SET possession_team_id='NE' WHERE event_order=2");
-    await checkStoredEvents(connection);
-    await insert('fact_plays', {
-      ...playToRow(parsePlay(playInput)),
-      play_id: 2,
-      play_order: 2,
-      possession_team_id: 'BUF',
-    });
-    await insert('fact_events', { ...eventToRow(parseEvent(eventInput)), play_id: 2, possession_team_id: 'BUF' });
-    await assert.rejects(checkStoredEvents(connection), /team_not_in_game/);
-    await connection.run('DELETE FROM fact_events WHERE play_id=2');
-    await connection.run('DELETE FROM fact_plays WHERE play_id=2');
-    await connection.run(
-      "INSERT INTO fact_game_states VALUES ('gm0001','TEST','TEST',1,1,'CLE','NE','NE',0,0,3,3,1,10,75,'Q1',900,'stopped')",
-    );
-    await assert.rejects(checkStoredPlayStates(connection), /possession_mismatch/);
-    await connection.run("UPDATE fact_game_states SET possession_team_id='CLE'");
-    await checkStoredPlayStates(connection);
-    await assert.rejects(checkStoredDatabase(connection, calculateGameStats), RangeError);
-  });
-});
-
-test('kickoff and touchback retain the kicker without a Main Player across TypeScript, DuckDB, and JSON', async () => {
-  const fixture = buildKickoffTouchbackFixture();
-  await withTestDatabase(async connection => {
-    const insert = async (table: string, row: Record<string, string | number | boolean | null>) => {
+      await connection.run("UPDATE fact_events SET possession_team_id='CLE'");
+      // All Events in a group must reference a participating Team, including non-boundary Events.
+      await connection.run('UPDATE fact_events SET is_play_end=false');
+      await insert('fact_events', {
+        ...eventToRow(parseEvent(eventInput)),
+        event_id: 2,
+        event_order: 2,
+        is_play_start: false,
+        possession_team_id: 'BUF',
+      });
+      await assert.rejects(checkStoredEvents(connection), /team_not_in_game/);
+      await connection.run("UPDATE fact_events SET possession_team_id='NE' WHERE event_order=2");
+      await checkStoredEvents(connection);
+      await insert('fact_plays', {
+        ...playToRow(parsePlay(playInput)),
+        play_id: 2,
+        play_order: 2,
+        possession_team_id: 'BUF',
+      });
+      await insert('fact_events', { ...eventToRow(parseEvent(eventInput)), play_id: 2, possession_team_id: 'BUF' });
+      await assert.rejects(checkStoredEvents(connection), /team_not_in_game/);
+      await connection.run('DELETE FROM fact_events WHERE play_id=2');
+      await connection.run('DELETE FROM fact_plays WHERE play_id=2');
       await connection.run(
-        `INSERT INTO ${table} (${Object.keys(row).join(',')}) VALUES (${Object.keys(row)
-          .map(() => '?')
-          .join(',')})`,
-        Object.values(row),
+        "INSERT INTO fact_game_states VALUES ('gm0001','TEST','TEST',1,1,'CLE','NE','NE',0,0,3,3,1,10,75,'Q1',900,'stopped')",
       );
-    };
-    await insertUncheckedGame(
-      connection,
-      parseGame({
-        gameId: 'gm0001',
-        leagueId: 'TEST',
-        seasonId: 'TEST',
-        scheduledGameId: 'gm0001',
-        week: 1,
-        homeTeamId: 'CLE',
-        awayTeamId: 'NE',
-      }),
-    );
-    await insert('dim_players', { ...playerToRow(fixture.players[0]) });
-    const playRow = playToRow(fixture.plays[0]);
-    const kickoffRow = eventToRow(fixture.events[0]);
-    // Null Main Player does not relax Related Player existence, membership, or the paired Team requirement.
-    for (const [table, row] of [
-      ['fact_plays', playRow],
-      ['fact_events', kickoffRow],
-    ] as const) {
-      for (const patch of [
-        { related_player_id: 'pl9999' },
-        { related_player_team_id: 'CLE' },
-        { related_player_team_id: null },
-        { related_player_id: null },
-      ])
-        await assert.rejects(insert(table, { ...row, ...patch }), /Constraint Error/);
-      await insert(table, { ...row });
-    }
-    await insert('fact_events', { ...eventToRow(fixture.events[1]) });
-    await insert('fact_game_states', { ...gameStateToRow(fixture.states[0]) });
-    await checkStoredDatabase(connection, calculateGameStats);
-    const restored = {
-      ...fixture,
-      plays: (await connection.runAndReadAll('SELECT * FROM fact_plays'))
-        .getRowObjectsJson()
-        .map(row => parsePlayRow(JSON.parse(JSON.stringify(row)))),
-      states: (await connection.runAndReadAll('SELECT * FROM fact_game_states'))
-        .getRowObjectsJson()
-        .map(row => parseGameStateRow(JSON.parse(JSON.stringify(row)))),
-      events: (await connection.runAndReadAll('SELECT * FROM fact_events ORDER BY event_order'))
-        .getRowObjectsJson()
-        .map(row => parseEventRow(JSON.parse(JSON.stringify(row)))),
-    };
-    assert.deepEqual(restored.plays, fixture.plays);
-    assert.deepEqual(restored.states, fixture.states);
-    assert.deepEqual(restored.events, fixture.events);
-    assert.deepEqual(
-      restored.events.map(event => [
-        event.eventName,
-        event.mainPlayerId,
-        event.relatedPlayerId,
-        event.isPlayStart,
-        event.isPlayEnd,
-      ]),
-      [
-        ['kickoff', null, fixture.players[0].playerId, true, false],
-        ['touchback', null, fixture.players[0].playerId, false, true],
-      ],
-    );
-    for (const row of [playRow, kickoffRow]) {
-      assert.ok('main_player_id' in row);
-      assert.ok(!('initial_player_id' in row));
-    }
-    checkGameStates(restored);
-    checkPlays(restored);
-    checkEvents({ ...restored, games: [restored.game] });
-  });
-});
+      await assert.rejects(checkStoredPlayStates(connection), /possession_mismatch/);
+      await connection.run("UPDATE fact_game_states SET possession_team_id='CLE'");
+      await checkStoredPlayStates(connection);
+      await assert.rejects(checkStoredDatabase(connection, calculateGameStats), RangeError);
+    });
+  },
+);
+
+dbTest(
+  'kickoff and touchback retain the kicker without a Main Player across TypeScript, DuckDB, and JSON',
+  async () => {
+    const fixture = buildKickoffTouchbackFixture();
+    await withTestDatabase(async connection => {
+      const insert = async (table: string, row: Record<string, string | number | boolean | null>) => {
+        await connection.run(
+          `INSERT INTO ${table} (${Object.keys(row).join(',')}) VALUES (${Object.keys(row)
+            .map(() => '?')
+            .join(',')})`,
+          Object.values(row),
+        );
+      };
+      await insertUncheckedGame(
+        connection,
+        parseGame({
+          gameId: 'gm0001',
+          leagueId: 'TEST',
+          seasonId: 'TEST',
+          scheduledGameId: 'gm0001',
+          week: 1,
+          homeTeamId: 'CLE',
+          awayTeamId: 'NE',
+        }),
+      );
+      await insert('dim_players', { ...playerToRow(fixture.players[0]) });
+      const playRow = playToRow(fixture.plays[0]);
+      const kickoffRow = eventToRow(fixture.events[0]);
+      // Null Main Player does not relax Related Player existence, membership, or the paired Team requirement.
+      for (const [table, row] of [
+        ['fact_plays', playRow],
+        ['fact_events', kickoffRow],
+      ] as const) {
+        for (const patch of [
+          { related_player_id: 'pl9999' },
+          { related_player_team_id: 'CLE' },
+          { related_player_team_id: null },
+          { related_player_id: null },
+        ])
+          await assert.rejects(insert(table, { ...row, ...patch }), /Constraint Error/);
+        await insert(table, { ...row });
+      }
+      await insert('fact_events', { ...eventToRow(fixture.events[1]) });
+      await insert('fact_game_states', { ...gameStateToRow(fixture.states[0]) });
+      await checkStoredDatabase(connection, calculateGameStats);
+      const restored = {
+        ...fixture,
+        plays: (await connection.runAndReadAll('SELECT * FROM fact_plays'))
+          .getRowObjectsJson()
+          .map(row => parsePlayRow(JSON.parse(JSON.stringify(row)))),
+        states: (await connection.runAndReadAll('SELECT * FROM fact_game_states'))
+          .getRowObjectsJson()
+          .map(row => parseGameStateRow(JSON.parse(JSON.stringify(row)))),
+        events: (await connection.runAndReadAll('SELECT * FROM fact_events ORDER BY event_order'))
+          .getRowObjectsJson()
+          .map(row => parseEventRow(JSON.parse(JSON.stringify(row)))),
+      };
+      assert.deepEqual(restored.plays, fixture.plays);
+      assert.deepEqual(restored.states, fixture.states);
+      assert.deepEqual(restored.events, fixture.events);
+      assert.deepEqual(
+        restored.events.map(event => [
+          event.eventName,
+          event.mainPlayerId,
+          event.relatedPlayerId,
+          event.isPlayStart,
+          event.isPlayEnd,
+        ]),
+        [
+          ['kickoff', null, fixture.players[0].playerId, true, false],
+          ['touchback', null, fixture.players[0].playerId, false, true],
+        ],
+      );
+      for (const row of [playRow, kickoffRow]) {
+        assert.ok('main_player_id' in row);
+        assert.ok(!('initial_player_id' in row));
+      }
+      checkGameStates(restored);
+      checkPlays(restored);
+      checkEvents({ ...restored, games: [restored.game] });
+    });
+  },
+);

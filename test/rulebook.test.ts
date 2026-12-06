@@ -4,6 +4,7 @@ import { parseEvent } from '../src/football-entities.ts';
 import { checkEvents } from '../src/record-checks.ts';
 import { parseEventRow, parsePlayRow } from '../src/rows.ts';
 import { adjudicatePlay, createRulebook } from '../src/rulebook.ts';
+import { dbTest } from './support/db-test.ts';
 import { buildKickoffTouchbackFixture } from './support/game-fixtures.ts';
 import { withStoredGame } from './support/stored-game.ts';
 
@@ -39,7 +40,7 @@ for (const [eventDetails, yardsToGoal] of [
   [null, 65],
   ['landingZone', 80],
 ] as const) {
-  test(`Rulebook adjudicates opening Kickoff touchback with first touch ${eventDetails}`, async () => {
+  dbTest(`Rulebook adjudicates opening Kickoff touchback with first touch ${eventDetails}`, async () => {
     const events = touchbackEvents(eventDetails);
     const rulebook = createRulebook({ game: fixture.game, toss: () => 'home' });
     const result = rulebook.adjudicatePlay({ ...input, initialState: rulebook.openingSetup.initialState, events });
@@ -101,7 +102,7 @@ test('the Rulebook tosses once and sets up the first Kickoff for the selected Te
   assert.equal(tosses, 1);
 });
 
-test('reloading a Game restores the opening receiver from a historical Kickoff record', async () => {
+dbTest('reloading a Game restores the opening receiver from a historical Kickoff record', async () => {
   await withStoredGame(fixture, async db => {
     const [row] = (await db.runAndReadAll('SELECT * FROM fact_plays WHERE play_id = 1')).getRowObjectsJson();
     const rulebook = createRulebook({

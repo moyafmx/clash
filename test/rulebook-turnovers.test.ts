@@ -4,6 +4,7 @@ import { type Event, type Play, parseGameState, parsePlayer } from '../src/footb
 import { checkEvents } from '../src/record-checks.ts';
 import { parsePlayRow } from '../src/rows.ts';
 import { createRulebook } from '../src/rulebook.ts';
+import { dbTest } from './support/db-test.ts';
 import { buildKickoffTouchbackFixture } from './support/game-fixtures.ts';
 import { caseGame, casePlayers, documentedBranches, makePlayCase } from './support/play-cases.ts';
 import { withStoredGame } from './support/stored-game.ts';
@@ -382,7 +383,7 @@ test('a second lost return fumble adds another continuation and returns possessi
   assert.deepEqual(state(result), { ...series(home, 67), clockRunStopStatus: 'stopped', homeScore: 0, awayScore: 0 });
 });
 
-test('the split action records and round-trips through complete-Game validation and DuckDB', async () => {
+dbTest('the split action records and round-trips through complete-Game validation and DuckDB', async () => {
   const fixture = buildKickoffTouchbackFixture();
   const kicker = parsePlayer({ ...fixture.players[0], playerId: 'pl1190' });
   const [kickoff, touchback] = fixture.events.map(event => ({ ...event, relatedPlayerId: kicker.playerId }));

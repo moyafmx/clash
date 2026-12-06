@@ -3,17 +3,17 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { test } from 'node:test';
 import { DuckDBInstance } from '@duckdb/node-api';
 import { checkStoredDatabase } from '../src/db-validation.ts';
 import { parseGame } from '../src/football-entities.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
 import { playerGameStatsToRow, playerToRow, playToRow, teamGameStatsToRow } from '../src/rows.ts';
+import { dbTest } from './support/db-test.ts';
 import { buildPlayTypeGameFixture } from './support/game-fixtures.ts';
 import { caseGame, casePlayers } from './support/play-cases.ts';
 import { insertUncheckedRow, storeGame, withTestDatabase } from './support/stored-game.ts';
 
-test('a seed rebuild gives the default 2026 League its complete schedule and empty Game history', async () => {
+dbTest('a seed rebuild gives the default 2026 League its complete schedule and empty Game history', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'clash-season-seed-'));
   try {
     for (const source of ['data', 'sql']) symlinkSync(resolve(source), join(directory, source), 'dir');
@@ -57,7 +57,7 @@ test('a seed rebuild gives the default 2026 League its complete schedule and emp
   }
 });
 
-test('two Leagues record the same Scheduled Game independently', async () => {
+dbTest('two Leagues record the same Scheduled Game independently', async () => {
   await withTestDatabase(async db => {
     await db.run("INSERT INTO dim_seasons VALUES ('TEST'),('OTHER')");
     await db.run("INSERT INTO dim_leagues (league_id, season_id) VALUES ('FIRST','TEST'),('SECOND','TEST')");

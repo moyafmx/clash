@@ -6,6 +6,7 @@ import { foulNames } from '../src/penalties.ts';
 import { checkEvents } from '../src/record-checks.ts';
 import { parsePlayRow } from '../src/rows.ts';
 import { createRulebook, type RulebookResult } from '../src/rulebook.ts';
+import { dbTest } from './support/db-test.ts';
 import { buildKickoffTouchbackFixture, buildUntimedConversionFixture } from './support/game-fixtures.ts';
 import { caseGame, casePlayers, makePlayCase } from './support/play-cases.ts';
 import { checkStatsRoundTrip, withStoredGame } from './support/stored-game.ts';
@@ -416,7 +417,7 @@ test('new and stored records reject enforcement yards that favor the fouling Tea
   );
 });
 
-test('a run with tack-on enforcement records, validates as a Game, and round-trips through DuckDB', async () => {
+dbTest('a run with tack-on enforcement records, validates as a Game, and round-trips through DuckDB', async () => {
   const fixture = buildKickoffTouchbackFixture();
   const kicker = parsePlayer({ ...fixture.players[0], playerId: 'pl1190' });
   const [kickoff, touchback] = fixture.events.map(event => ({ ...event, relatedPlayerId: kicker.playerId }));
@@ -805,7 +806,7 @@ test('a cancelled attempt at 0:00 scores zero and ends the half', () => {
   validate(result);
 });
 
-test('cancelled attempts at 0:00 can complete a Game and round-trip through DuckDB', async () => {
+dbTest('cancelled attempts at 0:00 can complete a Game and round-trip through DuckDB', async () => {
   for (const kind of ['extraPoint', 'twoPointConversion'] as const) {
     const fixture = buildUntimedConversionFixture({ conversion: kind, period: 'Q4' });
     const [beforeTouchdown, beforeAttempt] = fixture.states.map(state => parseGameState({ ...state, awayScore: 7 }));

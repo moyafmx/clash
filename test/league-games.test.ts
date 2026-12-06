@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
 import { loadScheduledGames } from '../src/league-games.ts';
+import { dbTest } from './support/db-test.ts';
 import { insertUncheckedRow, withTestDatabase } from './support/stored-game.ts';
 
-test('a schedule rejects a second Week appearance and closes once a Game has started', async () => {
+dbTest('a schedule rejects a second Week appearance and closes once a Game has started', async () => {
   await withTestDatabase(async connection => {
     await connection.run("INSERT INTO dim_seasons VALUES ('2026'); INSERT INTO dim_leagues VALUES ('A', '2026');");
     await loadScheduledGames(connection, [
@@ -33,7 +33,7 @@ test('a schedule rejects a second Week appearance and closes once a Game has sta
   });
 });
 
-test('concurrent schedule loads cannot add two appearances for one Team in the same Week', async () => {
+dbTest('concurrent schedule loads cannot add two appearances for one Team in the same Week', async () => {
   await withTestDatabase(async (first, instance) => {
     const second = await instance.connect();
     try {

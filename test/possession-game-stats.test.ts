@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
 import { calculateGameStats } from '../src/game-stats.ts';
+import { dbTest } from './support/db-test.ts';
 import {
   buildClosingGameFixture,
   buildOvertimeFinishFixture,
@@ -17,7 +17,7 @@ import {
 } from './support/possession-stat-fixtures.ts';
 import { checkStatsRoundTrip, checkStatsRoundTrips, type RoundTripCase } from './support/stored-game.ts';
 
-test('Drives use their first field position and kick time belongs to receiving Teams', async () => {
+dbTest('Drives use their first field position and kick time belongs to receiving Teams', async () => {
   const fixture = buildClosingGameFixture();
   const stats = calculateGameStats(fixture);
   for (const team of stats.teams)
@@ -25,7 +25,7 @@ test('Drives use their first field position and kick time belongs to receiving T
   await checkStatsRoundTrip(fixture);
 });
 
-test('possession includes running gaps and cancelled elapsed action, without copied continuation time', async () => {
+dbTest('possession includes running gaps and cancelled elapsed action, without copied continuation time', async () => {
   const roundTrips: RoundTripCase[] = [];
   for (const [fixture, seconds] of [
     [buildRunningGapFixture(), 35],
@@ -48,7 +48,7 @@ test('possession includes running gaps and cancelled elapsed action, without cop
   await checkStatsRoundTrips(roundTrips);
 });
 
-test('linked enforcement remains in the original possession action; a new foul starts its own', async () => {
+dbTest('linked enforcement remains in the original possession action; a new foul starts its own', async () => {
   const roundTrips: RoundTripCase[] = [];
   for (const linkedToPunt of [true, false]) {
     const fixture = buildPuntPenaltyFixture({ linkedToPunt });
@@ -66,7 +66,7 @@ test('linked enforcement remains in the original possession action; a new foul s
   await checkStatsRoundTrips(roundTrips);
 });
 
-test('successful onside kick time belongs to the receiving Team despite recovery by the kicker', async () => {
+dbTest('successful onside kick time belongs to the receiving Team despite recovery by the kicker', async () => {
   const fixture = buildPlayTypeGameFixture({
     game: caseGame,
     playType: 'onsideKick',
@@ -84,20 +84,23 @@ test('successful onside kick time belongs to the receiving Team despite recovery
   await checkStatsRoundTrip(fixture);
 });
 
-test('the next awarded Team receives post-turnover gaps, while internal enforcement gaps stay with the action', async () => {
-  const roundTrips: RoundTripCase[] = [];
-  for (const linkedToPunt of [false, true]) {
-    const fixture = buildTurnoverGapFixture({ linkedToPunt });
-    const stats = calculateGameStats(fixture);
-    assert.partialDeepStrictEqual(
-      stats.teams.find(team => team.teamId === 'CLE'),
-      { timeOfPossession: linkedToPunt ? 35 : 5 },
-    );
-    assert.partialDeepStrictEqual(
-      stats.teams.find(team => team.teamId === 'NE'),
-      { timeOfPossession: linkedToPunt ? 0 : 30 },
-    );
-    roundTrips.push(fixture);
-  }
-  await checkStatsRoundTrips(roundTrips);
-});
+dbTest(
+  'the next awarded Team receives post-turnover gaps, while internal enforcement gaps stay with the action',
+  async () => {
+    const roundTrips: RoundTripCase[] = [];
+    for (const linkedToPunt of [false, true]) {
+      const fixture = buildTurnoverGapFixture({ linkedToPunt });
+      const stats = calculateGameStats(fixture);
+      assert.partialDeepStrictEqual(
+        stats.teams.find(team => team.teamId === 'CLE'),
+        { timeOfPossession: linkedToPunt ? 35 : 5 },
+      );
+      assert.partialDeepStrictEqual(
+        stats.teams.find(team => team.teamId === 'NE'),
+        { timeOfPossession: linkedToPunt ? 0 : 30 },
+      );
+      roundTrips.push(fixture);
+    }
+    await checkStatsRoundTrips(roundTrips);
+  },
+);

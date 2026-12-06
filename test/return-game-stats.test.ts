@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { parseEvent } from '../src/football-entities.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
 import { parseTeamGameStatsRow, teamGameStatsToRow } from '../src/rows.ts';
+import { dbTest } from './support/db-test.ts';
 import {
   buildCancelledInterceptionFixture,
   buildPlayTypeGameFixture,
@@ -33,7 +34,7 @@ test('a recorded kickoff return credits its Player and Team without offensive ya
   });
 });
 
-test('all five return families preserve counts, yardage, longest, and SQL parity', async () => {
+dbTest('all five return families preserve counts, yardage, longest, and SQL parity', async () => {
   const roundTrips: RoundTripCase[] = [];
   for (const example of [
     {
@@ -97,7 +98,7 @@ test('all five return families preserve counts, yardage, longest, and SQL parity
   await checkStatsRoundTrips(roundTrips);
 });
 
-test('own recoveries retain each return family without adding another return', async () => {
+dbTest('own recoveries retain each return family without adding another return', async () => {
   const roundTrips: RoundTripCase[] = [];
   for (const example of [
     {
@@ -189,7 +190,7 @@ test('own recoveries retain each return family without adding another return', a
   await checkStatsRoundTrips(roundTrips);
 });
 
-test('teammate recovery touchdowns keep the return family and credit only the scorer', async () => {
+dbTest('teammate recovery touchdowns keep the return family and credit only the scorer', async () => {
   const fixture = buildPlayTypeGameFixture({
     game: caseGame,
     playType: 'interception',
@@ -238,7 +239,7 @@ test('teammate recovery touchdowns keep the return family and credit only the sc
   await checkStatsRoundTrip(fixture);
 });
 
-test('a return turnover starts a new fumble-return family across continuation Plays', async () => {
+dbTest('a return turnover starts a new fumble-return family across continuation Plays', async () => {
   const fixture = buildTurnoverSplitFixture();
   const stats = calculateGameStats(fixture);
   assert.partialDeepStrictEqual(stats.teams[1], {
@@ -268,7 +269,7 @@ test('a return turnover starts a new fumble-return family across continuation Pl
   );
 });
 
-test('zero and negative returns retain their attempts and signed longest values', async () => {
+dbTest('zero and negative returns retain their attempts and signed longest values', async () => {
   const roundTrips: RoundTripCase[] = [];
   for (const yards of [0, -3]) {
     const fixture = buildPlayTypeGameFixture({
@@ -304,7 +305,7 @@ test('zero and negative returns retain their attempts and signed longest values'
   await checkStatsRoundTrips(roundTrips);
 });
 
-test('recoveries without return action, fair catches, and cancelled returns add no return count', async () => {
+dbTest('recoveries without return action, fair catches, and cancelled returns add no return count', async () => {
   const roundTrips: RoundTripCase[] = [];
   for (const example of [
     { playType: 'onsideKick', branch: ['onsideKick', 'onsideKickSuccessful', 'tackleInbounds'] },
@@ -332,7 +333,7 @@ test('recoveries without return action, fair catches, and cancelled returns add 
   await checkStatsRoundTrips(roundTrips);
 });
 
-test('return touchdowns never earn offensive touchdown credit', async () => {
+dbTest('return touchdowns never earn offensive touchdown credit', async () => {
   const roundTrips: RoundTripCase[] = [];
   for (const example of [
     {

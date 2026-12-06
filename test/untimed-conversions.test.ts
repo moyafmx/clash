@@ -4,6 +4,7 @@ import { checkStoredDatabase } from '../src/db-validation.ts';
 import { parseGameState, parsePlay } from '../src/football-entities.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
 import { eventToRow, gameStateToRow, parseGameStateRow, playerToRow, playToRow } from '../src/rows.ts';
+import { dbTest } from './support/db-test.ts';
 import {
   buildClosingGameFixture,
   buildUntimedConversionFixture,
@@ -91,7 +92,7 @@ test('Rulebook-decided completion can omit a final Conversion regardless of the 
   }
 });
 
-test('DuckDB round trips zero-clock conversions and audits their eligibility in every Period', async () => {
+dbTest('DuckDB round trips zero-clock conversions and audits their eligibility in every Period', async () => {
   for (const conversion of ['extraPoint', 'twoPointConversion'] as const) {
     for (const period of ['Q1', 'Q2', 'Q3', 'Q4', 'OT'] as const) {
       const fixture = buildUntimedConversionFixture({ conversion, period });

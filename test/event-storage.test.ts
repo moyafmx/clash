@@ -38,6 +38,7 @@ async function withDb(run: (connection: DuckDBConnection) => Promise<void>): Pro
 import { checkStoredDatabase, checkStoredEvents } from '../src/db-validation.ts';
 import { parseEvent, parseGame, parsePlay } from '../src/football-entities.ts';
 import { eventToRow, parseEventRow } from '../src/rows.ts';
+import { dbTest } from './support/db-test.ts';
 
 const row = {
   possession_team_id: 'CLE',
@@ -73,7 +74,7 @@ async function addPlays(connection: DuckDBConnection): Promise<void> {
     "INSERT INTO fact_plays VALUES ('gm0001','TEST','TEST',1,1,1,'rush',5,'running','CLE',NULL,NULL,NULL,NULL),('gm0001','TEST','TEST',2,1,2,'rush',5,'running','CLE',NULL,NULL,NULL,NULL),('gm0002','TEST','TEST',1,1,1,'rush',5,'running','CLE',NULL,NULL,NULL,NULL)",
   );
 }
-test('SQL stores ordered Events with independent identities scoped to their Play and Game', async () => {
+dbTest('SQL stores ordered Events with independent identities scoped to their Play and Game', async () => {
   await withDb(async connection => {
     await addPlays(connection);
     const values = [
@@ -98,7 +99,7 @@ test('SQL stores ordered Events with independent identities scoped to their Play
       await assert.rejects(insert(connection, bad), /Constraint Error/);
   });
 });
-test('SQL enforces nonnull fields, positive numbers, full camelCase names, and name length', async () => {
+dbTest('SQL enforces nonnull fields, positive numbers, full camelCase names, and name length', async () => {
   await withDb(async connection => {
     await addPlays(connection);
     for (const patch of [
@@ -128,7 +129,7 @@ test('SQL enforces nonnull fields, positive numbers, full camelCase names, and n
   });
 });
 
-test('SQL batch audit detects empty Plays and order gaps without confusing Event IDs with order', async () => {
+dbTest('SQL batch audit detects empty Plays and order gaps without confusing Event IDs with order', async () => {
   await withDb(async connection => {
     await checkStoredEvents(connection);
     await checkStoredDatabase(connection, calculateGameStats);
@@ -154,7 +155,7 @@ test('SQL batch audit detects empty Plays and order gaps without confusing Event
   });
 });
 
-test('Event fields survive TypeScript, real DuckDB, and flat JSON in Event order', async () => {
+dbTest('Event fields survive TypeScript, real DuckDB, and flat JSON in Event order', async () => {
   const values = [
     { ...row, is_play_end: false },
     { ...row, event_id: 3, event_order: 2, is_play_start: false, event_name: 'anotherEvent' },

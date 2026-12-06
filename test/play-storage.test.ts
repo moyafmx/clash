@@ -36,6 +36,7 @@ async function withDb(run: (connection: DuckDBConnection) => Promise<void>): Pro
 
 import { parseGame, parsePlay } from '../src/football-entities.ts';
 import { parsePlayRow, playToRow } from '../src/rows.ts';
+import { dbTest } from './support/db-test.ts';
 
 const row = {
   possession_team_id: 'CLE',
@@ -64,7 +65,7 @@ async function insert(
     Object.values(value),
   );
 }
-test('SQL stores Plays and enforces composite identity, order, references, and ranges', async () => {
+dbTest('SQL stores Plays and enforces composite identity, order, references, and ranges', async () => {
   await withDb(async connection => {
     await insert(connection, row);
     assert.deepEqual((await connection.runAndReadAll('SELECT * FROM fact_plays')).getRowObjectsJson(), [row]);
@@ -88,7 +89,7 @@ test('SQL stores Plays and enforces composite identity, order, references, and r
     await withDb(connection => assert.rejects(insert(connection, { ...row, ...bad }), /Constraint Error/));
 });
 
-test('all valid Play Type and Clock combinations survive TypeScript, DuckDB, and JSON', async () => {
+dbTest('all valid Play Type and Clock combinations survive TypeScript, DuckDB, and JSON', async () => {
   const game = parseGame({
     leagueId: 'TEST',
     scheduledGameId: 'gm0001',

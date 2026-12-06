@@ -16,6 +16,10 @@ Default five-role vocabulary (needs-triage, needs-info, ready-for-agent, ready-f
 
 Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
 
+### Test tiers
+
+Verify work with `npm run check:fast`. Run `npm run check`, which adds the DuckDB tests, only when the user asks for it.
+
 ### Gameplay test data
 
 For a completed Play/Game State/Event example, use `test/support/game-fixtures.ts`. Its closing-sequence builder validates the records and Clock continuity before a test uses them.

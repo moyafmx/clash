@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { test } from 'node:test';
 import { parseEvent, parseGame, parseGameState, parsePlay } from '../src/football-entities.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
 import {
@@ -13,6 +12,7 @@ import {
   playToRow,
   teamGameStatsToRow,
 } from '../src/rows.ts';
+import { dbTest } from './support/db-test.ts';
 import {
   buildClosingGameFixture,
   buildPenaltyGameFixture,
@@ -29,7 +29,7 @@ import {
   withStoredGame,
 } from './support/stored-game.ts';
 
-test('mixed scoring, kicking, returns and defense produce independently expected completed-Game totals', async () => {
+dbTest('mixed scoring, kicking, returns and defense produce independently expected completed-Game totals', async () => {
   const fixture = buildClosingGameFixture();
   const stats = calculateGameStats(fixture);
   assert.partialDeepStrictEqual(stats.teams, [
@@ -93,7 +93,7 @@ test('mixed scoring, kicking, returns and defense produce independently expected
   await checkStatsRoundTrip(fixture);
 });
 
-test('mixed Game rows reconcile every shared additive metric with summed Player credit', async () => {
+dbTest('mixed Game rows reconcile every shared additive metric with summed Player credit', async () => {
   const roundTrips: RoundTripCase[] = [];
   for (const fixture of [
     buildClosingGameFixture(),
@@ -138,7 +138,7 @@ test('mixed Game rows reconcile every shared additive metric with summed Player 
   await checkStatsRoundTrips(roundTrips);
 });
 
-test('SQL statistics isolate Leagues sharing a Scheduled Game and exclude other Season Players', async () => {
+dbTest('SQL statistics isolate Leagues sharing a Scheduled Game and exclude other Season Players', async () => {
   const first = buildClosingGameFixture();
   const original = buildTurnoverSplitFixture();
   const identity = { gameId: 'gm0002', leagueId: 'OTHER-LEAGUE', seasonId: first.game.seasonId };

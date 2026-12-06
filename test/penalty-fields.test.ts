@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseEvent, parseGame } from '../src/football-entities.ts';
 import { eventToRow, parseEventRow } from '../src/rows.ts';
+import { dbTest } from './support/db-test.ts';
 import { insertUncheckedGame, withTestDatabase } from './support/stored-game.ts';
 
 const input = {
@@ -110,7 +111,7 @@ test('outcome Play types round-trip independently of action selection', async ()
     assert.equal(parsePlay({ ...base, playType, driveNumber: null, playOrder: null }).driveNumber, null);
 });
 
-test('DuckDB stores explicit penalty metadata and rejects mismatched qualifiers', async () => {
+dbTest('DuckDB stores explicit penalty metadata and rejects mismatched qualifiers', async () => {
   await withTestDatabase(async connection => {
     await insertUncheckedGame(
       connection,
@@ -149,7 +150,7 @@ test('DuckDB stores explicit penalty metadata and rejects mismatched qualifiers'
   });
 });
 
-test('stored copied Initial Game States are allowed only for proven continuation Fumbles', async () => {
+dbTest('stored copied Initial Game States are allowed only for proven continuation Fumbles', async () => {
   const { checkStoredPlayStates } = await import('../src/db-validation.ts');
   await withTestDatabase(async connection => {
     await insertUncheckedGame(
@@ -183,7 +184,7 @@ test('stored copied Initial Game States are allowed only for proven continuation
   });
 });
 
-test('DuckDB distinguishes unnamed Team fouls from named Player fouls', async () => {
+dbTest('DuckDB distinguishes unnamed Team fouls from named Player fouls', async () => {
   const { parsePlayer, ratingKeys } = await import('../src/football-entities.ts');
   const { playerToRow } = await import('../src/rows.ts');
   await withTestDatabase(async connection => {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { test } from 'node:test';
 import { parseGameState } from '../src/football-entities.ts';
+import { dbTest } from './support/db-test.ts';
 import {
   buildClosingGameFixture,
   buildOvertimeFinishFixture,
@@ -23,7 +23,7 @@ function thirdDownCompletionFixture() {
   return fixture;
 }
 
-test('standalone Team examples expose expected scoring, advancement, two-point, Drive and Clock values', async () => {
+dbTest('standalone Team examples expose expected scoring, advancement, two-point, Drive and Clock values', async () => {
   const examples = [
     {
       family: 'advancement',

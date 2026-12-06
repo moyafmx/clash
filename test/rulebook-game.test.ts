@@ -11,6 +11,7 @@ import {
 import { checkGameRecords } from '../src/game-records.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
 import { createRulebook, type RulebookResult } from '../src/rulebook.ts';
+import { dbTest } from './support/db-test.ts';
 import { caseGame, casePlayers, makePlayCase } from './support/play-cases.ts';
 import { checkStatsRoundTrip } from './support/stored-game.ts';
 
@@ -347,13 +348,13 @@ function playRegulationGame(options: { halftimeTimeout?: true; boundaryFouls?: t
   return game;
 }
 
-test('a regulation Game recorded through the Rulebook passes complete-Game validation and DuckDB', async () => {
+dbTest('a regulation Game recorded through the Rulebook passes complete-Game validation and DuckDB', async () => {
   const records = playRegulationGame({ halftimeTimeout: true }).finish();
   checkGameRecords(records);
   await checkStatsRoundTrip(records);
 });
 
-test('a complete Game records boundary fouls without carrying enforcement into the next Period', async () => {
+dbTest('a complete Game records boundary fouls without carrying enforcement into the next Period', async () => {
   const records = playRegulationGame({ boundaryFouls: true }).finish();
   checkGameRecords(records);
   await checkStatsRoundTrip(records);
@@ -417,7 +418,7 @@ test('overtime resets both Teams to two timeouts and rejects a third call', () =
   assert.throws(() => game.timeout(home), /Timeout is unavailable/);
 });
 
-test('both Teams can score in overtime before the next touchdown wins without an extra point', async () => {
+dbTest('both Teams can score in overtime before the next touchdown wins without an extra point', async () => {
   const { game, kickoff } = startOvertime();
   const fieldGoal = makePlayCase('fieldGoal', ['snap', 'fieldGoalKick', 'fieldGoalGood']).events;
   const openingScore = game.play('fieldGoal', fieldGoal, 5);
@@ -439,7 +440,7 @@ test('both Teams can score in overtime before the next touchdown wins without an
   await checkStatsRoundTrip(game.finish());
 });
 
-test('the opening touchdown offers an attempt and the answering interception finishes its return', async () => {
+dbTest('the opening touchdown offers an attempt and the answering interception finishes its return', async () => {
   const { game, kickoff } = startOvertime();
   const touchdown = makePlayCase('rush', ['snap', 'run', 'touchdown'], {
     eventYards: { 1: game.next.yardsToGoal },
@@ -486,7 +487,7 @@ test('the opening touchdown offers an attempt and the answering interception fin
   await checkStatsRoundTrip(game.finish());
 });
 
-test('an answering touchdown that ties overtime keeps the deciding extra point', async () => {
+dbTest('an answering touchdown that ties overtime keeps the deciding extra point', async () => {
   const { game, kickoff } = startOvertime();
   const touchdown = makePlayCase('rush', ['snap', 'run', 'touchdown'], { eventYards: { 1: 80 } }).events;
   game.play('rush', touchdown, 8);
@@ -510,7 +511,7 @@ test('an answering touchdown that ties overtime keeps the deciding extra point',
   await checkStatsRoundTrip(game.finish());
 });
 
-test('a safety by the kicking Team ends overtime on the receiving Team’s initial possession', async () => {
+dbTest('a safety by the kicking Team ends overtime on the receiving Team’s initial possession', async () => {
   const { game } = startOvertime();
   game.play('rush', makePlayCase('rush', ['snap', 'run', 'tackleInbounds'], { eventYards: { 1: -15 } }).events, 4);
   const safety = makePlayCase('pass', ['snap', 'dropback', 'sack', 'tackleInbounds', 'safety'], {
@@ -525,7 +526,7 @@ test('a safety by the kicking Team ends overtime on the receiving Team’s initi
   await checkStatsRoundTrip(game.finish());
 });
 
-test('recovering an onside kick still gives the receiving Team its opportunity', async () => {
+dbTest('recovering an onside kick still gives the receiving Team its opportunity', async () => {
   const { game } = startOvertime();
   game.play('fieldGoal', makePlayCase('fieldGoal', ['snap', 'fieldGoalKick', 'fieldGoalGood']).events, 5);
   const recovered = makePlayCase('onsideKick', ['onsideKick', 'onsideKickSuccessful', 'tackleInbounds']).events;
@@ -538,7 +539,7 @@ test('recovering an onside kick still gives the receiving Team its opportunity',
   await checkStatsRoundTrip(game.finish());
 });
 
-test('a running overtime Clock reaches the warning and can expire between Plays in a tie', async () => {
+dbTest('a running overtime Clock reaches the warning and can expire between Plays in a tie', async () => {
   const { game, rush } = startOvertime();
   game.play('rush', rush, 470);
   game.warn();

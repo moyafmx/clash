@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { test } from 'node:test';
+import { dbTest } from './support/db-test.ts';
 import { buildPlayTypeGameFixture, buildPuntPenaltyFixture } from './support/game-fixtures.ts';
 import { buildPenaltyAttributionFixture } from './support/penalty-stat-fixtures.ts';
 import { caseGame } from './support/play-cases.ts';
 import { withStoredGame } from './support/stored-game.ts';
 
-test('family SQL examples expose independently expected contributions with no helper views', async () => {
+dbTest('family SQL examples expose independently expected contributions with no helper views', async () => {
   const examples = [
     {
       family: 'offense',

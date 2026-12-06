@@ -4,6 +4,7 @@ import { parseEvent, parseGameState, parsePlayer } from '../src/football-entitie
 import { checkEvents } from '../src/record-checks.ts';
 import { parsePlayRow } from '../src/rows.ts';
 import { createRulebook } from '../src/rulebook.ts';
+import { dbTest } from './support/db-test.ts';
 import { buildKickoffTouchbackFixture } from './support/game-fixtures.ts';
 import { caseGame, casePlayers, documentedBranches, makePlayCase } from './support/play-cases.ts';
 import { withStoredGame } from './support/stored-game.ts';
@@ -258,7 +259,7 @@ test('a called Pass can become a Rush, with a goal-to-go first down and an optio
   assert.equal(result.resultingState.yardsToGoal, 4);
 });
 
-test('the opening touchback feeds the first Rush and both Plays survive recording', async () => {
+dbTest('the opening touchback feeds the first Rush and both Plays survive recording', async () => {
   const fixture = buildKickoffTouchbackFixture();
   const kicker = parsePlayer({ ...fixture.players[0], playerId: 'pl1190' });
   const [kickoff, touchback] = fixture.events.map(event => ({ ...event, relatedPlayerId: kicker.playerId }));
