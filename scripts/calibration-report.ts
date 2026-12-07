@@ -137,7 +137,7 @@ function simulatedGameSet(seed: number): GameSet {
 
 function legacyGameSet(): GameSet {
   return {
-    label: 'legacy GameSim',
+    label: 'legacy Games',
     games: listGameFiles(TRANSLATED_GAMES).map(file => {
       const records = gameFileRecords(readGameFile(file), data.players);
       return { records, stats: calculateGameStats(records) };

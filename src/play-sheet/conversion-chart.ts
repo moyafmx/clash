@@ -1,4 +1,4 @@
-// GameSim's two-point chart: from the 3rd quarter on, the score margin after the touchdown decides.
+// The two-point chart: from the 3rd quarter on, the score margin after the touchdown decides.
 import { REGULATION_QUARTERS, type Situation } from './situation.ts';
 
 /** Points behind after the touchdown (negative when ahead) and whether to go for two. */

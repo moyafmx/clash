@@ -2,7 +2,9 @@
 
 Status: resolved
 
-Clash gets a seeded Game simulator. Pre-game loads a Scheduled Game's Teams, Players, and the Rulebook's opening setup. In-game, a loop asks the Play Sheet for each Play Call, generates that action's Events, and hands them to the existing Rulebook. Post-game, the existing `calculateGameStats` produces Player Game Stats and Team Game Stats. The probabilistic logic is ported from GameSim (`/home/fmoya/arco/castelo/build/swe/flagship/gamesim`), but it is reorganized into Clash's model. The Play Sheet selects. A new Action Generator produces Events. The Rulebook alone decides field position, score, Down, Clock, and the allowed next Play Types.
+> GameSim is not part of the Clash project. Its references here are historical; don't look for its source.
+
+Clash gets a seeded Game simulator. Pre-game loads a Scheduled Game's Teams, Players, and the Rulebook's opening setup. In-game, a loop asks the Play Sheet for each Play Call, generates that action's Events, and hands them to the existing Rulebook. Post-game, the existing `calculateGameStats` produces Player Game Stats and Team Game Stats. The probabilistic logic is ported from GameSim, but it is reorganized into Clash's model. The Play Sheet selects. A new Action Generator produces Events. The Rulebook alone decides field position, score, Down, Clock, and the allowed next Play Types.
 
 The rule the program enforces is that every simulated Game passes `checkGameRecords` with no special cases. A generator bug surfaces as a Rulebook or validator error, never as a silently wrong Game.
 
@@ -154,7 +156,7 @@ These are instructions each phase ticket follows, not program-level boxes. All 1
 **Verify, unit.** Tests alone are not sufficient verification.
 
 - [x] `test/random.test.ts` asserts one seed gives one sequence and that `truncGauss` stays in bounds. Run `npm run check:fast`.
-- [x] Add a temporary `import '/home/fmoya/arco/castelo/build/swe/flagship/gamesim/src/setup.ts'` to a test file, confirm `npm run check:sources` fails with the new message, then remove it.
+- [x] Add a temporary absolute-path import of a GameSim file to a test file, confirm `npm run check:sources` fails with the new message, then remove it.
 
 **Verify, live.** None. The loop arrives in P2.
 

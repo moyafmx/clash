@@ -1,4 +1,4 @@
-// When a Team calls a timeout after a Play, ported from GameSim. Either Team may call one: the offense or the defense.
+// When a Team calls a timeout after a Play. Either Team may call one: the offense or the defense.
 import type { TeamId } from '../football-entities.ts';
 import type { Random } from '../random.ts';
 import { opposingTeamOf } from '../rulebook/shared.ts';
@@ -18,7 +18,7 @@ export function timeoutCaller(input: {
   state: GameStateValues;
   eligible: ReadonlySet<TeamId>;
   reachedWarning: boolean;
-  /** Whether the Clock runs on to the next snap; GameSim stops it after a kneel or an out-of-bounds ending. */
+  /** Whether the Clock runs on to the next snap. */
   clockRuns: boolean;
   random: Random;
 }): TeamId | undefined {

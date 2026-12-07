@@ -1,4 +1,4 @@
-// Fills a Formation from both Depth Charts, with GameSim's fatigue rolls, and tracks each Player's energy.
+// Fills a Formation from both Depth Charts, with fatigue rolls, and tracks each Player's energy.
 import type { PlayerId, TeamId } from '../football-entities.ts';
 import type { Random } from '../random.ts';
 import type { DepthPosition } from './composites.ts';
@@ -13,7 +13,7 @@ export interface PlayersOnField {
   defense: Lineup;
 }
 
-/** GameSim's fatigue: a rested Player plays at full strength, a tired one less, never below 0.05. */
+/** Fatigue: a rested Player plays at full strength, a tired one less, never below 0.05. */
 export const fatigue = (energy: number) => Math.min(1, energy + 0.05);
 
 const FATIGUE_POSITIONS: ReadonlySet<DepthPosition> = new Set(['RB', 'WR', 'TE', 'DL', 'LB', 'CB', 'S']);
@@ -102,7 +102,7 @@ export class FieldPersonnel {
       // Clash requires a C to snap on scrimmage Plays, so every line starts with the top healthy center.
       const center = position === 'OL' && depth.find(rated => rated.player.detailedPosition === 'C');
       if (center && count > 0) take(center);
-      // GameSim needed the lower WR odds; without them only the top three receivers played.
+      // The lower WR odds let the lower receivers play; without them only the top three would.
       const odds = position === 'WR' ? 1 - this.#receiverRestShare : 1;
       if (random && FATIGUE_POSITIONS.has(position))
         for (const rated of depth) {

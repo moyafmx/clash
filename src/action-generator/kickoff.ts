@@ -1,12 +1,12 @@
-// Kickoffs and onside kicks, ported from GameSim's doKickoff. The context's offense is the kicking Team.
+// Kickoffs and onside kicks. The context's offense is the kicking Team.
 import { at } from '../personnel.ts';
 import type { GameStateValues } from '../rulebook/types.ts';
 import { type ActionContext, ActionLog, type GeneratedAction, pick } from './action.ts';
 import { endReturn } from './tackle.ts';
 
 /**
- * GameSim picks where the kick lands, as the receiving Team's yard line (negative in the end zone): 5 yards deep to the
- * 15 with its 35-yard touchback setting, up to 30 yards shorter for a weak leg, and the 15 to the 35 on a free kick
+ * Where the kick lands, as the receiving Team's yard line (negative in the end zone): 5 yards deep to the
+ * 15 with a 35-yard touchback setting, up to 30 yards shorter for a weak leg, and the 15 to the 35 on a free kick
  * after a safety. A kick 10 or more yards deep is a touchback, and 80% of those landing in the end zone are downed.
  * Clash marks a kick landing between the goal line and the 20 as first touching the landing zone.
  */
@@ -49,7 +49,7 @@ export function generateKickoff(context: ActionContext, state: GameStateValues):
 }
 
 /**
- * GameSim's onside kick lands at the receiving Team's 40 to 55 and the kicking Team recovers 10% of the time, with
+ * An onside kick lands at the receiving Team's 40 to 55 and the kicking Team recovers 10% of the time, with
  * no return. A receiving-Team recoverer returns it 0 to 5 yards, or the length of the field 0.3% of the time.
  */
 export function generateOnsideKick(context: ActionContext, state: GameStateValues): GeneratedAction {

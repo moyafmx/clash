@@ -1,4 +1,4 @@
-// When to kick onside, ported from GameSim's probOnside. The deciding Team is the kicking Team.
+// When to kick onside. The deciding Team is the kicking Team.
 import { REGULATION_QUARTERS, type Situation } from './situation.ts';
 
 export function onsideChance(situation: Situation): number {

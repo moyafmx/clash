@@ -1,4 +1,4 @@
-// Passes, sacks, interceptions, and scrambles, ported from GameSim's doPass, doSack, and doInterception.
+// Passes, sacks, interceptions, and scrambles.
 import { at, longSnapper, type RatedPlayer } from '../personnel.ts';
 import { bound } from '../random.ts';
 import type { GameStateValues } from '../rulebook/types.ts';
@@ -7,7 +7,7 @@ import { fumble, fumbleChance } from './fumble.ts';
 import { finishCarry, generateRush } from './rush.ts';
 import { endReturn } from './tackle.ts';
 
-/** GameSim keeps the Clock running after 75% of completions; the rest end out of bounds. */
+/** The Clock keeps running after 75% of completions; the rest end out of bounds. */
 const COMPLETION_CLOCK_RUNNING = 0.75;
 
 function sackChance(context: ActionContext, quarterback: RatedPlayer): number {
@@ -47,13 +47,13 @@ function completionChance(
   return bound(0.19 + 0.4 * factor ** 1.25, 0, 0.95);
 }
 
-/** GameSim scrambles more with a QB who would rate well as a running back. */
+/** A QB who would rate well as a running back scrambles more. */
 function scrambleChance(quarterback: RatedPlayer): number {
   return 0.01 + Math.max(0, (0.35 * (quarterback.positionRatings.RB - 30)) / 100);
 }
 
 /**
- * A dropback. In GameSim's order: a fumble on the dropback, a sack, a scramble, or a throw. A throw draws one yardage
+ * A dropback, in this order: a fumble on the dropback, a sack, a scramble, or a throw. A throw draws one yardage
  * for the target, then separate completion and interception rolls; an interception wins over a completion.
  */
 export function generatePass(context: ActionContext, state: GameStateValues): GeneratedAction {
@@ -85,7 +85,7 @@ export function generatePass(context: ActionContext, state: GameStateValues): Ge
     log.add({ eventName: 'sack', possessionTeamId: team, main: quarterback, related: sacker, eventYards: yards });
     log.add({ eventName: 'tackleInbounds', possessionTeamId: team, main: quarterback, related: sacker });
     if (yards === ownGoal) log.add({ eventName: 'safety', possessionTeamId: team, main: quarterback });
-    // GameSim times a sack on its own, without the dropback.
+    // A sack is timed on its own, without the dropback.
     log.addSeconds(random.int(3, 8));
     return log.finish(state.clockSecondsRemaining);
   }
@@ -138,9 +138,9 @@ export function generatePass(context: ActionContext, state: GameStateValues): Ge
 }
 
 /**
- * The defender intercepts `yards` downfield and returns it by GameSim's draw. A pick in the end zone that is not run
- * out is a touchback. Clash leaves out GameSim's return fumbles (well under 1% of returns), whose lost branch needs a
- * separate continuation Play, and stops a return one yard short of a safety, which Clash excludes.
+ * The defender intercepts `yards` downfield and returns it by a random draw. A pick in the end zone that is not run
+ * out is a touchback. The returner never fumbles, since a lost fumble would need a separate continuation Play, and a
+ * return stops one yard short of a safety, which Clash excludes.
  */
 function interception(
   context: ActionContext,

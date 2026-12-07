@@ -1,9 +1,9 @@
-// Composite and position ratings, ported from GameSim's COMPOSITE_WEIGHTS and position ratings (ovr.football.ts).
+// Composite and position ratings.
 import type { BaseRatings } from '../football-entities.ts';
 
 type Component = readonly [keyof BaseRatings | number, number];
 
-const COMPOSITE_WEIGHTS = {
+const WEIGHTS_BY_COMPOSITE = {
   passingAccuracy: [
     ['tha', 1],
     ['hgt', 0.2],
@@ -93,16 +93,16 @@ const COMPOSITE_WEIGHTS = {
   puntingAccuracy: [['pac', 1]],
 } as const satisfies Record<string, readonly Component[]>;
 
-export type CompositeName = keyof typeof COMPOSITE_WEIGHTS;
+export type CompositeName = keyof typeof WEIGHTS_BY_COMPOSITE;
 /** Each composite from 0 to 1. */
 export type Composites = Readonly<Record<CompositeName, number>>;
 
-const compositeNames = Object.keys(COMPOSITE_WEIGHTS) as CompositeName[];
+const compositeNames = Object.keys(WEIGHTS_BY_COMPOSITE) as CompositeName[];
 
 export function composites(ratings: BaseRatings): Composites {
   return Object.fromEntries(
     compositeNames.map(name => {
-      const components: readonly Component[] = COMPOSITE_WEIGHTS[name];
+      const components: readonly Component[] = WEIGHTS_BY_COMPOSITE[name];
       let numerator = 0;
       let denominator = 0;
       for (const [component, weight] of components) {
@@ -214,7 +214,7 @@ const POSITION_TERMS: Record<DepthPosition, readonly (readonly [CompositeName | 
   ],
 };
 
-/** GameSim's rescaling to keep its pre-2021 rating scale: raw rating to adjustment, linear between knots. */
+/** The rating rescale: raw rating to adjustment, linear between knots. */
 const FUDGE_KNOTS = [
   [40, -15],
   [52, -5],
@@ -233,7 +233,7 @@ function fudge(raw: number): number {
   return FUDGE_KNOTS[0][1];
 }
 
-/** How well a Player plays a Depth Position, from 0 to 100, scaled as GameSim's overall ratings. */
+/** How well a Player plays a Depth Position, from 0 to 100. */
 export function positionRating(values: Composites, position: DepthPosition, ownPosition: DepthPosition): number {
   let sum = 0;
   let coefficients = 0;

@@ -1,4 +1,4 @@
-// GameSim's foul table with Clash Foul Names: which fouls each phase can draw, by which side and position, and how
+// The foul table with Clash Foul Names: which fouls each phase can draw, by which side and position, and how
 // often.
 import type { FoulName } from '../penalties.ts';
 import type { DepthPosition } from '../personnel.ts';
@@ -23,8 +23,7 @@ const ALL_PLAYS: FoulPhase[] = ['kickoffReturn', 'fieldGoal', 'punt', 'puntRetur
 const RETURNS_AND_SCRIMMAGE: FoulPhase[] = ['kickoffReturn', 'puntReturn', 'pass', 'run'];
 const DEFENSE_FRONT = { DL: 0.25, LB: 0.25, S: 0.25, CB: 0.25 };
 
-// GameSim's table in its order. Taunting and the rarer personal fouls map to the Foul Names the legacy translation
-// uses. GameSim's Leverage (6 a Season) has no Clash Foul Name and is dropped.
+// Taunting and the rarer personal fouls map to the Foul Names the legacy translation uses.
 export const FOULS: readonly FoulEntry[] = [
   {
     foul: 'holding',
@@ -286,7 +285,7 @@ export const FOULS: readonly FoulEntry[] = [
   { foul: 'illegalBlock', side: 'offense', phases: ['pass', 'run'], perSeason: 2, yards: 15, positions: { WR: 1 } },
 ];
 
-/** GameSim's Season count of each phase, which turns a foul's Season total into a chance per Play. */
+/** The Season count of each phase, which turns a foul's Season total into a chance per Play. */
 const PHASE_PLAYS: Record<FoulPhase, number> = {
   kickoffReturn: 2500,
   punt: 2000,

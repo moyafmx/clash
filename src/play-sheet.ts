@@ -1,5 +1,5 @@
 // The Play Sheet: selects each Play Call, its starting Play Type, Formations, and Players on Field, then has the
-// Action Generator produce the action. Ported from GameSim's getPlayType. Internals live in src/play-sheet/:
+// Action Generator produce the action. Internals live in src/play-sheet/:
 // situation, play-type, onside, conversion-chart, penalty-choice, timeout.
 
 import {
@@ -43,7 +43,7 @@ interface Call {
   formation: FormationKind;
   generate: (context: ActionContext, state: GameStateValues) => GeneratedAction;
   foulsBeforeSnap: boolean;
-  /** The phases of the generated action in which a foul can happen, in GameSim's order. */
+  /** The phases of the generated action in which a foul can happen, in order. */
   foulPhases: (action: GeneratedAction) => readonly FoulPhase[];
 }
 

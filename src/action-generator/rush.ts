@@ -1,15 +1,15 @@
-// Runs and kneels, ported from GameSim's doRun and doKneel.
+// Runs and kneels.
 import { at, longSnapper, type RatedPlayer } from '../personnel.ts';
 import type { GameStateValues } from '../rulebook/types.ts';
 import { type ActionContext, ActionLog, type GeneratedAction, pick } from './action.ts';
 import { fumble, fumbleChance } from './fumble.ts';
 import { endCarry, safety } from './tackle.ts';
 
-/** GameSim keeps the Clock running after 85% of runs; the rest end out of bounds. */
+/** The Clock keeps running after 85% of runs; the rest end out of bounds. */
 const RUN_CLOCK_RUNNING = 0.85;
 
 /**
- * A handoff, QB keeper, or scramble. GameSim picks the runner by rushing composite and fatigue from the RBs, plus the
+ * A handoff, QB keeper, or scramble. The runner is picked by rushing composite and fatigue from the RBs, plus the
  * QB half the time and a WR 7% of the time. Mean yards follow the runner and the offense's run blocking against the
  * defense's run stopping.
  */
@@ -60,8 +60,7 @@ export function generateRush(
 }
 
 /**
- * The QB takes a knee for one or two yards. GameSim's kneel also uses the 40 or so seconds before the next snap; in
- * Clash the between-Play runoff takes that time.
+ * The QB takes a knee for one or two yards. The between-Play runoff takes the 40 or so seconds before the next snap.
  */
 export function generateKneel(context: ActionContext, state: GameStateValues): GeneratedAction {
   const { random, offense } = context;
@@ -86,7 +85,7 @@ export function generateKneel(context: ActionContext, state: GameStateValues): G
 }
 
 /**
- * Ends a scrimmage carry that gained `yards`, in GameSim's order: a touchdown at the goal line, a safety in the own end
+ * Ends a scrimmage carry that gained `yards`, in this order: a touchdown at the goal line, a safety in the own end
  * zone, a fumble, or a tackle that stops the Clock `1 - clockRunning` of the time.
  */
 export function finishCarry(

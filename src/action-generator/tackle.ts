@@ -1,8 +1,8 @@
-// Tackles, run-out-of-bounds endings, and safeties, ported from GameSim's doTackle and doSafety.
+// Tackles, run-out-of-bounds endings, and safeties.
 import type { DepthPosition, RatedPlayer } from '../personnel.ts';
 import { type ActionContext, type ActionLog, pick, type Side } from './action.ts';
 
-/** GameSim biases the tackler's position by how far past the line the carrier got. */
+/** The tackler's position is biased by how far past the line the carrier got. */
 function tacklerPositions(context: ActionContext, yardsFromScrimmage: number | undefined) {
   if (yardsFromScrimmage === undefined) return undefined;
   const r = context.random.next();
@@ -15,8 +15,8 @@ function tacklerPositions(context: ActionContext, yardsFromScrimmage: number | u
 }
 
 /**
- * Ends a carry with a named tackle, or out of bounds when the Clock would stop. GameSim credits no tackler 10% of the
- * time; Clash names one on every tackle, so that roll only leaves an out-of-bounds exit unforced. One tackle in four
+ * Ends a carry with a named tackle, or out of bounds when the Clock would stop. Every tackle names a tackler, and a 10%
+ * roll leaves an out-of-bounds exit unforced. One tackle in four
  * draws a second tackler, recorded as a `tackleAssist` when the two differ.
  */
 export function endCarry(
@@ -46,7 +46,7 @@ export function endCarry(
   });
 }
 
-/** A carrier downed in his own end zone. GameSim credits a pass rusher or run stopper with the safety. */
+/** A carrier downed in his own end zone. A pass rusher or run stopper is credited with the safety. */
 export function safety(context: ActionContext, log: ActionLog, carrier: RatedPlayer): void {
   const rating = context.random.next() < 0.5 ? 'passRushing' : 'runStopping';
   const tackler = pick(context, context.defense, { rating });

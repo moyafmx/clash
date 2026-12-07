@@ -1,12 +1,12 @@
-// Field goals and extra points, ported from GameSim's doFieldGoal and probMadeFieldGoal.
+// Field goals and extra points.
 import { at, longSnapper, type RatedPlayer } from '../personnel.ts';
 import type { GameStateValues } from '../rulebook/types.ts';
 import { type ActionContext, ActionLog, type GeneratedAction } from './action.ts';
 
-/** GameSim's kick distance: the spot 7 yards behind the line plus the 10-yard end zone. */
+/** The kick distance: the spot 7 yards behind the line plus the 10-yard end zone. */
 const ADDED_YARDS = 17;
 
-/** GameSim's make rate by kick distance, as [shortest distance it does not cover, rate]. */
+/** The make rate by kick distance, as [shortest distance it does not cover, rate]. */
 const MAKE_RATES: readonly (readonly [number, number])[] = [
   [20, 0.99],
   [30, 0.98],
@@ -66,10 +66,10 @@ function kick(context: ActionContext, state: GameStateValues, kind: 'fieldGoal' 
     log.add({ eventName: made ? 'extraPointGood' : 'extraPointMissed', possessionTeamId: team, main: kicker });
     return log.finish(state.clockSecondsRemaining);
   }
-  // GameSim takes 4 to 6 seconds; the Rulebook allows a good kick at most 5.
+  // A miss takes 4 to 6 seconds and a good kick 4 to 5, the most the Rulebook allows.
   log.addSeconds(Math.min(random.int(4, 6), made ? 5 : 6));
   log.add({ eventName: 'fieldGoalKick', possessionTeamId: team, main: kicker });
-  // GameSim never returns a miss or blocks a kick.
+  // A kick is never blocked, and a miss is never returned.
   log.add({ eventName: made ? 'fieldGoalGood' : 'fieldGoalMissed', possessionTeamId: team, main: kicker });
   return log.finish(state.clockSecondsRemaining);
 }

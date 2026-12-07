@@ -215,8 +215,8 @@ test('in whole Games, no Clock Play charges a timeout for the Two-Minute Warning
   assert.ok(lateTimeouts > 16, `late Q4 timeouts ${lateTimeouts}`);
 });
 
-test("the NFL Clock between Plays runs on after out-of-bounds endings, so Games have fewer snaps than GameSim's", () => {
-  const snaps = (clockBetweenPlays: 'gameSim' | 'nfl') =>
+test('the NFL Clock between Plays runs on after out-of-bounds endings, so Games have fewer snaps than with the legacy Clock', () => {
+  const snaps = (clockBetweenPlays: 'legacy' | 'nfl') =>
     data.scheduledGames.slice(0, 8).reduce((sum, scheduled) => {
       const { stats } = simulateGame({
         scheduledGame: scheduled,
@@ -226,6 +226,6 @@ test("the NFL Clock between Plays runs on after out-of-bounds endings, so Games 
       });
       return sum + stats.teams.reduce((s, team) => s + team.passAttempts + team.rushAttempts + team.sacked, 0);
     }, 0);
-  const [gameSim, nfl] = [snaps('gameSim'), snaps('nfl')];
-  assert.ok(nfl < gameSim * 0.95, `NFL ${nfl} against GameSim ${gameSim} snaps`);
+  const [legacy, nfl] = [snaps('legacy'), snaps('nfl')];
+  assert.ok(nfl < legacy * 0.95, `NFL ${nfl} against legacy ${legacy} snaps`);
 });

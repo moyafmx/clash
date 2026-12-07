@@ -17,13 +17,13 @@ export interface SimulationSettings {
   /** Length of each regulation Period; a 15:00 quarter by default. */
   periodSeconds?: number;
   /**
-   * How much a fully rested WR is held out of each Formation spot, from 0 (never) to 1. GameSim's default, 0.25,
+   * How much a fully rested WR is held out of each Formation spot, from 0 (never) to 1. The default, 0.25,
    * rotates the top receivers so the lower ones play.
    */
   receiverRestShare?: number;
   /**
-   * How the Clock runs between Plays after an out-of-bounds ending or a kneel. `gameSim`, the default, stops it as
-   * GameSim did, which matches the legacy Games' volume. `nfl` keeps the Rulebook's NFL Clock status: a running Clock
+   * How the Clock runs between Plays after an out-of-bounds ending or a kneel. `legacy`, the default, stops it,
+   * which matches the legacy Games' volume. `nfl` keeps the Rulebook's NFL Clock status: a running Clock
    * loses the normal runoff and may draw a late timeout.
    */
   clockBetweenPlays?: ClockBetweenPlays;
@@ -59,7 +59,7 @@ export function simulateGame(input: {
     receiverRestShare: settings.receiverRestShare ?? 0.25,
   });
   const teams = playSheetTeams(personnel, ratings);
-  const clock = settings.clockBetweenPlays ?? 'gameSim';
+  const clock = settings.clockBetweenPlays ?? 'legacy';
   const periodSeconds = settings.periodSeconds ?? REGULATION_PERIOD_SECONDS;
   const toss = () => (random.chance(0.5) ? 'home' : 'away');
   const recorder = new GameRecorder({

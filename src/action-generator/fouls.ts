@@ -1,4 +1,4 @@
-// Fouls drawn from GameSim's table in foul-table.ts and enforced as GameSim does. A Play draws at most one foul. The foul turns a
+// Fouls drawn from the table in foul-table.ts. A Play draws at most one foul. The foul turns a
 // generated action into the records of accepting it and, where the action could stand, of declining it; the Play
 // Sheet chooses between them.
 import type { TeamId } from '../football-entities.ts';
@@ -24,7 +24,7 @@ export interface Foul {
 
 /**
  * Draws the fouls for one phase, at most `most`. `possession` is the Team in possession during the phase (the
- * returning Team during a return); `opponent` the other. Each foul is drawn independently as in GameSim; when more
+ * returning Team during a return); `opponent` the other. Each foul is drawn independently; when more
  * are called than allowed, a random subset is kept.
  */
 export function drawFouls(random: Random, phase: FoulPhase, possession: Side, opponent: Side, most = 2): Foul[] {
@@ -129,7 +129,7 @@ export interface ActionEnd {
 }
 
 /**
- * A foul during an action, enforced as GameSim does: a personal foul after a gain, or by the kicking Team during a
+ * A foul during an action: a personal foul after a gain, or by the kicking Team during a
  * return, is a tack-on from the end of the action; a foul by the returning Team takes back the return after the foul;
  * defensive pass interference is a spot foul; any other foul is enforced from the previous spot and cancels the
  * action.

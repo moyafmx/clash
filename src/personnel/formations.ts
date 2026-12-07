@@ -1,4 +1,4 @@
-// Formation table, ported from GameSim. Each Formation counts the Players each side puts at each Depth Position.
+// Formation table. Each Formation counts the Players each side puts at each Depth Position.
 import type { DepthPosition } from './composites.ts';
 
 export type FormationKind = 'normal' | 'fieldGoal' | 'kickoff' | 'punt';
@@ -14,7 +14,7 @@ export const BASE_FORMATION: Formation = {
 };
 
 export const formations: Readonly<Record<FormationKind, readonly Formation[]>> = {
-  // GameSim left out five-wide sets because they produced too many quarterback runs.
+  // No five-wide sets: they produced too many quarterback runs.
   normal: [
     BASE_FORMATION,
     { offense: { QB: 1, RB: 2, WR: 2, TE: 1, OL: 5 }, defense: { DL: 3, LB: 4, CB: 2, S: 2 } },

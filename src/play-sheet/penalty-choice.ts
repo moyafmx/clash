@@ -1,5 +1,5 @@
-// Fouls on a called Play, and whether the offended Team accepts or declines, ported from GameSim. Each option is
-// adjudicated by the Rulebook, which is pure, and the offended Team keeps the best result in GameSim's order.
+// Fouls on a called Play, and whether the offended Team accepts or declines. Each option is
+// adjudicated by the Rulebook, which is pure, and the offended Team keeps the best result.
 import {
   type ActionEnd,
   beforeSnapOptions,
@@ -120,7 +120,7 @@ function compare(a: readonly number[], b: readonly number[]): number {
 }
 
 /**
- * GameSim's ordering for the offended Team, best first: a touchdown or safety gained, possession gained, a first down,
+ * The ordering for the offended Team, best first: a touchdown or safety gained, possession gained, a first down,
  * any points, the opponent left with a long 4th down, field position, Down, and distance to gain. Conversions draw no
  * fouls, so 2 points gained here is always a safety.
  */

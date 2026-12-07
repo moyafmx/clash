@@ -46,7 +46,7 @@ export function pick(
   const players = positions
     ? positions.flatMap(position => side.lineup.get(position) ?? [])
     : [...side.lineup.values()].flat();
-  // GameSim falls back to everyone when the listed positions are not on the field.
+  // Falls back to everyone when the listed positions are not on the field.
   const pool = players.length ? players : [...side.lineup.values()].flat();
   if (rating === undefined) return context.random.choice(pool);
   return context.random.choice(
@@ -73,7 +73,7 @@ type Step = Pick<ActionEvent, 'eventName' | 'possessionTeamId'> & {
   eventDetails?: ActionEvent['eventDetails'];
 };
 
-/** The Events of one action in order, with GameSim's play time added as it goes. */
+/** The Events of one action in order, with play time added as it goes. */
 export class ActionLog {
   readonly #steps: Step[] = [];
   #seconds = 0;

@@ -23,7 +23,7 @@ export interface Situation {
   teams: ReadonlyMap<TeamId, PlaySheetTeam>;
   /** The opponent's score minus the deciding Team's. */
   pointsDown: number;
-  /** 1 to 4, or 5 in overtime, as GameSim counts quarters. */
+  /** 1 to 4, or 5 in overtime. */
   quarter: number;
   /** In overtime, whether the first Team to possess still has the ball. */
   firstOvertimePossession: boolean;
@@ -54,5 +54,5 @@ export function profile(situation: Situation, team: TeamId): PlaySheetTeam {
   return found;
 }
 
-/** GameSim's Periods that end with the next half or the Game: Q2, Q4, and overtime. */
+/** The Periods that end with the next half or the Game: Q2, Q4, and overtime. */
 export const periodEndsHalf = (quarter: number) => quarter === 2 || quarter >= REGULATION_QUARTERS;

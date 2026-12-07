@@ -36,7 +36,7 @@ const OWN_POSITION: Record<Player['detailedPosition'], DepthPosition> = {
   P: 'P',
 };
 
-/** GameSim raises home composites by 1% and lowers away ones by the same factor. */
+/** Home composites rise by 1%, and away ones fall by the same factor. */
 export const HOME_FIELD_FACTOR = 1.01;
 
 export function ratePlayer(player: Player, factor: number): RatedPlayer {

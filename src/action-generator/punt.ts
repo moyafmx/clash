@@ -1,13 +1,13 @@
-// Punts, ported from GameSim's doPunt.
+// Punts.
 import { at, longSnapper } from '../personnel.ts';
 import type { GameStateValues } from '../rulebook/types.ts';
 import { type ActionContext, ActionLog, type GeneratedAction } from './action.ts';
 import { endReturn } from './tackle.ts';
 
 /**
- * GameSim's punt averages 50 yards, up 6 or down 14 by punting power. A punt that would reach the end zone is aimed
- * short of it with a chance that grows with punting accuracy. It is either a touchback or returned; GameSim has no
- * fair catches, punts out of bounds, downed punts, or blocks.
+ * A punt averages 50 yards, up 6 or down 14 by punting power. A punt that would reach the end zone is aimed
+ * short of it with a chance that grows with punting accuracy. It is either a touchback or returned, never a
+ * fair catch, punt out of bounds, a downed punt, or a block.
  */
 export function generatePunt(context: ActionContext, state: GameStateValues): GeneratedAction {
   const { random, offense, defense } = context;

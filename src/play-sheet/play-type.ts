@@ -1,4 +1,4 @@
-// GameSim's scrimmage decisions (getPlayType and probPass) as an ordered rule table. The first rule that returns a
+// Scrimmage decisions as an ordered rule table. The first rule that returns a
 // choice the Rulebook allows wins; the last always does.
 import { makeChance } from '../action-generator.ts';
 import type { TeamId } from '../football-entities.ts';
@@ -9,12 +9,12 @@ export type ScrimmageChoice = 'kneel' | 'run' | 'pass' | 'punt' | 'fieldGoal';
 
 const DOWNS = 4;
 const TWO_MINUTE_WARNING = 120;
-/** GameSim's seconds a kneel uses with the Clock running, and with a timeout stopping it. */
+/** The seconds a kneel uses with the Clock running, and with a timeout stopping it. */
 const SECONDS_PER_KNEEL = 42;
 const SECONDS_PER_KNEEL_TIMEOUT = 2;
 const YARDS_PER_KNEEL = 3;
 
-/** GameSim's make chance for the deciding Team's kicker from the current spot. */
+/** The make chance for the deciding Team's kicker from the current spot. */
 const fieldGoalChance = (situation: Situation) =>
   makeChance(profile(situation, situation.team).kicker, situation.state.yardsToGoal);
 
@@ -42,7 +42,7 @@ function neverPunt(situation: Situation): boolean {
   return secondsAfterKneels(situation, DOWNS - 1, timeoutsOf(situation, situation.team)) < 30;
 }
 
-/** GameSim's pass odds from both Teams' pre-game ratings, with desperation passing and runs near the goal line. */
+/** Pass odds from both Teams' pre-game ratings, with desperation passing and runs near the goal line. */
 function passChance(situation: Situation): number {
   const { quarter, pointsDown, state } = situation;
   const seconds = state.clockSecondsRemaining;
@@ -82,10 +82,10 @@ function passChance(situation: Situation): number {
   return odds;
 }
 
-/** GameSim's odds of going for it on 4th down by distance, beyond the deciding Team's own 40. */
+/** The odds of going for it on 4th down by distance, beyond the deciding Team's own 40. */
 function goForItChance(situation: Situation, makeChance: number): number {
   const { quarter, pointsDown, state, firstOvertimePossession } = situation;
-  // GameSim also skipped this in tied regulation Games; Clash applies it only in overtime.
+  // In overtime, a tied Game with a likely field goal kicks it.
   if (quarter > REGULATION_QUARTERS && !firstOvertimePossession && pointsDown === 0 && makeChance >= 0.7) return 0;
   if (100 - state.yardsToGoal < 40) return 0;
   const toGo = state.yardsToDown ?? 10;
