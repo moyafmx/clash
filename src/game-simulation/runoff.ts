@@ -1,8 +1,6 @@
 import type { Random } from '../random.ts';
-import { hasTwoMinuteWarning } from '../rulebook/clock.ts';
+import { hasTwoMinuteWarning, reachesTwoMinuteWarning, TWO_MINUTE_WARNING_SECONDS } from '../rulebook/clock.ts';
 import type { GameRecorder } from './recorder.ts';
-
-const WARNING_SECONDS = 120;
 
 export type ClockBetweenPlays = 'gameSim' | 'nfl';
 
@@ -28,7 +26,7 @@ export function runsBetweenPlays(recorder: GameRecorder, clock: ClockBetweenPlay
  */
 function hurryUp(recorder: GameRecorder): boolean {
   const { next } = recorder;
-  if (next.clockSecondsRemaining > WARNING_SECONDS) return false;
+  if (next.clockSecondsRemaining > TWO_MINUTE_WARNING_SECONDS) return false;
   const home = next.possessionTeamId === next.homeTeamId;
   const lead = home ? next.homeScore - next.awayScore : next.awayScore - next.homeScore;
   return (hasTwoMinuteWarning(next.period) && next.yardsToGoal <= 50) || (next.period === 'Q4' && lead <= 0);
@@ -52,8 +50,7 @@ export function runBetweenPlays(recorder: GameRecorder, random: Random, clock: C
     runoff = random.int(5, 13);
     if (runoff >= remaining) runoff = random.int(0, 4);
   }
-  if (hasTwoMinuteWarning(next.period) && remaining >= WARNING_SECONDS && remaining - runoff <= WARNING_SECONDS)
-    recorder.warn();
+  if (reachesTwoMinuteWarning(next.period, remaining, remaining - runoff)) recorder.warn();
   else if (runoff >= remaining) recorder.expirePeriod();
   else recorder.runClock(runoff);
 }

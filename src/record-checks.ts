@@ -16,6 +16,7 @@ import {
 } from './football-entities.ts';
 import type { PlayOutcome, PlaySituation } from './play-types.ts';
 import { checkActionDetails, checkPenaltyGroups, checkPlayType, isContinuationFumble } from './play-types.ts';
+import { OVERTIME_TIMEOUTS } from './rulebook/overtime.ts';
 
 /** Facts supplied by the Game State boundary and the Rulebook, without generating either here. */
 export interface PlayContext {
@@ -273,7 +274,7 @@ export function checkGameStates({
   const seen = new Set<number>();
   for (const state of states) {
     if (!sameGame(state, game)) throw new RangeError('Game State belongs to another Game');
-    if (state.period === 'OT' && (state.homeTimeouts > 2 || state.awayTimeouts > 2))
+    if (state.period === 'OT' && (state.homeTimeouts > OVERTIME_TIMEOUTS || state.awayTimeouts > OVERTIME_TIMEOUTS))
       throw new RangeError('Overtime allows at most two timeouts per Team');
     if (seen.has(state.playId)) throw new RangeError('Duplicate Game State');
     seen.add(state.playId);

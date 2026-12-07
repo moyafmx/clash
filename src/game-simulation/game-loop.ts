@@ -4,6 +4,8 @@ import { calculateGameStats } from '../game-stats.ts';
 import { preparePersonnel } from '../personnel.ts';
 import { callPlay, chooseNextPlay, playSheetTeams, timeoutCaller } from '../play-sheet.ts';
 import { createRandom, gameSeed } from '../random.ts';
+import { REGULATION_PERIOD_SECONDS } from '../rulebook/clock.ts';
+import { OVERTIME_PERIOD_SECONDS } from '../rulebook/overtime.ts';
 import type { GameStateValues } from '../rulebook/types.ts';
 import { createRulebook } from '../rulebook.ts';
 import { prepareGame } from './pre-game.ts';
@@ -12,7 +14,7 @@ import { type ClockBetweenPlays, runBetweenPlays, runsBetweenPlays } from './run
 
 export interface SimulationSettings {
   leagueId: LeagueId;
-  /** Length of each regulation Period; GameSim's quarter, 900, by default. */
+  /** Length of each regulation Period; a 15:00 quarter by default. */
   periodSeconds?: number;
   /**
    * How much a fully rested WR is held out of each Formation spot, from 0 (never) to 1. GameSim's default, 0.25,
@@ -32,7 +34,6 @@ export interface CompletedGame {
   stats: GameStatsResult;
 }
 
-const OVERTIME_SECONDS = 600;
 /** Far above any Game's action count; reaching it means the loop stopped making progress. */
 const MAX_ACTIONS = 2000;
 
@@ -59,7 +60,7 @@ export function simulateGame(input: {
   });
   const teams = playSheetTeams(personnel, ratings);
   const clock = settings.clockBetweenPlays ?? 'gameSim';
-  const periodSeconds = settings.periodSeconds ?? 900;
+  const periodSeconds = settings.periodSeconds ?? REGULATION_PERIOD_SECONDS;
   const toss = () => (random.chance(0.5) ? 'home' : 'away');
   const recorder = new GameRecorder({
     rulebook: createRulebook({ game, firstPeriodSeconds: periodSeconds, toss, overtimeToss: toss }),
@@ -70,7 +71,7 @@ export function simulateGame(input: {
       Q2: periodSeconds,
       Q3: periodSeconds,
       Q4: periodSeconds,
-      OT: OVERTIME_SECONDS,
+      OT: OVERTIME_PERIOD_SECONDS,
     },
   });
   for (let action = 0; recorder.allowedPlayTypes.size > 0; action++) {

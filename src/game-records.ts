@@ -7,7 +7,14 @@ import {
   type PlayContext,
   type PlayTiming,
 } from './record-checks.ts';
-import { hasTwoMinuteWarning } from './rulebook/clock.ts';
+import {
+  crossesTwoMinuteWarning,
+  hasTwoMinuteWarning,
+  reachesTwoMinuteWarning,
+  TIMEOUTS_PER_HALF,
+  TWO_MINUTE_WARNING_SECONDS,
+} from './rulebook/clock.ts';
+import { OVERTIME_PERIOD_SECONDS, OVERTIME_TIMEOUTS } from './rulebook/overtime.ts';
 import { opposingTeamOf } from './rulebook/shared.ts';
 
 export type GameOutcome = Pick<Play, 'playId'> & Omit<PlayContext, 'initialState' | 'mayOmitRegulationTry'>;
@@ -156,10 +163,10 @@ export function checkGameRecords(input: GameRecords): GameTimeline {
       timeline[index + 2]?.events[0]?.eventName === 'twoMinuteWarning';
     const warningDue =
       hasTwoMinuteWarning(initial.period) &&
-      ((entry.startClock > 120 && endClock <= 120) ||
+      (crossesTwoMinuteWarning(initial.period, entry.startClock, endClock) ||
         (play.clockRunStopAfterPlay === 'running' &&
-          endClock >= 120 &&
-          (next.period !== initial.period || next.clockSecondsRemaining <= 120)));
+          endClock >= TWO_MINUTE_WARNING_SECONDS &&
+          (next.period !== initial.period || next.clockSecondsRemaining <= TWO_MINUTE_WARNING_SECONDS)));
     if (
       play.playType !== 'clock' &&
       warningDue &&
@@ -247,14 +254,15 @@ function checkClockTransition(
       if (
         !hasTwoMinuteWarning(state.period) ||
         warningPeriods.has(state.period) ||
-        (play.playDurationSeconds > 0 ? endClock !== 120 : endClock > 120 || (precedingLiveStart ?? 0) <= 120)
+        (play.playDurationSeconds > 0
+          ? endClock !== TWO_MINUTE_WARNING_SECONDS
+          : endClock > TWO_MINUTE_WARNING_SECONDS || (precedingLiveStart ?? 0) <= TWO_MINUTE_WARNING_SECONDS)
       )
         throw new RangeError('Invalid Two-Minute Warning timing');
       warningPeriods.add(state.period);
     } else if (
-      hasTwoMinuteWarning(state.period) &&
       state.clockRunStopStatus === 'running' &&
-      (state.clockSecondsRemaining === 120 || (state.clockSecondsRemaining > 120 && endClock <= 120))
+      reachesTwoMinuteWarning(state.period, state.clockSecondsRemaining, endClock)
     ) {
       throw new RangeError('A Timeout cannot preempt the Two-Minute Warning');
     }
@@ -311,8 +319,8 @@ function checkClockTransition(
     throw new RangeError('The next Period must start with its full, stopped Clock');
   if (
     state.period === 'Q2' &&
-    (next.homeTimeouts !== 3 ||
-      next.awayTimeouts !== 3 ||
+    (next.homeTimeouts !== TIMEOUTS_PER_HALF ||
+      next.awayTimeouts !== TIMEOUTS_PER_HALF ||
       (nextPlay && !['kickoff', 'onsideKick', 'penalty', 'clock'].includes(nextPlay.playType)))
   )
     throw new RangeError('Halftime must reset both Team timeout balances and set up a free kick');
@@ -326,11 +334,11 @@ function checkClockTransition(
   )
     throw new RangeError('The same Drive carries its situation across a quarter boundary');
   if (state.period === 'Q4' && next.period === 'OT') {
-    if (next.homeTimeouts !== 2 || next.awayTimeouts !== 2)
+    if (next.homeTimeouts !== OVERTIME_TIMEOUTS || next.awayTimeouts !== OVERTIME_TIMEOUTS)
       throw new RangeError('Overtime must start with two timeouts per Team');
     if (
       nextPlay?.playType !== 'kickoff' ||
-      next.clockSecondsRemaining !== 600 ||
+      next.clockSecondsRemaining !== OVERTIME_PERIOD_SECONDS ||
       next.clockRunStopStatus !== 'stopped' ||
       next.yardsToGoal !== 35
     )

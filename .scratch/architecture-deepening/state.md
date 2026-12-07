@@ -13,7 +13,7 @@ main, baseline 60e3ff4. Pin baseline regenerated at 60e3ff4 (seeds 1 and 7, 544 
 
 ## Progress
 - [x] 1 stored record shape (Game File keys now follow entity field order; same data, checked key-order-insensitive over 1088 files)
-- [ ] 2 Clock rules
+- [x] 2 Clock rules (owners: rulebook/clock.ts and rulebook/overtime.ts; the Game State parser keeps its own OT ? 2 : 3 timeout bound to avoid importing the Rulebook)
 - [ ] 3 Stored League
 
 ## Verification
@@ -23,4 +23,4 @@ Per commit: npm run check:fast, the DuckDB test files the change touches via nod
 None. Not pushed.
 
 ## Next action
-Candidate 2.
+Candidate 3.

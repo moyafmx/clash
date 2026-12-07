@@ -1,6 +1,6 @@
 import { interpretAction } from '../event-interpretation.ts';
 import { type Play, parsePlay, type TeamId } from '../football-entities.ts';
-import { hasTwoMinuteWarning } from './clock.ts';
+import { hasTwoMinuteWarning, TWO_MINUTE_WARNING_SECONDS } from './clock.ts';
 import {
   assignGroups,
   awardSeries,
@@ -57,7 +57,8 @@ export function adjudicateScrimmage(input: ScrimmageInput): RulebookResult {
   // snap, except after a change of possession, after the first half's two-minute warning, and in the last five minutes
   // of the second half. A Play lasts at most 10 seconds; a longer Duration means the Clock ran after the ready signal,
   // so the runner went out before the late window.
-  const lateLimit = initialState.period === 'Q2' ? 120 : hasTwoMinuteWarning(initialState.period) ? 300 : -1;
+  const lateLimit =
+    initialState.period === 'Q2' ? TWO_MINUTE_WARNING_SECONDS : hasTwoMinuteWarning(initialState.period) ? 300 : -1;
   const outOfBoundsInLateWindow = endClockSeconds <= lateLimit && elapsedClockSeconds <= 10;
   const staysRunning =
     action.possessionChanges === 0 &&

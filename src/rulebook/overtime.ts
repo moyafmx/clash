@@ -2,8 +2,11 @@ import type { Event, Play, TeamId } from '../football-entities.ts';
 import { opposingTeamOf } from './shared.ts';
 import type { GameStateValues, OvertimeHistory, RulebookInput, RulebookResult } from './types.ts';
 
+export const OVERTIME_PERIOD_SECONDS = 600;
+export const OVERTIME_TIMEOUTS = 2;
+
 export function checkOvertimeHistory(state: GameStateValues, lastUsedPlayId: number, history?: OvertimeHistory) {
-  if (state.clockSecondsRemaining > 600) throw new RangeError('Overtime Clock cannot exceed 10:00');
+  if (state.clockSecondsRemaining > OVERTIME_PERIOD_SECONDS) throw new RangeError('Overtime Clock cannot exceed 10:00');
   if (!history) return;
   const { plays, events } = history;
   const belongs = (record: Play | Event) =>

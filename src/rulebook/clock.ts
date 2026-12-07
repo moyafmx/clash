@@ -1,6 +1,12 @@
 import type { ClockEventName } from '../event-interpretation.ts';
 import { type GameState, parseEvent, parsePlay, type TeamId } from '../football-entities.ts';
-import { conversionCanChangeWinner, overtimeReadyToDecide, possessionScoreMargin } from './overtime.ts';
+import {
+  conversionCanChangeWinner,
+  OVERTIME_PERIOD_SECONDS,
+  OVERTIME_TIMEOUTS,
+  overtimeReadyToDecide,
+  possessionScoreMargin,
+} from './overtime.ts';
 import { freeKickSetups, offering, opposingTeamOf, stateValues } from './shared.ts';
 import type { GameStateValues, RegulationPeriod, RulebookInput, RulebookResult } from './types.ts';
 
@@ -17,13 +23,33 @@ export type ClockRecord = {
   group: { driveNumber: number; playOrder: number } | null;
 };
 
+export const REGULATION_PERIOD_SECONDS = 900;
+export const TWO_MINUTE_WARNING_SECONDS = 120;
+export const TIMEOUTS_PER_HALF = 3;
+
 export function hasTwoMinuteWarning(period: GameState['period']): boolean {
   return period === 'Q2' || period === 'Q4' || period === 'OT';
 }
 
+/** The Clock runs from above the Two-Minute Warning to at or below it, so the warning has not yet been given. */
+export function crossesTwoMinuteWarning(period: GameState['period'], startClock: number, endClock: number): boolean {
+  return (
+    hasTwoMinuteWarning(period) && startClock > TWO_MINUTE_WARNING_SECONDS && endClock <= TWO_MINUTE_WARNING_SECONDS
+  );
+}
+
+/** As `crossesTwoMinuteWarning`, but a Clock already at the warning counts: the warning is still due there. */
+export function reachesTwoMinuteWarning(period: GameState['period'], startClock: number, endClock: number): boolean {
+  return (
+    hasTwoMinuteWarning(period) && startClock >= TWO_MINUTE_WARNING_SECONDS && endClock <= TWO_MINUTE_WARNING_SECONDS
+  );
+}
+
 export function atRunningWarning(state: GameStateValues): boolean {
   return (
-    hasTwoMinuteWarning(state.period) && state.clockRunStopStatus === 'running' && state.clockSecondsRemaining === 120
+    hasTwoMinuteWarning(state.period) &&
+    state.clockRunStopStatus === 'running' &&
+    state.clockSecondsRemaining === TWO_MINUTE_WARNING_SECONDS
   );
 }
 
@@ -130,7 +156,10 @@ export function closeRegulation(record: ClockRecord, game: RegulationSetup, elap
   }
   if (period === 'Q2') {
     const closed = stopClock({ ...record, group: null }, ['endOfHalf', 'halftime'], elapsed);
-    const half = carry({ ...closed.resultingState, homeTimeouts: 3, awayTimeouts: 3 }, 'Q3');
+    const half = carry(
+      { ...closed.resultingState, homeTimeouts: TIMEOUTS_PER_HALF, awayTimeouts: TIMEOUTS_PER_HALF },
+      'Q3',
+    );
     const nextPlaySetups = freeKickSetups(half, game.openingReceiver);
     return {
       ...closed,
@@ -154,9 +183,9 @@ export function closeRegulation(record: ClockRecord, game: RegulationSetup, elap
       down: null,
       yardsToDown: null,
       yardsToGoal: 35,
-      homeTimeouts: 2,
-      awayTimeouts: 2,
-      clockSecondsRemaining: 600,
+      homeTimeouts: OVERTIME_TIMEOUTS,
+      awayTimeouts: OVERTIME_TIMEOUTS,
+      clockSecondsRemaining: OVERTIME_PERIOD_SECONDS,
       clockRunStopStatus: 'stopped',
     };
     return {
@@ -199,7 +228,7 @@ export function closeAction(input: RulebookInput, result: RulebookResult, game: 
   const { period, clockSecondsRemaining: startClockSeconds } = input.initialState;
   const endClockSeconds = startClockSeconds - input.elapsedClockSeconds;
   const overtime = period === 'OT';
-  const warning = hasTwoMinuteWarning(period) && startClockSeconds > 120 && endClockSeconds <= 120;
+  const warning = crossesTwoMinuteWarning(period, startClockSeconds, endClockSeconds);
   const last = result.plays.at(-1);
   if (!last) return result;
   const { resultingState, allowedPlayTypes } = result;

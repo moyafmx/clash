@@ -11,10 +11,14 @@ import {
   closeRegulation,
   hasTwoMinuteWarning,
   offerTimeout,
+  REGULATION_PERIOD_SECONDS,
+  reachesTwoMinuteWarning,
   stopClock,
+  TIMEOUTS_PER_HALF,
+  TWO_MINUTE_WARNING_SECONDS,
   timeoutTeams,
 } from './rulebook/clock.ts';
-import { checkOvertimeHistory } from './rulebook/overtime.ts';
+import { checkOvertimeHistory, OVERTIME_PERIOD_SECONDS, OVERTIME_TIMEOUTS } from './rulebook/overtime.ts';
 import { adjudicatePenalties, isPenaltyEvent } from './rulebook/penalties.ts';
 import { scrimmagePlayTypes, stateValues } from './rulebook/shared.ts';
 import type {
@@ -55,7 +59,7 @@ interface RulebookGame {
 
 export function createRulebook({
   game,
-  firstPeriodSeconds = 900,
+  firstPeriodSeconds = REGULATION_PERIOD_SECONDS,
   periodSeconds = {},
   openingKickoff,
   toss = () => (Math.random() < 0.5 ? 'home' : 'away'),
@@ -70,8 +74,8 @@ export function createRulebook({
   // The Two-Minute Warning needs a Q2 and Q4 longer than two minutes.
   if (
     Object.values(lengths).some(seconds => !Number.isSafeInteger(seconds) || seconds <= 0) ||
-    lengths.Q2 <= 120 ||
-    lengths.Q4 <= 120
+    lengths.Q2 <= TWO_MINUTE_WARNING_SECONDS ||
+    lengths.Q4 <= TWO_MINUTE_WARNING_SECONDS
   )
     throw new RangeError('Each regulation Period requires a positive whole number of seconds');
 
@@ -103,8 +107,8 @@ export function createRulebook({
     possessionTeamId: openingReceiver,
     homeScore: 0,
     awayScore: 0,
-    homeTimeouts: 3,
-    awayTimeouts: 3,
+    homeTimeouts: TIMEOUTS_PER_HALF,
+    awayTimeouts: TIMEOUTS_PER_HALF,
     down: null,
     yardsToDown: null,
     yardsToGoal: 35,
@@ -131,12 +135,12 @@ export function createRulebook({
         if (!input.overtimeHistory?.plays.length) {
           if (
             input.startingPlayType !== 'kickoff' ||
-            state.clockSecondsRemaining !== 600 ||
+            state.clockSecondsRemaining !== OVERTIME_PERIOD_SECONDS ||
             state.clockRunStopStatus !== 'stopped' ||
             state.yardsToGoal !== 35 ||
             state.homeScore !== state.awayScore ||
-            state.homeTimeouts !== 2 ||
-            state.awayTimeouts !== 2 ||
+            state.homeTimeouts !== OVERTIME_TIMEOUTS ||
+            state.awayTimeouts !== OVERTIME_TIMEOUTS ||
             (overtimeReceiver !== undefined && state.possessionTeamId !== overtimeReceiver)
           )
             throw new RangeError('Overtime must open with its Kickoff at 10:00');
@@ -178,11 +182,11 @@ export function createRulebook({
       const running = state.clockRunStopStatus === 'running';
       const warningPeriod = hasTwoMinuteWarning(state.period);
       if (input.kind === 'warning') {
-        if (!warningPeriod || !running || startClockSeconds < 120)
+        if (!warningPeriod || !running || startClockSeconds < TWO_MINUTE_WARNING_SECONDS)
           throw new RangeError(
             'A between-Play Two-Minute Warning requires a running Q2, Q4 or OT Clock at or above 2:00',
           );
-        return offerTimeout(stopClock(record, ['twoMinuteWarning'], startClockSeconds - 120));
+        return offerTimeout(stopClock(record, ['twoMinuteWarning'], startClockSeconds - TWO_MINUTE_WARNING_SECONDS));
       }
       if (input.kind === 'timeout') {
         const { callingTeamId, elapsedClockSeconds } = input;
@@ -192,9 +196,7 @@ export function createRulebook({
           elapsedClockSeconds < 0 ||
           (!running && elapsedClockSeconds !== 0) ||
           elapsedClockSeconds >= startClockSeconds ||
-          (warningPeriod &&
-            running &&
-            (startClockSeconds === 120 || (startClockSeconds > 120 && startClockSeconds - elapsedClockSeconds <= 120)))
+          (running && reachesTwoMinuteWarning(state.period, startClockSeconds, startClockSeconds - elapsedClockSeconds))
         )
           throw new RangeError('Timeout is unavailable at this Clock or for the calling Team');
         return offerTimeout(stopClock(record, ['timeout'], elapsedClockSeconds, callingTeamId));
@@ -211,7 +213,7 @@ export function createRulebook({
         return closeOvertime(record, input.elapsedClockSeconds, input.outcome);
       }
       if (
-        (startClockSeconds > 0 && (!running || (warningPeriod && startClockSeconds >= 120))) ||
+        (startClockSeconds > 0 && (!running || (warningPeriod && startClockSeconds >= TWO_MINUTE_WARNING_SECONDS))) ||
         result.allowedPlayTypes.has('extraPoint')
       )
         throw new RangeError(
