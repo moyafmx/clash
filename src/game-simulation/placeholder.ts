@@ -1,5 +1,6 @@
 // A stand-in Play Sheet and Action Generator that keep whole Games running until the ported versions replace them.
-// It kicks touchbacks, makes every extra point, and otherwise runs the ball, with real Players on Field.
+// It kicks touchbacks, makes every extra point, and otherwise runs the ball with the ported rushing actions.
+import { actionContext, generateRush } from '../action-generator.ts';
 import type { Play, Player } from '../football-entities.ts';
 import { at, type FieldPersonnel, longSnapper, type PlayersOnField } from '../personnel.ts';
 import type { Random } from '../random.ts';
@@ -89,26 +90,7 @@ export function placeholderAction(input: {
   if (!allowedPlayTypes.has('rush'))
     throw new RangeError(`The placeholder cannot choose from ${[...allowedPlayTypes]}`);
   const state = startingState('rush');
-  const team = state.possessionTeamId;
-  const onField = personnel.fill('normal', team, opponent(state), random);
-  const quarterback = at(onField.offense, 'QB').player;
-  const runner = at(onField.offense, 'RB').player;
-  // Never lose yards into the own end zone: the placeholder has no safety.
-  const yards = Math.max(random.int(-2, 12), state.yardsToGoal - 99);
-  const touchdown = yards >= state.yardsToGoal;
-  const gain = touchdown ? state.yardsToGoal : yards;
-  const tackler = random.choice([...onField.defense.values()].flat()).player;
-  return {
-    startingPlayType: 'rush',
-    elapsedClockSeconds: Math.min(random.int(2, 4) + Math.round(Math.abs(gain) / 10), state.clockSecondsRemaining),
-    onField,
-    events: actionEvents([
-      { eventName: 'snap', possessionTeamId: team, main: quarterback, related: longSnapper(onField.offense).player },
-      { eventName: 'handoff', possessionTeamId: team, main: runner, related: quarterback },
-      { eventName: 'run', possessionTeamId: team, main: runner, eventYards: gain },
-      touchdown
-        ? { eventName: 'touchdown', possessionTeamId: team, main: runner }
-        : { eventName: 'tackleInbounds', possessionTeamId: team, main: runner, related: tackler },
-    ]),
-  };
+  const onField = personnel.fill('normal', state.possessionTeamId, opponent(state), random);
+  const context = actionContext({ state, onField, random, energy: id => personnel.energy(id) });
+  return { startingPlayType: 'rush', onField, ...generateRush(context, state) };
 }

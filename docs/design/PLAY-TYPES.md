@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.76        | Draft  | 2026/12/06   |
+| 0.77        | Draft  | 2026/12/06   |
 
 This design follows the [glossary](../../GLOSSARY.md), [conceptual model](./CONCEPTUAL-MODEL.md), and [data-first approach](./01-A-data-first-approach-to-domain-modeling.md). It defines the confirmed Event sequences, participant assignments, Yard Gain conventions, and Drive grouping for each Play Type. Generation algorithms and probabilities remain deferred.
 
@@ -561,9 +561,11 @@ A subsequent lost fumble during a return starts a separate Fumble Play at its `f
 
 ### Branch participants
 
+P expands as in Rush: a lost fumble can follow a handoff, a QB keeper, or a scramble.
+
 | Branch | Play Main Player | Play Related Player |
 |---|---|---|
-| `snap → handoff → run → fumble → fumbleLost → possessionChange → fumbleReturn → tackleInbounds` | Runner | Recoverer |
+| `P → fumble → fumbleLost → possessionChange → fumbleReturn → tackleInbounds` | Runner | Recoverer |
 | `snap → dropback → passComplete → fumble → fumbleLost → possessionChange → fumbleReturn → tackleInbounds` | Receiver | Recoverer |
 | `snap → dropback → fumble → fumbleLost → possessionChange → fumbleReturn → tackleInbounds` | QB | Recoverer |
 | `snap → dropback → sack → fumble → fumbleLost → possessionChange → fumbleReturn → tackleInbounds` | QB | Recoverer |
@@ -626,6 +628,7 @@ A Clock Play records one transition. All Events are recorded and retain actual p
 
 | Version | Date | Summary of changes |
 | --- | --- | --- |
+| 0.77 | 2026/12/06 | List lost fumbles after QB keepers and scrambles in the Fumble branch table, matching the Rush openings the Rulebook accepts. |
 | 0.76 | 2026/12/06 | Say Conversion instead of Try. |
 | 0.75 | 2026/12/05 | Define standalone Clock branches, Timeout attribution, and Drive grouping. |
 | 0.74 | 2026/12/05 | Record enforcement after a score, and Penalty Plays that cancel a two-point conversion. |

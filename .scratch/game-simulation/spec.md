@@ -240,30 +240,31 @@ This lands the outer wrapper first, with a placeholder Play Sheet, so every late
 
 **Files.**
 
-- [ ] Create `src/action-generator.ts`, `src/action-generator/ball.ts`, `src/action-generator/rush.ts`, `src/action-generator/tackle.ts`, `src/action-generator/fumble.ts`.
-- [ ] Create `test/action-generator.test.ts`.
+- [x] Create `src/action-generator.ts`, `src/action-generator/ball.ts`, `src/action-generator/rush.ts`, `src/action-generator/tackle.ts`, `src/action-generator/fumble.ts`.
+- [x] Create `test/action-generator.test.ts`.
 
 **Build.**
 
-- [ ] Port `doRun`, `doKneel`, `doTackle` (tackler by distance, 25% assists as `tackleAssist`), `doFumble`, and `doSafety` with GameSim's formulas and durations.
-- [ ] Map GameSim's per-event Clock stop to `playerOutbounds` versus `tackleInbounds`.
+- [x] Port `doRun`, `doKneel`, `doTackle` (tackler by distance, 25% assists as `tackleAssist`), `doFumble`, and `doSafety` with GameSim's formulas and durations.
+- [x] Map GameSim's per-event Clock stop to `playerOutbounds` versus `tackleInbounds`.
 
 **You see.**
 
-- [ ] Every generated Rush action matches a branch in `documentedBranches('rush')` or `documentedBranches('fumble')`.
+- [x] Every generated Rush action matches a branch in `documentedBranches('rush')` or `documentedBranches('fumble')`.
 
 **Verify, unit.** Tests alone are not sufficient verification.
 
-- [ ] Property test over 5,000 seeded situations asserts that each Rush action matches a documented branch and that `adjudicatePlay` accepts it. Run `npm run check:fast`.
+- [x] Property test over 5,000 seeded situations asserts that each Rush action matches a documented branch and that `adjudicatePlay` accepts it. Run `npm run check:fast`.
 
 **Verify, live.** Tests alone are not sufficient verification.
 
-- [ ] Sweep with 10 seeds reports 0 failures.
-- [ ] Calibration. Season rush yards, rush attempts, and fumbles lost are within 30% of legacy. The RB rows and QB `rush_yards` pass the Player gate. Save to `calibration/p4.md`.
+- [x] Sweep with 10 seeds reports 0 failures.
+- [ ] Calibration. Season rush yards, rush attempts, and fumbles lost are within 30% of legacy. The RB rows and QB `rush_yards` pass the Player gate. Save to `calibration/p4.md`. Deferred to P7: every scrimmage Play is a run until the Play Sheet chooses between run and pass, so Season totals cannot match. Rates were compared instead.
+- [x] Calibration by rate (`calibration/p4.md`, seed 1). Yards per carry 4.83 against legacy 4.74 (+2%). RB yards per carry 4.85 against 4.93. RB lost fumbles per 1000 team rushes 4.9 against 6.3 (-22%). RB share of carries 81.5% against 74.9%; QB 15.6% against 22.3%, as scrambles (P5) and kneels (P7) are missing.
 
 **Verify, perf.** Tests alone are not sufficient verification.
 
-- [ ] Rule. Median per Game within budget and within 2x of P3.
+- [x] Rule. Median per Game within budget and within 2x of P3. Single-threaded, 4.8 ms per Game at P3 and 6.1 ms at P4 (1.27x).
 
 ## Generate passing actions (P5)
 
@@ -291,6 +292,7 @@ This lands the outer wrapper first, with a placeholder Play Sheet, so every late
 - [ ] Sweep with 10 seeds reports 0 failures.
 - [ ] Calibration. Season pass attempts, completions, pass yards, sacks, and interceptions are within 30% of legacy. The QB, WR, and TE rows and RB `receiving_yards` pass the Player gate. Save to `calibration/p5.md`.
 - [ ] Re-measure the Player volume floor and the 80% share with `npm run sim:calibrate -- --seed 1 --baseline-seed 2`, and record them in "Calibration".
+- [ ] Season rush yards, rush attempts, and fumbles lost within 30% of legacy, and the RB rows and QB `rush_yards` pass the Player gate (moved from P4).
 
 **Verify, perf.** Tests alone are not sufficient verification.
 

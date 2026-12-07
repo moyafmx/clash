@@ -34,6 +34,8 @@ const teamMetrics: Record<string, (season: Season) => number> = {
   passYards: season => sumTeams(season, team => team.passYards),
   rushAttempts: season => sumTeams(season, team => team.rushAttempts),
   rushYards: season => sumTeams(season, team => team.rushYards),
+  rushYardsPerAttemptTimes100: season =>
+    Math.round((100 * sumTeams(season, team => team.rushYards)) / sumTeams(season, team => team.rushAttempts)),
   sacked: season => sumTeams(season, team => team.sacked),
   interceptionsThrown: season => sumTeams(season, team => team.interceptionsThrown),
   fumblesLost: season => sumTeams(season, team => team.fumblesLost),
