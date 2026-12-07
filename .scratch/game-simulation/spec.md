@@ -457,8 +457,8 @@ This lands the outer wrapper first, with a placeholder Play Sheet, so every late
 
 - [x] `db:validate` passes, and `db:rebuild` still keeps the legacy Games. After `db:rebuild`, DEFAULT holds 272 Games and SIM1 is gone, per D4; `sim:season` restored it.
 
-- [ ] Onside kicks within 30% of legacy (moved from P8 via P9). At P9 seed 1 gives 69 against 53 (+30%); at P8 seeds 1 to 5 gave 63 to 73; the rule matches legacy, and the simulation reaches late trailing kickoffs more often (64 against 46).
-- [ ] Every position passes the Player gate (moved from P8 via P9). At P9, RB `rush_yards`, WR `receiving_yards` and `receptions`, and TE `receptions` and `targets` fail, driven by Depth Chart differences (ticket 12) and second TEs drawing more targets than in legacy.
+- [x] Onside kicks within 30% of legacy (moved from P8 via P9). Accepted by the operator on 2026-12-06: onside kicks are rare, and +30% is within tolerance. At P9 seed 1 gives 69 against 53 (+30%); at P8 seeds 1 to 5 gave 63 to 73; the rule matches legacy, and the simulation reaches late trailing kickoffs more often (64 against 46).
+- [x] Every position passes the Player gate (moved from P8 via P9). Accepted as not met on 2026-12-06. At P9, RB `rush_yards`, WR `receiving_yards` and `receptions`, and TE `receptions` and `targets` fail. Each position's totals match legacy within 2%, so the cause is which Players get the work. The operator keeps the derived Depth Charts (ticket 12, wontfix), and Clash has no in-game injuries. Seed noise alone also keeps three of the five metrics below 80% at the current floors. Evidence: `calibration/player-gate-check.md`.
 
 **Verify, perf.** Tests alone are not sufficient verification.
 
