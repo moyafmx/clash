@@ -10,7 +10,7 @@ import type { GameStateValues } from './rulebook/types.ts';
 
 export type { ActionContext, GeneratedAction, Side } from './action-generator/ball.ts';
 export { generateTwoPointConversion } from './action-generator/conversion.ts';
-export { generateExtraPoint, generateFieldGoal } from './action-generator/field-goal.ts';
+export { generateExtraPoint, generateFieldGoal, makeChance } from './action-generator/field-goal.ts';
 export { generateKickoff, generateOnsideKick } from './action-generator/kickoff.ts';
 export { generatePass } from './action-generator/pass.ts';
 export { generatePunt } from './action-generator/punt.ts';

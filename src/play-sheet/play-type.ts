@@ -1,0 +1,172 @@
+// GameSim's scrimmage decisions (getPlayType and probPass) as an ordered rule table. The first rule that returns a
+// choice the Rulebook allows wins; the last always does.
+import { fieldGoalChance } from './field-goal.ts';
+import { periodEndsHalf, profile, REGULATION_QUARTERS, type Situation } from './situation.ts';
+
+export type ScrimmageChoice = 'kneel' | 'run' | 'pass' | 'punt' | 'fieldGoal';
+
+const DOWNS = 4;
+const TWO_MINUTE_WARNING = 120;
+/** GameSim's seconds a kneel uses with the Clock running, and with a timeout stopping it. */
+const SECONDS_PER_KNEEL = 42;
+const SECONDS_PER_KNEEL_TIMEOUT = 2;
+const YARDS_PER_KNEEL = 3;
+
+const bound = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+
+/** Clock left after kneeling out `downs`, with `timeouts` stops (the Two-Minute Warning counts as one). */
+function secondsAfterKneels(situation: Situation, downs: number, timeouts: number): number {
+  const seconds = situation.state.clockSecondsRemaining;
+  const stops = Math.min(timeouts + (seconds > TWO_MINUTE_WARNING ? 1 : 0), downs);
+  return seconds - (SECONDS_PER_KNEEL_TIMEOUT * stops + SECONDS_PER_KNEEL * (downs - stops));
+}
+
+const timeoutsOf = (situation: Situation, team: string) =>
+  team === situation.state.homeTeamId ? situation.state.homeTimeouts : situation.state.awayTimeouts;
+
+/** Behind by more than a field goal late, or on the second overtime possession, a field goal does not help. */
+const needTouchdown = ({ quarter, pointsDown, state, firstOvertimePossession }: Situation) =>
+  quarter >= REGULATION_QUARTERS &&
+  pointsDown > 3 &&
+  (state.clockSecondsRemaining <= TWO_MINUTE_WARNING || (quarter > REGULATION_QUARTERS && !firstOvertimePossession));
+
+/** Behind late in the 4th quarter with too little time to get the ball back, or behind in overtime. */
+function neverPunt(situation: Situation): boolean {
+  const { quarter, pointsDown } = situation;
+  if (quarter > REGULATION_QUARTERS) return pointsDown > 0;
+  if (quarter !== REGULATION_QUARTERS || pointsDown <= 0) return false;
+  return secondsAfterKneels(situation, DOWNS - 1, timeoutsOf(situation, situation.team)) < 30;
+}
+
+/** GameSim's pass odds from both Teams' pre-game ratings, with desperation passing and runs near the goal line. */
+export function passChance(situation: Situation): number {
+  const { quarter, pointsDown, state } = situation;
+  const seconds = state.clockSecondsRemaining;
+  const desperate =
+    state.yardsToGoal > 3 &&
+    quarter >= REGULATION_QUARTERS &&
+    ((quarter > REGULATION_QUARTERS && pointsDown > 0) ||
+      (pointsDown > 0 && seconds <= 120) ||
+      (pointsDown > 8 && seconds <= 180) ||
+      (pointsDown > 16 && seconds <= 240) ||
+      (pointsDown > 24 && seconds <= 360));
+  if (desperate) return 0.98;
+  const offense = profile(situation, situation.team);
+  const defense = profile(situation, situation.opponent).ratings;
+  const offPassing = bound(
+    ((5 * offense.quarterback.positionRatings.QB) / 100 + offense.ratings.receiving + offense.ratings.passBlocking) /
+      7 -
+      0.45,
+    -1,
+    1,
+  );
+  const scaledPassing = bound(offPassing * (0.5 / 0.25) + 0.25, 0, 1);
+  const offRushing = bound(
+    ((offense.ratings.rushing + offense.ratings.runBlocking) / 2 - 0.5) * (0.5 / 0.2) + 0.25,
+    0,
+    1,
+  );
+  const defPassing = bound(((defense.passRushing + defense.passCoverage) / 2 - 0.4) * (0.5 / 0.25) + 0.25, 0, 1);
+  const defRushing = bound((defense.runStopping - 0.4) * (0.5 / 0.2) + 0.25, 0, 1);
+  const passingTendency = 1.075 * bound(scaledPassing - 0.25 * defPassing, 0, 1);
+  const rushingTendency = 0.925 * bound(offRushing - 0.25 * defRushing, 0, 1);
+  let odds = 0.57;
+  if (passingTendency > 0 || rushingTendency > 0)
+    odds = bound((1.5 * passingTendency) / (1.5 * passingTendency + rushingTendency), 0.45, 0.65);
+  // Inside the 5, run more the closer the goal line: one fifth the pass odds at the 1.
+  if (state.yardsToGoal <= 5) odds /= 6 - state.yardsToGoal;
+  return odds;
+}
+
+/** GameSim's odds of going for it on 4th down by distance, beyond the deciding Team's own 40. */
+function goForItChance(situation: Situation, makeChance: number): number {
+  const { quarter, pointsDown, state, firstOvertimePossession } = situation;
+  // D2: GameSim also skipped this in tied regulation Games; Clash applies it only in overtime.
+  if (quarter > REGULATION_QUARTERS && !firstOvertimePossession && pointsDown === 0 && makeChance >= 0.7) return 0;
+  if (100 - state.yardsToGoal < 40) return 0;
+  const toGo = state.yardsToDown ?? 10;
+  const table: readonly (readonly [number, number])[] = [
+    [1, 0.75],
+    [2, 0.5],
+    [3, 0.35],
+    [4, 0.2],
+    [5, 0.05],
+    [7, 0.01],
+    [10, 0.001],
+  ];
+  return table.find(([most]) => toGo <= most)?.[1] ?? 0;
+}
+
+type Rule = (situation: Situation) => ScrimmageChoice | undefined;
+
+export const scrimmageRules: readonly (readonly [string, Rule])[] = [
+  [
+    'kneel to run out a lead',
+    situation => {
+      const { quarter, pointsDown, state, random } = situation;
+      if (quarter < REGULATION_QUARTERS || pointsDown >= 0 || state.down === null) return undefined;
+      const downs = DOWNS - state.down;
+      if (secondsAfterKneels(situation, downs, timeoutsOf(situation, situation.opponent)) >= 0) return undefined;
+      if (100 - state.yardsToGoal > YARDS_PER_KNEEL * downs) return 'kneel';
+      // No room to kneel, so usually run.
+      return random.next() < 0.9 ? 'run' : undefined;
+    },
+  ],
+  [
+    'late field goal before the half or the end',
+    situation =>
+      situation.state.clockSecondsRemaining <= 10 &&
+      periodEndsHalf(situation.quarter) &&
+      !needTouchdown(situation) &&
+      fieldGoalChance(situation) >= 0.02
+        ? 'fieldGoal'
+        : undefined,
+  ],
+  [
+    'winning overtime field goal',
+    situation =>
+      situation.quarter > REGULATION_QUARTERS &&
+      !situation.firstOvertimePossession &&
+      situation.pointsDown < 3 &&
+      fieldGoalChance(situation) >= 0.9
+        ? 'fieldGoal'
+        : undefined,
+  ],
+  [
+    '4th down',
+    situation => {
+      const { state, quarter, pointsDown, random } = situation;
+      if (state.down !== DOWNS || needTouchdown(situation)) return undefined;
+      const makeChance = fieldGoalChance(situation);
+      // Late in the 4th quarter, a field goal that takes the lead or adds a score.
+      if (
+        makeChance >= 0.5 &&
+        quarter === REGULATION_QUARTERS &&
+        state.clockSecondsRemaining <= 360 &&
+        ((pointsDown >= 0 && pointsDown <= 2) || (pointsDown <= -4 && pointsDown >= -8))
+      )
+        return 'fieldGoal';
+      if (random.next() <= Math.min(0.99, goForItChance(situation, makeChance))) return undefined;
+      if (makeChance >= 0.7) return 'fieldGoal';
+      if (random.next() < bound((makeChance - 0.3) / 0.5, 0, 1)) return 'fieldGoal';
+      return neverPunt(situation) ? undefined : 'punt';
+    },
+  ],
+  ['pass or run', situation => (situation.random.next() < passChance(situation) ? 'pass' : 'run')],
+];
+
+const STARTING: Record<ScrimmageChoice, string> = {
+  kneel: 'rush',
+  run: 'rush',
+  pass: 'pass',
+  punt: 'punt',
+  fieldGoal: 'fieldGoal',
+};
+
+export function scrimmageChoice(situation: Situation, allowed: ReadonlySet<string>): ScrimmageChoice {
+  for (const [, rule] of scrimmageRules) {
+    const choice = rule(situation);
+    if (choice && allowed.has(STARTING[choice])) return choice;
+  }
+  return allowed.has('pass') ? 'pass' : 'run';
+}

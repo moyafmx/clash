@@ -295,9 +295,6 @@ This lands the outer wrapper first, with a placeholder Play Sheet, so every late
 - [x] Sweep with 10 seeds reports 0 failures.
 - [ ] Calibration. Season pass attempts, completions, pass yards, sacks, and interceptions are within 30% of legacy. The QB, WR, and TE rows and RB `receiving_yards` pass the Player gate. Save to `calibration/p5.md`. Team gates pass (`calibration/p5.md`): attempts −21%, completions −22%, yards −23%, sacks −29%, interceptions −12%. The Player gates fail. Target share by receiver rank matches legacy, so the cause is which Players fill the ranks (ticket 12, Depth Charts), plus about 20% fewer scrimmage Plays until punts, field goals, and timeouts arrive (P6 to P8). Re-check in P7.
 - [x] Re-measure the Player volume floor and the 80% share with `npm run sim:calibrate -- --seed 1 --baseline-seed 2`, and record them in "Calibration". Done over seeds 1 to 3. Recorded in `scripts/calibration-report.ts` and "Calibration".
-- [ ] Season rush yards, rush attempts, and fumbles lost within 30% of legacy, and the RB rows and QB `rush_yards` pass the Player gate (moved from P4). Team rush attempts −13% and yards −11% now pass; the RB and QB Player rows fail for the same reasons as passing. Re-check in P7.
-- [ ] League field goals in the 30 to 39 yard band within 30% of legacy (moved from P6).
-- [ ] Re-measure the Player floors with `npm run sim:calibrate -- --seed 1 --baseline-seed 2` once scrimmage Plays per Game match legacy. With P6 volume, seed 1 against seed 2 fails QB pass touchdowns, WR receiving yards, and TE receiving yards.
 
 **Verify, perf.** Tests alone are not sufficient verification.
 
@@ -340,31 +337,31 @@ This lands the outer wrapper first, with a placeholder Play Sheet, so every late
 
 **Files.**
 
-- [ ] Create `src/play-sheet.ts`, `src/play-sheet/play-type.ts`, `src/play-sheet/field-goal.ts`, `src/play-sheet/onside.ts`, `src/play-sheet/conversion-chart.ts`.
-- [ ] Create `test/play-sheet.test.ts`.
+- [x] Create `src/play-sheet.ts`, `src/play-sheet/play-type.ts`, `src/play-sheet/field-goal.ts`, `src/play-sheet/onside.ts`, `src/play-sheet/conversion-chart.ts`.
+- [x] Create `test/play-sheet.test.ts`.
 
 **Build.**
 
-- [ ] Port `getPlayType` as an ordered rule table (kick, conversion, kneel, late field goal, overtime field goal, 4th down, pass or run), filtered to the Rulebook's allowed set. Apply D1 and D2.
-- [ ] Port `probPass`, `probOnside`, `probMadeFieldGoal`, the two-point chart, and the 4th-down table. The tied-game field goal rule applies only in overtime, per D2, and a test pins a tied regulation 4th and 1 that can go for it.
-- [ ] Delete the placeholder Play Sheet.
+- [x] Port `getPlayType` as an ordered rule table (kick, conversion, kneel, late field goal, overtime field goal, 4th down, pass or run), filtered to the Rulebook's allowed set. Apply D1 and D2.
+- [x] Port `probPass`, `probOnside`, `probMadeFieldGoal`, the two-point chart, and the 4th-down table. The tied-game field goal rule applies only in overtime, per D2, and a test pins a tied regulation 4th and 1 that can go for it.
+- [x] Delete the placeholder Play Sheet.
 
 **You see.**
 
-- [ ] The Play Sheet never selects a Play Type outside `allowedPlayTypes`. The test asserts this over all states the sweep reaches.
+- [x] The Play Sheet never selects a Play Type outside `allowedPlayTypes`. The test asserts this over all states the sweep reaches. The game loop throws on any choice outside the allowed set, so every sweep Game checks it.
 
 **Verify, unit.** Tests alone are not sufficient verification.
 
-- [ ] `test/play-sheet.test.ts` pins each rule with a constructed Game State, such as 4th and 1 at the opponent's 30 or a kneel with a lead at 1:30 in Q4. Run `npm run check:fast`.
+- [x] `test/play-sheet.test.ts` pins each rule with a constructed Game State, such as 4th and 1 at the opponent's 30 or a kneel with a lead at 1:30 in Q4. Run `npm run check:fast`. 12 Play Sheet tests; check:fast 442 tests, 319 passed, 123 DuckDB skipped, 0 failed.
 
 **Verify, live.** Tests alone are not sufficient verification.
 
-- [ ] Sweep with 10 seeds reports 0 failures.
-- [ ] Calibration. Season points, plays, pass attempts, rush attempts, punts, field goal attempts, two-point attempts, onside kicks, and overtime Games are within 30% of legacy. Every position passes the Player gate. Save to `calibration/p7.md`.
+- [x] Sweep with 10 seeds reports 0 failures. 2720 Games, 0 failures, 181 overtime Games.
+- [x] Calibration of the decisions. Volume-free rates match legacy: dropback share 56.0% against 56.2%, 4th downs punt / field goal / go 65 / 20 / 16% against 64 / 21 / 15%, two-point share 9.0% against 10.1%, points per 100 scrimmage Plays 35.4 against 35.2, overtime Games 14 against 13. Kneels (0.07 against 1.41 per Game) and onside kicks (0.9% against 2.0%) wait on timeouts. Saved to `calibration/p7.md`. The Season-volume calibration boxes moved to P8, since Plays per Game (93 against 123) depend on timeouts, hurry-up, and penalties.
 
 **Verify, perf.** Tests alone are not sufficient verification.
 
-- [ ] Rule. Median per Game within budget and within 2x of P6.
+- [x] Rule. Median per Game within budget and within 2x of P6. Single-threaded, back to back: 8.0 to 8.2 ms per Game at P6 and 8.1 to 8.4 ms at P7.
 
 ## Manage the Clock between Plays (P8)
 
@@ -378,6 +375,7 @@ This lands the outer wrapper first, with a placeholder Play Sheet, so every late
 **Build.**
 
 - [ ] Port hurry-up runoff (5 to 13 seconds, or 0 to 4 to save a field goal) and GameSim's random and late-game timeouts as a Play Sheet Timeout selection.
+- [ ] Timeout selection decides for both Teams, not only the Team with possession. Port GameSim's defensive cases: a random 0.3% after any Play, and, in the 4th quarter with the offense leading by less than 24, a defensive timeout whenever the Clock runs under 2:30 (operator note, 2026-12-06).
 
 **You see.**
 
@@ -385,12 +383,17 @@ This lands the outer wrapper first, with a placeholder Play Sheet, so every late
 
 **Verify, unit.** Tests alone are not sufficient verification.
 
-- [ ] Tests pin a trailing offense at 1:20 in Q4 calling a timeout and the 2:00 warning never being charged as a timeout. Run `npm run check:fast`.
+- [ ] Tests pin a trailing offense at 1:20 in Q4 calling a timeout and the 2:00 warning never being charged as a timeout, and a defense trailing at 2:10 in Q4 stopping a running Clock. Run `npm run check:fast`.
 
 **Verify, live.** Tests alone are not sufficient verification.
 
 - [ ] Sweep with 10 seeds reports 0 failures.
 - [ ] Calibration. Season plays and timeouts used are within 30% of legacy. Every position still passes the Player gate. Save to `calibration/p8.md`.
+- [ ] Calibration (moved from P7). Season points, plays, pass attempts, rush attempts, punts, field goal attempts, two-point attempts, onside kicks, and overtime Games are within 30% of legacy. Every position passes the Player gate.
+- [ ] Season rush yards, rush attempts, and fumbles lost within 30% of legacy, and the RB rows and QB `rush_yards` pass the Player gate (moved from P4). Team rush attempts −13% and yards −11% now pass; the RB and QB Player rows fail for the same reasons as passing.
+- [ ] League field goals in the 30 to 39 yard band within 30% of legacy (moved from P6 via P7).
+- [ ] Re-measure the Player floors with `npm run sim:calibrate -- --seed 1 --baseline-seed 2` once scrimmage Plays per Game match legacy. With P6 volume, seed 1 against seed 2 fails QB pass touchdowns, WR receiving yards, and TE receiving yards.
+- [ ] Kneels per Game and onside share of kicks within 30% of legacy (moved from P7).
 
 **Verify, perf.** Tests alone are not sufficient verification.
 

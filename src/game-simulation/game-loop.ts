@@ -1,10 +1,11 @@
-import type { LeagueId, Player, ScheduledGame } from '../football-entities.ts';
+import type { GameState, LeagueId, Play, Player, ScheduledGame } from '../football-entities.ts';
 import type { GameRecords, GameStatsResult } from '../game-records.ts';
 import { calculateGameStats } from '../game-stats.ts';
 import { preparePersonnel } from '../personnel.ts';
+import { callPlay, chooseNextPlay, playSheetTeams } from '../play-sheet.ts';
 import { createRandom, gameSeed } from '../random.ts';
+import type { GameStateValues } from '../rulebook/types.ts';
 import { createRulebook } from '../rulebook.ts';
-import { placeholderAction } from './placeholder.ts';
 import { prepareGame } from './pre-game.ts';
 import { GameRecorder } from './recorder.ts';
 import { runBetweenPlays } from './runoff.ts';
@@ -45,11 +46,12 @@ export function simulateGame(input: {
     leagueId: settings.leagueId,
     players: input.players,
   });
-  const { personnel } = preparePersonnel({
+  const { personnel, ratings } = preparePersonnel({
     homeTeamId: game.homeTeamId,
     rosters,
     receiverRestShare: settings.receiverRestShare ?? 0.25,
   });
+  const teams = playSheetTeams(personnel, ratings);
   const toss = () => (random.chance(0.5) ? 'home' : 'away');
   const recorder = new GameRecorder({
     rulebook: createRulebook({ game, firstPeriodSeconds: settings.periodSeconds, toss, overtimeToss: toss }),
@@ -65,17 +67,28 @@ export function simulateGame(input: {
   });
   for (let action = 0; recorder.allowedPlayTypes.size > 0; action++) {
     if (action === MAX_ACTIONS) throw new RangeError(`${game.gameId} did not finish in ${MAX_ACTIONS} actions`);
-    const planned = placeholderAction({
+    const startingState = (type: Play['playType']) => recorder.startingState(type);
+    const choice = chooseNextPlay({
       allowedPlayTypes: recorder.allowedPlayTypes,
-      startingState: type => recorder.startingState(type),
-      personnel,
+      startingState,
+      teams,
+      firstOvertimePossession: firstOvertimePossession(recorder.states, recorder.next),
       random,
     });
-    recorder.play(planned.startingPlayType, planned.events, planned.elapsedClockSeconds);
-    personnel.afterPlay(planned.onField);
+    const call = callPlay({ choice, startingState, personnel, random });
+    if (!recorder.allowedPlayTypes.has(call.startingPlayType))
+      throw new RangeError(`The Play Sheet chose ${call.startingPlayType}, which the Rulebook does not allow`);
+    recorder.play(call.startingPlayType, call.events, call.elapsedClockSeconds);
+    personnel.afterPlay(call.onField);
     if (recorder.allowedPlayTypes.size > 0) runBetweenPlays(recorder, random);
   }
   const records = recorder.finish();
   if (!records.isComplete) throw new RangeError(`${game.gameId} stopped before End of Game`);
   return { records, stats: calculateGameStats(records) };
+}
+
+/** In overtime, whether every overtime Game State so far, and the next, has the same Team in possession. */
+function firstOvertimePossession(states: readonly GameState[], next: GameStateValues): boolean {
+  if (next.period !== 'OT') return false;
+  return states.filter(state => state.period === 'OT').every(state => state.possessionTeamId === next.possessionTeamId);
 }
