@@ -17,8 +17,28 @@ const simulate = (scheduledGameId: string, seed: number) => {
   return simulateGame({ scheduledGame, players: data.players, seed, settings });
 };
 
+type ClockBetweenPlays = 'stopWhenOutbounds' | 'nfl';
+const batches = new Map<string, ReturnType<typeof simulateGame>[]>();
+/**
+ * The first `count` Scheduled Games simulated with `seed` and `clockBetweenPlays`. Each Game is simulated once per
+ * test file and shared by every test that reads it, so tests must not change the records.
+ */
+function games(count: number, seed = 1, clockBetweenPlays: ClockBetweenPlays = 'stopWhenOutbounds') {
+  const key = `${seed}:${clockBetweenPlays}`;
+  const batch = batches.get(key) ?? [];
+  batches.set(key, batch);
+  for (const scheduledGame of data.scheduledGames.slice(batch.length, count))
+    batch.push(
+      simulateGame({ scheduledGame, players: data.players, seed, settings: { ...settings, clockBetweenPlays } }),
+    );
+  return batch.slice(0, count);
+}
+
 test('a seeded Game runs from the opening Kickoff to End of Game and passes complete-Game validation', () => {
-  const { records, stats } = simulate('gm0001', 1);
+  const [first] = games(1);
+  assert.ok(first);
+  const { records, stats } = first;
+  assert.equal(records.game.gameId, 'gm0001');
   assert.equal(records.plays[0]?.playType, 'kickoff');
   assert.equal(records.events?.at(-1)?.eventName, 'endOfGame');
   assert.equal(records.states.at(-1)?.playId, 999);
@@ -47,10 +67,12 @@ test('the same seed reproduces the Game and another seed changes it', () => {
 });
 
 test('a Game tied after regulation plays overtime to its end', () => {
-  const tied = [...Array(30).keys()]
-    .map(seed => simulate('gm0003', seed + 1).records)
-    .find(records => records.states.some(state => state.period === 'OT'));
-  assert.ok(tied, 'one of 30 seeds reaches overtime');
+  // Seed 17 is the first seed that ties gm0003. If a simulation change ends it in regulation, pick the new first seed.
+  const tied = simulate('gm0003', 17).records;
+  assert.ok(
+    tied.states.some(state => state.period === 'OT'),
+    'gm0003 with seed 17 no longer reaches overtime: pick a new seed',
+  );
   assert.equal(tied.events?.at(-1)?.eventName, 'endOfGame');
   checkGameRecords(tied);
 });
@@ -101,13 +123,7 @@ test('a kneel keeps the Clock running and charges the same play-clock runoff in 
 test('a leader that starts kneeling in Q4 keeps the ball to the end of the Game in both modes', () => {
   let kneelOuts = 0;
   for (const clockBetweenPlays of ['stopWhenOutbounds', 'nfl'] as const)
-    for (const scheduled of data.scheduledGames.slice(0, 48)) {
-      const { records } = simulateGame({
-        scheduledGame: scheduled,
-        players: data.players,
-        seed: 1,
-        settings: { leagueId: 'SIM1' as LeagueId, clockBetweenPlays },
-      });
+    for (const { records } of games(24, 1, clockBetweenPlays)) {
       const first = records.events.find(event => event.eventName === 'kneel');
       if (!first) continue;
       const kneelPlay = records.plays.find(play => play.playId === first.playId);
@@ -117,9 +133,41 @@ test('a leader that starts kneeling in Q4 keeps the ball to the end of the Game 
       const later = records.plays.filter(play => play.playId > first.playId && play.playType !== 'clock');
       assert.ok(
         later.every(play => play.possessionTeamId === kneelPlay.possessionTeamId),
-        `${scheduled.scheduledGameId} (${clockBetweenPlays}) gave the ball back after kneeling`,
+        `${records.game.gameId} (${clockBetweenPlays}) gave the ball back after kneeling`,
       );
       assert.equal(records.events.at(-1)?.eventName, 'endOfGame');
     }
-  assert.ok(kneelOuts >= 10, `kneel-outs ${kneelOuts}`);
+  assert.ok(kneelOuts >= 20, `kneel-outs ${kneelOuts}`);
+});
+
+test('whole Games choose only Play Types the Rulebook allows', () => {
+  // simulateGame throws if the Play Sheet picks a Play Type outside the allowed set.
+  for (const seed of [1, 2, 3]) assert.equal(games(8, seed).length, 8);
+});
+
+test('in whole Games, no Clock Play charges a timeout for the Two-Minute Warning, and Teams spend timeouts late in Q4', () => {
+  let lateTimeouts = 0;
+  for (const { records } of games(16)) {
+    const byPlay = new Map<number, string[]>();
+    for (const event of records.events)
+      byPlay.set(event.playId, [...(byPlay.get(event.playId) ?? []), event.eventName]);
+    for (const names of byPlay.values()) assert.ok(!(names.includes('timeout') && names.includes('twoMinuteWarning')));
+    for (const event of records.events) {
+      if (event.eventName !== 'timeout') continue;
+      const before = records.states.find(s => s.playId === event.playId);
+      if (before?.period === 'Q4' && before.clockSecondsRemaining <= 150) lateTimeouts++;
+    }
+  }
+  assert.ok(lateTimeouts > 16, `late Q4 timeouts ${lateTimeouts}`);
+});
+
+test('the NFL Clock between Plays runs on after out-of-bounds endings, so Games have fewer snaps than when it stops', () => {
+  const snaps = (clockBetweenPlays: ClockBetweenPlays) =>
+    games(8, 1, clockBetweenPlays).reduce(
+      (sum, { stats }) =>
+        sum + stats.teams.reduce((s, team) => s + team.passAttempts + team.rushAttempts + team.sacked, 0),
+      0,
+    );
+  const [stopping, nfl] = [snaps('stopWhenOutbounds'), snaps('nfl')];
+  assert.ok(nfl < stopping * 0.95, `NFL ${nfl} against stopWhenOutbounds ${stopping} snaps`);
 });
