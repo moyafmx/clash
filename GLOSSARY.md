@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.28        | Draft  | 2026/12/05   |
+| 0.29        | Draft  | 2026/12/06   |
 
 Clash is an American football simulation engine that generates game events through weighted random rolls.
 
@@ -61,6 +61,13 @@ The number of on-field Players assigned to positions or position groups for a un
 **Players on Field**:
 The specific Players participating in a Play as determined by their teams' Formations.
 
+**Depth Chart**:
+A Team's order of preference among its available Players at each Player Position and Player Role for one Game, from which its Players on Field are chosen. Injured Players are not on it.
+
+**Team Ratings**:
+A Team's football strengths for one Game, such as passing, rushing, run stopping, and pass coverage, combined from its Players' Base Ratings before the Game.
+_Avoid_: Team Composite, Team Profile
+
 ### Game and play
 
 **Clock**:
@@ -101,10 +108,17 @@ The situation in a Game at a point in time, including the teams, score, possessi
 Plays start before the Clock runs out, except an Extra Point or Two Point Conversion immediately following a touchdown that consumed the Period's remaining time. Such a conversion remains in the touchdown's Period. A Clock Play may also start at zero to record a Period boundary.
 
 **Rulebook**:
-The entity that interprets the Events of a completed on-field action to produce its Play records, the resulting Game State, and the allowed Play Types for the next Play. See the [Rulebook design](docs/design/RULEBOOK.md).
+The entity that interprets the Events of a completed on-field action to produce its Play records, the resulting Game State, and the allowed Play Types for the next Play. It interprets Events but never produces them. See the [Rulebook design](docs/design/RULEBOOK.md).
 
 **Play Sheet**:
-The entity both Teams use to select the setup for the next Play, using the same selection logic for each Team. For each Play, it selects a valid Play Type as the intended starting action from the perspective of the Team with possession, then chooses each Team's Formation for that action and its Players on Field; the recorded Play Type describes the action or outcome that occurs. Penalty, Interception, and Fumble arise from the action rather than being selected starting actions. Timeout is the only Clock action the Play Sheet can select. Selection uses weighted randomness influenced by the Down, Yards To Down, Yards To Goal, both Teams' scores, Period, Clock and its status, and both Teams' remaining timeouts. Formation selection depends only on the selected action; Player selection depends only on the Formation and Players' attributes and roles. Both selections can use weighted randomness, and injury status can make a Player unavailable.
+The entity both Teams use to select the setup for the next Play, its Play Call, using the same selection logic for each Team. For each Play, it selects a valid Play Type as the intended starting action from the perspective of the Team with possession, then chooses each Team's Formation for that action and its Players on Field; the recorded Play Type describes the action or outcome that occurs. Penalty, Interception, and Fumble arise from the action rather than being selected starting actions. Timeout is the only Clock action the Play Sheet can select. Selection uses weighted randomness influenced by the Down, Yards To Down, Yards To Goal, both Teams' scores, Period, Clock and its status, both Teams' remaining timeouts, both Teams' Team Ratings, and the Base Ratings of the kicker of the Team with possession. Formation selection depends only on the selected action; Player selection depends only on the Formation, the Depth Chart, and Players' attributes and roles. Both selections can use weighted randomness, and injury status can make a Player unavailable.
+
+**Play Call**:
+The Play Sheet's selection for one Play: the intended starting Play Type, each Team's Formation, and the Players on Field.
+
+**Action Generator**:
+The entity that produces the ordered Events of one completed on-field action, and the Clock time it uses, for a Play Call. It uses weighted randomness influenced by the Players on Field and the Game State, and it produces Events but never interprets them.
+_Avoid_: Play Engine, Play Simulator
 
 **Yards To Down**:
 The distance the offense must gain for a first down.

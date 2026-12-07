@@ -1,0 +1,498 @@
+# Game simulation plan
+
+Status: needs-triage
+
+Clash gets a seeded Game simulator. Pre-game loads a Scheduled Game's Teams, Players, and the Rulebook's opening setup. In-game, a loop asks the Play Sheet for each Play Call, generates that action's Events, and hands them to the existing Rulebook. Post-game, the existing `calculateGameStats` produces Player Game Stats and Team Game Stats. The probabilistic logic is ported from GameSim (`/home/fmoya/arco/castelo/build/swe/flagship/gamesim`), but it is reorganized into Clash's model. The Play Sheet selects. A new Action Generator produces Events. The Rulebook alone decides field position, score, Down, Clock, and the allowed next Play Types.
+
+The rule the program enforces is that every simulated Game passes `checkGameRecords` with no special cases. A generator bug surfaces as a Rulebook or validator error, never as a silently wrong Game.
+
+No Clash code imports, loads, or runs a GameSim file. GameSim's source and docs are reading material for the person or agent doing the port. Every formula, table, and constant the port needs is rewritten in Clash's own modules, types, and vocabulary, and `npm run check:sources` rejects any import that leaves the Clash repository. In this plan, "port" always means that rewrite. The calibration baseline reads only Clash-format records in `local-only/legacy-translation/translated`.
+
+The phases run in order. P0 vocabulary, P1 scaffold, P2 outer loop and levers, P3 personnel, P4 rushing, P5 passing, P6 kicks, P7 Play Sheet decisions, P8 timeouts and hurry-up, P9 penalties, P10 season run and storage.
+
+## How to read this
+
+One box is one unit of work. Every box names the evidence that checks it. Check a box only when its evidence exists, such as a test run, a command's output, or a commit SHA. The body is a how-to. The appendices explain and record.
+
+Each phase is one ticket under `.scratch/game-simulation/issues/` and one or more commits on `main`, per `docs/agents/issue-tracker.md`. No branches. Keep `.scratch/game-simulation/state.md` current per `docs/agents/feature-checkpoints.md`.
+
+Tests alone are not sufficient verification. A phase is verified only when its unit, live, and perf boxes are all checked. Unit is `npm run check:fast`. Live is the seed sweep and the calibration report from P2. Perf is the sweep's wall time against the budget.
+
+Execution starts only on the operator's explicit go. Open decisions D1 to D5 below come first.
+
+## Target architecture
+
+The work is shaped by three data structures and one loop. Each module owns one body of football knowledge. None is a pipeline step.
+
+| Module | Owns | Input | Output |
+| --- | --- | --- | --- |
+| `src/random.ts` | Seeded randomness | seed | `Random` with `next`, `int`, `truncGauss`, `choice`, `weighted` |
+| `src/personnel.ts` + `src/personnel/*` | Ratings and who plays | Team Roster, Base Ratings | `TeamPersonnel` (composites, position ratings, Depth Chart, return roles), Formation table, Players on Field, fatigue |
+| `src/play-sheet.ts` + `src/play-sheet/*` | Selection | Game State, allowed Play Types, `TeamPersonnel`, `Random` | `PlayCall` (Play Type, both Formations, Players on Field) or a Timeout |
+| `src/action-generator.ts` + `src/action-generator/*` | Event production | `PlayCall`, Initial Game State, `Random` | `{ events: ActionEvent[], elapsedClockSeconds }` |
+| `src/game-simulation.ts` + `src/game-simulation/*` | The loop | Game, Players, seed | `GameRecords`, then `GameStatsResult` |
+
+The **Game Recorder** inside `game-simulation/` is the bookkeeping that already exists as `Recorder` in `test/rulebook-game.test.ts`. It supplies Play IDs, Drive context, overtime history, and each Play's Initial Game State. Between Plays it applies runoff to a running Clock, calls `adjudicateClock` for a warning, a timeout, or Period expiry, and stops when the allowed set is empty.
+
+The **Action Generator** is a registry keyed by starting Play Type. Each entry is a short script ported from one GameSim method (`doRun`, `doPass`, `doKickoff`, `doPunt`, `doFieldGoal`, `doTwoPointConversion`, `doKneel`), sharing helpers ported from `doTackle`, `doFumble`, `doSack`, `doInterception`, and `doSafety`. GameSim's scripts branch on what `Play.updateState` returns mid-action. The Clash scripts keep a minimal ball spot instead (yards to the current possessor's goal, flipped on a possession change) to choose `touchdown`, `safety`, or `touchback`. The Rulebook then adjudicates the completed action and rejects any disagreement.
+
+GameSim concepts map onto Clash as follows.
+
+| GameSim | Clash |
+| --- | --- |
+| `getPlayType`, `probPass`, `probOnside`, `probMadeFieldGoal`, two-point chart | Play Sheet, choosing only from the Rulebook's `allowedPlayTypes` |
+| `formations.ts`, `updatePlayersOnField`, depth, fatigue | Personnel. Formation follows the selected action only, per the glossary |
+| Play methods and `PlayEvent` | Action Generator emitting PLAY-TYPES.md Event Branches |
+| `Play.updateState`, `commit`, `checkDownAtEndOfPlay` | Existing Rulebook. Not ported |
+| Per-event random Clock stop (85% run, 75% catch) | Choose `playerOutbounds` versus `tackleInbounds` at those rates. The Rulebook stops the Clock |
+| `dtClockRunning`, hurry-up, `pace` | Game Recorder runoff between Plays |
+| Random and late-game timeouts | Play Sheet Timeout selection, then `adjudicateClock({ kind: 'timeout' })` |
+| `recordStat`, `getStatChanges` | Existing `calculateGameStats`. Not ported |
+| `Math.random` (57 direct calls) and league factors (`g.get`) | Injected `Random` and a typed `SimulationSettings` with GameSim's defaults |
+| Injuries during a Game | Out of scope. Pre-game excludes injured Players |
+
+## Open decisions
+
+The operator decides these. Each has a default the plan assumes until told otherwise.
+
+- [x] **D1. Ratings in Play Type selection.** The operator chose the default on 2026-12-06. The glossary lists only the situation (Down, distances, scores, Period, Clock, timeouts). GameSim also tilts pass versus run by Team ratings (about plus or minus 10 points around 55%) and uses the kicker's ratings for field goal decisions. The default allows both, computed once pre-game as a Team profile, and amends the Play Sheet glossary entry in P0.
+- [x] **D2. GameSim quirks.** The operator decided on 2026-12-06. The 4th-down rule for a tied Game with a likely field goal applies only in overtime. The receiver rotation becomes the setting `receiverRestShare` in `SimulationSettings`, defaulting to 0.25 to match GameSim. A WR plays a snap with probability fatigue times (1 minus `receiverRestShare`), so 0 means a fully rested WR never sits. The stand-in lineup is dropped, because Clash picks the Play Type before the Players. Every other tuning constant is kept.
+- [x] **D3. Storing Formation and Players on Field.** The operator chose the default on 2026-12-06. Neither has a schema today. The default keeps them in memory only for this program. A later spec adds them when a stat such as snaps needs them.
+- [x] **D4. Production storage of simulated Games.** The operator decided on 2026-12-06. P10 stores a simulated Season in its own League, such as `SIM1`. `db:rebuild` keeps its behaviour and may drop that League, because `sim:season` with the same seed recreates it exactly. Clash keeps TypeScript, DuckDB, and JSON consistent, so every simulated Game also saves as a Game File. That file is the JSON form the translated legacy Games already use, `{ game, plays, events, gameStates }` as snake_case rows through `src/rows.ts`. P2 adds the Game File writer and reader. P10 proves that one Game's TypeScript records, Game File, and DuckDB rows agree.
+- [x] **D5. Calibration target.** The operator decided on 2026-12-06. Calibrate against GameSim's 272 legacy Games for this program. Compare Season totals for Teams and for offensive Players with a 30% gate, as set out in "Calibration" below. The goal is estimates that are not radically different, not an exact match. Tuning toward real NFL averages is a later spec.
+
+## Calibration
+
+Calibration checks that the port's estimates are not radically different from GameSim's. It does not try to reproduce GameSim exactly. Every comparison uses Season totals, meaning one simulated Season of 272 Games (17 per Team) against the 272 legacy Games. Nothing is compared per Game.
+
+The gate is 30%. A value passes when the simulated Season total is within 30% of the legacy Season total.
+
+**Teams.** League Season totals from Team Game Stats, such as points, plays, pass attempts, completions, rush yards, sacks, interceptions, fumbles lost, punts, field goal attempts, two-point attempts, timeouts, and penalties.
+
+**Players.** The legacy Games and the simulated Games use the same Players, rosters, and schedule, so the report compares each Player with himself. It covers the offensive positions with existing Player Game Stats metrics from `docs/design/METRIC-REFERENCE.md`.
+
+| Position | Yards | Other metrics |
+| --- | --- | --- |
+| QB | `pass_yards`, `rush_yards` | `pass_completions`, `pass_attempts`, `pass_touchdowns`, `interceptions_thrown` |
+| RB | `rush_yards`, `receiving_yards` | `rush_attempts`, `rush_touchdowns`, `receptions` |
+| WR | `receiving_yards` | `receptions`, `targets`, `receiving_touchdowns` |
+| TE | `receiving_yards` | `receptions`, `targets`, `receiving_touchdowns` |
+| K | none | `fg_made` and `fg_attempts` per distance band, `xp_made`, `xp_attempts` |
+
+A Player's Season total for a metric is the sum of his Player Game Stats over the Season. The report lists every Player with a legacy Season total at or above a volume floor, such as 300 yards or 10 field goal attempts, since a backup's 20 yards can miss by 30% on one play. For each position it prints the Players in the gate, the share within 30%, and the largest misses.
+
+A position passes when at least 80% of its Players in the gate are within 30%. The floor and the 80% are first guesses. P2 sets them from two simulated Seasons with different seeds. If two simulated Seasons of the same code disagree, the gate has to allow at least that much.
+
+## Program checklist
+
+### Arm the program
+
+- [x] State this plan to the operator, then stop. Start execution only on the operator's explicit go.
+- [x] Record the operator's answers to D1 to D5 in this file and in `state.md`.
+- [x] Create one ticket per phase under `.scratch/game-simulation/issues/`, `Status: ready-for-agent`, with the phase's boxes copied in.
+
+### For every phase
+
+- [ ] Read the GameSim source named in the phase, not only the docs. Cite `index.ts` line ranges in the ticket.
+- [ ] Name the data shape before writing logic.
+- [ ] Run `npm run check:fast`, then the live and perf boxes.
+- [ ] Resolve the ticket in the same commit as the work, per `docs/agents/issue-tracker.md`.
+- [ ] Update `state.md`.
+
+## Settle the vocabulary (P0)
+
+**Depends on.** D1 to D5 answered.
+
+**Files.**
+
+- [x] Edit `GLOSSARY.md`.
+- [x] Create `docs/adr/0007-action-generator-and-rulebook-split.md`.
+
+**Build.**
+
+- [x] Add glossary terms with the `domain-modeling` skill. The terms are Action Generator, Play Call, Depth Chart, and Team Ratings. Seed was dropped as a general programming concept. Amend Play Sheet per D1.
+- [x] Record in the ADR that the Action Generator never adjudicates and the Rulebook never generates.
+
+**You see.**
+
+- [x] `npm run check:docs` passes with the new terms.
+
+**Verify, unit.** Tests alone are not sufficient verification.
+
+- [x] `npm run check:fast` passes.
+
+**Verify, live.** None. P0 changes no behavior.
+
+**Verify, perf.** None. P0 changes no code.
+
+## Lay the scaffold (P1)
+
+**Depends on.** P0.
+
+**Files.**
+
+- [ ] Create `src/random.ts`, `test/random.test.ts`.
+- [ ] Edit `scripts/check-sources.ts`.
+- [ ] Create `src/game-simulation.ts`, `src/game-simulation/recorder.ts`.
+- [ ] Edit `test/rulebook-game.test.ts`.
+
+**Build.**
+
+- [ ] Make `scripts/check-sources.ts` reject any import or dynamic `import()` in `src/`, `test/`, or `scripts/` whose specifier is absolute or resolves outside the repository root, with the message `imports must stay inside the Clash repository`.
+- [ ] Write `truncGauss`, `randInt`, `choice`, and weighted choice in Clash, following GameSim `src/engine/common/random.ts` as a reference, on a mulberry32 `Random`.
+- [ ] Move `Recorder` from `test/rulebook-game.test.ts` into `src/game-simulation/recorder.ts` as `GameRecorder`. Migrate the test to import it and delete the test copy in the same commit.
+
+**You see.**
+
+- [ ] `test/rulebook-game.test.ts` passes unchanged in its assertions, now driving the production recorder.
+
+**Verify, unit.** Tests alone are not sufficient verification.
+
+- [ ] `test/random.test.ts` asserts one seed gives one sequence and that `truncGauss` stays in bounds. Run `npm run check:fast`.
+- [ ] Add a temporary `import '/home/fmoya/arco/castelo/build/swe/flagship/gamesim/src/setup.ts'` to a test file, confirm `npm run check:sources` fails with the new message, then remove it.
+
+**Verify, live.** None. The loop arrives in P2.
+
+**Verify, perf.** None. No runnable Game yet.
+
+## Run whole Games and build the levers (P2)
+
+This lands the outer wrapper first, with a placeholder Play Sheet, so every later phase plugs into a running Game and is measured by the same two levers.
+
+**Depends on.** P1.
+
+**Files.**
+
+- [ ] Create `src/game-simulation/runoff.ts`, `src/game-simulation/pre-game.ts`.
+- [ ] Create `src/game-files.ts`, `test/game-files.test.ts`.
+- [ ] Edit `scripts/translated-games.ts`.
+- [ ] Create `scripts/simulate-game.ts`, `scripts/simulate-sweep.ts`, `scripts/calibration-report.ts`.
+- [ ] Edit `package.json` to add `sim:game`, `sim:sweep`, `sim:calibrate`.
+- [ ] Create `test/game-simulation.test.ts`.
+
+**Build.**
+
+- [ ] `simulateGame({ game, players, seed, settings })` in `src/game-simulation.ts`. It loads Teams and Players with the existing row parsers, creates the Rulebook with a seeded toss, loops to End of Game including overtime, and returns `GameRecords` plus `calculateGameStats` output.
+- [ ] A placeholder Play Sheet and Action Generator taken from `.scratch/game-simulation/prototype/proto-loop.ts`, extended with overtime and with Players drawn from the real rosters.
+- [ ] Runoff between Plays from GameSim `simPlay` steps 12 to 14 (37 to 62 seconds normal), with the warning and Period-expiry calls the prototype proved.
+- [ ] Move the Game File reader out of `scripts/translated-games.ts` into `src/game-files.ts` as `readGameFile`, and add `writeGameFile`. Both go through the `src/rows.ts` parsers and mappers. Migrate `scripts/translated-games.ts` to the new reader and delete its private copy in the same commit.
+- [ ] `sim:game -- <gameId> --seed N --out <dir>` writes the simulated Game as `<dir>/<gameId>.new-format.json`.
+- [ ] `sim:sweep -- --seeds N` runs all 272 Scheduled Games per seed in parallel workers and reports failures by seed and Scheduled Game.
+- [ ] `sim:calibrate -- --seed N` simulates one Season and computes the Team and Player Season totals in "Calibration" for it and for the 272 translated legacy Games in `local-only/legacy-translation/translated`, both in memory. It prints each metric's legacy value, simulated value, and difference, and marks each gate pass or fail.
+- [ ] Set the Player volume floor and the 80% share from two Seasons with seeds 1 and 2, and record them in this spec.
+
+**You see.**
+
+- [ ] `npm run sim:game -- gm0001 --seed 1` prints the final score and both Teams' box score lines.
+- [ ] `npm run sim:sweep -- --seeds 10` prints `2720 Games, 0 failures`.
+
+**Verify, unit.** Tests alone are not sufficient verification.
+
+- [ ] `test/game-files.test.ts` asserts that a simulated Game written with `writeGameFile` and read with `readGameFile` returns records equal to the originals, and that a translated legacy Game file reads unchanged.
+- [ ] `test/game-simulation.test.ts` asserts that a seeded Game completes, passes `checkGameRecords`, reaches overtime for a tied seed, and that the same seed yields identical records. Run `npm run check:fast`.
+
+**Verify, live.** Tests alone are not sufficient verification.
+
+- [ ] Sweep. `npm run sim:sweep -- --seeds 10` reports 0 failures.
+- [ ] Calibration baseline. Save `sim:calibrate -- --seed 1` output to `.scratch/game-simulation/calibration/p2.md`. The placeholder is expected to miss every target. This is the baseline later phases close.
+
+**Verify, perf.** Tests alone are not sufficient verification.
+
+- [ ] Metric. Median milliseconds per Game in the sweep, excluding process start.
+- [ ] Baseline. The prototype measured 0.25 s wall for 20 Games including Node start. Record P2's median first.
+- [ ] Rule. Budget 50 ms median per Game. A phase that more than doubles the previous phase's median must explain it in its ticket.
+
+## Staff the field (P3)
+
+**Depends on.** P2.
+
+**Files.**
+
+- [ ] Create `src/personnel.ts`, `src/personnel/composites.ts`, `src/personnel/formations.ts`, `src/personnel/depth-chart.ts`, `src/personnel/players-on-field.ts`.
+- [ ] Create `test/personnel.test.ts`.
+
+**Build.**
+
+- [ ] Port `COMPOSITE_WEIGHTS` (GameSim `constants.football.ts` 11 to 136) and the position ratings from `ovr.football.ts` onto Clash `BaseRatings`. The rating keys are identical.
+- [ ] Port `getCompositeFactor` and `getBlockingFactors` as Team composites for a set of Players on Field, plus the home-field factor.
+- [ ] Derive each Team's Depth Chart pre-game by position rating, including KR and PR return roles. Map Clash Detailed Positions to GameSim positions (FS and SS to S, DE, DT, and NT to DL).
+- [ ] Port the formation table and fill each spot with GameSim's fatigue rolls and fallbacks. Apply `receiverRestShare` to WR spots, per D2. The seed rosters have no NT or LS Players, so the long snapper falls back to the Team's center.
+
+**You see.**
+
+- [ ] Every Formation fills for all 32 Teams from `data/players.json`.
+
+**Verify, unit.** Tests alone are not sufficient verification.
+
+- [ ] `test/personnel.test.ts` asserts full Formations for every Team, no injured Player on the field, and that a higher-rated receiver gets more snaps over 10,000 seeded fills. It also asserts that a fully rested top WR plays about 75% of snaps at the default `receiverRestShare` of 0.25 and every snap at 0. Run `npm run check:fast`.
+
+**Verify, live.** Tests alone are not sufficient verification.
+
+- [ ] Sweep with 10 seeds reports 0 failures, with placeholder Events now naming real Players on Field.
+
+**Verify, perf.** Tests alone are not sufficient verification.
+
+- [ ] Rule. Median per Game within budget and within 2x of P2.
+
+## Generate rushing actions (P4)
+
+**Depends on.** P3.
+
+**Files.**
+
+- [ ] Create `src/action-generator.ts`, `src/action-generator/ball.ts`, `src/action-generator/rush.ts`, `src/action-generator/tackle.ts`, `src/action-generator/fumble.ts`.
+- [ ] Create `test/action-generator.test.ts`.
+
+**Build.**
+
+- [ ] Port `doRun`, `doKneel`, `doTackle` (tackler by distance, 25% assists as `tackleAssist`), `doFumble`, and `doSafety` with GameSim's formulas and durations.
+- [ ] Map GameSim's per-event Clock stop to `playerOutbounds` versus `tackleInbounds`.
+
+**You see.**
+
+- [ ] Every generated Rush action matches a branch in `documentedBranches('rush')` or `documentedBranches('fumble')`.
+
+**Verify, unit.** Tests alone are not sufficient verification.
+
+- [ ] Property test over 5,000 seeded situations asserts that each Rush action matches a documented branch and that `adjudicatePlay` accepts it. Run `npm run check:fast`.
+
+**Verify, live.** Tests alone are not sufficient verification.
+
+- [ ] Sweep with 10 seeds reports 0 failures.
+- [ ] Calibration. Season rush yards, rush attempts, and fumbles lost are within 30% of legacy. The RB rows and QB `rush_yards` pass the Player gate. Save to `calibration/p4.md`.
+
+**Verify, perf.** Tests alone are not sufficient verification.
+
+- [ ] Rule. Median per Game within budget and within 2x of P3.
+
+## Generate passing actions (P5)
+
+**Depends on.** P4.
+
+**Files.**
+
+- [ ] Create `src/action-generator/pass.ts`.
+- [ ] Edit `test/action-generator.test.ts`.
+
+**Build.**
+
+- [ ] Port `doPass`, `doSack`, `doInterception`, and scrambles through the P4 run script, keeping GameSim's single yardage draw and its separate completion and interception rolls.
+
+**You see.**
+
+- [ ] Every generated Pass action matches a branch in `documentedBranches('pass')`, `'interception'`, or `'fumble'`.
+
+**Verify, unit.** Tests alone are not sufficient verification.
+
+- [ ] The P4 property test is extended to Pass. Run `npm run check:fast`.
+
+**Verify, live.** Tests alone are not sufficient verification.
+
+- [ ] Sweep with 10 seeds reports 0 failures.
+- [ ] Calibration. Season pass attempts, completions, pass yards, sacks, and interceptions are within 30% of legacy. The QB, WR, and TE rows and RB `receiving_yards` pass the Player gate. Save to `calibration/p5.md`.
+
+**Verify, perf.** Tests alone are not sufficient verification.
+
+- [ ] Rule. Median per Game within budget and within 2x of P4.
+
+## Generate kicking actions (P6)
+
+**Depends on.** P5.
+
+**Files.**
+
+- [ ] Create `src/action-generator/kickoff.ts`, `src/action-generator/punt.ts`, `src/action-generator/field-goal.ts`, `src/action-generator/conversion.ts`.
+
+**Build.**
+
+- [ ] Port `doKickoff` (normal and onside), `doPunt`, `doFieldGoal` (field goal and extra point), and `doTwoPointConversion`, which reuses the P4 and P5 scripts.
+- [ ] Emit `kickFirstTouch` on every Kickoff, as the Rulebook requires.
+
+**You see.**
+
+- [ ] The placeholder's kick shortcuts are deleted. Every Play Type the placeholder Play Sheet selects is generated by a ported script.
+
+**Verify, unit.** Tests alone are not sufficient verification.
+
+- [ ] The property test covers every starting Play Type. A coverage report lists the documented branches that are never generated, such as fair catches and blocked kicks. Run `npm run check:fast`.
+
+**Verify, live.** Tests alone are not sufficient verification.
+
+- [ ] Sweep with 10 seeds reports 0 failures.
+- [ ] Calibration. Season kickoff touchbacks, punt yards, and field goals made and attempted by distance band are within 30% of legacy. The K rows pass the Player gate. Save to `calibration/p6.md`.
+
+**Verify, perf.** Tests alone are not sufficient verification.
+
+- [ ] Rule. Median per Game within budget and within 2x of P5.
+
+## Port the Play Sheet decisions (P7)
+
+**Depends on.** P6.
+
+**Files.**
+
+- [ ] Create `src/play-sheet.ts`, `src/play-sheet/play-type.ts`, `src/play-sheet/field-goal.ts`, `src/play-sheet/onside.ts`, `src/play-sheet/conversion-chart.ts`.
+- [ ] Create `test/play-sheet.test.ts`.
+
+**Build.**
+
+- [ ] Port `getPlayType` as an ordered rule table (kick, conversion, kneel, late field goal, overtime field goal, 4th down, pass or run), filtered to the Rulebook's allowed set. Apply D1 and D2.
+- [ ] Port `probPass`, `probOnside`, `probMadeFieldGoal`, the two-point chart, and the 4th-down table. The tied-game field goal rule applies only in overtime, per D2, and a test pins a tied regulation 4th and 1 that can go for it.
+- [ ] Delete the placeholder Play Sheet.
+
+**You see.**
+
+- [ ] The Play Sheet never selects a Play Type outside `allowedPlayTypes`. The test asserts this over all states the sweep reaches.
+
+**Verify, unit.** Tests alone are not sufficient verification.
+
+- [ ] `test/play-sheet.test.ts` pins each rule with a constructed Game State, such as 4th and 1 at the opponent's 30 or a kneel with a lead at 1:30 in Q4. Run `npm run check:fast`.
+
+**Verify, live.** Tests alone are not sufficient verification.
+
+- [ ] Sweep with 10 seeds reports 0 failures.
+- [ ] Calibration. Season points, plays, pass attempts, rush attempts, punts, field goal attempts, two-point attempts, onside kicks, and overtime Games are within 30% of legacy. Every position passes the Player gate. Save to `calibration/p7.md`.
+
+**Verify, perf.** Tests alone are not sufficient verification.
+
+- [ ] Rule. Median per Game within budget and within 2x of P6.
+
+## Manage the Clock between Plays (P8)
+
+**Depends on.** P7.
+
+**Files.**
+
+- [ ] Edit `src/game-simulation/runoff.ts`.
+- [ ] Create `src/play-sheet/timeout.ts`.
+
+**Build.**
+
+- [ ] Port hurry-up runoff (5 to 13 seconds, or 0 to 4 to save a field goal) and GameSim's random and late-game timeouts as a Play Sheet Timeout selection.
+
+**You see.**
+
+- [ ] Late-game trailing Teams spend their timeouts. Final drives run on a hurry-up Clock.
+
+**Verify, unit.** Tests alone are not sufficient verification.
+
+- [ ] Tests pin a trailing offense at 1:20 in Q4 calling a timeout and the 2:00 warning never being charged as a timeout. Run `npm run check:fast`.
+
+**Verify, live.** Tests alone are not sufficient verification.
+
+- [ ] Sweep with 10 seeds reports 0 failures.
+- [ ] Calibration. Season plays and timeouts used are within 30% of legacy. Every position still passes the Player gate. Save to `calibration/p8.md`.
+
+**Verify, perf.** Tests alone are not sufficient verification.
+
+- [ ] Rule. Median per Game within budget and within 2x of P7.
+
+## Generate penalties (P9)
+
+**Depends on.** P8.
+
+**Files.**
+
+- [ ] Create `src/action-generator/fouls.ts`, `src/play-sheet/penalty-choice.ts`.
+
+**Build.**
+
+- [ ] Port the GameSim fouls that have a Clash Foul Name in `src/penalties.ts`, with their `numPerSeason` rates, phases, and position odds. Record the dropped fouls in the ticket.
+- [ ] Choose accept or decline by adjudicating each option with the Rulebook, which is pure, and keeping the best for the offended Team. Port the ordering from GameSim `getBestPenaltyResult.ts`.
+
+**You see.**
+
+- [ ] Penalty Plays appear in simulated Games and validate.
+
+**Verify, unit.** Tests alone are not sufficient verification.
+
+- [ ] The property test includes Flags. A test pins a declined holding foul on a 40-yard completion. Run `npm run check:fast`.
+
+**Verify, live.** Tests alone are not sufficient verification.
+
+- [ ] Sweep with 10 seeds reports 0 failures.
+- [ ] Calibration. Season accepted penalties and penalty yards are within 30% of legacy. Every position still passes the Player gate. Save to `calibration/p9.md`.
+
+**Verify, perf.** Tests alone are not sufficient verification.
+
+- [ ] Rule. Median per Game within budget. Adjudicating both penalty options may cost more, so the ticket states the measured ratio.
+
+## Run a Season and store it (P10)
+
+**Depends on.** P9 and D4.
+
+**Files.**
+
+- [ ] Create `src/game-simulation/season.ts`, `scripts/simulate-season.ts`.
+- [ ] Edit `package.json`.
+
+**Build.**
+
+- [ ] Simulate every Scheduled Game in Week order for a new League and store the records and stats through production code, per D4.
+- [ ] Write each Game's Game File under `local-only/simulated/<leagueId>/`, and load the League into DuckDB from those files with the Game File reader. TypeScript, JSON, and DuckDB then share one path.
+
+**You see.**
+
+- [ ] `npm run sim:season -- --league SIM1 --seed 1` stores 272 Games in DuckDB and writes 272 Game Files, and `npm run db:validate` passes.
+- [ ] Running it again with the same seed writes byte-identical Game Files.
+
+**Verify, unit.** Tests alone are not sufficient verification.
+
+- [ ] A `dbTest` simulates one Game and checks it three ways. Its TypeScript records equal the records read back from its Game File and from DuckDB. Its TypeScript stats from `calculateGameStats` equal the SQL stats, through the existing `checkStatsRoundTrips`. Run `npm run check`, which the operator asked for at this step.
+
+**Verify, live.** Tests alone are not sufficient verification.
+
+- [ ] `db:validate` passes, and `db:rebuild` still keeps the legacy Games.
+
+**Verify, perf.** Tests alone are not sufficient verification.
+
+- [ ] Rule. A full Season stores in under 2 minutes on this machine.
+
+## Close the program
+
+- [ ] Every box above is checked with its evidence.
+- [ ] Set this spec's `Status:` to `resolved` with its last ticket.
+- [ ] Update `README.md` "Current status".
+
+## Appendix A. Prototype evidence
+
+**Question.** Can a simple loop drive the real Rulebook from the opening Kickoff to End of Game, applying runoff between Plays by editing the next Initial Game State, and produce records that `checkGameRecords` and `calculateGameStats` accept?
+
+**Answer.** Yes, for regulation. `.scratch/game-simulation/prototype/proto-loop.ts`, run from the repo root at `dd4454f`, uses Kickoff touchbacks, good Extra Points, and seeded random rushes built with `makePlayCase`.
+
+- 18 of 20 seeds completed with 113 to 145 Plays. All 18 passed `calculateGameStats`, which runs `checkGameRecords` first.
+- 2 seeds tied at the end of regulation and stopped. The prototype has no overtime. P2 adds it.
+- Between-Play runoff worked as a plain edit of the next state's `clockSecondsRemaining`, with `adjudicateClock` for the warning and for Period expiry.
+- Two runs gave byte-identical output (same md5).
+- 0.25 s wall for 20 Games, including Node start.
+
+**Still unproven.** Overtime through the loop. Generator ball geometry for returns and turnovers, which P4 to P6 test against the Rulebook. Calibration closeness, which the P2 lever measures.
+
+## Appendix B. Alternatives rejected
+
+- **Run GameSim and translate its output.** The legacy translator already does this for 272 Games. Ruled out by the same requirement, and also because GameSim applies its own rules (the legacy files needed hand edits to validate) and its Play Type choice cannot see the Rulebook's allowed set. It would keep two engines. The translator stays as a reference for the Event mapping.
+- **Copy the GameSim class and replace `Play.ts` with the Rulebook.** Ruled out by the operator, who requires a full reimplementation inside Clash with no GameSim files. It would also fail on its own merits, because GameSim's scripts branch on mid-action state from `updateState`, read 21 `g.get` settings, and call `Math.random` directly 57 times. That code would need a rewrite anyway.
+- **Have the generator call the Rulebook mid-action.** Rejected because the Rulebook takes completed actions. A small ball tracker in the generator, checked by the Rulebook afterwards, keeps both pure.
+- **Build the Play Sheet decisions before the generators.** Rejected because every decision would then be untestable until Events existed. The placeholder Play Sheet keeps Games running from P2 on.
+
+## Appendix C. Risks
+
+- **Generator and Rulebook disagree on geometry** (P4 to P6). The property test and the sweep fail loudly. Watch for return touchdowns and touchbacks after possession changes.
+- **Clash has branches GameSim never produced**, such as fair catches, out-of-bounds and downed punts, and blocked kicks (P6). The coverage report lists them. Adding generator rules for them is a separate scope call, given the simplicity-over-accuracy rule.
+- **Calibrating against GameSim inherits its quirks** (P4 to P9), per D5.
+- **The derived Depth Chart may differ from GameSim's** (P3, P5). GameSim read its depth from the league file. Clash derives it from ratings. The Player gate shows it as Players whose Season totals miss by more than 30%.
+- **One legacy Season is a single sample** (P2). A Player's legacy total carries its own luck, which is why the Player gate uses a share of many Players and two simulated Seasons set its floor.
+- **Seed rosters lack NT and LS Players** (P3). The formation filler falls back to the center as long snapper, as the legacy translator did.
+- **Play ID cap of 998** (P2). The prototype used up to 145. GameSim Games plus Clock Plays should stay far below the cap. The sweep reports the maximum.
+- **Default toss uses `Math.random`** (P2). Always inject the seeded toss, or determinism breaks.
+
+## Appendix D. Links and reading list
+
+The GameSim files below are references to read. Nothing in Clash imports or loads them.
+
+- GameSim `docs/game-simulation.md` and `docs/play-selection.md`.
+- GameSim `src/engine/worker/core/GameSim.football/index.ts`, `Play.ts`, `penalties.ts`, `getBestPenaltyResult.ts`, `getCompositeFactor.ts`, `formations.ts`, and `src/engine/common/constants.football.ts`.
+- Clash `docs/design/RULEBOOK.md`, `docs/design/PLAY-TYPES.md`, `src/rulebook.ts`, `src/rulebook/types.ts`.
+- Clash `test/rulebook-game.test.ts` (the Recorder) and `test/support/play-cases.ts` (`makePlayCase`, `documentedBranches`).
+- Clash `src/game-records.ts`, `src/game-stats.ts`, `GLOSSARY.md`, ADR-0003, ADR-0004, ADR-0006.
+- `scripts/legacy-translation/translate-game.ts` for the GameSim to Clash Event mapping.
