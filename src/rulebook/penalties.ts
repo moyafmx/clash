@@ -28,7 +28,7 @@ import type { GameStateValues, RulebookInput, RulebookResult } from './types.ts'
 export const isPenaltyEvent = (event: { eventName: string }) => penaltyEventNames.has(event.eventName);
 
 /** Renumber one Play's Events from 1 and mark its first and last. */
-export function renumber(events: readonly Event[], playId: Play['playId']): Event[] {
+function renumber(events: readonly Event[], playId: Play['playId']): Event[] {
   return events.map((event, index) =>
     parseEvent({
       ...event,
@@ -41,7 +41,7 @@ export function renumber(events: readonly Event[], playId: Play['playId']): Even
 }
 
 /** The Penalty Play's summary: the possession Team's fouler as Main Player, the opposing fouler as Related Player. */
-export function foulerSummary(flags: readonly Event[], possessionTeamId: TeamId) {
+function foulerSummary(flags: readonly Event[], possessionTeamId: TeamId) {
   let mainPlayerId: PlayerId | null = null;
   let related: { relatedPlayerId: PlayerId; relatedPlayerTeamId: TeamId } | null = null;
   for (const flag of flags) {
@@ -60,7 +60,7 @@ export function foulerSummary(flags: readonly Event[], possessionTeamId: TeamId)
  * the Down stays unless the distance reaches the line to gain (Items 1, 4, 5, 7). The line to gain stays where it was
  * (Item 3). No supported Foul Name carries loss of Down (Item 2).
  */
-export function downAfterEnforcement(
+function downAfterEnforcement(
   state: GameStateValues,
   context: { yards: number; possessionChanged: boolean; foulByOffense: boolean; keepsDown: boolean },
 ): Pick<GameStateValues, 'down' | 'yardsToDown' | 'yardsToGoal'> {
@@ -90,7 +90,7 @@ export function adjudicatePenalties(input: RulebookInput): RulebookResult {
 }
 
 /** Checks the penalty Events and the accepted flag, and returns the facts both enforcement paths use. */
-export function readPenalties(input: RulebookInput) {
+function readPenalties(input: RulebookInput) {
   const { initialState, lastUsedPlayId, startingPlayType } = input;
   const { leagueId, seasonId, gameId, possessionTeamId } = initialState;
   const playId = (lastUsedPlayId + 1) as Play['playId'];
@@ -196,7 +196,7 @@ export function readPenalties(input: RulebookInput) {
 }
 
 /** One Penalty Play holding the whole history; the Down, extra point, two-point conversion or free kick is replayed. */
-export function replayDown({
+function replayDown({
   input,
   startingPlayType,
   possessionTeamId,
@@ -333,7 +333,7 @@ export function replayDown({
 }
 
 /** The action stands. A declined foul stays in its Play; a tack-on acceptance becomes its own Penalty Play. */
-export function standThenEnforce({
+function standThenEnforce({
   input,
   startingPlayType,
   possessionTeamId,
@@ -484,7 +484,7 @@ export function standThenEnforce({
  * was attempted from, any other from its own spot (11-3-1: the 15 for a kick, the 2 for a run or pass). An option whose
  * enforced spot would cross a goal line is not offered.
  */
-export function conversionSetups(
+function conversionSetups(
   state: GameStateValues,
   team: TeamId,
   attempted: 'extraPoint' | 'twoPointConversion' | null,
@@ -512,7 +512,7 @@ export function conversionSetups(
  * touchdown's extra point or two-point conversion, or the free kick after any other score. It is a separate untimed
  * Penalty Play, recorded `tackOn`, whose Possession Team is the Team that next has the ball.
  */
-export function enforceAfterScore({
+function enforceAfterScore({
   standingResult,
   result,
   penaltyPlayEvents,
@@ -585,11 +585,7 @@ export function enforceAfterScore({
  * Marks the return Events after a spot foul as cancelled in an action adjudicated as fully run. The ball stays where
  * the recorded Events left it, and the Play's net Yard Gain counts only recorded movement.
  */
-export function cancelReturn(
-  result: RulebookResult,
-  cancelledIds: ReadonlySet<number>,
-  input: RulebookInput,
-): RulebookResult {
+function cancelReturn(result: RulebookResult, cancelledIds: ReadonlySet<number>, input: RulebookInput): RulebookResult {
   if (!cancelledIds.size) return result;
   const [play] = result.plays;
   if (!play || result.plays.length !== 1) throw new RangeError('A cancelled return must stay in one action Play');

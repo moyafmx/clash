@@ -10,13 +10,13 @@ import {
 import { freeKickSetups, offering, opposingTeamOf, stateValues } from './shared.ts';
 import type { GameStateValues, RegulationPeriod, RulebookInput, RulebookResult } from './types.ts';
 
-export type RegulationSetup = {
+type RegulationSetup = {
   openingReceiver: TeamId;
   lengths: Record<RegulationPeriod, number>;
   overtimeReceiver: () => TeamId;
 };
 
-export type ClockRecord = {
+type ClockRecord = {
   result: RulebookResult;
   state: GameStateValues;
   lastUsedPlayId: number;

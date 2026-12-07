@@ -69,7 +69,7 @@ dbTest('Game Files in subfolders load with their Game Stats and pass the databas
     const fixture = buildPlayTypeGameFixture({ game: caseGame, playType: 'kickoff', branch: ['kickoff', 'touchback'] });
     mkdirSync(join(directory, 'week-1'));
     writeFileSync(
-      join(directory, 'week-1', '001-CLE-vs-NE.new-format.json'),
+      join(directory, 'week-1', '001-CLE-vs-NE.game.json'),
       JSON.stringify({
         game: gameToRow(fixture.game),
         plays: fixture.plays.map(playToRow),

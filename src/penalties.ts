@@ -31,7 +31,6 @@ export const foulNames = Object.freeze({
 export type FoulName = keyof typeof foulNames;
 /** `kickEndOrFoulSpot`: a receiving-team foul during a Punt, enforced from the end of the kick or the foul spot (9-5-1). */
 export type EnforcementSpot = 'scrimmage' | 'spotFoul' | 'tackOn' | 'kickEndOrFoulSpot';
-export type EventDetails = FoulName | EnforcementSpot;
 
 export function isFoulName(value: unknown): value is FoulName {
   return typeof value === 'string' && Object.hasOwn(foulNames, value);

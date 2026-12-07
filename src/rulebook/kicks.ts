@@ -19,7 +19,7 @@ import {
 import type { FreeKickInput, GameStateValues, RulebookResult, ScrimmageKickInput } from './types.ts';
 
 /** Clash places new unblocked Field Goal attempts seven yards behind the line, never behind the kicking Team's 1. */
-export const fieldGoalKickSpot = (yardsToGoal: number) => Math.min(yardsToGoal + 7, 99);
+const fieldGoalKickSpot = (yardsToGoal: number) => Math.min(yardsToGoal + 7, 99);
 
 /**
  * Free kicks (NFLRB 6-1, 6-2) and scrimmage kicks (9, 10, 11-4), with returns adjudicated like scrimmage movement.
@@ -120,7 +120,7 @@ export function adjudicateKick(input: FreeKickInput | ScrimmageKickInput): Ruleb
   };
 }
 
-export function settleKick(
+function settleKick(
   action: ActionInterpretation<Event>,
   context: {
     startingPlayType: 'kickoff' | 'onsideKick' | 'punt' | 'fieldGoal';

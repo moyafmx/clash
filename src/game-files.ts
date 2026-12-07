@@ -15,9 +15,9 @@ import {
   playToRow,
 } from './rows.ts';
 
-const GAME_FILE_SUFFIX = '.new-format.json';
+const GAME_FILE_SUFFIX = '.game.json';
 
-export interface GameFile {
+interface GameFile {
   game: Game;
   plays: readonly Play[];
   events: readonly Event[];
@@ -48,7 +48,7 @@ export function readGameFile(file: string): GameFile {
   };
 }
 
-/** Writes `<directory>/<gameId>.new-format.json`, with `source` describing where the records came from. */
+/** Writes `<directory>/<gameId>.game.json`, with `source` describing where the records came from. */
 export function writeGameFile(directory: string, records: GameFile, options: { source?: string } = {}): string {
   const file = join(directory, `${records.game.gameId}${GAME_FILE_SUFFIX}`);
   mkdirSync(dirname(file), { recursive: true });

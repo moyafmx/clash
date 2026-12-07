@@ -22,7 +22,7 @@ test('a simulated Game written to a Game File reads back as the same records', (
   const directory = mkdtempSync(join(tmpdir(), 'clash-game-files-'));
   try {
     const file = writeGameFile(directory, toGameFile(records), { source: 'simulated, seed 1' });
-    assert.equal(file, join(directory, 'gm0001.new-format.json'));
+    assert.equal(file, join(directory, 'gm0001.game.json'));
     assert.deepEqual(listGameFiles(directory), [file]);
     const read = readGameFile(file);
     assert.deepEqual(

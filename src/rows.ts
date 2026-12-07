@@ -41,16 +41,16 @@ type SnakeCase<S extends string> = S extends `${infer Head}${infer Tail}`
   ? `${Head extends Lowercase<Head> ? Head : `_${Lowercase<Head>}`}${SnakeCase<Tail>}`
   : S;
 /** An entity's stored row: the same fields under the snake_case names the schema gives its columns. */
-export type SnakeCaseKeys<T> = { [K in keyof T as SnakeCase<K & string>]: T[K] };
+type SnakeCaseKeys<T> = { [K in keyof T as SnakeCase<K & string>]: T[K] };
 
-export type TeamRow = SnakeCaseKeys<Team>;
-export type GameIdentityRow = SnakeCaseKeys<Pick<Game, 'gameId' | 'leagueId' | 'seasonId'>>;
-export type ScheduledGameRow = SnakeCaseKeys<ScheduledGame>;
+type TeamRow = SnakeCaseKeys<Team>;
+type GameIdentityRow = SnakeCaseKeys<Pick<Game, 'gameId' | 'leagueId' | 'seasonId'>>;
+type ScheduledGameRow = SnakeCaseKeys<ScheduledGame>;
 export type GameRow = SnakeCaseKeys<Game>;
 export type PlayRow = SnakeCaseKeys<Play>;
 export type GameStateRow = SnakeCaseKeys<GameState>;
 export type EventRow = SnakeCaseKeys<Event>;
-export type PlayerRow = BaseRatings & {
+type PlayerRow = BaseRatings & {
   player_id: PlayerId;
   season_id: SeasonId;
   player_name: string;
@@ -174,17 +174,17 @@ export function eventToRow(event: Event): EventRow {
   return snakeCased(event);
 }
 
-export interface GameStatsIdentityRow extends GameIdentityRow {
+interface GameStatsIdentityRow extends GameIdentityRow {
   week: Week;
   team_id: TeamId;
   opponent_team_id: TeamId;
 }
-export interface PlayerGameStatsRow extends GameStatsIdentityRow, PlayerMetricRow {
+interface PlayerGameStatsRow extends GameStatsIdentityRow, PlayerMetricRow {
   player_id: PlayerId;
   games_played: PlayerGameStats['gamesPlayed'];
   snaps: PlayerGameStats['snaps'];
 }
-export interface TeamGameStatsRow extends GameStatsIdentityRow, TeamMetricRow {
+interface TeamGameStatsRow extends GameStatsIdentityRow, TeamMetricRow {
   points: number;
   points_q1: number;
   points_q2: number;

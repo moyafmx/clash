@@ -40,7 +40,7 @@ export interface GameStatsResult {
 }
 export type GameStatsCalculator = (input: GameRecords) => GameStatsResult | Promise<GameStatsResult>;
 
-export interface PlayTimelineEntry extends PlayTiming<GameState> {
+interface PlayTimelineEntry extends PlayTiming<GameState> {
   readonly followingState: GameState | undefined;
   readonly events: readonly Event[];
 }

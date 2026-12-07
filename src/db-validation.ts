@@ -36,7 +36,7 @@ export async function checkStoredEvents(connection: DuckDBConnection): Promise<v
   await checkRelationship(connection, 'validate-events.sql', 'Play/Event');
   await checkRelationship(connection, 'validate-action-teams.sql', 'Action/Game Teams');
 }
-export interface StoredGameStats {
+interface StoredGameStats {
   records: GameRecords;
   stats: GameStatsResult;
 }

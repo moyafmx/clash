@@ -65,7 +65,7 @@ export function loadScheduledGames(connection: DuckDBConnection, games: readonly
   });
 }
 
-export type GameTables = {
+type GameTables = {
   dim_games: GameRow[];
   fact_plays: PlayRow[];
   fact_events: EventRow[];

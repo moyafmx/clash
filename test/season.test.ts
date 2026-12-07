@@ -104,7 +104,7 @@ dbTest('replacing a League with a malformed or foreign Game File keeps its store
       const game = JSON.parse(readFileSync(file, 'utf8'));
       change(game);
       mkdirSync(directory);
-      writeFileSync(join(directory, 'gm0001.new-format.json'), JSON.stringify(game));
+      writeFileSync(join(directory, 'gm0001.game.json'), JSON.stringify(game));
     }
     const { players } = prepareGame(scheduledGame, { leagueId: league, players: data.players });
     await withTestDatabase(async db => {
