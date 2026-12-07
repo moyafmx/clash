@@ -2,7 +2,7 @@
 import { at, longSnapper, type RatedPlayer } from '../personnel.ts';
 import { bound } from '../random.ts';
 import type { GameStateValues } from '../rulebook/types.ts';
-import { type ActionContext, ActionLog, type GeneratedAction, pick } from './ball.ts';
+import { type ActionContext, ActionLog, type GeneratedAction, pick } from './action.ts';
 import { fumble, fumbleChance } from './fumble.ts';
 import { finishCarry, generateRush } from './rush.ts';
 import { endReturn } from './tackle.ts';
@@ -11,17 +11,19 @@ import { endReturn } from './tackle.ts';
 const COMPLETION_CLOCK_RUNNING = 0.75;
 
 function sackChance(context: ActionContext, quarterback: RatedPlayer): number {
-  const { ratings } = context;
-  return (0.06 * ratings.passRushing) / (0.5 * (quarterback.composites.avoidingSacks + ratings.passBlocking));
+  const { onFieldRatings } = context;
+  return (
+    (0.06 * onFieldRatings.passRushing) / (0.5 * (quarterback.composites.avoidingSacks + onFieldRatings.passBlocking))
+  );
 }
 
 function interceptionChance(context: ActionContext, quarterback: RatedPlayer, defender: RatedPlayer): number {
-  const { ratings } = context;
+  const { onFieldRatings } = context;
   return (
-    (((0.004 * ratings.passCoverage + 0.022 * defender.composites.passCoverage) /
+    (((0.004 * onFieldRatings.passCoverage + 0.022 * defender.composites.passCoverage) /
       (0.5 * (quarterback.composites.passingVision + quarterback.composites.passingAccuracy))) *
-      ratings.passRushing) /
-    ratings.passBlocking
+      onFieldRatings.passRushing) /
+    onFieldRatings.passBlocking
   );
 }
 
@@ -31,7 +33,7 @@ function completionChance(
   target: RatedPlayer,
   defender: RatedPlayer,
 ): number {
-  const { ratings } = context;
+  const { onFieldRatings } = context;
   const q = quarterback.composites;
   const factor =
     ((0.2 *
@@ -40,8 +42,8 @@ function completionChance(
         q.passingAccuracy +
         q.passingDeep +
         q.passingVision)) /
-      (0.5 * (defender.composites.passCoverage + ratings.passCoverage))) *
-    Math.sqrt(ratings.passBlocking / ratings.passRushing);
+      (0.5 * (defender.composites.passCoverage + onFieldRatings.passCoverage))) *
+    Math.sqrt(onFieldRatings.passBlocking / onFieldRatings.passRushing);
   return bound(0.19 + 0.4 * factor ** 1.25, 0, 0.95);
 }
 
@@ -98,7 +100,11 @@ export function generatePass(context: ActionContext, state: GameStateValues): Ge
   // Passes to running backs are usually short, more so for those who get open poorly.
   const isBack = offense.lineup.get('RB')?.includes(target) ?? false;
   const backFactor = isBack && random.next() < 0.75 ? target.composites.gettingOpen : 1;
-  const mean = bound((backFactor * 8.6 * context.ratings.passBlocking) / context.ratings.passRushing, -5, 100);
+  const mean = bound(
+    (backFactor * 8.6 * context.onFieldRatings.passBlocking) / context.onFieldRatings.passRushing,
+    -5,
+    100,
+  );
   let raw = Math.round(random.truncGauss(mean, backFactor * 7, -5, 100));
   if (random.next() < quarterback.composites.passingDeep * 0.05) raw += random.int(0, 109);
   raw += Math.round((target.composites.speed - 0.5) * 6);

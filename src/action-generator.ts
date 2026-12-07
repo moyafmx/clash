@@ -1,18 +1,18 @@
 // The Action Generator: the Events and Clock time of one on-field action for a Play Call. It never adjudicates; the
-// Rulebook does. Internals live in src/action-generator/: ball, rush, pass, kickoff, punt, field-goal, conversion,
-// tackle, fumble, fouls, foul-table.
+// Rulebook does. Internals live in src/action-generator/: action (shared context, picks and Event log), rush, pass,
+// kickoff, punt, field-goal, conversion, tackle, fumble, fouls, foul-table.
 
-import type { ActionContext } from './action-generator/ball.ts';
+import type { ActionContext } from './action-generator/action.ts';
 import type { PlayerId, TeamId } from './football-entities.ts';
 import { type PlayersOnField, teamRatings } from './personnel.ts';
 import type { Random } from './random.ts';
 import { opposingTeamOf } from './rulebook/shared.ts';
 import type { GameStateValues } from './rulebook/types.ts';
 
-export type { ActionContext, GeneratedAction, Side } from './action-generator/ball.ts';
+export type { ActionContext, GeneratedAction, Side } from './action-generator/action.ts';
 export { generateTwoPointConversion } from './action-generator/conversion.ts';
 export { generateExtraPoint, generateFieldGoal, makeChance } from './action-generator/field-goal.ts';
-export { FOULS, type FoulKind, type FoulPhase } from './action-generator/foul-table.ts';
+export { FOULS, type FoulEntry, type FoulPhase } from './action-generator/foul-table.ts';
 export {
   type ActionEnd,
   beforeSnapOptions,
@@ -45,6 +45,6 @@ export function actionContext(input: {
     energy: input.energy,
     offense: { team: offense, lineup: onField.offense },
     defense: { team: opposingTeamOf(state, offense), lineup: onField.defense },
-    ratings: teamRatings(onField),
+    onFieldRatings: teamRatings(onField),
   };
 }

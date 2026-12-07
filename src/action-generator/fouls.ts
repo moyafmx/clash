@@ -6,8 +6,8 @@ import type { Lineup, RatedPlayer } from '../personnel.ts';
 import type { Random } from '../random.ts';
 import { opposingTeamOf } from '../rulebook/shared.ts';
 import type { ActionEvent, GameStateValues } from '../rulebook/types.ts';
-import { type GeneratedAction, numbered, type Side } from './ball.ts';
-import { chancePerPlay, FOULS, type FoulKind, type FoulPhase } from './foul-table.ts';
+import { type GeneratedAction, numbered, type Side } from './action.ts';
+import { chancePerPlay, FOULS, type FoulEntry, type FoulPhase } from './foul-table.ts';
 
 export const RETURN_PHASES: ReadonlySet<FoulPhase> = new Set(['kickoffReturn', 'puntReturn']);
 
@@ -16,7 +16,7 @@ const returnIndex = (events: readonly ActionEvent[]) =>
   events.findIndex(event => event.eventName === 'kickoffReturn' || event.eventName === 'puntReturn');
 
 export interface Foul {
-  kind: FoulKind;
+  entry: FoulEntry;
   phase: FoulPhase;
   fouler: RatedPlayer;
   foulingTeam: TeamId;
@@ -28,16 +28,16 @@ export interface Foul {
  * are called than allowed, a random subset is kept.
  */
 export function drawFouls(random: Random, phase: FoulPhase, possession: Side, opponent: Side, most = 2): Foul[] {
-  const called = FOULS.filter(kind => kind.phases.includes(phase) && random.next() < (chancePerPlay.get(kind) ?? 0));
-  const kept: FoulKind[] = [];
+  const called = FOULS.filter(entry => entry.phases.includes(phase) && random.next() < (chancePerPlay.get(entry) ?? 0));
+  const kept: FoulEntry[] = [];
   while (called.length > 0 && kept.length < most) kept.push(...called.splice(random.int(0, called.length - 1), 1));
-  return kept.map(kind => {
-    const side = kind.side === 'offense' ? possession : opponent;
-    return { kind, phase, fouler: fouler(random, side.lineup, kind.positions), foulingTeam: side.team };
+  return kept.map(entry => {
+    const side = entry.side === 'offense' ? possession : opponent;
+    return { entry, phase, fouler: fouler(random, side.lineup, entry.positions), foulingTeam: side.team };
   });
 }
 
-function fouler(random: Random, lineup: Lineup, odds: FoulKind['positions']): RatedPlayer {
+function fouler(random: Random, lineup: Lineup, odds: FoulEntry['positions']): RatedPlayer {
   const weighted = [...lineup].filter(([position, players]) => players.length > 0 && (odds[position] ?? 0) > 0);
   if (weighted.length > 0) {
     const [, players] = random.choice(weighted, ([position]) => odds[position] ?? 0);
@@ -95,7 +95,7 @@ function outcome(name: string, team: TeamId, details: string | null, yards: numb
 function flag(foul: Foul, team: TeamId, foulSpot: number | null): ActionEvent {
   const own = foul.foulingTeam === team;
   return {
-    ...outcome('flag', team, foul.kind.foul, foulSpot),
+    ...outcome('flag', team, foul.entry.foul, foulSpot),
     mainPlayerId: own ? foul.fouler.player.playerId : null,
     relatedPlayerId: own ? null : foul.fouler.player.playerId,
     relatedPlayerTeamId: own ? null : foul.foulingTeam,
@@ -111,7 +111,7 @@ export function beforeSnapOptions(foul: Foul, state: GameStateValues): FoulOptio
   const team = state.possessionTeamId;
   const byPossession = foul.foulingTeam === team;
   const distance = byPossession ? 100 - state.yardsToGoal : state.yardsToGoal;
-  const yards = halfDistance(foul.kind.yards, distance) * (byPossession ? -1 : 1);
+  const yards = halfDistance(foul.entry.yards, distance) * (byPossession ? -1 : 1);
   return {
     foul,
     accepted: {
@@ -189,11 +189,11 @@ function tackOn({ foul, action, end, teams, holder, gain }: Enforcement): FoulOp
   const events = action.events;
   const incomplete = events.some(event => event.eventName === 'passIncomplete');
   const applies =
-    (foul.kind.tackOn && gain > 0 && !incomplete) || (RETURN_PHASES.has(foul.phase) && foul.kind.side === 'defense');
+    (foul.entry.tackOn && gain > 0 && !incomplete) || (RETURN_PHASES.has(foul.phase) && foul.entry.side === 'defense');
   if (!applies || end.scored) return undefined;
   const byHolder = foul.foulingTeam === holder;
   const distance = byHolder ? 100 - end.yardsToGoal : end.yardsToGoal;
-  const yards = halfDistance(foul.kind.yards, distance) * (byHolder ? -1 : 1);
+  const yards = halfDistance(foul.entry.yards, distance) * (byHolder ? -1 : 1);
   const withFlag = [...events, flag(foul, possessionBefore(events, events.length, teams, 'historical'), null)];
   return {
     foul,
@@ -213,7 +213,7 @@ function returningTeamFoul(enforcement: Enforcement): FoulOptions | undefined {
   const caught = end.yardsToGoal + (end.possessionTeamId === returner ? returnYards : 0);
   const foulYardsToGoal = Math.max(1, Math.min(99, caught - random.int(0, Math.max(0, returnYards))));
   const startForReturner = returner === teams.start ? state.yardsToGoal : 100 - state.yardsToGoal;
-  const yards = -halfDistance(foul.kind.yards, 100 - foulYardsToGoal);
+  const yards = -halfDistance(foul.entry.yards, 100 - foulYardsToGoal);
   const kept = events.slice(0, returnAt);
   const accepted = [
     ...kept,
@@ -227,7 +227,7 @@ function returningTeamFoul(enforcement: Enforcement): FoulOptions | undefined {
 /** Defensive pass interference: first down at the spot of the foul, never inside the 1 (8-6-1(b)). */
 function passInterferenceSpot(enforcement: Enforcement): FoulOptions | undefined {
   const { foul, action, state, random, teams, gain } = enforcement;
-  if (!foul.kind.spotFoul || foul.foulingTeam === teams.start) return undefined;
+  if (!foul.entry.spotFoul || foul.foulingTeam === teams.start) return undefined;
   const events = action.events;
   const downfield = Math.min(state.yardsToGoal - 1, random.int(0, Math.max(0, gain > 0 ? gain : random.int(5, 20))));
   const accepted = [
@@ -245,7 +245,7 @@ function previousSpot(enforcement: Enforcement): FoulOptions {
   const events = action.events;
   const byPossession = foul.foulingTeam === teams.start;
   const distance = byPossession ? 100 - state.yardsToGoal : state.yardsToGoal;
-  const yards = halfDistance(foul.kind.yards, distance) * (byPossession ? -1 : 1);
+  const yards = halfDistance(foul.entry.yards, distance) * (byPossession ? -1 : 1);
   const accepted = [
     ...cancel(events.slice(0, FLAG_AT)),
     flag(foul, teams.start, null),

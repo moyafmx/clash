@@ -1,4 +1,5 @@
-// Team Ratings from a set of Players on Field, ported from GameSim's getCompositeFactor and getBlockingFactors.
+// Ratings from a set of Players on Field, ported from GameSim's getCompositeFactor and getBlockingFactors. The same
+// function gives Team Ratings from a Game's starters and On-Field Ratings from one Play's Players on Field.
 import type { DepthPosition } from './composites.ts';
 import type { RatedPlayer } from './depth-chart.ts';
 import type { Lineup, PlayersOnField } from './players-on-field.ts';

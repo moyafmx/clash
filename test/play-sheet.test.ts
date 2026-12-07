@@ -68,7 +68,7 @@ test('4th and 1 at the opponent 30 goes for it about three times in four, else k
   assert.ok(Math.abs(share(counts, 'fieldGoal') - 0.25) < 0.03);
 });
 
-test('D2: a tied regulation 4th and 1 can go for it; tied in overtime after the first possession, it kicks', () => {
+test('a tied regulation 4th and 1 can go for it; tied in overtime after the first possession, it kicks', () => {
   const tiedQ3 = choices(state({ period: 'Q3', down: 4, yardsToDown: 1, yardsToGoal: 30 }));
   assert.ok(share(tiedQ3, 'run', 'pass') > 0.7, `regulation went for it ${share(tiedQ3, 'run', 'pass')}`);
   const tiedOvertime = choices(state({ period: 'OT', down: 4, yardsToDown: 1, yardsToGoal: 30 }));

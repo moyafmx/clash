@@ -85,7 +85,7 @@ function passChance(situation: Situation): number {
 /** GameSim's odds of going for it on 4th down by distance, beyond the deciding Team's own 40. */
 function goForItChance(situation: Situation, makeChance: number): number {
   const { quarter, pointsDown, state, firstOvertimePossession } = situation;
-  // D2: GameSim also skipped this in tied regulation Games; Clash applies it only in overtime.
+  // GameSim also skipped this in tied regulation Games; Clash applies it only in overtime.
   if (quarter > REGULATION_QUARTERS && !firstOvertimePossession && pointsDown === 0 && makeChance >= 0.7) return 0;
   if (100 - state.yardsToGoal < 40) return 0;
   const toGo = state.yardsToDown ?? 10;

@@ -1,6 +1,6 @@
 // Fumbles after a carry, ported from GameSim's probFumble and doFumble.
 import type { RatedPlayer } from '../personnel.ts';
-import { type ActionContext, type ActionLog, pick } from './ball.ts';
+import { type ActionContext, type ActionLog, pick } from './action.ts';
 import { endCarry } from './tackle.ts';
 
 /** GameSim's league-average tackling composite, used to scale fumble odds by the defense's tackling. */
@@ -8,15 +8,14 @@ const AVERAGE_TACKLING = 0.56;
 
 export function fumbleChance(context: ActionContext, carrier: RatedPlayer): number {
   if (context.conversion) return 0;
-  return 0.0125 * (1.5 - carrier.composites.ballSecurity) * (context.ratings.tackling / AVERAGE_TACKLING) ** 2;
+  return 0.0125 * (1.5 - carrier.composites.ballSecurity) * (context.onFieldRatings.tackling / AVERAGE_TACKLING) ** 2;
 }
 
 /**
  * The carrier fumbles at `yardsToGoal`, the spot in the offense's direction; `eventYards` is the loss to the spot for a
- * fumble on the dropback. Either Team recovers with even odds and
- * moves the ball by GameSim's draw. Clash leaves out three rare GameSim outcomes: a second fumble by the recoverer
- * (about 1 in 100 recoveries), and movement into the recovering Team's own end zone, which Clash excludes as a
- * safety or touchback after a recovery; that movement stops one yard short.
+ * fumble on the dropback. Either Team recovers with even odds and moves the ball by GameSim's draw, with a rare long
+ * return. Clash leaves out two GameSim outcomes: a second fumble by the recoverer, and movement into the recovering
+ * Team's own end zone, which would be a safety or touchback; that movement stops one yard short.
  */
 export function fumble(
   context: ActionContext,

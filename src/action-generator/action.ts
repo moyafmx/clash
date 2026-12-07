@@ -22,8 +22,8 @@ export interface ActionContext {
   energy: (playerId: PlayerId) => number;
   offense: Side;
   defense: Side;
-  /** The offense's ratings from its Players on Field, and the defense's from its own. */
-  ratings: TeamRatings;
+  /** On-Field Ratings: the offense's from its Players on Field, and the defense's from its own. */
+  onFieldRatings: TeamRatings;
   /** A Two Point Conversion, which excludes fumbles. */
   conversion?: boolean;
 }

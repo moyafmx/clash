@@ -8,6 +8,7 @@ export interface RatedPlayer {
   position: DepthPosition;
   /** Composites, scaled by the home-field factor except endurance. */
   composites: Composites;
+  /** Ratings at each Depth Position, from the base composites without the home-field factor. */
   positionRatings: Readonly<Record<DepthPosition, number>>;
 }
 

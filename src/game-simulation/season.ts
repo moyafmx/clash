@@ -1,4 +1,4 @@
-import { type SimulatedGame, type SimulationSettings, simulateGame } from './game-loop.ts';
+import { type CompletedGame, type SimulationSettings, simulateGame } from './game-loop.ts';
 import type { SeasonData } from './pre-game.ts';
 
 /**
@@ -9,7 +9,7 @@ export function simulateSeason(input: {
   data: SeasonData;
   seed: number;
   settings: SimulationSettings;
-}): SimulatedGame[] {
+}): CompletedGame[] {
   const schedule = [...input.data.scheduledGames].sort(
     (a, b) => a.week - b.week || a.scheduledGameId.localeCompare(b.scheduledGameId),
   );

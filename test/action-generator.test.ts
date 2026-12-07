@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { numbered } from '../src/action-generator/ball.ts';
+import { numbered } from '../src/action-generator/action.ts';
 import {
   type ActionContext,
   actionContext,
@@ -9,7 +9,7 @@ import {
   duringPlayOptions,
   FOULS,
   type Foul,
-  type FoulKind,
+  type FoulEntry,
   type FoulPhase,
   type GeneratedAction,
   generateRush,
@@ -248,14 +248,14 @@ test('3,000 seeded fouls before and during every fouled phase give the offended 
     const during = foulPhases(action);
     if (!beforeSnap && during.length === 0) continue;
     const phase: FoulPhase = beforeSnap ? 'beforeSnap' : random.choice(during);
-    const kindOfFoul = random.choice(FOULS.filter(foul => foul.phases.includes(phase)));
+    const foulEntry = random.choice(FOULS.filter(foul => foul.phases.includes(phase)));
     const returning = phase === 'kickoffReturn' || phase === 'puntReturn';
     const possession = returning ? context.defense : context.offense;
-    const foulFor = (foulKind: FoulKind): Foul => {
-      const by = foulKind.side === 'offense' ? possession : returning ? context.offense : context.defense;
-      return { kind: foulKind, phase, fouler: random.choice([...by.lineup.values()].flat()), foulingTeam: by.team };
+    const foulFor = (entry: FoulEntry): Foul => {
+      const by = entry.side === 'offense' ? possession : returning ? context.offense : context.defense;
+      return { entry, phase, fouler: random.choice([...by.lineup.values()].flat()), foulingTeam: by.team };
     };
-    const foul = foulFor(kindOfFoul);
+    const foul = foulFor(foulEntry);
     const preview = previewFrom(state, starting, offense);
     const plain = preview(action);
     assert.ok(!(plain instanceof Error), `${kind}: ${names.join(' → ')}`);
@@ -287,11 +287,11 @@ test('3,000 seeded fouls before and during every fouled phase give the offended 
       assert.ok(chosen && !(preview(chosen) instanceof Error));
     }
     const chosen = choosePenaltyOption(foulChoice(options, state), state, preview, random);
-    assert.ok(chosen, `${phase} ${kindOfFoul.foul}: every option rejected`);
+    assert.ok(chosen, `${phase} ${foulEntry.foul}: every option rejected`);
     const result = preview(chosen);
     assert.ok(
       !(result instanceof Error),
-      `${phase} ${kindOfFoul.foul}: ${chosen.events.map(e => e.eventName).join(' → ')}`,
+      `${phase} ${foulEntry.foul}: ${chosen.events.map(e => e.eventName).join(' → ')}`,
     );
     assert.ok(chosen.events.some(event => event.eventName === 'flag'));
     const decision = chosen.events.at(-1)?.eventName ?? '';
@@ -368,12 +368,12 @@ test('on a 40-yard completion the offense declines defensive holding and the def
   assert.ok(!(plain instanceof Error), String(plain));
   const end = actionEnd(plain, state);
   const choose = (side: 'offense' | 'defense') => {
-    const kind = FOULS.find(foul => foul.foul === 'holding' && foul.side === side);
-    assert.ok(kind);
+    const entry = FOULS.find(foul => foul.foul === 'holding' && foul.side === side);
+    assert.ok(entry);
     const foul =
       side === 'offense'
-        ? { kind, phase: 'pass' as const, fouler: holder, foulingTeam: offense }
-        : { kind, phase: 'pass' as const, fouler: tackler, foulingTeam: defense };
+        ? { entry, phase: 'pass' as const, fouler: holder, foulingTeam: offense }
+        : { entry, phase: 'pass' as const, fouler: tackler, foulingTeam: defense };
     const options = duringPlayOptions({ foul, action, state, end, random });
     const chosen = choosePenaltyOption(foulChoice(options, state), state, preview, random);
     assert.ok(chosen);
@@ -400,11 +400,11 @@ test('on a 40-yard completion the offense declines defensive holding and the def
   );
   // Two fouls: by opposing Teams they offset and the Down is replayed; by one Team, the better is accepted.
   const foulBy = (name: string, side: 'offense' | 'defense') => {
-    const kind = FOULS.find(foul => foul.foul === name && foul.side === side);
-    assert.ok(kind);
+    const entry = FOULS.find(foul => foul.foul === name && foul.side === side);
+    assert.ok(entry);
     return side === 'offense'
-      ? { kind, phase: 'pass' as const, fouler: holder, foulingTeam: offense }
-      : { kind, phase: 'pass' as const, fouler: tackler, foulingTeam: defense };
+      ? { entry, phase: 'pass' as const, fouler: holder, foulingTeam: offense }
+      : { entry, phase: 'pass' as const, fouler: tackler, foulingTeam: defense };
   };
   const [offset] = doubleFoulActions({
     fouls: [foulBy('holding', 'offense'), foulBy('holding', 'defense')],

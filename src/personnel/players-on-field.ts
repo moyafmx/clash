@@ -18,7 +18,7 @@ export const fatigue = (energy: number) => Math.min(1, energy + 0.05);
 
 const FATIGUE_POSITIONS: ReadonlySet<DepthPosition> = new Set(['RB', 'WR', 'TE', 'DL', 'LB', 'CB', 'S']);
 
-/** The Players at a Depth Position, which the Formation guarantees. */
+/** The Player at `index` among those at a Depth Position, which the Formation guarantees. */
 export function at(lineup: Lineup, position: DepthPosition, index = 0): RatedPlayer {
   const rated = lineup.get(position)?.[index];
   if (!rated) throw new RangeError(`No ${position} ${index + 1} on the field`);

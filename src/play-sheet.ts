@@ -1,6 +1,6 @@
 // The Play Sheet: selects each Play Call, its starting Play Type, Formations, and Players on Field, then has the
 // Action Generator produce the action. Ported from GameSim's getPlayType. Internals live in src/play-sheet/:
-// situation, play-type, onside, conversion-chart, timeout.
+// situation, play-type, onside, conversion-chart, penalty-choice, timeout.
 
 import {
   type ActionContext,
@@ -156,7 +156,10 @@ export function callPlay(input: {
   return { ...call, ...withFoulDuringPlay({ phases, action, state, ...sides, preview, random }) };
 }
 
-/** D1: each Team's pre-game Team Ratings, starting quarterback, and kicker, from the top of its Depth Chart. */
+/**
+ * Each Team's pre-game Team Ratings, starting quarterback, and kicker, from the top of its Depth Chart, computed once so
+ * Play Type selection can tilt pass versus run and judge field goals.
+ */
 export function playSheetTeams(
   personnel: FieldPersonnel,
   ratings: ReadonlyMap<TeamId, TeamRatings>,

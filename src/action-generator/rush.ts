@@ -1,7 +1,7 @@
 // Runs and kneels, ported from GameSim's doRun and doKneel.
 import { at, longSnapper, type RatedPlayer } from '../personnel.ts';
 import type { GameStateValues } from '../rulebook/types.ts';
-import { type ActionContext, ActionLog, type GeneratedAction, pick } from './ball.ts';
+import { type ActionContext, ActionLog, type GeneratedAction, pick } from './action.ts';
 import { fumble, fumbleChance } from './fumble.ts';
 import { endCarry, safety } from './tackle.ts';
 
@@ -42,8 +42,8 @@ export function generateRush(
     15,
     Math.max(
       -5,
-      (scrambleModifier * 3.5 * 0.5 * (runner.composites.rushing + context.ratings.runBlocking)) /
-        context.ratings.runStopping,
+      (scrambleModifier * 3.5 * 0.5 * (runner.composites.rushing + context.onFieldRatings.runBlocking)) /
+        context.onFieldRatings.runStopping,
     ),
   );
   let raw = Math.round(random.truncGauss(meanYards, 6, -5, 15));

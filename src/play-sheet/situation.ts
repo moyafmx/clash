@@ -1,5 +1,7 @@
-// What the Play Sheet sees before a Play: the Game State from the deciding Team's side, and both Teams' pre-game
-// Team Ratings, starting quarterback, and kicker.
+// What the Play Sheet sees before a Play: the Game State as the Rulebook gives it, and both Teams' pre-game Team
+// Ratings, starting quarterback, and kicker. The deciding Team need not be the Team in possession: on a free kick the
+// state is the Kickoff state, where possession and yardsToGoal belong to the receiving Team and the kicking Team
+// decides, and onside.ts reads yardsToGoal that way.
 import type { TeamId } from '../football-entities.ts';
 import type { RatedPlayer, TeamRatings } from '../personnel.ts';
 import type { Random } from '../random.ts';

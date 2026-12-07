@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.31        | Draft  | 2026/12/06   |
+| 0.32        | Draft  | 2026/12/06   |
 
 Clash is an American football simulation engine that generates game events through weighted random rolls.
 
@@ -56,7 +56,7 @@ The properties of a Player, including identity, age, Position, injury status, an
 The Player Attributes describing a Player's characteristics and abilities, such as height, speed, and tackling.
 
 **Formation**:
-The number of on-field Players assigned to positions or position groups for a unit, including in kick Plays. An offense Formation includes exactly one QB and the other skill positions; the five offensive linemen are implicit. Kick Formations are specified separately from offense Formations.
+The number of on-field Players assigned to positions or position groups for a unit, including in kick Plays. An offense Formation includes exactly one QB, the five offensive linemen, and the other skill positions. Kick Formations are specified separately from offense Formations.
 
 **Players on Field**:
 The specific Players participating in a Play as determined by their teams' Formations.
@@ -64,9 +64,15 @@ The specific Players participating in a Play as determined by their teams' Forma
 **Depth Chart**:
 A Team's order of preference among its available Players at each Player Position and Player Role for one Game, from which its Players on Field are chosen. Injured Players are not on it.
 
+**Depth Position**:
+A slot a Depth Chart ranks Players for: a group of Detailed Positions, such as OL for the linemen and the long snapper, or a Player Role such as kick returner (KR).
+
 **Team Ratings**:
 A Team's football strengths for one Game, such as passing, rushing, run stopping, and pass coverage, combined from its Players' Base Ratings before the Game.
 _Avoid_: Team Composite, Team Profile
+
+**On-Field Ratings**:
+The same strengths as Team Ratings, combined for one Play from its Players on Field: the offense's Players for its offensive strengths and the defense's Players for its defensive ones.
 
 ### Game and play
 
@@ -119,6 +125,12 @@ The Play Sheet's selection for one Play: the intended starting Play Type, each T
 **Action Generator**:
 The entity that produces the ordered Events of one completed on-field action, and the Clock time it uses, for a Play Call. It uses weighted randomness influenced by the Players on Field and the Game State, and it produces Events but never interprets them.
 _Avoid_: Play Engine, Play Simulator
+
+**Game Recorder**:
+The entity that, during a simulated Game, has the Rulebook adjudicate each completed action and keeps the Game's Plays, Events, and Game States.
+
+**Game File**:
+One Game's Plays, Events, and Game States kept together as a single file, from which the Game can be stored or checked again.
 
 **Yards To Down**:
 The distance the offense must gain for a first down.

@@ -1,6 +1,6 @@
 import type { PlayerId, PlayerInvolvement, TeamId } from '../football-entities.ts';
 import { readCompletionOrSack, readSnapOpening, readTackleEnding } from './scrimmage-readers.ts';
-import { type ActionContext, type EventFacts, expectShape } from './shape.ts';
+import { type EventFacts, expectShape, type RecordedAction } from './shape.ts';
 
 export type ActionEnding =
   | 'kneel'
@@ -63,7 +63,7 @@ export interface ActionInterpretation<T extends EventFacts> {
  * `openEnd` lets a stored row stop after return movement when its continuation or enforcement row follows.
  */
 export function interpretAction<T extends EventFacts>(
-  context: ActionContext<T> & {
+  context: RecordedAction<T> & {
     startingPlayType?: 'rush' | 'pass';
     initialYardsToGoal?: number;
     entry?: ActionEntry;

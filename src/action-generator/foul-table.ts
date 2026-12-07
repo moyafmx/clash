@@ -6,7 +6,7 @@ import type { DepthPosition } from '../personnel.ts';
 /** When a foul can happen: before the snap, or during one part of a Play. */
 export type FoulPhase = 'beforeSnap' | 'run' | 'pass' | 'punt' | 'puntReturn' | 'kickoffReturn' | 'fieldGoal';
 
-export interface FoulKind {
+export interface FoulEntry {
   foul: FoulName;
   /** The Team in possession when the foul happens (the returning Team during a return), or its opponent. */
   side: 'offense' | 'defense';
@@ -25,7 +25,7 @@ const DEFENSE_FRONT = { DL: 0.25, LB: 0.25, S: 0.25, CB: 0.25 };
 
 // GameSim's table in its order. Taunting and the rarer personal fouls map to the Foul Names the legacy translation
 // uses. GameSim's Leverage (6 a Season) has no Clash Foul Name and is dropped.
-export const FOULS: readonly FoulKind[] = [
+export const FOULS: readonly FoulEntry[] = [
   {
     foul: 'holding',
     side: 'offense',
@@ -299,5 +299,5 @@ const PHASE_PLAYS: Record<FoulPhase, number> = {
 
 /** Each foul's chance on one Play of a phase it can happen in. */
 export const chancePerPlay = new Map(
-  FOULS.map(kind => [kind, kind.perSeason / kind.phases.reduce((sum, phase) => sum + PHASE_PLAYS[phase], 0)]),
+  FOULS.map(entry => [entry, entry.perSeason / entry.phases.reduce((sum, phase) => sum + PHASE_PLAYS[phase], 0)]),
 );

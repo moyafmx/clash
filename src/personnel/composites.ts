@@ -114,7 +114,7 @@ export function composites(ratings: BaseRatings): Composites {
   ) as Record<CompositeName, number>;
 }
 
-/** A spot on a Depth Chart: a Player Position, with safeties and defensive linemen grouped, or a return role. */
+/** A Depth Position: a slot a Depth Chart ranks Players for, a group of Detailed Positions or a return role. */
 export type DepthPosition = 'QB' | 'RB' | 'WR' | 'TE' | 'OL' | 'DL' | 'LB' | 'CB' | 'S' | 'K' | 'P' | 'KR' | 'PR';
 export const depthPositions: readonly DepthPosition[] = [
   'QB',

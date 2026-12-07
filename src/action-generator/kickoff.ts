@@ -1,7 +1,7 @@
 // Kickoffs and onside kicks, ported from GameSim's doKickoff. The context's offense is the kicking Team.
 import { at } from '../personnel.ts';
 import type { GameStateValues } from '../rulebook/types.ts';
-import { type ActionContext, ActionLog, type GeneratedAction, pick } from './ball.ts';
+import { type ActionContext, ActionLog, type GeneratedAction, pick } from './action.ts';
 import { endReturn } from './tackle.ts';
 
 /**

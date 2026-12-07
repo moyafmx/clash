@@ -1,6 +1,6 @@
 // Two Point Conversions, ported from GameSim's doTwoPointConversion: an even split between the pass and run scripts.
 import type { ActionEvent, GameStateValues } from '../rulebook/types.ts';
-import { type ActionContext, type GeneratedAction, numbered } from './ball.ts';
+import { type ActionContext, type GeneratedAction, numbered } from './action.ts';
 import { generatePass } from './pass.ts';
 import { generateRush } from './rush.ts';
 

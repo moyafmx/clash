@@ -2,7 +2,7 @@ import type { ActionDetails, Event, PlayerId, TeamId } from '../football-entitie
 
 export type EventFacts = ActionDetails & Pick<Event, 'eventName' | 'eventDetails' | 'eventYards' | 'isRecorded'>;
 
-export interface ActionContext<T extends EventFacts> {
+export interface RecordedAction<T extends EventFacts> {
   events: readonly T[];
   possessionTeamId: TeamId;
   opposingTeamId: TeamId;
@@ -45,7 +45,7 @@ export function expectShape<T extends EventFacts, const S extends EventShape>(
     throw new RangeError(message);
 }
 
-export function checkPossession({ events, possessionTeamId }: ActionContext<EventFacts>) {
+export function checkPossession({ events, possessionTeamId }: RecordedAction<EventFacts>) {
   const wrongTeam = events.find(event => event.possessionTeamId !== possessionTeamId);
   if (wrongTeam) throw new RangeError(`${wrongTeam.eventName} has incorrect pre-Event possession`);
 }

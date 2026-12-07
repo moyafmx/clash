@@ -1,4 +1,5 @@
-// Personnel: Player composites and position ratings, Depth Charts, Formations, Players on Field, and Team Ratings.
+// Personnel: Player composites and position ratings, Depth Charts, Formations, Players on Field, and
+// Team Ratings and On-Field Ratings.
 // Internals live in src/personnel/: composites, depth-chart, formations, players-on-field, team-ratings.
 import type { Player, TeamId } from './football-entities.ts';
 import { depthChart, HOME_FIELD_FACTOR, ratePlayer } from './personnel/depth-chart.ts';

@@ -1,7 +1,7 @@
 // Punts, ported from GameSim's doPunt.
 import { at, longSnapper } from '../personnel.ts';
 import type { GameStateValues } from '../rulebook/types.ts';
-import { type ActionContext, ActionLog, type GeneratedAction } from './ball.ts';
+import { type ActionContext, ActionLog, type GeneratedAction } from './action.ts';
 import { endReturn } from './tackle.ts';
 
 /**

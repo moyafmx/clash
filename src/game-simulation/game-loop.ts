@@ -27,7 +27,7 @@ export interface SimulationSettings {
   clockBetweenPlays?: ClockBetweenPlays;
 }
 
-export interface SimulatedGame {
+export interface CompletedGame {
   records: GameRecords;
   stats: GameStatsResult;
 }
@@ -45,7 +45,7 @@ export function simulateGame(input: {
   players: readonly Player[];
   seed: number;
   settings: SimulationSettings;
-}): SimulatedGame {
+}): CompletedGame {
   const { settings } = input;
   const random = createRandom(gameSeed(input.seed, input.scheduledGame.scheduledGameId));
   const { game, rosters, players } = prepareGame(input.scheduledGame, {

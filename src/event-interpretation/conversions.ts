@@ -1,6 +1,6 @@
 import type { PlayerId, PlayerInvolvement, TeamId } from '../football-entities.ts';
 import { readCompletionOrSack, readSnapOpening, readTackleEnding } from './scrimmage-readers.ts';
-import { type ActionContext, checkPossession, type EventFacts, expectShape } from './shape.ts';
+import { checkPossession, type EventFacts, expectShape, type RecordedAction } from './shape.ts';
 
 type ConversionInterpretation<T extends EventFacts> = PlayerInvolvement & {
   events: readonly T[];
@@ -28,7 +28,7 @@ type ConversionInterpretation<T extends EventFacts> = PlayerInvolvement & {
  * Every Conversion keeps the scoring Team's possession; an interception only fails the attempt.
  */
 export function interpretConversion<T extends EventFacts>(
-  context: ActionContext<T> & { conversionType: 'extraPoint' | 'twoPointConversion'; initialYardsToGoal?: number },
+  context: RecordedAction<T> & { conversionType: 'extraPoint' | 'twoPointConversion'; initialYardsToGoal?: number },
 ): ConversionInterpretation<T> {
   const { events, possessionTeamId: offense, opposingTeamId: defense } = context;
   checkPossession(context);
@@ -73,7 +73,7 @@ export function interpretConversion<T extends EventFacts>(
 }
 
 function interpretTwoPointConversion<T extends EventFacts>(
-  context: ActionContext<T> & { initialYardsToGoal?: number },
+  context: RecordedAction<T> & { initialYardsToGoal?: number },
 ): ConversionInterpretation<T> {
   const { events, possessionTeamId: offense, opposingTeamId: defense, initialYardsToGoal } = context;
   if (events.some(event => event.eventName === 'fumble' || event.eventName.startsWith('fumble')))

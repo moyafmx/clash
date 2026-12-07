@@ -1,7 +1,7 @@
 // Field goals and extra points, ported from GameSim's doFieldGoal and probMadeFieldGoal.
 import { at, longSnapper, type RatedPlayer } from '../personnel.ts';
 import type { GameStateValues } from '../rulebook/types.ts';
-import { type ActionContext, ActionLog, type GeneratedAction } from './ball.ts';
+import { type ActionContext, ActionLog, type GeneratedAction } from './action.ts';
 
 /** GameSim's kick distance: the spot 7 yards behind the line plus the 10-yard end zone. */
 const ADDED_YARDS = 17;

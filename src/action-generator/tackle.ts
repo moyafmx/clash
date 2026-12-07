@@ -1,6 +1,6 @@
 // Tackles, run-out-of-bounds endings, and safeties, ported from GameSim's doTackle and doSafety.
 import type { DepthPosition, RatedPlayer } from '../personnel.ts';
-import { type ActionContext, type ActionLog, pick, type Side } from './ball.ts';
+import { type ActionContext, type ActionLog, pick, type Side } from './action.ts';
 
 /** GameSim biases the tackler's position by how far past the line the carrier got. */
 function tacklerPositions(context: ActionContext, yardsFromScrimmage: number | undefined) {
