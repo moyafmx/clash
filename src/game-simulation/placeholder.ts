@@ -1,10 +1,13 @@
 // A stand-in Play Sheet and Action Generator that keep whole Games running until the ported versions replace them.
-// It kicks touchbacks, makes every extra point, and otherwise runs the ball with the ported rushing actions.
-import { actionContext, generateRush } from '../action-generator.ts';
+// It kicks touchbacks, makes every extra point, and otherwise runs or passes with the ported actions.
+import { actionContext, generatePass, generateRush } from '../action-generator.ts';
 import type { Play, Player } from '../football-entities.ts';
 import { at, type FieldPersonnel, longSnapper, type PlayersOnField } from '../personnel.ts';
 import type { Random } from '../random.ts';
 import type { ActionEvent, GameStateValues, RulebookInput } from '../rulebook/types.ts';
+
+/** Pass attempts and sacks over scrimmage Plays in the legacy Season: 18,742 of 33,377. */
+const PASS_SHARE = 0.56;
 
 export interface PlannedAction {
   startingPlayType: RulebookInput['startingPlayType'];
@@ -92,5 +95,8 @@ export function placeholderAction(input: {
   const state = startingState('rush');
   const onField = personnel.fill('normal', state.possessionTeamId, opponent(state), random);
   const context = actionContext({ state, onField, random, energy: id => personnel.energy(id) });
+  // The legacy Season's dropback share, until the Play Sheet decides between run and pass.
+  if (allowedPlayTypes.has('pass') && random.next() < PASS_SHARE)
+    return { startingPlayType: 'pass', onField, ...generatePass(context, state) };
   return { startingPlayType: 'rush', onField, ...generateRush(context, state) };
 }

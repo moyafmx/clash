@@ -1,5 +1,5 @@
 // The Action Generator: the Events and Clock time of one on-field action for a Play Call. It never adjudicates; the
-// Rulebook does. Internals live in src/action-generator/: ball, rush, tackle, fumble.
+// Rulebook does. Internals live in src/action-generator/: ball, rush, pass, tackle, fumble.
 
 import type { ActionContext } from './action-generator/ball.ts';
 import type { PlayerId } from './football-entities.ts';
@@ -8,6 +8,7 @@ import type { Random } from './random.ts';
 import type { GameStateValues } from './rulebook/types.ts';
 
 export type { ActionContext, GeneratedAction, Side } from './action-generator/ball.ts';
+export { generatePass } from './action-generator/pass.ts';
 export { generateKneel, generateRush } from './action-generator/rush.ts';
 
 /** The context for one action by the Team with possession in `state`, with these Players on Field. */

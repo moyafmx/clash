@@ -83,6 +83,9 @@ A Player's Season total for a metric is the sum of his Player Game Stats over th
 
 A position passes when at least 80% of its Players in the gate are within 30%. The floor and the 80% are first guesses. P2 sets them from two simulated Seasons with different seeds. If two simulated Seasons of the same code disagree, the gate has to allow at least that much.
 
+
+**Player floors, measured in P5.** Three simulated Seasons (seeds 1 to 3) were compared pairwise. Each floor is the lowest Season total at which two Seeds agree within 30% for at least 80% of Players. QB: pass yards 300, rush yards 500, completions and attempts 30, pass touchdowns 5. RB: rush yards 100, rush attempts 30, receptions 30. WR: receiving yards 500, receptions 20, targets 30. TE: receiving yards 700, receptions 20, targets 30. Seed noise alone keeps interceptions, rushing and receiving touchdowns, and RB receiving yards below 80% at every floor, so those are reported but not gated. The 80% share stays. With these floors, seed 1 against seed 2 fails only `overtimeGames` (45 against 31), which the placeholder kick and conversion choices drive. K floors are measured in P6.
+
 ## Program checklist
 
 ### Arm the program
@@ -272,31 +275,31 @@ This lands the outer wrapper first, with a placeholder Play Sheet, so every late
 
 **Files.**
 
-- [ ] Create `src/action-generator/pass.ts`.
-- [ ] Edit `test/action-generator.test.ts`.
+- [x] Create `src/action-generator/pass.ts`.
+- [x] Edit `test/action-generator.test.ts`.
 
 **Build.**
 
-- [ ] Port `doPass`, `doSack`, `doInterception`, and scrambles through the P4 run script, keeping GameSim's single yardage draw and its separate completion and interception rolls.
+- [x] Port `doPass`, `doSack`, `doInterception`, and scrambles through the P4 run script, keeping GameSim's single yardage draw and its separate completion and interception rolls.
 
 **You see.**
 
-- [ ] Every generated Pass action matches a branch in `documentedBranches('pass')`, `'interception'`, or `'fumble'`.
+- [x] Every generated Pass action matches a branch in `documentedBranches('pass')`, `'interception'`, or `'fumble'`.
 
 **Verify, unit.** Tests alone are not sufficient verification.
 
-- [ ] The P4 property test is extended to Pass. Run `npm run check:fast`.
+- [x] The P4 property test is extended to Pass. Run `npm run check:fast`.
 
 **Verify, live.** Tests alone are not sufficient verification.
 
-- [ ] Sweep with 10 seeds reports 0 failures.
-- [ ] Calibration. Season pass attempts, completions, pass yards, sacks, and interceptions are within 30% of legacy. The QB, WR, and TE rows and RB `receiving_yards` pass the Player gate. Save to `calibration/p5.md`.
-- [ ] Re-measure the Player volume floor and the 80% share with `npm run sim:calibrate -- --seed 1 --baseline-seed 2`, and record them in "Calibration".
-- [ ] Season rush yards, rush attempts, and fumbles lost within 30% of legacy, and the RB rows and QB `rush_yards` pass the Player gate (moved from P4).
+- [x] Sweep with 10 seeds reports 0 failures.
+- [ ] Calibration. Season pass attempts, completions, pass yards, sacks, and interceptions are within 30% of legacy. The QB, WR, and TE rows and RB `receiving_yards` pass the Player gate. Save to `calibration/p5.md`. Team gates pass (`calibration/p5.md`): attempts −21%, completions −22%, yards −23%, sacks −29%, interceptions −12%. The Player gates fail. Target share by receiver rank matches legacy, so the cause is which Players fill the ranks (ticket 12, Depth Charts), plus about 20% fewer scrimmage Plays until punts, field goals, and timeouts arrive (P6 to P8). Re-check in P7.
+- [x] Re-measure the Player volume floor and the 80% share with `npm run sim:calibrate -- --seed 1 --baseline-seed 2`, and record them in "Calibration". Done over seeds 1 to 3. Recorded in `scripts/calibration-report.ts` and "Calibration".
+- [ ] Season rush yards, rush attempts, and fumbles lost within 30% of legacy, and the RB rows and QB `rush_yards` pass the Player gate (moved from P4). Team rush attempts −13% and yards −11% now pass; the RB and QB Player rows fail for the same reasons as passing. Re-check in P7.
 
 **Verify, perf.** Tests alone are not sufficient verification.
 
-- [ ] Rule. Median per Game within budget and within 2x of P4.
+- [x] Rule. Median per Game within budget and within 2x of P4. Single-threaded, 5.9 ms per Game at P4 and 7.2 ms at P5 (1.22x).
 
 ## Generate kicking actions (P6)
 

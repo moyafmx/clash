@@ -11,15 +11,28 @@ export function fumbleChance(context: ActionContext, carrier: RatedPlayer): numb
 }
 
 /**
- * The carrier fumbles at `yardsToGoal`, the spot in the offense's direction. Either Team recovers with even odds and
+ * The carrier fumbles at `yardsToGoal`, the spot in the offense's direction; `eventYards` is the loss to the spot for a
+ * fumble on the dropback. Either Team recovers with even odds and
  * moves the ball by GameSim's draw. Clash leaves out three rare GameSim outcomes: a second fumble by the recoverer
  * (about 1 in 100 recoveries), and movement into the recovering Team's own end zone, which Clash excludes as a
  * safety or touchback after a recovery; that movement stops one yard short.
  */
-export function fumble(context: ActionContext, log: ActionLog, carrier: RatedPlayer, yardsToGoal: number): void {
+export function fumble(
+  context: ActionContext,
+  log: ActionLog,
+  carrier: RatedPlayer,
+  yardsToGoal: number,
+  options: { eventYards?: number } = {},
+): void {
   const { random, offense, defense } = context;
   const forcer = pick(context, defense, { rating: 'tackling' });
-  log.add({ eventName: 'fumble', possessionTeamId: offense.team, main: carrier, related: forcer });
+  log.add({
+    eventName: 'fumble',
+    possessionTeamId: offense.team,
+    main: carrier,
+    related: forcer,
+    eventYards: options.eventYards ?? null,
+  });
   const lost = random.next() > 0.5;
   const recovering = lost ? defense : offense;
   const recoverer = pick(context, recovering);

@@ -20,6 +20,10 @@ The derived order matches the legacy league's stored starters for 366 of 416 Tea
 
 Those Players get snaps and stats in the legacy Games but not in Clash. That can move Player-level calibration, mainly defensive and TE numbers.
 
+## Evidence from P5 calibration
+
+The P5 Player gates against legacy show the effect. Team target shares by receiver rank match closely: the top receiver gets 22.4% of a Team's targets in legacy and 22.6% in Clash, and the position split matches within a point. But who fills each rank differs. For example, the legacy league lists CeeDee Lamb and George Pickens as DAL's second and third TE, so they also play in two-TE Formations. Pickens has 1315 receiving yards in legacy and 383 in Clash. Backups who played in legacy (Case Keenum, Ty Simpson, Tanner Arkin) get no snaps in Clash.
+
 ## To decide
 
 - Is the derived rule good enough, or should cross-position starters be allowed when their rating at the other position is clearly higher?

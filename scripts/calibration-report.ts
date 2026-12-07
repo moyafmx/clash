@@ -64,36 +64,37 @@ function sumTeams(season: Season, metric: (team: TeamStats) => number): number {
 }
 
 type Group = 'QB' | 'RB' | 'WR' | 'TE' | 'K';
-const yards = 300;
-const volume = 30;
 const scores = 5;
-const playerMetrics: Record<Group, Record<string, { value: (s: PlayerStats) => number; floor: number }>> = {
+// Floors are the lowest Season totals at which two simulated Seasons with different seeds agree within the gate for at
+// least the Player share (measured in P5 over seeds 1 to 3). A null floor reports a metric without gating it: seed
+// noise alone keeps those below the share at every floor.
+const playerMetrics: Record<Group, Record<string, { value: (s: PlayerStats) => number; floor: number | null }>> = {
   QB: {
-    passYards: { value: s => s.passYards, floor: yards },
-    rushYards: { value: s => s.rushYards, floor: yards },
-    passCompletions: { value: s => s.passCompletions, floor: volume },
-    passAttempts: { value: s => s.passAttempts, floor: volume },
-    passTouchdowns: { value: s => s.passTouchdowns, floor: scores },
-    interceptionsThrown: { value: s => s.interceptionsThrown, floor: scores },
+    passYards: { value: s => s.passYards, floor: 300 },
+    rushYards: { value: s => s.rushYards, floor: 500 },
+    passCompletions: { value: s => s.passCompletions, floor: 30 },
+    passAttempts: { value: s => s.passAttempts, floor: 30 },
+    passTouchdowns: { value: s => s.passTouchdowns, floor: 5 },
+    interceptionsThrown: { value: s => s.interceptionsThrown, floor: null },
   },
   RB: {
-    rushYards: { value: s => s.rushYards, floor: yards },
-    receivingYards: { value: s => s.receivingYards, floor: yards },
-    rushAttempts: { value: s => s.rushAttempts, floor: volume },
-    rushTouchdowns: { value: s => s.rushTouchdowns, floor: scores },
-    receptions: { value: s => s.receptions, floor: volume },
+    rushYards: { value: s => s.rushYards, floor: 100 },
+    receivingYards: { value: s => s.receivingYards, floor: null },
+    rushAttempts: { value: s => s.rushAttempts, floor: 30 },
+    rushTouchdowns: { value: s => s.rushTouchdowns, floor: null },
+    receptions: { value: s => s.receptions, floor: 30 },
   },
   WR: {
-    receivingYards: { value: s => s.receivingYards, floor: yards },
-    receptions: { value: s => s.receptions, floor: volume },
-    targets: { value: s => s.targets, floor: volume },
-    receivingTouchdowns: { value: s => s.receivingTouchdowns, floor: scores },
+    receivingYards: { value: s => s.receivingYards, floor: 500 },
+    receptions: { value: s => s.receptions, floor: 20 },
+    targets: { value: s => s.targets, floor: 30 },
+    receivingTouchdowns: { value: s => s.receivingTouchdowns, floor: null },
   },
   TE: {
-    receivingYards: { value: s => s.receivingYards, floor: yards },
-    receptions: { value: s => s.receptions, floor: volume },
-    targets: { value: s => s.targets, floor: volume },
-    receivingTouchdowns: { value: s => s.receivingTouchdowns, floor: scores },
+    receivingYards: { value: s => s.receivingYards, floor: 700 },
+    receptions: { value: s => s.receptions, floor: 20 },
+    targets: { value: s => s.targets, floor: 30 },
+    receivingTouchdowns: { value: s => s.receivingTouchdowns, floor: null },
   },
   K: {
     fgAttempts: { value: fgAttempts, floor: 10 },
@@ -202,10 +203,10 @@ for (const [position, metrics] of Object.entries(playerMetrics) as [Group, (type
   for (const [name, { value, floor }] of Object.entries(metrics)) {
     const judged = ids
       .map(id => ({ id, b: total(baselineTotals.get(id), value), s: total(simulatedTotals.get(id), value) }))
-      .filter(entry => entry.b >= floor);
+      .filter(entry => entry.b >= (floor ?? scores));
     const passing = judged.filter(entry => within(entry.s, entry.b)).length;
     const share = judged.length ? passing / judged.length : 0;
-    const gate = judged.length < MIN_JUDGED ? 'n/a' : share >= PLAYER_SHARE ? 'pass' : 'FAIL';
+    const gate = floor === null || judged.length < MIN_JUDGED ? 'report' : share >= PLAYER_SHARE ? 'pass' : 'FAIL';
     if (gate === 'FAIL') failed++;
     const misses = judged
       .sort((x, y) => Math.abs(y.s - y.b) / y.b - Math.abs(x.s - x.b) / x.b)
@@ -213,7 +214,7 @@ for (const [position, metrics] of Object.entries(playerMetrics) as [Group, (type
       .map(entry => `${playersById.get(entry.id)?.playerName} ${entry.b} to ${entry.s}`)
       .join('; ');
     lines.push(
-      `| ${position} | ${name} | ${floor} | ${judged.length} | ${(share * 100).toFixed(0)}% | ${gate} | ${misses} |`,
+      `| ${position} | ${name} | ${floor ?? `${scores}, not gated`} | ${judged.length} | ${(share * 100).toFixed(0)}% | ${gate} | ${misses} |`,
     );
   }
 }

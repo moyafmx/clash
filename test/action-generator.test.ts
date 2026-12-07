@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { actionContext, generateKneel, generateRush } from '../src/action-generator.ts';
+import { actionContext, generateKneel, generatePass, generateRush } from '../src/action-generator.ts';
 import type { LeagueId } from '../src/football-entities.ts';
 import { loadSeasonData, prepareGame } from '../src/game-simulation.ts';
 import { preparePersonnel } from '../src/personnel.ts';
@@ -15,9 +15,9 @@ assert.ok(scheduledGame);
 const { game, rosters } = prepareGame(scheduledGame, { leagueId: 'SIM1' as LeagueId, players: data.players });
 const rulebook = createRulebook({ game, toss: () => 'home' });
 const branches = new Set(
-  [...documentedBranches('rush'), ...documentedBranches('fumble')].map(branch =>
-    branch.join(' → ').replace(/\([ABT]\)/g, ''),
-  ),
+  (['rush', 'pass', 'interception', 'fumble'] as const)
+    .flatMap(type => documentedBranches(type))
+    .map(branch => branch.join(' → ').replace(/\([ABT]\)/g, '')),
 );
 
 /**
@@ -27,12 +27,15 @@ const branches = new Set(
 function baseForm(names: readonly string[]): string {
   const kept = names.filter(name => name !== 'tackleAssist');
   const last = kept.length - 1;
-  if (['fumbleRecovered', 'fumbleReturn'].includes(kept[last - 1] ?? '') && kept[last] !== 'tackleInbounds')
+  if (
+    ['fumbleRecovered', 'fumbleReturn', 'interceptionReturn'].includes(kept[last - 1] ?? '') &&
+    ['playerOutbounds', 'touchdown'].includes(kept[last] ?? '')
+  )
     kept[last] = 'tackleInbounds';
   return kept.join(' → ');
 }
 
-test('5,000 seeded rushing actions follow documented Rush or Fumble branches and the Rulebook accepts them', () => {
+test('5,000 seeded rushing and passing actions follow documented branches and the Rulebook accepts them', () => {
   const random = createRandom(4);
   const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters, receiverRestShare: 0.25 });
   const seen = new Map<string, number>();
@@ -54,38 +57,49 @@ test('5,000 seeded rushing actions follow documented Rush or Fumble branches and
     const defense = offense === game.homeTeamId ? game.awayTeamId : game.homeTeamId;
     const onField = personnel.fill('normal', offense, defense, random);
     const context = actionContext({ state, onField, random, energy: id => personnel.energy(id) });
-    const kind = yardsToGoal < 98 && random.chance(0.05) ? 'kneel' : random.chance(0.2) ? 'scramble' : 'run';
+    const roll = random.next();
+    const kind = roll < 0.5 ? 'pass' : yardsToGoal < 98 && roll < 0.55 ? 'kneel' : roll < 0.65 ? 'scramble' : 'run';
     const action =
-      kind === 'kneel'
-        ? generateKneel(context, state)
-        : generateRush(context, state, { scramble: kind === 'scramble' });
+      kind === 'pass'
+        ? generatePass(context, state)
+        : kind === 'kneel'
+          ? generateKneel(context, state)
+          : generateRush(context, state, { scramble: kind === 'scramble' });
     const form = baseForm(action.events.map(event => event.eventName));
     if (!branches.has(form)) undocumented.add(form);
-    seen.set(form, (seen.get(form) ?? 0) + 1);
     assert.ok(action.elapsedClockSeconds >= 1 && action.elapsedClockSeconds <= state.clockSecondsRemaining);
+    let recorded: string | undefined;
     try {
-      rulebook.adjudicatePlay({
+      recorded = rulebook.adjudicatePlay({
         initialState: state,
         events: action.events,
         lastUsedPlayId: 10,
-        startingPlayType: 'rush',
+        startingPlayType: kind === 'pass' ? 'pass' : 'rush',
         elapsedClockSeconds: action.elapsedClockSeconds,
         driveContext: { lastDriveNumber: 3, active: { possessionTeamId: offense, lastPlayOrder: 2 } },
-      });
+      }).plays[0]?.playType;
     } catch (error) {
       assert.fail(`${form} at ${yardsToGoal} to go: ${(error as Error).message}`);
     }
+    seen.set(`${recorded} ${form}`, (seen.get(`${recorded} ${form}`) ?? 0) + 1);
     personnel.afterPlay(onField);
   }
   assert.deepEqual([...undocumented], [], 'undocumented branches');
   for (const form of [
-    'snap → handoff → run → tackleInbounds',
-    'snap → run → playerOutbounds',
-    'snap → dropback → run → tackleInbounds',
-    'snap → handoff → run → touchdown',
-    'snap → kneel',
-    'snap → handoff → run → fumble → fumbleRecovered → tackleInbounds',
-    'snap → handoff → run → fumble → fumbleLost → possessionChange → fumbleReturn → tackleInbounds',
+    'rush snap → handoff → run → tackleInbounds',
+    'rush snap → run → playerOutbounds',
+    'rush snap → dropback → run → tackleInbounds',
+    'rush snap → handoff → run → touchdown',
+    'rush snap → kneel',
+    'rush snap → handoff → run → fumble → fumbleRecovered → tackleInbounds',
+    'fumble snap → handoff → run → fumble → fumbleLost → possessionChange → fumbleReturn → tackleInbounds',
+    'pass snap → dropback → passComplete → tackleInbounds',
+    'pass snap → dropback → passComplete → playerOutbounds',
+    'pass snap → dropback → passComplete → touchdown',
+    'pass snap → dropback → passIncomplete',
+    'pass snap → dropback → sack → tackleInbounds',
+    'interception snap → dropback → interception → possessionChange → interceptionReturn → tackleInbounds',
+    'fumble snap → dropback → fumble → fumbleLost → possessionChange → fumbleReturn → tackleInbounds',
   ])
     assert.ok(seen.has(form), `never generated ${form}`);
 });
