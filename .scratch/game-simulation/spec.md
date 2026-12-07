@@ -131,25 +131,25 @@ A position passes when at least 80% of its Players in the gate are within 30%. T
 
 **Files.**
 
-- [ ] Create `src/random.ts`, `test/random.test.ts`.
-- [ ] Edit `scripts/check-sources.ts`.
-- [ ] Create `src/game-simulation.ts`, `src/game-simulation/recorder.ts`.
-- [ ] Edit `test/rulebook-game.test.ts`.
+- [x] Create `src/random.ts`, `test/random.test.ts`.
+- [x] Edit `scripts/check-sources.ts`.
+- [x] Create `src/game-simulation.ts`, `src/game-simulation/recorder.ts`.
+- [x] Edit `test/rulebook-game.test.ts`.
 
 **Build.**
 
-- [ ] Make `scripts/check-sources.ts` reject any import or dynamic `import()` in `src/`, `test/`, or `scripts/` whose specifier is absolute or resolves outside the repository root, with the message `imports must stay inside the Clash repository`.
-- [ ] Write `truncGauss`, `randInt`, `choice`, and weighted choice in Clash, following GameSim `src/engine/common/random.ts` as a reference, on a mulberry32 `Random`.
-- [ ] Move `Recorder` from `test/rulebook-game.test.ts` into `src/game-simulation/recorder.ts` as `GameRecorder`. Migrate the test to import it and delete the test copy in the same commit.
+- [x] Make `scripts/check-sources.ts` reject any import or dynamic `import()` in `src/`, `test/`, or `scripts/` whose specifier is absolute or resolves outside the repository root, with the message `imports must stay inside the Clash repository`.
+- [x] Write `truncGauss`, `randInt`, `choice`, and weighted choice in Clash, following GameSim `src/engine/common/random.ts` as a reference, on a mulberry32 `Random`.
+- [x] Move `Recorder` from `test/rulebook-game.test.ts` into `src/game-simulation/recorder.ts` as `GameRecorder`. Migrate the test to import it and delete the test copy in the same commit.
 
 **You see.**
 
-- [ ] `test/rulebook-game.test.ts` passes unchanged in its assertions, now driving the production recorder.
+- [x] `test/rulebook-game.test.ts` passes unchanged in its assertions, now driving the production recorder.
 
 **Verify, unit.** Tests alone are not sufficient verification.
 
-- [ ] `test/random.test.ts` asserts one seed gives one sequence and that `truncGauss` stays in bounds. Run `npm run check:fast`.
-- [ ] Add a temporary `import '/home/fmoya/arco/castelo/build/swe/flagship/gamesim/src/setup.ts'` to a test file, confirm `npm run check:sources` fails with the new message, then remove it.
+- [x] `test/random.test.ts` asserts one seed gives one sequence and that `truncGauss` stays in bounds. Run `npm run check:fast`.
+- [x] Add a temporary `import '/home/fmoya/arco/castelo/build/swe/flagship/gamesim/src/setup.ts'` to a test file, confirm `npm run check:sources` fails with the new message, then remove it.
 
 **Verify, live.** None. The loop arrives in P2.
 

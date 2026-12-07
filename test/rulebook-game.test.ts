@@ -1,14 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import {
-  type Event,
-  type GameState,
-  type Play,
-  parseEvent,
-  parseGameState,
-  parsePlay,
-} from '../src/football-entities.ts';
+import { type Event, type Play, parseEvent, parseGameState, parsePlay } from '../src/football-entities.ts';
 import { checkGameRecords } from '../src/game-records.ts';
+import { GameRecorder } from '../src/game-simulation.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
 import { createRulebook, type RulebookResult } from '../src/rulebook.ts';
 import { dbTest } from './support/db-test.ts';
@@ -19,7 +13,6 @@ const home = caseGame.homeTeamId;
 const away = caseGame.awayTeamId;
 const periodSeconds = 300;
 type Input = Parameters<ReturnType<typeof createRulebook>['adjudicatePlay']>[0];
-type GameStateValues = Input['initialState'];
 
 /** The case fixtures put CLE on offense; NE's actions mirror them onto the other Team and its Players. */
 function forTeam(events: readonly Event[], team: string): Event[] {
@@ -49,142 +42,29 @@ function withFirstTouch(events: readonly Event[]): Event[] {
   );
 }
 
-/** Drives the Rulebook like the simulation: it supplies Play IDs, Drive context, and each Play's Initial Game State. */
-class Recorder {
-  rulebook: ReturnType<typeof createRulebook>;
-  plays: Play[] = [];
-  events: Event[] = [];
-  states: GameState[] = [];
-  results: RulebookResult[] = [];
-  next: GameStateValues;
+const lengths = { Q1: periodSeconds, Q2: periodSeconds, Q3: periodSeconds, Q4: periodSeconds, OT: 600 };
 
+/** The production recorder with test shorthand: `'rest'` uses the remaining Clock, and a named setup must be offered. */
+class Recorder extends GameRecorder {
   constructor(overtimeToss?: Parameters<typeof createRulebook>[0]['overtimeToss']) {
-    this.rulebook = createRulebook({
+    super({
+      rulebook: createRulebook({ game: caseGame, firstPeriodSeconds: periodSeconds, toss: () => 'home', overtimeToss }),
       game: caseGame,
-      firstPeriodSeconds: periodSeconds,
-      toss: () => 'home',
-      overtimeToss,
+      players: casePlayers,
+      periodSeconds: lengths,
     });
-    this.next = this.rulebook.openingSetup.initialState;
   }
 
-  private state(values: GameStateValues, playId: number) {
-    this.states.push(parseGameState({ ...values, playId, gameStateSequence: playId }));
-  }
-
-  /** A Drive stays active only while its Team keeps the ball with no Transition Play in between. */
-  private driveContext() {
-    const lastDriveNumber = Math.max(0, ...this.plays.map(play => play.driveNumber ?? 0));
-    const last = this.plays.at(-1);
-    return last?.driveNumber != null && last.playOrder != null && last.possessionTeamId === this.next.possessionTeamId
-      ? { lastDriveNumber, active: { possessionTeamId: last.possessionTeamId, lastPlayOrder: last.playOrder } }
-      : { lastDriveNumber };
-  }
-
-  private overtimeHistory() {
-    const ids = new Set(this.states.filter(state => state.period === 'OT').map(state => state.playId));
-    return {
-      plays: this.plays.filter(play => ids.has(play.playId)),
-      events: this.events.filter(event => ids.has(event.playId)),
-    };
-  }
-
-  play(
+  override play(
     startingPlayType: Input['startingPlayType'],
     events: readonly Event[],
     seconds: number | 'rest',
     setup?: Play['playType'],
   ): RulebookResult {
-    const initialState = setup ? (this.results.at(-1)?.nextPlaySetups?.get(setup) ?? this.next) : this.next;
-    this.next = initialState;
-    const lastUsedPlayId = this.plays.length;
-    const result = this.rulebook.adjudicatePlay({
-      initialState,
-      events,
-      lastUsedPlayId,
-      startingPlayType,
-      elapsedClockSeconds: seconds === 'rest' ? initialState.clockSecondsRemaining : seconds,
-      driveContext: this.driveContext(),
-      overtimeHistory: this.overtimeHistory(),
-    } as Input);
-    result.plays.forEach((play, offset) => {
-      // A continuation copies the action's state; separate enforcement starts where the action ended.
-      const enforcement = play.playType === 'penalty' && offset > 0 ? result.enforcementInitialState : undefined;
-      this.state((play.playType === 'clock' ? result.clockInitialState : enforcement) ?? initialState, play.playId);
-    });
-    this.plays.push(...result.plays);
-    this.events.push(...result.events);
-    this.results.push(result);
-    this.next = result.resultingState;
-    return result;
-  }
-
-  /** The simulation's running Clock reaches 2:00 between Plays. */
-  warn() {
-    const play = this.plays.at(-1);
-    assert.ok(play);
-    const warned = this.rulebook.adjudicateClock({
-      kind: 'warning',
-      state: this.next,
-      lastUsedPlayId: play.playId,
-      driveContext: this.driveContext(),
-      overtimeHistory: this.overtimeHistory(),
-    });
-    this.state(this.next, play.playId + 1);
-    this.plays.push(...warned.plays);
-    this.events.push(...warned.events);
-    this.next = warned.resultingState;
-  }
-
-  timeout(callingTeamId: typeof home) {
-    const result = this.rulebook.adjudicateClock({
-      kind: 'timeout',
-      callingTeamId,
-      elapsedClockSeconds: 0,
-      state: this.next,
-      lastUsedPlayId: this.plays.length,
-      driveContext: this.driveContext(),
-      nextPlaySetups: this.results.at(-1)?.nextPlaySetups,
-      overtimeHistory: this.overtimeHistory(),
-    });
-    this.state(this.next, this.plays.length + 1);
-    this.plays.push(...result.plays);
-    this.events.push(...result.events);
-    this.results.push(result);
-    this.next = result.resultingState;
-  }
-
-  expireOvertime() {
-    const result = this.rulebook.adjudicateClock({
-      kind: 'periodEnd',
-      state: this.next,
-      lastUsedPlayId: this.plays.length,
-      driveContext: this.driveContext(),
-      overtimeHistory: this.overtimeHistory(),
-    });
-    this.state(this.next, this.plays.length + 1);
-    this.plays.push(...result.plays);
-    this.events.push(...result.events);
-    this.next = result.resultingState;
-  }
-
-  /** Adds the final Game State after End of Game. */
-  finish() {
-    if (this.events.at(-1)?.eventName === 'endOfGame')
-      this.states.push(parseGameState({ ...this.next, playId: 999, gameStateSequence: 999 }));
-    const lengths = { Q1: periodSeconds, Q2: periodSeconds, Q3: periodSeconds, Q4: periodSeconds, OT: 600 };
-    return {
-      game: caseGame,
-      players: casePlayers,
-      plays: this.plays,
-      events: this.events,
-      states: this.states,
-      periodSeconds: lengths,
-      isComplete: true,
-      kickoffReceivingTeamIds: new Map(
-        this.plays.filter(play => play.playType === 'kickoff').map(play => [play.playId, play.possessionTeamId]),
-      ),
-    };
+    const offered = this.results.at(-1)?.nextPlaySetups;
+    if (setup) assert.ok(offered?.has(setup), `expected a ${setup} setup`);
+    const initialState = offered?.get(startingPlayType) ?? this.next;
+    return super.play(startingPlayType, events, seconds === 'rest' ? initialState.clockSecondsRemaining : seconds);
   }
 }
 
@@ -545,7 +425,7 @@ dbTest('a running overtime Clock reaches the warning and can expire between Play
   game.warn();
   assert.equal(game.next.clockSecondsRemaining, 120);
   game.play('rush', rush, 5);
-  game.expireOvertime();
+  game.expirePeriod();
   assert.deepEqual([game.next.homeScore, game.next.awayScore, game.next.clockSecondsRemaining], [0, 0, 0]);
   await checkStatsRoundTrips([game.finish()]);
 });

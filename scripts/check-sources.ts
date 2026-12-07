@@ -1,7 +1,7 @@
 // Code, tests, and scripts are written in TypeScript so the type check covers them.
-// Fails on any JavaScript or Python file under src/, test/, or scripts/.
+// Fails on any JavaScript or Python file under src/, test/, or scripts/, and on any import that leaves the repository.
 import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import ts from 'typescript';
 
 const ROOTS = ['src', 'test', 'scripts'];
@@ -16,6 +16,45 @@ function files(dir: string): string[] {
 const offenders = ROOTS.flatMap(files).filter(file => OTHER_LANGUAGE.test(file));
 if (offenders.length) {
   console.error(offenders.map(file => `${file}: write code, tests, and scripts in TypeScript (.ts)`).join('\n'));
+  process.exit(1);
+}
+
+// Clash reimplements what it borrows from other engines, so no import may reach outside the repository.
+function specifiers(source: ts.SourceFile): { text: string; node: ts.Node }[] {
+  const found: { text: string; node: ts.Node }[] = [];
+  function visit(node: ts.Node) {
+    const literal =
+      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier
+        ? node.moduleSpecifier
+        : ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword
+          ? node.arguments[0]
+          : ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)
+            ? node.argument.literal
+            : undefined;
+    if (literal && ts.isStringLiteralLike(literal)) found.push({ text: literal.text, node: literal });
+    ts.forEachChild(node, visit);
+  }
+  visit(source);
+  return found;
+}
+const root = resolve('.');
+const escapes: string[] = [];
+for (const file of ROOTS.flatMap(files).filter(file => /\.tsx?$/.test(file))) {
+  const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
+  for (const { text, node } of specifiers(source)) {
+    const target = text.startsWith('.') ? resolve(dirname(file), text) : text;
+    const outside =
+      text.startsWith('/') ||
+      text.startsWith('file:') ||
+      (text.startsWith('.') && relative(root, target).startsWith('..'));
+    if (outside) {
+      const { line } = source.getLineAndCharacterOfPosition(node.getStart(source));
+      escapes.push(`${file}:${line + 1}: ${text}: imports must stay inside the Clash repository`);
+    }
+  }
+}
+if (escapes.length) {
+  console.error(escapes.join('\n'));
   process.exit(1);
 }
 
@@ -67,4 +106,6 @@ if (flags.length) {
   console.error(flags.join('\n'));
   process.exit(1);
 }
-console.log('sources ok: TypeScript files and named boolean options in production functions');
+console.log(
+  'sources ok: TypeScript files, imports inside the repository, and named boolean options in production functions',
+);
