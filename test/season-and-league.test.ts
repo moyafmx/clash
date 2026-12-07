@@ -4,7 +4,9 @@ import { mkdtempSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { checkStoredDatabase } from '../src/db-validation.ts';
-import { parseGame } from '../src/football-entities.ts';
+import { type LeagueId, parseGame } from '../src/football-entities.ts';
+import { toGameFile, writeGameFile } from '../src/game-files.ts';
+import { loadSeasonData, simulateGame } from '../src/game-simulation.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
 import { playerGameStatsToRow, playerToRow, playToRow, teamGameStatsToRow } from '../src/rows.ts';
 import { dbTest } from './support/db-test.ts';
@@ -52,6 +54,37 @@ dbTest('a seed rebuild gives the default 2026 League its complete schedule and e
         ]) {
           assert.deepEqual((await db.runAndReadAll(`SELECT count(*) FROM ${table}`)).getRows(), [[0n]], table);
         }
+      },
+      { readOnly: true },
+    );
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+dbTest('a rebuild reloads League DEFAULT from its Game Files', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'clash-default-games-'));
+  try {
+    for (const source of ['data', 'sql']) symlinkSync(resolve(source), join(directory, source), 'dir');
+    const data = loadSeasonData();
+    const scheduledGame = data.scheduledGames[0];
+    assert.ok(scheduledGame);
+    const { records } = simulateGame({
+      scheduledGame,
+      players: data.players,
+      seed: 1,
+      settings: { leagueId: 'DEFAULT' as LeagueId },
+    });
+    writeGameFile(join(directory, 'local-only/leagues/DEFAULT'), toGameFile(records));
+    execFileSync(process.execPath, [resolve('scripts/rebuild-db.ts')], { cwd: directory, encoding: 'utf8' });
+    await withDatabase(
+      join(directory, 'local-only/nonstop.duckdb'),
+      async db => {
+        const count = async (table: string) =>
+          (await db.runAndReadAll(`SELECT league_id, count(*) FROM ${table} GROUP BY ALL`)).getRows();
+        assert.deepEqual(await count('dim_games'), [['DEFAULT', 1n]]);
+        assert.deepEqual(await count('fact_plays'), [['DEFAULT', BigInt(records.plays.length)]]);
+        assert.deepEqual(await count('fact_team_game_stats'), [['DEFAULT', 2n]]);
       },
       { readOnly: true },
     );

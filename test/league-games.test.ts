@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
-import { loadScheduledGames } from '../src/league-games.ts';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { calculateGameStats } from '../src/game-stats.ts';
+import { loadGameFiles, loadScheduledGames } from '../src/league-games.ts';
+import { eventToRow, gameStateToRow, gameToRow, playerToRow, playToRow, scheduledGameToRow } from '../src/rows.ts';
 import { dbTest } from './support/db-test.ts';
-import { insertUncheckedRow, withTestDatabase } from './support/stored-game.ts';
+import { buildPlayTypeGameFixture } from './support/game-fixtures.ts';
+import { caseGame, casePlayers } from './support/play-cases.ts';
+import { insertUncheckedRow, insertUncheckedRows, withTestDatabase } from './support/stored-game.ts';
 
 dbTest('a schedule rejects a second Week appearance and closes once a Game has started', async () => {
   await withTestDatabase(async connection => {
@@ -54,4 +61,43 @@ dbTest('concurrent schedule loads cannot add two appearances for one Team in the
       second.closeSync();
     }
   });
+});
+
+dbTest('Game Files in subfolders load with their Game Stats and pass the database checks', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'clash-game-files-'));
+  try {
+    const fixture = buildPlayTypeGameFixture({ game: caseGame, playType: 'kickoff', branch: ['kickoff', 'touchback'] });
+    mkdirSync(join(directory, 'week-1'));
+    writeFileSync(
+      join(directory, 'week-1', '001-CLE-vs-NE.new-format.json'),
+      JSON.stringify({
+        game: gameToRow(fixture.game),
+        plays: fixture.plays.map(playToRow),
+        events: fixture.events.map(eventToRow),
+        gameStates: fixture.states.map(gameStateToRow),
+      }),
+    );
+    await withTestDatabase(async db => {
+      await db.run('INSERT INTO dim_seasons VALUES (?)', [caseGame.seasonId]);
+      await db.run('INSERT INTO dim_leagues VALUES (?, ?)', [caseGame.leagueId, caseGame.seasonId]);
+      await insertUncheckedRow(db, 'dim_scheduled_games', { ...scheduledGameToRow(caseGame) });
+      await insertUncheckedRows(
+        db,
+        'dim_players',
+        casePlayers.map(p => ({ ...playerToRow(p) })),
+      );
+
+      assert.equal(await loadGameFiles(db, directory, calculateGameStats), 1);
+      const count = async (table: string) =>
+        Number((await db.runAndReadAll(`SELECT count(*) FROM ${table}`)).getRows()[0][0]);
+      assert.equal(await count('dim_games'), 1);
+      assert.equal(await count('fact_plays'), fixture.plays.length);
+      assert.equal(await count('fact_events'), fixture.events.length);
+      assert.equal(await count('fact_game_states'), fixture.states.length);
+      assert.equal(await count('fact_team_game_stats'), 2);
+      assert.ok((await count('fact_player_game_stats')) > 0);
+    });
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });

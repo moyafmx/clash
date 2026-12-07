@@ -1,5 +1,5 @@
-// Rebuild local-only/nonstop.duckdb from sql/schema.sql and the seed files in data/, then reload
-// the translated legacy Games from local-only/legacy-translation/translated when that folder exists.
+// Rebuild local-only/nonstop.duckdb from sql/schema.sql and the seed files in data/, then reload League DEFAULT's
+// Games from its Game Files in local-only/leagues/DEFAULT when that folder exists. Other Leagues are dropped.
 //
 // Usage: npm run db:rebuild
 //
@@ -12,12 +12,12 @@ import { DuckDBInstance } from '@duckdb/node-api';
 import { calculateGameStats } from '../src/game-stats.ts';
 import { loadGameFiles, loadScheduledGames } from '../src/league-games.ts';
 import { DATABASE, replaceDatabase } from './database-backup.ts';
-import { TRANSLATED_GAMES } from './translated-games.ts';
 
 const TEMP = 'local-only/nonstop.rebuild.duckdb';
 const BACKUP = 'local-only/nonstop.backup.duckdb';
 mkdirSync('local-only', { recursive: true });
 const SCHEMA = 'sql/schema.sql';
+const DEFAULT_GAMES = 'local-only/leagues/DEFAULT';
 
 rmSync(TEMP, { force: true });
 rmSync(`${TEMP}.wal`, { force: true });
@@ -41,10 +41,10 @@ try {
     const [[count]] = (await connection.runAndReadAll(`SELECT count(*) FROM ${table}`)).getRows();
     console.log(`${table}: ${count} seed rows`);
   }
-  if (existsSync(TRANSLATED_GAMES)) {
-    const games = await loadGameFiles(connection, TRANSLATED_GAMES, calculateGameStats);
-    console.log(`reloaded ${games} translated Games from ${TRANSLATED_GAMES}`);
-  } else console.log(`no ${TRANSLATED_GAMES} folder: no Games loaded`);
+  if (existsSync(DEFAULT_GAMES)) {
+    const games = await loadGameFiles(connection, DEFAULT_GAMES, calculateGameStats);
+    console.log(`reloaded ${games} Games of League DEFAULT from ${DEFAULT_GAMES}`);
+  } else console.log(`no ${DEFAULT_GAMES} folder: no Games loaded`);
 } finally {
   connection.closeSync();
   instance.closeSync();

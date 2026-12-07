@@ -26,7 +26,7 @@ The first milestone, initial data structure design, is complete. It establishes 
 
 Game simulation is implemented. `npm run sim:game` simulates one seeded Game and `npm run sim:season` a whole Season for one League: the Play Sheet chooses each Play Call, the Action Generator produces its Events, and the Rulebook adjudicates them. Every simulated Game passes the same validation as stored Games. `npm run sim:calibrate` compares a simulated Season with the 272 legacy Games, and `npm run sim:sweep` runs many seeds to look for failures.
 
-`npm run sim:season` writes one Game File per Game under `local-only/simulated/` and stores the League's Games and stats in the local database. `npm run db:rebuild` loads the seed data, plus the translated legacy Games in `local-only/legacy-translation/translated` when that local folder exists, and drops other Leagues. Tests write Game records through `test/support/stored-game.ts`, which runs the TypeScript and SQL checks on every write.
+`npm run sim:season` writes one Game File per Game under `local-only/simulated/` and stores the League's Games and stats in the local database. `npm run db:rebuild` loads the seed data, plus League `DEFAULT`'s Game Files in `local-only/leagues/DEFAULT` when that local folder exists, and drops other Leagues. Tests write Game records through `test/support/stored-game.ts`, which runs the TypeScript and SQL checks on every write.
 
 ## Browse gameplay examples
 
