@@ -26,7 +26,7 @@ export {
 export { generateKickoff, generateOnsideKick } from './action-generator/kickoff.ts';
 export { generatePass } from './action-generator/pass.ts';
 export { generatePunt } from './action-generator/punt.ts';
-export { generateKneel, generateRush } from './action-generator/rush.ts';
+export { generateKneel, generateRush, KNEEL_SECONDS } from './action-generator/rush.ts';
 
 /**
  * The context for one action. `offense` is the Team whose Players on Field are `onField.offense`: the Team with

@@ -60,7 +60,13 @@ export function generateRush(
 }
 
 /**
- * The QB takes a knee for one or two yards. The between-Play runoff takes the 40 or so seconds before the next snap.
+ * Seconds of a kneel with the Clock running, inclusive ranges. The action takes 1 to 2. Then the kneeling Team lets
+ * the 40-second play clock, which starts when the Play ends (NFLRB 4-6), run down and snaps with 0 to 1 second left.
+ */
+export const KNEEL_SECONDS = { action: [1, 2], untilSnap: [39, 40] } as const;
+
+/**
+ * The QB takes a knee for one or two yards. The between-Play runoff takes the seconds before the next snap.
  */
 export function generateKneel(context: ActionContext, state: GameStateValues): GeneratedAction {
   const { random, offense } = context;
@@ -80,7 +86,7 @@ export function generateKneel(context: ActionContext, state: GameStateValues): G
     main: quarterback,
     eventYards: -Math.min(room, random.int(1, 2)),
   });
-  log.addSeconds(random.int(1, 2));
+  log.addSeconds(random.int(...KNEEL_SECONDS.action));
   return log.finish(state.clockSecondsRemaining);
 }
 

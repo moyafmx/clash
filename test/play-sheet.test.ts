@@ -183,9 +183,9 @@ test('the Two-Minute Warning is never followed by a charged timeout', () => {
   assert.equal(callers(late, { reachedWarning: true }).none, 1);
 });
 
-test('after a kneel or an out-of-bounds ending only the rare random timeout remains', () => {
-  const kneeling = state({ period: 'Q4', lead: 4, clockSecondsRemaining: 100 });
-  assert.ok(callers(kneeling, { clockRuns: false }).none > 0.97);
+test('after an out-of-bounds ending stops the Clock only the rare random timeout remains', () => {
+  const stopped = state({ period: 'Q4', lead: 4, clockSecondsRemaining: 100 });
+  assert.ok(callers(stopped, { clockRuns: false }).none > 0.97);
 });
 
 test('in a blowout and early in a half, timeouts are rare', () => {

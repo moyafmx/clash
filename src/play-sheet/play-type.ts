@@ -1,6 +1,6 @@
 // Scrimmage decisions as an ordered rule table. The first rule that returns a
 // choice the Rulebook allows wins; the last always does.
-import { makeChance } from '../action-generator.ts';
+import { KNEEL_SECONDS, makeChance } from '../action-generator.ts';
 import type { TeamId } from '../football-entities.ts';
 import { bound } from '../random.ts';
 import { periodEndsHalf, profile, REGULATION_QUARTERS, type Situation } from './situation.ts';
@@ -9,9 +9,12 @@ export type ScrimmageChoice = 'kneel' | 'run' | 'pass' | 'punt' | 'fieldGoal';
 
 const DOWNS = 4;
 const TWO_MINUTE_WARNING = 120;
-/** The seconds a kneel uses with the Clock running, and with a timeout stopping it. */
-const SECONDS_PER_KNEEL = 42;
-const SECONDS_PER_KNEEL_TIMEOUT = 2;
+/**
+ * The fewest seconds a kneel uses with the Clock running, and with a timeout stopping it after the action. The fewest,
+ * so that a planned kneel-out runs out the Clock however the simulation times each kneel.
+ */
+const SECONDS_PER_KNEEL = KNEEL_SECONDS.action[0] + KNEEL_SECONDS.untilSnap[0];
+const SECONDS_PER_KNEEL_TIMEOUT = KNEEL_SECONDS.action[0];
 const YARDS_PER_KNEEL = 3;
 
 /** The make chance for the deciding Team's kicker from the current spot. */

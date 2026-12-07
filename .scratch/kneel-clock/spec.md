@@ -1,6 +1,6 @@
 # Kneel Clock behaviour that matches the NFL
 
-Status: ready-for-agent
+Status: resolved
 
 Source: found while planning ../legacy-translation-removal/spec.md (decision D5). Independent of that spec: neither waits for the other.
 
@@ -36,3 +36,14 @@ A kneel is handled the same way in both modes, as it is in an NFL Game: the Cloc
 - `npm run check:fast` passes.
 
 ## Comments
+
+### 2026-12-07: done
+
+Source: NFL Rulebook Rule 4, Section 6: the 40-second play clock starts when a Play ends (NFL Video Rulebook, "Play Clock", operations.nfl.com/the-rules/nfl-video-rulebook/play-clock). A Team kneeling out the Clock lets it run down and snaps with 0 to 1 second left.
+
+- `KNEEL_SECONDS` in `src/action-generator/rush.ts` (exported by `src/action-generator.ts`) is the one value: the action takes 1 to 2 seconds, then 39 to 40 run before the next snap. Before the change the action took 1 to 2 seconds too, so only the runoff and the planning changed.
+- `src/game-simulation/runoff.ts`: after a kneel the Clock runs in both modes and loses `KNEEL_SECONDS.untilSnap`, never the hurry-up runoff. `runsBetweenPlays` is true after a kneel in both modes, so the opponent can stop the Clock with a timeout; before, `stopWhenOutbounds` reported a stopped Clock after a kneel and the opponent never called one. `stopWhenOutbounds` now differs from `nfl` only after an out-of-bounds ending.
+- `src/play-sheet/play-type.ts`: the kneel-out plan uses the fewest seconds from `KNEEL_SECONDS` (40 a kneel with the Clock running, 1 when a timeout stops it), down from 42 and 2, so a planned kneel-out always runs out the Clock.
+- Tests in `test/game-simulation.test.ts`: the same kneel gives the same runoff in both modes and no hurry-up late in a half inside the opponent's half (the same spot after a run does get the hurry-up); across 48 Games in each mode, a leader that starts kneeling in Q4 keeps the ball to End of Game. The Play Sheet timeout test now describes only the out-of-bounds case. No test of exact simulated results needed changing.
+
+Verified: `npm run check:fast` and `npm run check` passed (451 tests); `npm run sim:sweep -- --seeds 4` gave 1088 Games, 0 failures. `SIM1` was re-simulated with seed 1 under the new timing and `npm run db:validate` passed.
