@@ -163,44 +163,44 @@ This lands the outer wrapper first, with a placeholder Play Sheet, so every late
 
 **Files.**
 
-- [ ] Create `src/game-simulation/runoff.ts`, `src/game-simulation/pre-game.ts`.
-- [ ] Create `src/game-files.ts`, `test/game-files.test.ts`.
-- [ ] Edit `scripts/translated-games.ts`.
-- [ ] Create `scripts/simulate-game.ts`, `scripts/simulate-sweep.ts`, `scripts/calibration-report.ts`.
-- [ ] Edit `package.json` to add `sim:game`, `sim:sweep`, `sim:calibrate`.
-- [ ] Create `test/game-simulation.test.ts`.
+- [x] Create `src/game-simulation/runoff.ts`, `src/game-simulation/pre-game.ts`.
+- [x] Create `src/game-files.ts`, `test/game-files.test.ts`.
+- [x] Edit `scripts/translated-games.ts`.
+- [x] Create `scripts/simulate-game.ts`, `scripts/simulate-sweep.ts`, `scripts/calibration-report.ts`.
+- [x] Edit `package.json` to add `sim:game`, `sim:sweep`, `sim:calibrate`.
+- [x] Create `test/game-simulation.test.ts`.
 
 **Build.**
 
-- [ ] `simulateGame({ game, players, seed, settings })` in `src/game-simulation.ts`. It loads Teams and Players with the existing row parsers, creates the Rulebook with a seeded toss, loops to End of Game including overtime, and returns `GameRecords` plus `calculateGameStats` output.
-- [ ] A placeholder Play Sheet and Action Generator taken from `.scratch/game-simulation/prototype/proto-loop.ts`, extended with overtime and with Players drawn from the real rosters.
-- [ ] Runoff between Plays from GameSim `simPlay` steps 12 to 14 (37 to 62 seconds normal), with the warning and Period-expiry calls the prototype proved.
-- [ ] Move the Game File reader out of `scripts/translated-games.ts` into `src/game-files.ts` as `readGameFile`, and add `writeGameFile`. Both go through the `src/rows.ts` parsers and mappers. Migrate `scripts/translated-games.ts` to the new reader and delete its private copy in the same commit.
-- [ ] `sim:game -- <gameId> --seed N --out <dir>` writes the simulated Game as `<dir>/<gameId>.new-format.json`.
-- [ ] `sim:sweep -- --seeds N` runs all 272 Scheduled Games per seed in parallel workers and reports failures by seed and Scheduled Game.
-- [ ] `sim:calibrate -- --seed N` simulates one Season and computes the Team and Player Season totals in "Calibration" for it and for the 272 translated legacy Games in `local-only/legacy-translation/translated`, both in memory. It prints each metric's legacy value, simulated value, and difference, and marks each gate pass or fail.
-- [ ] Set the Player volume floor and the 80% share from two Seasons with seeds 1 and 2, and record them in this spec.
+- [x] `simulateGame({ game, players, seed, settings })` in `src/game-simulation.ts`. It loads Teams and Players with the existing row parsers, creates the Rulebook with a seeded toss, loops to End of Game including overtime, and returns `GameRecords` plus `calculateGameStats` output.
+- [x] A placeholder Play Sheet and Action Generator taken from `.scratch/game-simulation/prototype/proto-loop.ts`, extended with overtime and with Players drawn from the real rosters.
+- [x] Runoff between Plays from GameSim `simPlay` steps 12 to 14 (37 to 62 seconds normal), with the warning and Period-expiry calls the prototype proved.
+- [x] Move the Game File reader out of `scripts/translated-games.ts` into `src/game-files.ts` as `readGameFile`, and add `writeGameFile`. Both go through the `src/rows.ts` parsers and mappers. Migrate `scripts/translated-games.ts` to the new reader and delete its private copy in the same commit.
+- [x] `sim:game -- <gameId> --seed N --out <dir>` writes the simulated Game as `<dir>/<gameId>.new-format.json`.
+- [x] `sim:sweep -- --seeds N` runs all 272 Scheduled Games per seed in parallel workers and reports failures by seed and Scheduled Game.
+- [x] `sim:calibrate -- --seed N` simulates one Season and computes the Team and Player Season totals in "Calibration" for it and for the 272 translated legacy Games in `local-only/legacy-translation/translated`, both in memory. It prints each metric's legacy value, simulated value, and difference, and marks each gate pass or fail.
+- [ ] Set the Player volume floor and the 80% share from two Seasons with seeds 1 and 2, and record them in this spec. Deferred to P5 and P6: the placeholder produces no passing, receiving, or field goal metrics to measure.
 
 **You see.**
 
-- [ ] `npm run sim:game -- gm0001 --seed 1` prints the final score and both Teams' box score lines.
-- [ ] `npm run sim:sweep -- --seeds 10` prints `2720 Games, 0 failures`.
+- [x] `npm run sim:game -- gm0001 --seed 1` prints the final score and both Teams' box score lines.
+- [x] `npm run sim:sweep -- --seeds 10` prints `2720 Games, 0 failures`.
 
 **Verify, unit.** Tests alone are not sufficient verification.
 
-- [ ] `test/game-files.test.ts` asserts that a simulated Game written with `writeGameFile` and read with `readGameFile` returns records equal to the originals, and that a translated legacy Game file reads unchanged.
-- [ ] `test/game-simulation.test.ts` asserts that a seeded Game completes, passes `checkGameRecords`, reaches overtime for a tied seed, and that the same seed yields identical records. Run `npm run check:fast`.
+- [x] `test/game-files.test.ts` asserts that a simulated Game written with `writeGameFile` and read with `readGameFile` returns records equal to the originals, and that a translated legacy Game file reads unchanged.
+- [x] `test/game-simulation.test.ts` asserts that a seeded Game completes, passes `checkGameRecords`, reaches overtime for a tied seed, and that the same seed yields identical records. Run `npm run check:fast`.
 
 **Verify, live.** Tests alone are not sufficient verification.
 
-- [ ] Sweep. `npm run sim:sweep -- --seeds 10` reports 0 failures.
-- [ ] Calibration baseline. Save `sim:calibrate -- --seed 1` output to `.scratch/game-simulation/calibration/p2.md`. The placeholder is expected to miss every target. This is the baseline later phases close.
+- [x] Sweep. `npm run sim:sweep -- --seeds 10` reports 0 failures.
+- [x] Calibration baseline. Save `sim:calibrate -- --seed 1` output to `.scratch/game-simulation/calibration/p2.md`. The placeholder is expected to miss every target. This is the baseline later phases close.
 
 **Verify, perf.** Tests alone are not sufficient verification.
 
-- [ ] Metric. Median milliseconds per Game in the sweep, excluding process start.
-- [ ] Baseline. The prototype measured 0.25 s wall for 20 Games including Node start. Record P2's median first.
-- [ ] Rule. Budget 50 ms median per Game. A phase that more than doubles the previous phase's median must explain it in its ticket.
+- [x] Metric. Median milliseconds per Game in the sweep, excluding process start.
+- [x] Baseline. P2 measured a 6.0 to 10.2 ms median per Game across two sweeps. The prototype measured 0.25 s wall for 20 Games including Node start. Record P2's median first.
+- [x] Rule. Budget 50 ms median per Game. A phase that more than doubles the previous phase's median must explain it in its ticket.
 
 ## Staff the field (P3)
 
@@ -290,6 +290,7 @@ This lands the outer wrapper first, with a placeholder Play Sheet, so every late
 
 - [ ] Sweep with 10 seeds reports 0 failures.
 - [ ] Calibration. Season pass attempts, completions, pass yards, sacks, and interceptions are within 30% of legacy. The QB, WR, and TE rows and RB `receiving_yards` pass the Player gate. Save to `calibration/p5.md`.
+- [ ] Re-measure the Player volume floor and the 80% share with `npm run sim:calibrate -- --seed 1 --baseline-seed 2`, and record them in "Calibration".
 
 **Verify, perf.** Tests alone are not sufficient verification.
 
@@ -320,6 +321,7 @@ This lands the outer wrapper first, with a placeholder Play Sheet, so every late
 
 - [ ] Sweep with 10 seeds reports 0 failures.
 - [ ] Calibration. Season kickoff touchbacks, punt yards, and field goals made and attempted by distance band are within 30% of legacy. The K rows pass the Player gate. Save to `calibration/p6.md`.
+- [ ] Re-measure the K floors with `npm run sim:calibrate -- --seed 1 --baseline-seed 2`, and record them in "Calibration".
 
 **Verify, perf.** Tests alone are not sufficient verification.
 

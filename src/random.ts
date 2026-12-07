@@ -76,3 +76,14 @@ export function createRandom(seed: number): Random {
     },
   };
 }
+
+/** A Game's seed from the League's seed and the Scheduled Game, so each Game draws its own sequence. */
+export function gameSeed(seed: number, scheduledGameId: string): number {
+  // FNV-1a over the seed and the ID
+  let hash = 0x811c9dc5;
+  for (const character of `${seed}:${scheduledGameId}`) {
+    hash ^= character.charCodeAt(0);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return hash | 0;
+}

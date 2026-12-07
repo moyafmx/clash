@@ -61,10 +61,9 @@ class Recorder extends GameRecorder {
     seconds: number | 'rest',
     setup?: Play['playType'],
   ): RulebookResult {
-    const offered = this.results.at(-1)?.nextPlaySetups;
-    if (setup) assert.ok(offered?.has(setup), `expected a ${setup} setup`);
-    const initialState = offered?.get(startingPlayType) ?? this.next;
-    return super.play(startingPlayType, events, seconds === 'rest' ? initialState.clockSecondsRemaining : seconds);
+    if (setup) assert.ok(this.latest?.nextPlaySetups?.has(setup), `expected a ${setup} setup`);
+    const remaining = this.startingState(startingPlayType).clockSecondsRemaining;
+    return super.play(startingPlayType, events, seconds === 'rest' ? remaining : seconds);
   }
 }
 

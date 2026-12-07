@@ -25,7 +25,10 @@
     "stats:generate:representation": "node scripts/generate-stat-representation.ts",
     "check:stats-representation": "node scripts/generate-stat-representation.ts --check",
     "stats:generate:calculations": "node scripts/generate-stat-calculations.ts",
-    "check:stats-calculations": "node scripts/generate-stat-calculations.ts --check"
+    "check:stats-calculations": "node scripts/generate-stat-calculations.ts --check",
+    "sim:game": "node scripts/simulate-game.ts",
+    "sim:sweep": "node scripts/simulate-sweep.ts",
+    "sim:calibrate": "node scripts/calibration-report.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",

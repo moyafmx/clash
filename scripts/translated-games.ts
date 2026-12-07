@@ -2,45 +2,25 @@
 // that already holds their Season, League, Scheduled Games and Players, then calculate their
 // Player and Team Game Stats with the standalone SQL. Every row goes through the Clash row parsers.
 // The caller validates the result with checkStoredDatabase.
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DuckDBConnection } from '@duckdb/node-api';
-import {
-  eventToRow,
-  gameStateToRow,
-  gameToRow,
-  parseEventRow,
-  parseGameRow,
-  parseGameStateRow,
-  parsePlayRow,
-  playToRow,
-} from '../src/rows.ts';
+import { listGameFiles, readGameFile } from '../src/game-files.ts';
+import { eventToRow, gameStateToRow, gameToRow, playToRow } from '../src/rows.ts';
 
 export const TRANSLATED_GAMES = 'local-only/legacy-translation/translated';
-
-function gameFiles(directory: string): string[] {
-  return readdirSync(directory, { withFileTypes: true, recursive: true })
-    .filter(entry => entry.isFile() && entry.name.endsWith('.new-format.json'))
-    .map(entry => join(entry.parentPath, entry.name))
-    .sort();
-}
-
-function list(file: string, value: unknown): unknown[] {
-  if (!Array.isArray(value)) throw new TypeError(`${file}: expected an array`);
-  return value;
-}
 
 /** Load every translated Game under `directory`; returns the number of Games loaded. */
 export async function loadTranslatedGames(connection: DuckDBConnection, directory: string): Promise<number> {
   const tables: Record<string, unknown[]> = { dim_games: [], fact_plays: [], fact_events: [], fact_game_states: [] };
-  const files = gameFiles(directory);
+  const files = listGameFiles(directory);
   for (const file of files) {
-    const data = JSON.parse(readFileSync(file, 'utf8'));
-    tables.dim_games.push(gameToRow(parseGameRow(data.game)));
-    tables.fact_plays.push(...list(file, data.plays).map(row => playToRow(parsePlayRow(row))));
-    tables.fact_events.push(...list(file, data.events).map(row => eventToRow(parseEventRow(row))));
-    tables.fact_game_states.push(...list(file, data.gameStates).map(row => gameStateToRow(parseGameStateRow(row))));
+    const records = readGameFile(file);
+    tables.dim_games.push(gameToRow(records.game));
+    tables.fact_plays.push(...records.plays.map(playToRow));
+    tables.fact_events.push(...records.events.map(eventToRow));
+    tables.fact_game_states.push(...records.gameStates.map(gameStateToRow));
   }
   if (!files.length) return 0;
   const staging = mkdtempSync(join(tmpdir(), 'clash-games-'));

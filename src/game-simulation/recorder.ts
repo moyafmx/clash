@@ -2,6 +2,7 @@ import type { Event, Game, GameState, Play, Player, TeamId } from '../football-e
 import { parseGameState } from '../football-entities.ts';
 import type { GameRecords } from '../game-records.ts';
 import type {
+  ActionEvent,
   DriveContext,
   GameStateValues,
   OvertimeHistory,
@@ -28,8 +29,8 @@ export class GameRecorder {
   readonly plays: Play[] = [];
   readonly events: Event[] = [];
   readonly states: GameState[] = [];
-  /** Results of Plays and Timeouts, whose next-Play setups carry forward to the following Play. */
-  readonly results: RulebookResult[] = [];
+  /** The latest Rulebook result: what the next action may be and where each choice starts. */
+  latest: RulebookResult | undefined;
   /** The Game State the next action starts from, before any next-Play setup. */
   next: GameStateValues;
   private readonly game: Game;
@@ -44,13 +45,22 @@ export class GameRecorder {
     this.next = rulebook.openingSetup.initialState;
   }
 
-  /** Adjudicates one completed action. A Play Type with a next-Play setup, such as a Conversion, starts from it. */
+  get allowedPlayTypes(): ReadonlySet<Play['playType']> {
+    return this.latest?.allowedPlayTypes ?? this.rulebook.openingSetup.allowedPlayTypes;
+  }
+
+  /** Where an action of this Play Type starts: its next-Play setup, such as a Conversion's spot, or else `next`. */
+  startingState(startingPlayType: Play['playType']): GameStateValues {
+    return this.latest?.nextPlaySetups?.get(startingPlayType) ?? this.next;
+  }
+
+  /** Adjudicates one completed action. */
   play(
     startingPlayType: RulebookInput['startingPlayType'],
-    events: readonly Event[],
+    events: readonly ActionEvent[],
     elapsedClockSeconds: number,
   ): RulebookResult {
-    const initialState = this.results.at(-1)?.nextPlaySetups?.get(startingPlayType) ?? this.next;
+    const initialState = this.startingState(startingPlayType);
     this.next = initialState;
     const result = this.rulebook.adjudicatePlay({
       initialState,
@@ -67,24 +77,21 @@ export class GameRecorder {
       this.state((play.playType === 'clock' ? result.clockInitialState : enforcement) ?? initialState, play.playId);
     });
     this.record(result);
-    this.results.push(result);
     return result;
   }
 
   /** The running Clock reaches 2:00 between Plays. */
   warn(): RulebookResult {
-    return this.clock({ kind: 'warning' });
+    return this.clock({ kind: 'warning', nextPlaySetups: this.latest?.nextPlaySetups });
   }
 
   timeout(callingTeamId: TeamId): RulebookResult {
-    const result = this.clock({
+    return this.clock({
       kind: 'timeout',
       callingTeamId,
       elapsedClockSeconds: 0,
-      nextPlaySetups: this.results.at(-1)?.nextPlaySetups,
+      nextPlaySetups: this.latest?.nextPlaySetups,
     });
-    this.results.push(result);
-    return result;
   }
 
   /** The running Clock expires between Plays. */
@@ -113,7 +120,8 @@ export class GameRecorder {
 
   private clock(
     input:
-      | { kind: 'warning' | 'periodEnd' }
+      | { kind: 'periodEnd' }
+      | { kind: 'warning'; nextPlaySetups: RulebookResult['nextPlaySetups'] }
       | {
           kind: 'timeout';
           callingTeamId: TeamId;
@@ -138,6 +146,7 @@ export class GameRecorder {
     this.plays.push(...result.plays);
     this.events.push(...result.events);
     this.next = result.resultingState;
+    this.latest = result;
   }
 
   private state(values: GameStateValues, playId: number) {
