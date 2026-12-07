@@ -46,6 +46,12 @@ const teamMetrics: Record<string, (season: Season) => number> = {
   onsideKicks: season => sumTeams(season, team => team.onsideKicks),
   fgAttempts: season => sumTeams(season, fgAttempts),
   fgMade: season => sumTeams(season, fgMade),
+  ...Object.fromEntries(
+    fgBands.flatMap(band => [
+      [`fgAttempts${band}`, (season: Season) => sumTeams(season, team => team[`fgAttempts${band}`])],
+      [`fgMade${band}`, (season: Season) => sumTeams(season, team => team[`fgMade${band}`])],
+    ]),
+  ),
   xpAttempts: season => sumTeams(season, team => team.xpAttempts),
   twoPointAttempts: season => sumTeams(season, team => team.twoPointAttempts),
   penalties: season => sumTeams(season, team => team.penalties),
@@ -63,7 +69,8 @@ function sumTeams(season: Season, metric: (team: TeamStats) => number): number {
   return season.games.reduce((sum, game) => sum + game.stats.teams.reduce((s, team) => s + metric(team), 0), 0);
 }
 
-type Group = 'QB' | 'RB' | 'WR' | 'TE' | 'K';
+// Kickers are not judged one by one (operator decision, 2026-12-06): kicking is judged by Season totals with the Teams.
+type Group = 'QB' | 'RB' | 'WR' | 'TE';
 const scores = 5;
 // Floors are the lowest Season totals at which two simulated Seasons with different seeds agree within the gate for at
 // least the Player share (measured in P5 over seeds 1 to 3). A null floor reports a metric without gating it: seed
@@ -96,22 +103,9 @@ const playerMetrics: Record<Group, Record<string, { value: (s: PlayerStats) => n
     targets: { value: s => s.targets, floor: 30 },
     receivingTouchdowns: { value: s => s.receivingTouchdowns, floor: null },
   },
-  K: {
-    fgAttempts: { value: fgAttempts, floor: 10 },
-    fgMade: { value: fgMade, floor: 10 },
-    ...Object.fromEntries(
-      fgBands.flatMap(band => [
-        [`fgAttempts${band}`, { value: (s: PlayerStats) => s[`fgAttempts${band}`], floor: scores }],
-        [`fgMade${band}`, { value: (s: PlayerStats) => s[`fgMade${band}`], floor: scores }],
-      ]),
-    ),
-    xpAttempts: { value: s => s.xpAttempts, floor: 10 },
-    xpMade: { value: s => s.xpMade, floor: 10 },
-  },
 };
 
 function group(player: Player): Group | undefined {
-  if (player.detailedPosition === 'K') return 'K';
   return player.position === 'QB' || player.position === 'RB' || player.position === 'WR' || player.position === 'TE'
     ? player.position
     : undefined;

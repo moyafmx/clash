@@ -1,47 +1,34 @@
-// A stand-in Play Sheet and Action Generator that keep whole Games running until the ported versions replace them.
-// It kicks touchbacks, makes every extra point, and otherwise runs or passes with the ported actions.
-import { actionContext, generatePass, generateRush } from '../action-generator.ts';
-import type { Play, Player } from '../football-entities.ts';
-import { at, type FieldPersonnel, longSnapper, type PlayersOnField } from '../personnel.ts';
+// A stand-in Play Sheet that keeps whole Games running until P7 ports GameSim's decisions. Every action it selects
+// comes from the Action Generator. It never kicks onside or calls a timeout.
+import {
+  actionContext,
+  type GeneratedAction,
+  generateExtraPoint,
+  generateFieldGoal,
+  generateKickoff,
+  generatePass,
+  generatePunt,
+  generateRush,
+  generateTwoPointConversion,
+} from '../action-generator.ts';
+import type { Play } from '../football-entities.ts';
+import type { FieldPersonnel, FormationKind, PlayersOnField } from '../personnel.ts';
 import type { Random } from '../random.ts';
-import type { ActionEvent, GameStateValues, RulebookInput } from '../rulebook/types.ts';
+import type { GameStateValues, RulebookInput } from '../rulebook/types.ts';
 
 /** Pass attempts and sacks over scrimmage Plays in the legacy Season: 18,742 of 33,377. */
 const PASS_SHARE = 0.56;
+/** Two Point Conversions over conversions in the legacy Season: 138 of 1,370. */
+const TWO_POINT_SHARE = 0.1;
+/** Attempt field goals up to this many yards to the goal line, a kick of about 55 yards. */
+const FIELD_GOAL_RANGE = 38;
 
-export interface PlannedAction {
+export interface PlannedAction extends GeneratedAction {
   startingPlayType: RulebookInput['startingPlayType'];
-  events: ActionEvent[];
-  elapsedClockSeconds: number;
   onField: PlayersOnField;
 }
 
-type Step = Pick<ActionEvent, 'eventName' | 'possessionTeamId'> & {
-  main?: Player;
-  related?: Player;
-  eventYards?: number | null;
-  eventDetails?: ActionEvent['eventDetails'];
-};
-
-function actionEvents(steps: readonly Step[]): ActionEvent[] {
-  return steps.map(
-    (step, index) =>
-      ({
-        eventId: index + 1,
-        eventOrder: index + 1,
-        eventName: step.eventName,
-        isPlayStart: index === 0,
-        isPlayEnd: index === steps.length - 1,
-        isRecorded: true,
-        eventDetails: step.eventDetails ?? null,
-        eventYards: step.eventYards ?? null,
-        possessionTeamId: step.possessionTeamId,
-        mainPlayerId: step.main?.playerId ?? null,
-        relatedPlayerId: step.related?.playerId ?? null,
-        relatedPlayerTeamId: step.related?.teamId ?? null,
-      }) as ActionEvent,
-  );
-}
+type Generator = (context: ReturnType<typeof actionContext>, state: GameStateValues) => GeneratedAction;
 
 export function placeholderAction(input: {
   allowedPlayTypes: ReadonlySet<Play['playType']>;
@@ -50,53 +37,37 @@ export function placeholderAction(input: {
   random: Random;
 }): PlannedAction {
   const { allowedPlayTypes, startingState, personnel, random } = input;
-  const opponent = (state: GameStateValues) =>
-    state.possessionTeamId === state.homeTeamId ? state.awayTeamId : state.homeTeamId;
+  const run = (
+    startingPlayType: PlannedAction['startingPlayType'],
+    formation: FormationKind,
+    generate: Generator,
+    options: { kicking?: boolean } = {},
+  ): PlannedAction => {
+    const state = startingState(startingPlayType);
+    const other = state.possessionTeamId === state.homeTeamId ? state.awayTeamId : state.homeTeamId;
+    // On a free kick the receiving Team has possession; the kicking Team lines up as the offense.
+    const [offense, defense] = options.kicking ? [other, state.possessionTeamId] : [state.possessionTeamId, other];
+    const onField = personnel.fill(formation, offense, defense, random);
+    const context = actionContext({ state, onField, random, energy: id => personnel.energy(id), offense });
+    return { startingPlayType, onField, ...generate(context, state) };
+  };
 
-  if (allowedPlayTypes.has('kickoff')) {
-    const state = startingState('kickoff');
-    const team = state.possessionTeamId;
-    const onField = personnel.fill('kickoff', opponent(state), team, random);
-    const kicker = at(onField.offense, 'K').player;
-    return {
-      startingPlayType: 'kickoff',
-      elapsedClockSeconds: 0,
-      onField,
-      events: actionEvents([
-        { eventName: 'kickoff', possessionTeamId: team, related: kicker, eventYards: state.yardsToGoal - 100 },
-        { eventName: 'kickFirstTouch', possessionTeamId: team, eventDetails: 'landingZone' },
-        { eventName: 'touchback', possessionTeamId: team, related: kicker },
-      ]),
-    };
-  }
-  if (allowedPlayTypes.has('extraPoint')) {
-    const state = startingState('extraPoint');
-    const team = state.possessionTeamId;
-    const onField = personnel.fill('fieldGoal', team, opponent(state), random);
-    const kicker = at(onField.offense, 'K').player;
-    return {
-      startingPlayType: 'extraPoint',
-      elapsedClockSeconds: 0,
-      onField,
-      events: actionEvents([
-        {
-          eventName: 'snap',
-          possessionTeamId: team,
-          main: at(onField.offense, 'P').player,
-          related: longSnapper(onField.offense).player,
-        },
-        { eventName: 'extraPointKick', possessionTeamId: team, main: kicker },
-        { eventName: 'extraPointGood', possessionTeamId: team, main: kicker },
-      ]),
-    };
-  }
+  if (allowedPlayTypes.has('kickoff')) return run('kickoff', 'kickoff', generateKickoff, { kicking: true });
+  if (allowedPlayTypes.has('extraPoint'))
+    return allowedPlayTypes.has('twoPointConversion') && random.next() < TWO_POINT_SHARE
+      ? run('twoPointConversion', 'normal', generateTwoPointConversion)
+      : run('extraPoint', 'fieldGoal', generateExtraPoint);
+  if (allowedPlayTypes.has('twoPointConversion'))
+    return run('twoPointConversion', 'normal', generateTwoPointConversion);
   if (!allowedPlayTypes.has('rush'))
     throw new RangeError(`The placeholder cannot choose from ${[...allowedPlayTypes]}`);
   const state = startingState('rush');
-  const onField = personnel.fill('normal', state.possessionTeamId, opponent(state), random);
-  const context = actionContext({ state, onField, random, energy: id => personnel.energy(id) });
-  // The legacy Season's dropback share, until the Play Sheet decides between run and pass.
-  if (allowedPlayTypes.has('pass') && random.next() < PASS_SHARE)
-    return { startingPlayType: 'pass', onField, ...generatePass(context, state) };
-  return { startingPlayType: 'rush', onField, ...generateRush(context, state) };
+  if (state.down === 4 && !(state.yardsToDown !== null && state.yardsToDown <= 1 && state.yardsToGoal <= 50)) {
+    if (state.yardsToGoal <= FIELD_GOAL_RANGE && allowedPlayTypes.has('fieldGoal'))
+      return run('fieldGoal', 'fieldGoal', generateFieldGoal);
+    if (allowedPlayTypes.has('punt')) return run('punt', 'punt', generatePunt);
+  }
+  return allowedPlayTypes.has('pass') && random.next() < PASS_SHARE
+    ? run('pass', 'normal', generatePass)
+    : run('rush', 'normal', generateRush);
 }

@@ -17,6 +17,8 @@ export interface ActionContext {
   defense: Side;
   /** The offense's ratings from its Players on Field, and the defense's from its own. */
   ratings: TeamRatings;
+  /** A Two Point Conversion, which excludes fumbles. */
+  conversion?: boolean;
 }
 
 export interface GeneratedAction {
