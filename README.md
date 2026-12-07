@@ -24,9 +24,9 @@ The methodology separates record design from the behavior that generates records
 
 The first milestone, initial data structure design, is complete. It establishes Team, Season, League, Player, Scheduled Game, Game, Play, Event, and Game State models across TypeScript, SQL, and JSON, with validation and persistence tests. Seed data and database tooling support the model. The glossary and model documents retain Draft status as the domain evolves.
 
-Simulation execution remains deferred, including Play Type generation, probability-based selection, Play Sheet selection, and Rulebook behavior. Each Play Type has recorded Event sequence rules and validated examples. These examples validate data representations without running a simulation.
+Game simulation is implemented. `npm run sim:game` simulates one seeded Game and `npm run sim:season` a whole Season for one League: the Play Sheet chooses each Play Call, the Action Generator produces its Events, and the Rulebook adjudicates them. Every simulated Game passes the same validation as stored Games. `npm run sim:calibrate` compares a simulated Season with the 272 legacy Games, and `npm run sim:sweep` runs many seeds to look for failures.
 
-No production code stores Games yet. `npm run db:rebuild` loads the seed data, plus the translated legacy Games in `local-only/legacy-translation/translated` when that local folder exists. Tests write Game records through `test/support/stored-game.ts`, which runs the TypeScript and SQL checks on every write.
+`npm run sim:season` writes one Game File per Game under `local-only/simulated/` and stores the League's Games and stats in the local database. `npm run db:rebuild` loads the seed data, plus the translated legacy Games in `local-only/legacy-translation/translated` when that local folder exists, and drops other Leagues. Tests write Game records through `test/support/stored-game.ts`, which runs the TypeScript and SQL checks on every write.
 
 ## Browse gameplay examples
 
