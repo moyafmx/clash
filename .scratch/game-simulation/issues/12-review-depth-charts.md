@@ -1,6 +1,6 @@
 # Review derived Depth Charts against the legacy league
 
-Status: ready-for-human
+Status: wontfix
 Blocked by: none
 
 Not a blocker. The operator asked on 2026-12-06 for this review as a follow-up.
@@ -32,3 +32,5 @@ The P5 Player gates against legacy show the effect. Team target shares by receiv
 The measurement can be rerun by comparing each Team's top spots per Depth Position with `depth` in GameSim's league JSON, read as data only.
 
 ## Comments
+
+2026-12-06: Reviewed by the operator, as requested at P3. Clash keeps deriving Depth Charts from ratings: no cross-position starters and no stored Depth Charts. Part of the Player gate gap is expected, because Clash has no in-game injuries while the legacy Games do. For example, Joe Flacco's 30 legacy pass attempts come from Weeks 13 and 18, where Joe Burrow left early (18 and 7 attempts).
