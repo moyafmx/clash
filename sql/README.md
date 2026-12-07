@@ -97,7 +97,7 @@ The stored field catalog lists Player and shared fields, Team-only fields, and d
 
 `checkStoredDatabaseStructure` validates source Game records and statistics structure, identities, completion, and full roster/Team coverage. It needs no calculator and accepts Games without materialized summaries. Successful structural validation does not establish formula correctness.
 
-`checkStoredDatabase` composes structural validation with formula comparison and requires a calculator argument. The validation and rebuild commands explicitly select `calculateGameStats`. A different implementation can supply the same completed-Game result contract, including asynchronously calculated SQL results, without changing the data model or storage code. The existing TypeScript entry point remains synchronous.
+`checkStoredDatabase` composes structural validation with formula comparison and requires a calculator argument. `loadGameFiles` and `replaceLeagueGames` take the calculator and run this check inside their transaction, so a League that fails it is not stored. The validation, rebuild, and simulation commands explicitly select `calculateGameStats`. A different implementation can supply the same completed-Game result contract, including asynchronously calculated SQL results, without changing the data model or storage code. The existing TypeScript entry point remains synchronous.
 
 The calculator-unavailable isolation test loads representation, checks its generation, typechecks consumers, and runs real DuckDB calculations and storage audits without the TypeScript metric implementation. It also changes a calculation formula in an isolated copy and verifies that stale calculation outputs are rejected while representation artifacts remain unchanged.
 

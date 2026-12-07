@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { type LegacyRow, translateGame } from '../scripts/legacy-translation/translate-game.ts';
-import { checkStoredDatabase } from '../src/db-validation.ts';
 import { checkGameRecords } from '../src/game-records.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
 import { loadGameFiles } from '../src/league-games.ts';
@@ -50,7 +49,7 @@ dbTest('translated Game files load with their Game Stats and pass the database c
         casePlayers.map(p => ({ ...playerToRow(p) })),
       );
 
-      assert.equal(await loadGameFiles(db, directory), 1);
+      assert.equal(await loadGameFiles(db, directory, calculateGameStats), 1);
       const count = async (table: string) =>
         Number((await db.runAndReadAll(`SELECT count(*) FROM ${table}`)).getRows()[0][0]);
       assert.equal(await count('dim_games'), 1);
@@ -59,7 +58,6 @@ dbTest('translated Game files load with their Game Stats and pass the database c
       assert.equal(await count('fact_game_states'), fixture.states.length);
       assert.equal(await count('fact_team_game_stats'), 2);
       assert.ok((await count('fact_player_game_stats')) > 0);
-      await checkStoredDatabase(db, calculateGameStats);
     });
   } finally {
     rmSync(directory, { recursive: true, force: true });

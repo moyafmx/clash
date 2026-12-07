@@ -6,7 +6,6 @@ import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { DuckDBInstance } from '@duckdb/node-api';
-import { checkStoredDatabase } from '../src/db-validation.ts';
 import { isLeagueId } from '../src/football-entities.ts';
 import { toGameFile, writeGameFile } from '../src/game-files.ts';
 import { loadSeasonData, simulateSeason } from '../src/game-simulation.ts';
@@ -35,8 +34,11 @@ try {
   });
   rmSync(directory, { recursive: true, force: true });
   for (const { records } of games) writeGameFile(directory, toGameFile(records), { source: `simulated, seed ${seed}` });
-  const loaded = await replaceLeagueGames(connection, { leagueId, seasonId: data.seasonId, directory });
-  await checkStoredDatabase(connection, calculateGameStats);
+  const loaded = await replaceLeagueGames(
+    connection,
+    { leagueId, seasonId: data.seasonId, directory },
+    calculateGameStats,
+  );
   console.log(
     `${leagueId}: ${games.length} Games simulated with seed ${seed}, ${loaded} stored from ${directory} ` +
       `(${games[0]?.records.game.gameId} to ${games.at(-1)?.records.game.gameId}) in ` +

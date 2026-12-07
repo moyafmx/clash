@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import type { LeagueId } from '../src/football-entities.ts';
 import { toGameFile, writeGameFile } from '../src/game-files.ts';
 import { loadSeasonData, prepareGame, simulateSeason } from '../src/game-simulation.ts';
+import { calculateGameStats } from '../src/game-stats.ts';
 import { loadGameFiles, replaceLeagueGames } from '../src/league-games.ts';
 import {
   parseEventRow,
@@ -49,7 +50,7 @@ dbTest('a simulated Game agrees as TypeScript records and as DuckDB rows', async
         'dim_players',
         players.map(player => ({ ...playerToRow(player) })),
       );
-      assert.equal(await loadGameFiles(db, directory), 1);
+      assert.equal(await loadGameFiles(db, directory, calculateGameStats), 1);
       const rows = async (sql: string) => (await db.runAndReadAll(sql)).getRowObjectsJson();
       assert.deepEqual((await rows('SELECT * FROM dim_games')).map(parseGameRow), [records.game]);
       assert.deepEqual((await rows('SELECT * FROM fact_plays ORDER BY play_id')).map(parsePlayRow), records.plays);
@@ -115,11 +116,20 @@ dbTest('replacing a League with a malformed or foreign Game File keeps its store
         players.map(player => ({ ...playerToRow(player) })),
       );
       const stored = async () => (await db.runAndReadAll('SELECT count(*)::INT FROM dim_games')).getRows()[0]?.[0];
-      assert.equal(await replaceLeagueGames(db, { leagueId: league, seasonId: data.seasonId, directory: good }), 1);
-      await assert.rejects(replaceLeagueGames(db, { leagueId: league, seasonId: data.seasonId, directory: malformed }));
+      assert.equal(
+        await replaceLeagueGames(
+          db,
+          { leagueId: league, seasonId: data.seasonId, directory: good },
+          calculateGameStats,
+        ),
+        1,
+      );
+      await assert.rejects(
+        replaceLeagueGames(db, { leagueId: league, seasonId: data.seasonId, directory: malformed }, calculateGameStats),
+      );
       assert.equal(await stored(), 1, 'a malformed Game File leaves the League stored');
       await assert.rejects(
-        replaceLeagueGames(db, { leagueId: league, seasonId: data.seasonId, directory: foreign }),
+        replaceLeagueGames(db, { leagueId: league, seasonId: data.seasonId, directory: foreign }, calculateGameStats),
         /League SIM2, not SIM1/,
       );
       assert.equal(await stored(), 1, "another League's Game File leaves the League stored");

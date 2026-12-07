@@ -2,8 +2,10 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type DuckDBConnection, listValue } from '@duckdb/node-api';
+import { checkStoredDatabase } from './db-validation.ts';
 import type { LeagueId } from './football-entities.ts';
 import { listGameFiles, readGameFile } from './game-files.ts';
+import type { GameStatsCalculator } from './game-records.ts';
 import {
   type EventRow,
   eventToRow,
@@ -113,33 +115,50 @@ export async function insertGameTables(connection: DuckDBConnection, tables: Gam
   }
 }
 
-/** Inserts parsed Game File rows, then calculates Player and Team Game Stats for their Leagues only. */
+/**
+ * Inserts parsed Game File rows, calculates Player and Team Game Stats for their Leagues only, and checks the whole
+ * stored database with `calculate`, all in one transaction. A failed check rolls the rows back.
+ */
 async function insertGameFiles(
   connection: DuckDBConnection,
   { tables, leagues, games }: GameFileRows,
+  calculate: GameStatsCalculator,
 ): Promise<number> {
   if (!games) return 0;
-  await insertGameTables(connection, tables);
-  for (const [table, sql] of [
-    ['fact_player_game_stats', 'calculate-player-game-stats.sql'],
-    ['fact_team_game_stats', 'calculate-team-game-stats.sql'],
-  ]) {
-    const query = readFileSync(join('sql/stats', sql), 'utf8').trim().replace(/;$/, '');
-    await connection.run(
-      `INSERT INTO ${table} BY NAME SELECT * FROM (${query}) WHERE league_id IN (SELECT unnest(?::VARCHAR[]))`,
-      [listValue([...leagues])],
-    );
+  await connection.run('BEGIN TRANSACTION');
+  try {
+    await insertGameTables(connection, tables);
+    for (const [table, sql] of [
+      ['fact_player_game_stats', 'calculate-player-game-stats.sql'],
+      ['fact_team_game_stats', 'calculate-team-game-stats.sql'],
+    ]) {
+      const query = readFileSync(join('sql/stats', sql), 'utf8').trim().replace(/;$/, '');
+      await connection.run(
+        `INSERT INTO ${table} BY NAME SELECT * FROM (${query}) WHERE league_id IN (SELECT unnest(?::VARCHAR[]))`,
+        [listValue([...leagues])],
+      );
+    }
+    await checkStoredDatabase(connection, calculate);
+    await connection.run('COMMIT');
+    return games;
+  } catch (error) {
+    await connection.run('ROLLBACK');
+    throw error;
   }
-  return games;
 }
 
 /**
  * Loads every Game File under `directory` into a database that already holds their Season, Leagues, Scheduled Games,
  * and Players, then calculates their Player and Team Game Stats with the standalone SQL. Stats are added only for the
- * Leagues loaded, so Games already stored keep theirs. Returns the number of Games loaded.
+ * Leagues loaded, so Games already stored keep theirs. The stored database is then checked against `calculate`, and
+ * nothing is stored if the check fails. Returns the number of Games loaded.
  */
-export async function loadGameFiles(connection: DuckDBConnection, directory: string): Promise<number> {
-  return insertGameFiles(connection, readGameFiles(directory));
+export async function loadGameFiles(
+  connection: DuckDBConnection,
+  directory: string,
+  calculate: GameStatsCalculator,
+): Promise<number> {
+  return insertGameFiles(connection, readGameFiles(directory), calculate);
 }
 
 const LEAGUE_TABLES = [
@@ -153,11 +172,13 @@ const LEAGUE_TABLES = [
 
 /**
  * Replaces one League's stored Games with the Game Files under `directory`. Every file is parsed first, so a malformed
- * file leaves the stored League untouched. Returns the number of Games loaded.
+ * file leaves the stored League untouched. The stored database is then checked against `calculate`; a failed check
+ * rolls back the new rows, but the League's old rows are already deleted. Returns the number of Games loaded.
  */
 export async function replaceLeagueGames(
   connection: DuckDBConnection,
   league: { leagueId: LeagueId; seasonId: string; directory: string },
+  calculate: GameStatsCalculator,
 ): Promise<number> {
   const rows = readGameFiles(league.directory);
   const other = [...rows.leagues].find(leagueId => leagueId !== league.leagueId);
@@ -170,13 +191,5 @@ export async function replaceLeagueGames(
     'INSERT INTO dim_leagues SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM dim_leagues WHERE league_id = ?)',
     [league.leagueId, league.seasonId, league.leagueId],
   );
-  await connection.run('BEGIN TRANSACTION');
-  try {
-    const loaded = await insertGameFiles(connection, rows);
-    await connection.run('COMMIT');
-    return loaded;
-  } catch (error) {
-    await connection.run('ROLLBACK');
-    throw error;
-  }
+  return insertGameFiles(connection, rows, calculate);
 }

@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import type { DuckDBConnection } from '@duckdb/node-api';
-import { checkOneGamePerTeamPerWeek, sameGame } from './football-entities.ts';
+import type { GameIdentity } from './football-entities/shared.ts';
+import { checkOneGamePerTeamPerWeek } from './football-entities.ts';
 import {
   checkGameRecords,
   type GameRecords,
@@ -56,21 +57,34 @@ export async function checkStoredDatabaseStructure(connection: DuckDBConnection)
   const states = await rows('fact_game_states', parseGameStateRow);
   const playerStats = await rows('fact_player_game_stats', parsePlayerGameStatsRow);
   const teamStats = await rows('fact_team_game_stats', parseTeamGameStatsRow);
+  const byGame = <T extends GameIdentity>(rows: readonly T[]) => {
+    const groups = new Map<string, T[]>();
+    for (const row of rows) {
+      const key = `${row.leagueId}/${row.seasonId}/${row.gameId}`;
+      const group = groups.get(key);
+      if (group) group.push(row);
+      else groups.set(key, [row]);
+    }
+    return (game: GameIdentity): T[] => groups.get(`${game.leagueId}/${game.seasonId}/${game.gameId}`) ?? [];
+  };
+  const playsOf = byGame(plays);
+  const statesOf = byGame(states);
+  const eventsOf = byGame(events);
+  const playerStatsOf = byGame(playerStats);
+  const teamStatsOf = byGame(teamStats);
   const summaries: StoredGameStats[] = [];
   for (const game of games) {
     const records = gameRecords({
       game,
-      plays: plays.filter(play => sameGame(play, game)),
-      states: states.filter(state => sameGame(state, game)),
-      events: events.filter(event => sameGame(event, game)),
+      plays: playsOf(game),
+      states: statesOf(game),
+      events: eventsOf(game),
       players: players.filter(player => player.seasonId === game.seasonId),
       periodSeconds: null,
     });
     checkGameRecords(records);
-    const storedPlayers = playerStats
-      .filter(s => sameGame(s, game))
-      .sort((a, b) => a.playerId.localeCompare(b.playerId));
-    const storedTeams = teamStats.filter(s => sameGame(s, game)).sort((a, b) => a.teamId.localeCompare(b.teamId));
+    const storedPlayers = [...playerStatsOf(game)].sort((a, b) => a.playerId.localeCompare(b.playerId));
+    const storedTeams = [...teamStatsOf(game)].sort((a, b) => a.teamId.localeCompare(b.teamId));
     if (storedPlayers.length || storedTeams.length) {
       if (!records.isComplete) throw new RangeError('Game Stats require a final Game State');
       const roster = records.players

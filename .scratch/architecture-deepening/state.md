@@ -14,7 +14,7 @@ main, baseline 60e3ff4. Pin baseline regenerated at 60e3ff4 (seeds 1 and 7, 544 
 ## Progress
 - [x] 1 stored record shape (Game File keys now follow entity field order; same data, checked key-order-insensitive over 1088 files)
 - [x] 2 Clock rules (owners: rulebook/clock.ts and rulebook/overtime.ts; the Game State parser keeps its own OT ? 2 : 3 timeout bound to avoid importing the Rulebook)
-- [ ] 3 Stored League
+- [x] 3 Stored League (loaders take the calculator and check inside their transaction; rows grouped per Game in one pass. Validating each Game once was dropped: a timeline field or an identity cache goes stale when tests edit checked records, so the stats calculator still re-validates.)
 
 ## Verification
 Per commit: npm run check:fast, the DuckDB test files the change touches via node --test, and the seed 1 and 7 pin byte-identical.
@@ -23,4 +23,4 @@ Per commit: npm run check:fast, the DuckDB test files the change touches via nod
 None. Not pushed.
 
 ## Next action
-Candidate 3.
+None. All three candidates committed on main; not pushed.
