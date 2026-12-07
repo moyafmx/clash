@@ -1,6 +1,6 @@
 // The Action Generator: the Events and Clock time of one on-field action for a Play Call. It never adjudicates; the
 // Rulebook does. Internals live in src/action-generator/: ball, rush, pass, kickoff, punt, field-goal, conversion,
-// tackle, fumble.
+// tackle, fumble, fouls, foul-table.
 
 import type { ActionContext } from './action-generator/ball.ts';
 import type { PlayerId, TeamId } from './football-entities.ts';
@@ -12,6 +12,17 @@ import type { GameStateValues } from './rulebook/types.ts';
 export type { ActionContext, GeneratedAction, Side } from './action-generator/ball.ts';
 export { generateTwoPointConversion } from './action-generator/conversion.ts';
 export { generateExtraPoint, generateFieldGoal, makeChance } from './action-generator/field-goal.ts';
+export { FOULS, type FoulKind, type FoulPhase } from './action-generator/foul-table.ts';
+export {
+  type ActionEnd,
+  beforeSnapOptions,
+  doubleFoulActions,
+  drawFouls,
+  duringPlayOptions,
+  type Foul,
+  type FoulOptions,
+  RETURN_PHASES,
+} from './action-generator/fouls.ts';
 export { generateKickoff, generateOnsideKick } from './action-generator/kickoff.ts';
 export { generatePass } from './action-generator/pass.ts';
 export { generatePunt } from './action-generator/punt.ts';

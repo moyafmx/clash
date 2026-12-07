@@ -55,5 +55,5 @@ export function runBetweenPlays(recorder: GameRecorder, random: Random, clock: C
   if (hasTwoMinuteWarning(next.period) && remaining >= WARNING_SECONDS && remaining - runoff <= WARNING_SECONDS)
     recorder.warn();
   else if (runoff >= remaining) recorder.expirePeriod();
-  else recorder.next = { ...next, clockSecondsRemaining: remaining - runoff };
+  else recorder.runClock(runoff);
 }

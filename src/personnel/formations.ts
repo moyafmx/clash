@@ -7,10 +7,16 @@ export interface Formation {
   defense: Partial<Record<DepthPosition, number>>;
 }
 
+/** The first normal Formation, which each Team's starters fill. */
+export const BASE_FORMATION: Formation = {
+  offense: { QB: 1, RB: 1, WR: 3, TE: 1, OL: 5 },
+  defense: { DL: 4, LB: 2, CB: 3, S: 2 },
+};
+
 export const formations: Readonly<Record<FormationKind, readonly Formation[]>> = {
   // GameSim left out five-wide sets because they produced too many quarterback runs.
   normal: [
-    { offense: { QB: 1, RB: 1, WR: 3, TE: 1, OL: 5 }, defense: { DL: 4, LB: 2, CB: 3, S: 2 } },
+    BASE_FORMATION,
     { offense: { QB: 1, RB: 2, WR: 2, TE: 1, OL: 5 }, defense: { DL: 3, LB: 4, CB: 2, S: 2 } },
     { offense: { QB: 1, RB: 2, WR: 1, TE: 2, OL: 5 }, defense: { DL: 4, LB: 3, CB: 2, S: 2 } },
   ],

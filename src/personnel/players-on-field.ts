@@ -3,7 +3,7 @@ import type { PlayerId, TeamId } from '../football-entities.ts';
 import type { Random } from '../random.ts';
 import type { DepthPosition } from './composites.ts';
 import type { DepthChart, RatedPlayer } from './depth-chart.ts';
-import { type Formation, type FormationKind, formations } from './formations.ts';
+import { BASE_FORMATION, type Formation, type FormationKind, formations } from './formations.ts';
 
 /** One side's Players on Field by Depth Position. */
 export type Lineup = ReadonlyMap<DepthPosition, readonly RatedPlayer[]>;
@@ -56,8 +56,7 @@ export class FieldPersonnel {
   }
 
   fill(kind: FormationKind, offense: TeamId, defense: TeamId, random: Random): PlayersOnField {
-    const choices = formations[kind];
-    const formation = choices[random.int(0, choices.length - 1)] as Formation;
+    const formation = random.choice(formations[kind]);
     return {
       formation,
       offense: this.#fillSide(formation.offense, offense, random),
@@ -65,13 +64,12 @@ export class FieldPersonnel {
     };
   }
 
-  /** The starters, with no fatigue rolls: the top healthy Players of a normal Formation. */
-  starters(offense: TeamId, defense: TeamId): PlayersOnField {
-    const formation = formations.normal[0] as Formation;
+  /** One Team's starters on both sides, with no fatigue rolls: the top healthy Players of a normal Formation. */
+  starters(team: TeamId): PlayersOnField {
     return {
-      formation,
-      offense: this.#fillSide(formation.offense, offense),
-      defense: this.#fillSide(formation.defense, defense),
+      formation: BASE_FORMATION,
+      offense: this.#fillSide(BASE_FORMATION.offense, team),
+      defense: this.#fillSide(BASE_FORMATION.defense, team),
     };
   }
 

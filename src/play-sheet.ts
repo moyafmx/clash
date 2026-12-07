@@ -1,8 +1,11 @@
 // The Play Sheet: selects each Play Call, its starting Play Type, Formations, and Players on Field, then has the
 // Action Generator produce the action. Ported from GameSim's getPlayType. Internals live in src/play-sheet/:
 // situation, play-type, onside, conversion-chart, timeout.
+
 import {
+  type ActionContext,
   actionContext,
+  type FoulPhase,
   type GeneratedAction,
   generateExtraPoint,
   generateFieldGoal,
@@ -35,21 +38,67 @@ interface PlayCall extends GeneratedAction {
   onField: PlayersOnField;
 }
 
-type Generator = (context: ReturnType<typeof actionContext>, state: GameStateValues) => GeneratedAction;
+interface Call {
+  starting: RulebookInput['startingPlayType'];
+  formation: FormationKind;
+  generate: (context: ActionContext, state: GameStateValues) => GeneratedAction;
+  foulsBeforeSnap: boolean;
+  /** The phases of the generated action in which a foul can happen, in GameSim's order. */
+  foulPhases: (action: GeneratedAction) => readonly FoulPhase[];
+}
 
-const CALLS: Record<
-  Choice,
-  { starting: RulebookInput['startingPlayType']; formation: FormationKind; generate: Generator }
-> = {
-  kickoff: { starting: 'kickoff', formation: 'kickoff', generate: generateKickoff },
-  onsideKick: { starting: 'onsideKick', formation: 'kickoff', generate: generateOnsideKick },
-  extraPoint: { starting: 'extraPoint', formation: 'fieldGoal', generate: generateExtraPoint },
-  twoPointConversion: { starting: 'twoPointConversion', formation: 'normal', generate: generateTwoPointConversion },
-  kneel: { starting: 'rush', formation: 'normal', generate: generateKneel },
-  run: { starting: 'rush', formation: 'normal', generate: generateRush },
-  pass: { starting: 'pass', formation: 'normal', generate: generatePass },
-  punt: { starting: 'punt', formation: 'punt', generate: generatePunt },
-  fieldGoal: { starting: 'fieldGoal', formation: 'fieldGoal', generate: generateFieldGoal },
+const happened = (action: GeneratedAction, eventName: string) =>
+  action.events.some(event => event.eventName === eventName);
+
+const NO_FOULS = { foulsBeforeSnap: false, foulPhases: () => [] };
+
+export const CALLS: Record<Choice, Call> = {
+  kickoff: {
+    starting: 'kickoff',
+    formation: 'kickoff',
+    generate: generateKickoff,
+    foulsBeforeSnap: false,
+    foulPhases: action => (happened(action, 'kickoffReturn') ? ['kickoffReturn'] : []),
+  },
+  onsideKick: { starting: 'onsideKick', formation: 'kickoff', generate: generateOnsideKick, ...NO_FOULS },
+  // No fouls on a conversion: after a Clock Play, Game validation lets only the conversion itself follow, not a
+  // Penalty Play that replays it.
+  extraPoint: { starting: 'extraPoint', formation: 'fieldGoal', generate: generateExtraPoint, ...NO_FOULS },
+  twoPointConversion: {
+    starting: 'twoPointConversion',
+    formation: 'normal',
+    generate: generateTwoPointConversion,
+    ...NO_FOULS,
+  },
+  kneel: { starting: 'rush', formation: 'normal', generate: generateKneel, ...NO_FOULS },
+  run: {
+    starting: 'rush',
+    formation: 'normal',
+    generate: generateRush,
+    foulsBeforeSnap: true,
+    foulPhases: () => ['run'],
+  },
+  pass: {
+    starting: 'pass',
+    formation: 'normal',
+    generate: generatePass,
+    foulsBeforeSnap: true,
+    foulPhases: action => (happened(action, 'run') ? ['run'] : ['pass']),
+  },
+  punt: {
+    starting: 'punt',
+    formation: 'punt',
+    generate: generatePunt,
+    foulsBeforeSnap: true,
+    foulPhases: action => (happened(action, 'puntReturn') ? ['punt', 'puntReturn'] : ['punt']),
+  },
+  fieldGoal: {
+    starting: 'fieldGoal',
+    formation: 'fieldGoal',
+    generate: generateFieldGoal,
+    foulsBeforeSnap: true,
+    foulPhases: () => ['fieldGoal'],
+  },
 };
 
 /** On a Kickoff the receiving Team has possession, so the kicking Team is the other one. */
@@ -78,7 +127,7 @@ export function chooseNextPlay(input: {
     return two || !allowed.has('extraPoint') ? 'twoPointConversion' : 'extraPoint';
   }
   const state = startingState(allowed.has('rush') ? 'rush' : 'pass');
-  return scrimmageChoice(seen(state, state.possessionTeamId), allowed);
+  return scrimmageChoice(seen(state, state.possessionTeamId), choice => allowed.has(CALLS[choice].starting));
 }
 
 /** Fills the Formation for a choice, draws any foul, and generates its action. */
@@ -91,7 +140,7 @@ export function callPlay(input: {
   preview: (startingPlayType: RulebookInput['startingPlayType'], action: GeneratedAction) => RulebookResult | Error;
 }): PlayCall {
   const { choice, personnel, random } = input;
-  const { starting, formation, generate } = CALLS[choice];
+  const { starting, formation, generate, foulsBeforeSnap, foulPhases } = CALLS[choice];
   const state = input.startingState(starting);
   const offense = choice === 'kickoff' ? kickingTeam(state) : state.possessionTeamId;
   const defense = opposingTeamOf(state, offense);
@@ -99,11 +148,12 @@ export function callPlay(input: {
   const context = actionContext({ state, onField, random, energy: id => personnel.energy(id), offense });
   const call = { choice, startingPlayType: starting, onField };
   const sides = { offense: context.offense, defense: context.defense };
-  const beforeSnap = foulBeforeSnap({ choice, state, ...sides, random });
+  const beforeSnap = foulsBeforeSnap ? foulBeforeSnap({ state, ...sides, random }) : undefined;
   if (beforeSnap) return { ...call, ...beforeSnap.accepted };
   const action = generate(context, state);
   const preview = (generated: GeneratedAction) => input.preview(starting, generated);
-  return { ...call, ...withFoulDuringPlay({ choice, action, state, ...sides, preview, random }) };
+  const phases = foulPhases(action);
+  return { ...call, ...withFoulDuringPlay({ phases, action, state, ...sides, preview, random }) };
 }
 
 /** D1: each Team's pre-game Team Ratings, starting quarterback, and kicker, from the top of its Depth Chart. */

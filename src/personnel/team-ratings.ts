@@ -15,6 +15,7 @@ export interface TeamRatings {
 }
 
 interface Factor {
+  side: 'offense' | 'defense';
   positions: readonly DepthPosition[];
   order: DepthPosition;
   /** Weights that set the scale; bonus weights add value for extra Players without raising the denominator. */
@@ -28,14 +29,23 @@ const blend = (order: DepthPosition, composite: keyof RatedPlayer['composites'])
 
 const FACTORS: Record<keyof TeamRatings, Factor> = {
   receiving: {
+    side: 'offense',
     positions: ['WR', 'TE', 'RB'],
     order: 'WR',
     main: [5, 3, 2],
     bonus: [0.5, 0.25],
     value: rated => rated.positionRatings.WR / 100,
   },
-  rushing: { positions: ['RB', 'WR', 'QB'], order: 'RB', main: [1], bonus: [0.1], value: blend('RB', 'rushing') },
+  rushing: {
+    side: 'offense',
+    positions: ['RB', 'WR', 'QB'],
+    order: 'RB',
+    main: [1],
+    bonus: [0.1],
+    value: blend('RB', 'rushing'),
+  },
   passBlocking: {
+    side: 'offense',
     positions: ['OL', 'TE', 'RB'],
     order: 'OL',
     main: [5, 4, 3, 3, 3],
@@ -43,6 +53,7 @@ const FACTORS: Record<keyof TeamRatings, Factor> = {
     value: blend('OL', 'passBlocking'),
   },
   runBlocking: {
+    side: 'offense',
     positions: ['OL', 'TE', 'RB'],
     order: 'OL',
     main: [5, 4, 3, 3, 3],
@@ -50,6 +61,7 @@ const FACTORS: Record<keyof TeamRatings, Factor> = {
     value: blend('OL', 'runBlocking'),
   },
   passRushing: {
+    side: 'defense',
     positions: ['DL', 'LB'],
     order: 'DL',
     main: [5, 4, 3, 2, 1],
@@ -57,6 +69,7 @@ const FACTORS: Record<keyof TeamRatings, Factor> = {
     value: blend('DL', 'passRushing'),
   },
   runStopping: {
+    side: 'defense',
     positions: ['DL', 'LB', 'S'],
     order: 'DL',
     main: [5, 4, 3, 2, 2, 1, 1],
@@ -64,6 +77,7 @@ const FACTORS: Record<keyof TeamRatings, Factor> = {
     value: blend('DL', 'runStopping'),
   },
   passCoverage: {
+    side: 'defense',
     positions: ['CB', 'S', 'LB'],
     order: 'CB',
     main: [5, 4, 3, 2, 1, 1],
@@ -71,6 +85,7 @@ const FACTORS: Record<keyof TeamRatings, Factor> = {
     value: blend('CB', 'passCoverage'),
   },
   tackling: {
+    side: 'defense',
     positions: ['DL', 'LB', 'S'],
     order: 'LB',
     main: [5, 4, 3, 2, 1],
@@ -78,8 +93,6 @@ const FACTORS: Record<keyof TeamRatings, Factor> = {
     value: blend('LB', 'tackling'),
   },
 };
-
-const OFFENSE: readonly (keyof TeamRatings)[] = ['receiving', 'rushing', 'passBlocking', 'runBlocking'];
 
 function factor(lineup: Lineup, { positions, order, main, bonus, value }: Factor): number {
   const players = positions
@@ -99,10 +112,15 @@ function factor(lineup: Lineup, { positions, order, main, bonus, value }: Factor
 
 /** The offense's ratings from its Players on Field and the defense's from its own. */
 export function teamRatings(onField: PlayersOnField): TeamRatings {
-  return Object.fromEntries(
-    (Object.keys(FACTORS) as (keyof TeamRatings)[]).map(name => [
-      name,
-      factor(OFFENSE.includes(name) ? onField.offense : onField.defense, FACTORS[name]),
-    ]),
-  ) as unknown as TeamRatings;
+  const rate = (name: keyof TeamRatings) => factor(onField[FACTORS[name].side], FACTORS[name]);
+  return {
+    receiving: rate('receiving'),
+    rushing: rate('rushing'),
+    passBlocking: rate('passBlocking'),
+    runBlocking: rate('runBlocking'),
+    passRushing: rate('passRushing'),
+    runStopping: rate('runStopping'),
+    passCoverage: rate('passCoverage'),
+    tackling: rate('tackling'),
+  };
 }

@@ -26,14 +26,13 @@ interface GameRecorderOptions {
  * and each Play's Initial Game State, which are the caller's half of the Rulebook contract.
  */
 export class GameRecorder {
+  // Writable because test/rulebook-game.test.ts swaps in a Rulebook rebuilt from the recorded opening Kickoff.
   rulebook: Rulebook;
   readonly plays: Play[] = [];
   readonly events: Event[] = [];
   readonly states: GameState[] = [];
-  /** The latest Rulebook result: what the next action may be and where each choice starts. */
-  latest: RulebookResult | undefined;
-  /** The Game State the next action starts from, before any next-Play setup. */
-  next: GameStateValues;
+  #latest: RulebookResult | undefined;
+  #next: GameStateValues;
   private readonly game: Game;
   private readonly players: readonly Player[];
   private readonly periodSeconds: Readonly<Record<GameState['period'], number>>;
@@ -43,7 +42,17 @@ export class GameRecorder {
     this.game = game;
     this.players = players;
     this.periodSeconds = periodSeconds;
-    this.next = rulebook.openingSetup.initialState;
+    this.#next = rulebook.openingSetup.initialState;
+  }
+
+  /** The latest Rulebook result: what the next action may be and where each choice starts. */
+  get latest(): RulebookResult | undefined {
+    return this.#latest;
+  }
+
+  /** The Game State the next action starts from, before any next-Play setup. */
+  get next(): GameStateValues {
+    return this.#next;
   }
 
   get allowedPlayTypes(): ReadonlySet<Play['playType']> {
@@ -58,7 +67,7 @@ export class GameRecorder {
   /** Adjudicates one completed action, naming the accepted flag when two fit its enforcement. */
   playAction(startingPlayType: RulebookInput['startingPlayType'], action: RecordedAction): RulebookResult {
     const initialState = this.startingState(startingPlayType);
-    this.next = initialState;
+    this.#next = initialState;
     const result = this.rulebook.adjudicatePlay(this.input(startingPlayType, action));
     result.plays.forEach((play, offset) => {
       // A continuation copies the action's state; separate enforcement starts where the action ended.
@@ -93,6 +102,11 @@ export class GameRecorder {
       driveContext: this.driveContext(),
       overtimeHistory: this.overtimeHistory(),
     } as RulebookInput;
+  }
+
+  /** The running Clock loses `seconds` between Plays without reaching a stop. */
+  runClock(seconds: number): void {
+    this.#next = { ...this.#next, clockSecondsRemaining: this.#next.clockSecondsRemaining - seconds };
   }
 
   /** The running Clock reaches 2:00 between Plays. */
@@ -156,8 +170,8 @@ export class GameRecorder {
   private record(result: RulebookResult) {
     this.plays.push(...result.plays);
     this.events.push(...result.events);
-    this.next = result.resultingState;
-    this.latest = result;
+    this.#next = result.resultingState;
+    this.#latest = result;
   }
 
   private state(values: GameStateValues, playId: number) {

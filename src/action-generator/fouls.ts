@@ -1,317 +1,19 @@
-// Fouls, ported from GameSim's penalty table with Clash Foul Names. A Play draws at most one foul. The foul turns a
+// Fouls drawn from GameSim's table in foul-table.ts and enforced as GameSim does. A Play draws at most one foul. The foul turns a
 // generated action into the records of accepting it and, where the action could stand, of declining it; the Play
 // Sheet chooses between them.
 import type { TeamId } from '../football-entities.ts';
-import type { FoulName } from '../penalties.ts';
-import type { DepthPosition, Lineup, RatedPlayer } from '../personnel.ts';
+import type { Lineup, RatedPlayer } from '../personnel.ts';
 import type { Random } from '../random.ts';
 import { opposingTeamOf } from '../rulebook/shared.ts';
 import type { ActionEvent, GameStateValues } from '../rulebook/types.ts';
 import { type GeneratedAction, numbered, type Side } from './ball.ts';
-
-/** When a foul can happen: before the snap, or during one part of a Play. */
-export type FoulPhase = 'beforeSnap' | 'run' | 'pass' | 'punt' | 'puntReturn' | 'kickoffReturn' | 'fieldGoal';
-
-export interface FoulKind {
-  foul: FoulName;
-  /** The Team in possession when the foul happens (the returning Team during a return), or its opponent. */
-  side: 'offense' | 'defense';
-  phases: readonly FoulPhase[];
-  perSeason: number;
-  yards: number;
-  spotFoul?: true;
-  tackOn?: true;
-  /** Fouler odds by position; empty weighs every Player equally. */
-  positions: Partial<Record<DepthPosition, number>>;
-}
+import { chancePerPlay, FOULS, type FoulKind, type FoulPhase } from './foul-table.ts';
 
 export const RETURN_PHASES: ReadonlySet<FoulPhase> = new Set(['kickoffReturn', 'puntReturn']);
 
 /** Where a Kickoff or Punt return starts in an action's Events, or -1. */
 const returnIndex = (events: readonly ActionEvent[]) =>
   events.findIndex(event => event.eventName === 'kickoffReturn' || event.eventName === 'puntReturn');
-
-const ALL_PLAYS: FoulPhase[] = ['kickoffReturn', 'fieldGoal', 'punt', 'puntReturn', 'pass', 'run'];
-const RETURNS_AND_SCRIMMAGE: FoulPhase[] = ['kickoffReturn', 'puntReturn', 'pass', 'run'];
-const DEFENSE_FRONT = { DL: 0.25, LB: 0.25, S: 0.25, CB: 0.25 };
-
-// GameSim's table in its order. Taunting and the rarer personal fouls map to the Foul Names the legacy translation
-// uses. GameSim's Leverage (6 a Season) has no Clash Foul Name and is dropped.
-export const FOULS: readonly FoulKind[] = [
-  {
-    foul: 'holding',
-    side: 'offense',
-    phases: ALL_PLAYS,
-    perSeason: 709,
-    yards: 10,
-    positions: { OL: 0.83, TE: 0.1, WR: 0.05, RB: 0.02 },
-  },
-  {
-    foul: 'falseStart',
-    side: 'offense',
-    phases: ['beforeSnap'],
-    perSeason: 560,
-    yards: 5,
-    positions: { OL: 0.92, TE: 0.05, WR: 0.02, RB: 0.01 },
-  },
-  {
-    foul: 'passInterference',
-    side: 'defense',
-    phases: ['pass'],
-    perSeason: 237,
-    yards: 0,
-    spotFoul: true,
-    positions: { CB: 0.6, S: 0.3, LB: 0.1 },
-  },
-  { foul: 'holding', side: 'defense', phases: ['pass', 'run'], perSeason: 236, yards: 5, positions: DEFENSE_FRONT },
-  {
-    foul: 'unnecessaryRoughness',
-    side: 'defense',
-    phases: ALL_PLAYS,
-    perSeason: 150,
-    yards: 15,
-    tackOn: true,
-    positions: DEFENSE_FRONT,
-  },
-  {
-    foul: 'unnecessaryRoughness',
-    side: 'offense',
-    phases: ALL_PLAYS,
-    perSeason: 50,
-    yards: 15,
-    positions: { QB: 0.01, RB: 0.14, WR: 0.3, TE: 0.15, OL: 0.4 },
-  },
-  {
-    foul: 'illegalBlockInTheBack',
-    side: 'offense',
-    phases: ['puntReturn'],
-    perSeason: 184,
-    yards: 10,
-    positions: { DL: 0.4, S: 0.6 },
-  },
-  {
-    foul: 'neutralZoneInfraction',
-    side: 'defense',
-    phases: ['beforeSnap'],
-    perSeason: 143,
-    yards: 5,
-    positions: { DL: 0.85, LB: 0.15 },
-  },
-  {
-    foul: 'offsides',
-    side: 'defense',
-    phases: ['fieldGoal', 'punt', 'pass', 'run'],
-    perSeason: 143,
-    yards: 5,
-    positions: { DL: 0.85, LB: 0.15 },
-  },
-  {
-    foul: 'roughingThePasser',
-    side: 'defense',
-    phases: ['pass'],
-    perSeason: 114,
-    yards: 15,
-    tackOn: true,
-    positions: { DL: 0.7, LB: 0.24, S: 0.04, CB: 0.02 },
-  },
-  {
-    foul: 'faceMask',
-    side: 'defense',
-    phases: RETURNS_AND_SCRIMMAGE,
-    perSeason: 80,
-    yards: 15,
-    tackOn: true,
-    positions: { LB: 0.6, DL: 0.2, S: 0.1, CB: 0.1 },
-  },
-  {
-    foul: 'faceMask',
-    side: 'offense',
-    phases: RETURNS_AND_SCRIMMAGE,
-    perSeason: 8,
-    yards: 15,
-    tackOn: true,
-    positions: { RB: 0.3, WR: 0.3, OL: 0.25, TE: 0.15 },
-  },
-  {
-    foul: 'passInterference',
-    side: 'offense',
-    phases: ['pass'],
-    perSeason: 83,
-    yards: 10,
-    positions: { WR: 0.82, TE: 0.16, RB: 0.02 },
-  },
-  { foul: 'illegalUseOfHands', side: 'defense', phases: ['pass', 'run'], perSeason: 36, yards: 5, positions: {} },
-  {
-    foul: 'illegalUseOfHands',
-    side: 'offense',
-    phases: ['pass', 'run'],
-    perSeason: 35,
-    yards: 10,
-    positions: { RB: 0.1, WR: 0.3, OL: 0.5, TE: 0.1 },
-  },
-  { foul: 'unsportsmanlikeConduct', side: 'defense', phases: ['beforeSnap'], perSeason: 27, yards: 15, positions: {} },
-  { foul: 'unsportsmanlikeConduct', side: 'offense', phases: ['beforeSnap'], perSeason: 26, yards: 15, positions: {} },
-  {
-    foul: 'illegalMotion',
-    side: 'offense',
-    phases: ['beforeSnap'],
-    perSeason: 43,
-    yards: 5,
-    positions: { RB: 0.2, WR: 0.6, TE: 0.2 },
-  },
-  {
-    foul: 'illegalContact',
-    side: 'defense',
-    phases: ['pass'],
-    perSeason: 43,
-    yards: 5,
-    positions: { LB: 0.1, S: 0.1, CB: 0.8 },
-  },
-  {
-    foul: 'tooManyMenOnField',
-    side: 'defense',
-    phases: ['pass', 'run', 'fieldGoal'],
-    perSeason: 42,
-    yards: 5,
-    positions: {},
-  },
-  {
-    foul: 'tooManyMenOnField',
-    side: 'offense',
-    phases: ['pass', 'run', 'fieldGoal'],
-    perSeason: 6,
-    yards: 5,
-    positions: {},
-  },
-  {
-    foul: 'neutralZoneInfraction',
-    side: 'defense',
-    phases: ['beforeSnap'],
-    perSeason: 40,
-    yards: 5,
-    positions: { DL: 1 },
-  },
-  {
-    foul: 'unsportsmanlikeConduct',
-    side: 'offense',
-    phases: ['kickoffReturn', 'fieldGoal', 'puntReturn', 'pass', 'run'],
-    perSeason: 12,
-    yards: 15,
-    tackOn: true,
-    positions: {},
-  },
-  {
-    foul: 'unsportsmanlikeConduct',
-    side: 'defense',
-    phases: ['kickoffReturn', 'fieldGoal', 'puntReturn', 'pass', 'run'],
-    perSeason: 11,
-    yards: 15,
-    tackOn: true,
-    positions: {},
-  },
-  {
-    foul: 'unnecessaryRoughness',
-    side: 'defense',
-    phases: RETURNS_AND_SCRIMMAGE,
-    perSeason: 17,
-    yards: 15,
-    tackOn: true,
-    positions: { S: 0.35, CB: 0.15, LB: 0.4, DL: 0.1 },
-  },
-  {
-    foul: 'ineligibleReceiverDownfield',
-    side: 'offense',
-    phases: ['pass'],
-    perSeason: 16,
-    yards: 5,
-    positions: { OL: 1 },
-  },
-  {
-    foul: 'unnecessaryRoughness',
-    side: 'defense',
-    phases: RETURNS_AND_SCRIMMAGE,
-    perSeason: 14,
-    yards: 15,
-    tackOn: true,
-    positions: { S: 0.3, CB: 0.1, LB: 0.4, DL: 0.2 },
-  },
-  { foul: 'illegalBlock', side: 'offense', phases: ['run'], perSeason: 12, yards: 15, positions: { OL: 0.9, TE: 0.1 } },
-  {
-    foul: 'illegalMotion',
-    side: 'offense',
-    phases: ['beforeSnap'],
-    perSeason: 11,
-    yards: 5,
-    positions: { RB: 0.2, WR: 0.6, TE: 0.2 },
-  },
-  {
-    foul: 'unnecessaryRoughness',
-    side: 'offense',
-    phases: RETURNS_AND_SCRIMMAGE,
-    perSeason: 5,
-    yards: 10,
-    positions: { RB: 0.1, WR: 0.3, TE: 0.1, OL: 0.5 },
-  },
-  {
-    foul: 'unnecessaryRoughness',
-    side: 'defense',
-    phases: RETURNS_AND_SCRIMMAGE,
-    perSeason: 4,
-    yards: 10,
-    tackOn: true,
-    positions: { CB: 0.1, S: 0.2, LB: 0.3, DL: 0.4 },
-  },
-  { foul: 'illegalSubstitution', side: 'offense', phases: ['beforeSnap'], perSeason: 2, yards: 5, positions: {} },
-  { foul: 'illegalSubstitution', side: 'defense', phases: ['beforeSnap'], perSeason: 6, yards: 5, positions: {} },
-  {
-    foul: 'ineligibleKickingPlayerDownfield',
-    side: 'offense',
-    phases: ['punt'],
-    perSeason: 7,
-    yards: 5,
-    positions: { OL: 1 },
-  },
-  {
-    foul: 'illegalBlock',
-    side: 'offense',
-    phases: ['run', 'pass'],
-    perSeason: 6,
-    yards: 15,
-    positions: { OL: 0.7, WR: 0.25, TE: 0.05 },
-  },
-  {
-    foul: 'illegalTouching',
-    side: 'offense',
-    phases: ['pass'],
-    perSeason: 4,
-    yards: 5,
-    positions: { OL: 0.95, WR: 0.05 },
-  },
-  {
-    foul: 'illegalBlock',
-    side: 'offense',
-    phases: ['pass', 'run'],
-    perSeason: 3,
-    yards: 15,
-    positions: { OL: 0.7, WR: 0.25, TE: 0.05 },
-  },
-  { foul: 'illegalBlock', side: 'offense', phases: ['pass', 'run'], perSeason: 2, yards: 15, positions: { WR: 1 } },
-];
-
-/** GameSim's Season count of each phase, which turns a foul's Season total into a chance per Play. */
-const PHASE_PLAYS: Record<FoulPhase, number> = {
-  kickoffReturn: 2500,
-  punt: 2000,
-  puntReturn: 2000,
-  fieldGoal: 2000,
-  pass: 17500,
-  run: 13000,
-  beforeSnap: 2000 + 2000 + 17500 + 13000,
-};
-
-const chancePerPlay = new Map(
-  FOULS.map(kind => [kind, kind.perSeason / kind.phases.reduce((sum, phase) => sum + PHASE_PLAYS[phase], 0)]),
-);
 
 export interface Foul {
   kind: FoulKind;
@@ -428,9 +130,9 @@ export interface ActionEnd {
 
 /**
  * A foul during an action, enforced as GameSim does: a personal foul after a gain, or by the kicking Team during a
- * return, is a tack-on from the end of the action; defensive pass interference is a spot foul; a foul by the
- * returning Team takes back the return after the foul; any other foul is enforced from the previous spot and cancels
- * the action.
+ * return, is a tack-on from the end of the action; a foul by the returning Team takes back the return after the foul;
+ * defensive pass interference is a spot foul; any other foul is enforced from the previous spot and cancels the
+ * action.
  */
 export function duringPlayOptions(input: {
   foul: Foul;
@@ -439,82 +141,118 @@ export function duringPlayOptions(input: {
   end: ActionEnd;
   random: Random;
 }): FoulOptions {
-  const { foul, action, state, end, random } = input;
-  const events = action.events;
+  const { action, state, end } = input;
   const start = state.possessionTeamId;
-  const other = opposingTeamOf(state, start);
-  const returning = RETURN_PHASES.has(foul.phase);
-  const sameTeam = end.possessionTeamId === start;
-  const gain = sameTeam ? state.yardsToGoal - end.yardsToGoal : 0;
-  const incomplete = events.some(event => event.eventName === 'passIncomplete');
-  const byPossession = (team: TeamId) => foul.foulingTeam === team;
-  const teams = { start, other };
-  const holder = possessionBefore(events, events.length, teams, 'effective');
-  const declined = (at: number): GeneratedAction => {
-    const withFlag = [
-      ...events.slice(0, at),
-      flag(foul, possessionBefore(events, at, teams, 'historical'), null),
-      ...events.slice(at),
-    ];
-    return { ...action, events: numbered([...withFlag, outcome('penaltyDeclined', holder, null, null)]) };
+  const teams = { start, other: opposingTeamOf(state, start) };
+  const enforcement: Enforcement = {
+    ...input,
+    teams,
+    holder: possessionBefore(action.events, action.events.length, teams, 'effective'),
+    gain: end.possessionTeamId === start ? state.yardsToGoal - end.yardsToGoal : 0,
   };
-  // A foul during the down is flagged right after the snap, before any change of possession.
-  const flagAt = 1;
+  return (
+    tackOn(enforcement) ??
+    returningTeamFoul(enforcement) ??
+    passInterferenceSpot(enforcement) ??
+    previousSpot(enforcement)
+  );
+}
 
-  // Tack-on from the end of an action that stands.
-  const tackOn = (foul.kind.tackOn && gain > 0 && !incomplete) || (returning && foul.kind.side === 'defense');
-  if (tackOn && !end.scored) {
-    const distance = byPossession(holder) ? 100 - end.yardsToGoal : end.yardsToGoal;
-    const yards = halfDistance(foul.kind.yards, distance) * (byPossession(holder) ? -1 : 1);
-    const withFlag = [...events, flag(foul, possessionBefore(events, events.length, teams, 'historical'), null)];
-    return {
-      foul,
-      accepted: { ...action, events: numbered([...withFlag, outcome('penaltyAccepted', holder, 'tackOn', yards)]) },
-      declined: { ...action, events: numbered([...withFlag, outcome('penaltyDeclined', holder, null, null)]) },
-    };
-  }
+/** One foul during an action, with the Teams before it, the Team holding the ball after it, and its gain. */
+interface Enforcement {
+  foul: Foul;
+  action: GeneratedAction;
+  state: GameStateValues;
+  end: ActionEnd;
+  random: Random;
+  teams: { start: TeamId; other: TeamId };
+  holder: TeamId;
+  gain: number;
+}
 
-  // A foul by the returning Team: the kick stands and the return after the foul is taken back.
-  const returnAt = returnIndex(events);
-  if (returning && returnAt > 0) {
-    const returner = possessionBefore(events, returnAt, teams, 'historical');
-    const returnYards = Number(events[returnAt]?.eventYards ?? 0);
-    const caught = end.yardsToGoal + (end.possessionTeamId === returner ? returnYards : 0);
-    const foulYardsToGoal = Math.max(1, Math.min(99, caught - random.int(0, Math.max(0, returnYards))));
-    const startForReturner = returner === start ? state.yardsToGoal : 100 - state.yardsToGoal;
-    const yards = -halfDistance(foul.kind.yards, 100 - foulYardsToGoal);
-    const kept = events.slice(0, returnAt);
-    const accepted = [
-      ...kept,
-      flag(foul, returner, startForReturner - foulYardsToGoal),
-      ...cancel(events.slice(returnAt)),
-      outcome('penaltyAccepted', returner, 'spotFoul', yards),
-    ];
-    return { foul, accepted: { ...action, events: numbered(accepted) }, declined: declined(returnAt) };
-  }
+/** A foul during the down is flagged right after the snap, before any change of possession. */
+const FLAG_AT = 1;
 
-  // Defensive pass interference: first down at the spot of the foul, never inside the 1 (8-6-1(b)).
-  if (foul.kind.spotFoul && !byPossession(start)) {
-    const downfield = Math.min(state.yardsToGoal - 1, random.int(0, Math.max(0, gain > 0 ? gain : random.int(5, 20))));
-    const accepted = [
-      ...cancel(events.slice(0, flagAt)),
-      flag(foul, start, downfield),
-      ...cancel(events.slice(flagAt)),
-      outcome('penaltyAccepted', start, 'spotFoul', 0),
-    ];
-    return { foul, accepted: { ...action, events: numbered(accepted) }, declined: declined(flagAt) };
-  }
-
-  // Previous-spot enforcement cancels the action.
-  const distance = byPossession(start) ? 100 - state.yardsToGoal : state.yardsToGoal;
-  const yards = halfDistance(foul.kind.yards, distance) * (byPossession(start) ? -1 : 1);
-  const accepted = [
-    ...cancel(events.slice(0, flagAt)),
-    flag(foul, start, null),
-    ...cancel(events.slice(flagAt)),
-    outcome('penaltyAccepted', start, 'scrimmage', yards),
+/** The record of declining the foul, flagged before the Event at `at`. */
+function declinedAt({ foul, action, teams, holder }: Enforcement, at: number): GeneratedAction {
+  const events = action.events;
+  const withFlag = [
+    ...events.slice(0, at),
+    flag(foul, possessionBefore(events, at, teams, 'historical'), null),
+    ...events.slice(at),
   ];
-  return { foul, accepted: { ...action, events: numbered(accepted) }, declined: declined(flagAt) };
+  return { ...action, events: numbered([...withFlag, outcome('penaltyDeclined', holder, null, null)]) };
+}
+
+/** Tack-on from the end of an action that stands. */
+function tackOn({ foul, action, end, teams, holder, gain }: Enforcement): FoulOptions | undefined {
+  const events = action.events;
+  const incomplete = events.some(event => event.eventName === 'passIncomplete');
+  const applies =
+    (foul.kind.tackOn && gain > 0 && !incomplete) || (RETURN_PHASES.has(foul.phase) && foul.kind.side === 'defense');
+  if (!applies || end.scored) return undefined;
+  const byHolder = foul.foulingTeam === holder;
+  const distance = byHolder ? 100 - end.yardsToGoal : end.yardsToGoal;
+  const yards = halfDistance(foul.kind.yards, distance) * (byHolder ? -1 : 1);
+  const withFlag = [...events, flag(foul, possessionBefore(events, events.length, teams, 'historical'), null)];
+  return {
+    foul,
+    accepted: { ...action, events: numbered([...withFlag, outcome('penaltyAccepted', holder, 'tackOn', yards)]) },
+    declined: { ...action, events: numbered([...withFlag, outcome('penaltyDeclined', holder, null, null)]) },
+  };
+}
+
+/** A foul by the returning Team: the kick stands and the return after the foul is taken back. */
+function returningTeamFoul(enforcement: Enforcement): FoulOptions | undefined {
+  const { foul, action, state, end, random, teams } = enforcement;
+  const events = action.events;
+  const returnAt = returnIndex(events);
+  if (!RETURN_PHASES.has(foul.phase) || returnAt <= 0) return undefined;
+  const returner = possessionBefore(events, returnAt, teams, 'historical');
+  const returnYards = Number(events[returnAt]?.eventYards ?? 0);
+  const caught = end.yardsToGoal + (end.possessionTeamId === returner ? returnYards : 0);
+  const foulYardsToGoal = Math.max(1, Math.min(99, caught - random.int(0, Math.max(0, returnYards))));
+  const startForReturner = returner === teams.start ? state.yardsToGoal : 100 - state.yardsToGoal;
+  const yards = -halfDistance(foul.kind.yards, 100 - foulYardsToGoal);
+  const kept = events.slice(0, returnAt);
+  const accepted = [
+    ...kept,
+    flag(foul, returner, startForReturner - foulYardsToGoal),
+    ...cancel(events.slice(returnAt)),
+    outcome('penaltyAccepted', returner, 'spotFoul', yards),
+  ];
+  return { foul, accepted: { ...action, events: numbered(accepted) }, declined: declinedAt(enforcement, returnAt) };
+}
+
+/** Defensive pass interference: first down at the spot of the foul, never inside the 1 (8-6-1(b)). */
+function passInterferenceSpot(enforcement: Enforcement): FoulOptions | undefined {
+  const { foul, action, state, random, teams, gain } = enforcement;
+  if (!foul.kind.spotFoul || foul.foulingTeam === teams.start) return undefined;
+  const events = action.events;
+  const downfield = Math.min(state.yardsToGoal - 1, random.int(0, Math.max(0, gain > 0 ? gain : random.int(5, 20))));
+  const accepted = [
+    ...cancel(events.slice(0, FLAG_AT)),
+    flag(foul, teams.start, downfield),
+    ...cancel(events.slice(FLAG_AT)),
+    outcome('penaltyAccepted', teams.start, 'spotFoul', 0),
+  ];
+  return { foul, accepted: { ...action, events: numbered(accepted) }, declined: declinedAt(enforcement, FLAG_AT) };
+}
+
+/** Previous-spot enforcement cancels the action. */
+function previousSpot(enforcement: Enforcement): FoulOptions {
+  const { foul, action, state, teams } = enforcement;
+  const events = action.events;
+  const byPossession = foul.foulingTeam === teams.start;
+  const distance = byPossession ? 100 - state.yardsToGoal : state.yardsToGoal;
+  const yards = halfDistance(foul.kind.yards, distance) * (byPossession ? -1 : 1);
+  const accepted = [
+    ...cancel(events.slice(0, FLAG_AT)),
+    flag(foul, teams.start, null),
+    ...cancel(events.slice(FLAG_AT)),
+    outcome('penaltyAccepted', teams.start, 'scrimmage', yards),
+  ];
+  return { foul, accepted: { ...action, events: numbered(accepted) }, declined: declinedAt(enforcement, FLAG_AT) };
 }
 
 /**

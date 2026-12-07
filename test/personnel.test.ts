@@ -89,7 +89,7 @@ test('receiverRestShare holds a fully rested top WR out of a share of his snaps'
   assert.equal(rested(0), 1);
 });
 
-test('Team Ratings come from both Teams starters and favor the home Team slightly', () => {
+test("Team Ratings come from each Team's own starters and favor the home Team slightly", () => {
   const home = prepare('CIN', 'TB').ratings.get('CIN' as TeamId);
   const away = prepare('TB', 'CIN').ratings.get('CIN' as TeamId);
   assert.ok(home && away);

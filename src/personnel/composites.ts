@@ -214,6 +214,25 @@ const POSITION_TERMS: Record<DepthPosition, readonly (readonly [CompositeName | 
   ],
 };
 
+/** GameSim's rescaling to keep its pre-2021 rating scale: raw rating to adjustment, linear between knots. */
+const FUDGE_KNOTS = [
+  [40, -15],
+  [52, -5],
+  [59, 0],
+  [62, 5],
+  [68, 15],
+] as const;
+
+/** The adjustment at `raw`, held at the first and last knots beyond them. */
+function fudge(raw: number): number {
+  for (let index = FUDGE_KNOTS.length - 1; index >= 0; index--) {
+    const [x0, y0] = FUDGE_KNOTS[index];
+    const next = FUDGE_KNOTS[index + 1];
+    if (raw >= x0) return next ? y0 + (raw - x0) * ((next[1] - y0) / (next[0] - x0)) : y0;
+  }
+  return FUDGE_KNOTS[0][1];
+}
+
 /** How well a Player plays a Depth Position, from 0 to 100, scaled as GameSim's overall ratings. */
 export function positionRating(values: Composites, position: DepthPosition, ownPosition: DepthPosition): number {
   let sum = 0;
@@ -223,20 +242,7 @@ export function positionRating(values: Composites, position: DepthPosition, ownP
     coefficients += coefficient;
   }
   const raw = (sum / coefficients) * 100;
-  // GameSim's rescaling to keep its pre-2021 rating scale.
-  const fudge =
-    raw >= 68
-      ? 15
-      : raw >= 62
-        ? 5 + (raw - 62) * (10 / 6)
-        : raw >= 59
-          ? (raw - 59) * (5 / 3)
-          : raw >= 52
-            ? -5 + (raw - 52) * (5 / 7)
-            : raw >= 40
-              ? -15 + (raw - 40) * (10 / 12)
-              : -15;
-  let rating = Math.min(100, Math.max(0, Math.round(raw + fudge)));
+  let rating = Math.min(100, Math.max(0, Math.round(raw + fudge(raw))));
   if (position === 'K' || position === 'P') rating = Math.round(rating * 0.75);
   if (ownPosition === 'QB' && (position === 'KR' || position === 'PR')) rating = Math.round(rating * 0.5);
   return rating;

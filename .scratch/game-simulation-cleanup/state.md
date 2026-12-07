@@ -8,13 +8,13 @@ Behavior-preserving cleanup of the game simulation code (P1 to P10, 8aa0a64 to 5
 Branch `main`, baseline `3f3139c`. One commit per approved plan commit.
 
 ## Progress
-Commits 1 (dead weight) and 2 (one helper per rule) committed. Commit 3 (reshapes) in progress. Dropped from commit 2: a half-distance yards helper (an options object added more than it removed).
+Commits 1 `4164b49` (dead weight), 2 `c500d8d` (one helper per rule) and 3 (reshapes) are committed. Commit 2 dropped a half-distance yards helper, because an options object added more than it removed. Commit 3 skipped one sub-point: the literal 120 in play-type.ts is a step of a desperation ladder, not the Two-Minute Warning. The approved scope is complete.
 
 ## Verification
-Pin: `/tmp/claude-1001/s/403165006708/scratchpad/verify.sh` simulates seeds 1 and 7 (272 Games each) and diffs Game Files and Game Stats byte for byte against the baseline from `3f3139c`. Baseline `npm run check:fast`: 328 passed, 124 DuckDB tests skipped.
+At commit 3: `npm run check:fast` passed (328, 124 DuckDB tests skipped). The DuckDB test files for the touched areas pass (107). The pin script (`/tmp/claude-1001/s/403165006708/scratchpad/verify.sh`, seeds 1 and 7 against `3f3139c`) is byte-identical, and the calibration report output is identical. The full `npm run check` has not been run; the pre-push hook runs it.
 
 ## Pending approvals
 Commit 4. Whether the excluded bugs become tickets.
 
 ## Next action
-Finish commit 3, verify, commit.
+None in scope. The operator decides on commit 4 and on tickets for the excluded bugs.

@@ -1,6 +1,7 @@
 // GameSim's scrimmage decisions (getPlayType and probPass) as an ordered rule table. The first rule that returns a
 // choice the Rulebook allows wins; the last always does.
 import { makeChance } from '../action-generator.ts';
+import type { TeamId } from '../football-entities.ts';
 import { bound } from '../random.ts';
 import { periodEndsHalf, profile, REGULATION_QUARTERS, type Situation } from './situation.ts';
 
@@ -24,7 +25,7 @@ function secondsAfterKneels(situation: Situation, downs: number, timeouts: numbe
   return seconds - (SECONDS_PER_KNEEL_TIMEOUT * stops + SECONDS_PER_KNEEL * (downs - stops));
 }
 
-const timeoutsOf = (situation: Situation, team: string) =>
+const timeoutsOf = (situation: Situation, team: TeamId) =>
   team === situation.state.homeTeamId ? situation.state.homeTimeouts : situation.state.awayTimeouts;
 
 /** Behind by more than a field goal late, or on the second overtime possession, a field goal does not help. */
@@ -158,18 +159,10 @@ const scrimmageRules: readonly (readonly [string, Rule])[] = [
   ['pass or run', situation => (situation.random.next() < passChance(situation) ? 'pass' : 'run')],
 ];
 
-const STARTING: Record<ScrimmageChoice, string> = {
-  kneel: 'rush',
-  run: 'rush',
-  pass: 'pass',
-  punt: 'punt',
-  fieldGoal: 'fieldGoal',
-};
-
-export function scrimmageChoice(situation: Situation, allowed: ReadonlySet<string>): ScrimmageChoice {
+export function scrimmageChoice(situation: Situation, allows: (choice: ScrimmageChoice) => boolean): ScrimmageChoice {
   for (const [, rule] of scrimmageRules) {
     const choice = rule(situation);
-    if (choice && allowed.has(STARTING[choice])) return choice;
+    if (choice && allows(choice)) return choice;
   }
-  return allowed.has('pass') ? 'pass' : 'run';
+  return allows('pass') ? 'pass' : 'run';
 }

@@ -1,10 +1,21 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { DuckDBConnection } from '@duckdb/node-api';
+import { type DuckDBConnection, listValue } from '@duckdb/node-api';
 import type { LeagueId } from './football-entities.ts';
 import { listGameFiles, readGameFile } from './game-files.ts';
-import { eventToRow, gameStateToRow, gameToRow, parseScheduledGameRow, playToRow, scheduledGameToRow } from './rows.ts';
+import {
+  type EventRow,
+  eventToRow,
+  type GameRow,
+  type GameStateRow,
+  gameStateToRow,
+  gameToRow,
+  type PlayRow,
+  parseScheduledGameRow,
+  playToRow,
+  scheduledGameToRow,
+} from './rows.ts';
 
 // DuckDB permits concurrent appends that only conflict across home and away columns.
 // Serialize schedule loads so every writer sees the completed schedule.
@@ -58,16 +69,21 @@ export function loadScheduledGames(connection: DuckDBConnection, games: readonly
  * Leagues loaded, so Games already stored keep theirs. Returns the number of Games loaded.
  */
 export async function loadGameFiles(connection: DuckDBConnection, directory: string): Promise<number> {
-  const tables: Record<string, unknown[]> = { dim_games: [], fact_plays: [], fact_events: [], fact_game_states: [] };
+  const tables: {
+    dim_games: GameRow[];
+    fact_plays: PlayRow[];
+    fact_events: EventRow[];
+    fact_game_states: GameStateRow[];
+  } = { dim_games: [], fact_plays: [], fact_events: [], fact_game_states: [] };
   const files = listGameFiles(directory);
   const leagues = new Set<string>();
   for (const file of files) {
     const records = readGameFile(file);
     leagues.add(records.game.leagueId);
-    tables.dim_games?.push(gameToRow(records.game));
-    tables.fact_plays?.push(...records.plays.map(playToRow));
-    tables.fact_events?.push(...records.events.map(eventToRow));
-    tables.fact_game_states?.push(...records.gameStates.map(gameStateToRow));
+    tables.dim_games.push(gameToRow(records.game));
+    tables.fact_plays.push(...records.plays.map(playToRow));
+    tables.fact_events.push(...records.events.map(eventToRow));
+    tables.fact_game_states.push(...records.gameStates.map(gameStateToRow));
   }
   if (!files.length) return 0;
   const staging = mkdtempSync(join(tmpdir(), 'clash-games-'));
@@ -83,13 +99,15 @@ export async function loadGameFiles(connection: DuckDBConnection, directory: str
   } finally {
     rmSync(staging, { recursive: true, force: true });
   }
-  const leagueList = [...leagues].map(league => `'${league.replaceAll("'", "''")}'`).join(', ');
   for (const [table, sql] of [
     ['fact_player_game_stats', 'calculate-player-game-stats.sql'],
     ['fact_team_game_stats', 'calculate-team-game-stats.sql'],
   ]) {
     const query = readFileSync(join('sql/stats', sql), 'utf8').trim().replace(/;$/, '');
-    await connection.run(`INSERT INTO ${table} BY NAME SELECT * FROM (${query}) WHERE league_id IN (${leagueList})`);
+    await connection.run(
+      `INSERT INTO ${table} BY NAME SELECT * FROM (${query}) WHERE league_id IN (SELECT unnest(?::VARCHAR[]))`,
+      [listValue([...leagues])],
+    );
   }
   return files.length;
 }

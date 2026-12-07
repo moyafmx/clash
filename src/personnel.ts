@@ -15,7 +15,7 @@ export { teamRatings } from './personnel/team-ratings.ts';
 
 /**
  * Pre-game personnel for one Game: each Team's Depth Chart with home-field-scaled composites, the Players on Field
- * state, and each Team's Team Ratings from its starters, offense against the opponent's starters.
+ * state, and each Team's Team Ratings from its own starters.
  */
 export function preparePersonnel(input: {
   homeTeamId: TeamId;
@@ -29,24 +29,8 @@ export function preparePersonnel(input: {
     }),
   );
   const personnel = new FieldPersonnel({ depthCharts, receiverRestShare: input.receiverRestShare });
-  const [first, second] = [...input.rosters.keys()] as [TeamId, TeamId];
-  const ratings = new Map<TeamId, TeamRatings>();
-  for (const [offense, defense] of [
-    [first, second],
-    [second, first],
-  ] as const) {
-    const asOffense = teamRatings(personnel.starters(offense, defense));
-    const asDefense = teamRatings(personnel.starters(defense, offense));
-    ratings.set(offense, {
-      receiving: asOffense.receiving,
-      rushing: asOffense.rushing,
-      passBlocking: asOffense.passBlocking,
-      runBlocking: asOffense.runBlocking,
-      passRushing: asDefense.passRushing,
-      runStopping: asDefense.runStopping,
-      passCoverage: asDefense.passCoverage,
-      tackling: asDefense.tackling,
-    });
-  }
+  const ratings = new Map(
+    [...input.rosters.keys()].map(team => [team, teamRatings(personnel.starters(team))] as const),
+  );
   return { personnel, ratings };
 }
