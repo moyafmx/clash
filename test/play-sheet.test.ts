@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { LeagueId, Play, TeamId } from '../src/football-entities.ts';
+import type { LeagueId, Play } from '../src/football-entities.ts';
 import { loadSeasonData, prepareGame, simulateGame } from '../src/game-simulation.ts';
 import { preparePersonnel } from '../src/personnel.ts';
-import { type Choice, chooseNextPlay, playSheetTeams } from '../src/play-sheet.ts';
+import { type Choice, chooseNextPlay, playSheetTeams, timeoutCaller } from '../src/play-sheet.ts';
 import { createRandom } from '../src/random.ts';
 import type { GameStateValues } from '../src/rulebook/types.ts';
 import { createRulebook } from '../src/rulebook.ts';
@@ -151,4 +151,81 @@ test('whole Games choose only Play Types the Rulebook allows', () => {
         seed,
         settings: { leagueId: 'SIM1' as LeagueId, periodSeconds: 900 },
       });
+});
+
+/** Who calls a timeout after a Play over 2,000 seeded decisions, as shares by Team (or none). */
+function callers(at: GameStateValues, options: { reachedWarning?: boolean; clockRuns?: boolean } = {}) {
+  const random = createRandom(5);
+  const counts = { offense: 0, defense: 0, none: 0 };
+  for (let draw = 0; draw < 2000; draw++) {
+    const team = timeoutCaller({
+      state: at,
+      eligible: new Set([game.homeTeamId, game.awayTeamId]),
+      reachedWarning: options.reachedWarning ?? false,
+      clockRuns: options.clockRuns ?? at.clockRunStopStatus === 'running',
+      random,
+    });
+    counts[team === undefined ? 'none' : team === at.possessionTeamId ? 'offense' : 'defense']++;
+  }
+  return { offense: counts.offense / 2000, defense: counts.defense / 2000, none: counts.none / 2000 };
+}
+
+test('a trailing offense at 1:20 in Q4 stops the running Clock with a timeout', () => {
+  assert.ok(callers(state({ period: 'Q4', lead: -4, clockSecondsRemaining: 80 })).offense > 0.98);
+});
+
+test('a defense trailing at 2:10 in Q4 stops the running Clock with a timeout', () => {
+  assert.ok(callers(state({ period: 'Q4', lead: 4, clockSecondsRemaining: 130 })).defense > 0.98);
+});
+
+test('the Two-Minute Warning is never followed by a charged timeout', () => {
+  const late = state({ period: 'Q4', lead: 4, clockSecondsRemaining: 120 });
+  assert.equal(callers(late, { reachedWarning: true }).none, 1);
+});
+
+test('after a kneel or an out-of-bounds ending only the rare random timeout remains', () => {
+  const kneeling = state({ period: 'Q4', lead: 4, clockSecondsRemaining: 100 });
+  assert.ok(callers(kneeling, { clockRuns: false }).none > 0.97);
+});
+
+test('in a blowout and early in a half, timeouts are rare', () => {
+  assert.ok(callers(state({ period: 'Q4', lead: 28, clockSecondsRemaining: 100 })).none > 0.97);
+  assert.ok(callers(state({ period: 'Q3', clockSecondsRemaining: 60 })).none > 0.97);
+});
+
+test('in whole Games, no Clock Play charges a timeout for the Two-Minute Warning, and Teams spend timeouts late in Q4', () => {
+  let lateTimeouts = 0;
+  for (const scheduled of data.scheduledGames.slice(0, 16)) {
+    const { records } = simulateGame({
+      scheduledGame: scheduled,
+      players: data.players,
+      seed: 1,
+      settings: { leagueId: 'SIM1' as LeagueId, periodSeconds: 900 },
+    });
+    const byPlay = new Map<number, string[]>();
+    for (const event of records.events ?? [])
+      byPlay.set(event.playId, [...(byPlay.get(event.playId) ?? []), event.eventName]);
+    for (const names of byPlay.values()) assert.ok(!(names.includes('timeout') && names.includes('twoMinuteWarning')));
+    for (const event of records.events ?? []) {
+      if (event.eventName !== 'timeout') continue;
+      const before = records.states.find(s => s.playId === event.playId);
+      if (before?.period === 'Q4' && before.clockSecondsRemaining <= 150) lateTimeouts++;
+    }
+  }
+  assert.ok(lateTimeouts > 16, `late Q4 timeouts ${lateTimeouts}`);
+});
+
+test("the NFL Clock between Plays runs on after out-of-bounds endings, so Games have fewer snaps than GameSim's", () => {
+  const snaps = (clockBetweenPlays: 'gameSim' | 'nfl') =>
+    data.scheduledGames.slice(0, 8).reduce((sum, scheduled) => {
+      const { stats } = simulateGame({
+        scheduledGame: scheduled,
+        players: data.players,
+        seed: 1,
+        settings: { leagueId: 'SIM1' as LeagueId, periodSeconds: 900, clockBetweenPlays },
+      });
+      return sum + stats.teams.reduce((s, team) => s + team.passAttempts + team.rushAttempts + team.sacked, 0);
+    }, 0);
+  const [gameSim, nfl] = [snaps('gameSim'), snaps('nfl')];
+  assert.ok(nfl < gameSim * 0.95, `NFL ${nfl} against GameSim ${gameSim} snaps`);
 });

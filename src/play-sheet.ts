@@ -1,6 +1,6 @@
 // The Play Sheet: selects each Play Call, its starting Play Type, Formations, and Players on Field, then has the
 // Action Generator produce the action. Ported from GameSim's getPlayType. Internals live in src/play-sheet/:
-// situation, play-type, field-goal, onside, conversion-chart.
+// situation, play-type, field-goal, onside, conversion-chart, timeout.
 import {
   actionContext,
   type GeneratedAction,
@@ -24,6 +24,7 @@ import type { Random } from './random.ts';
 import type { GameStateValues, RulebookInput } from './rulebook/types.ts';
 
 export type { PlaySheetTeam } from './play-sheet/situation.ts';
+export { timeoutCaller } from './play-sheet/timeout.ts';
 
 export type Choice = ScrimmageChoice | 'kickoff' | 'onsideKick' | 'extraPoint' | 'twoPointConversion';
 

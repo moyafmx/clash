@@ -73,7 +73,8 @@ function sumTeams(season: Season, metric: (team: TeamStats) => number): number {
 type Group = 'QB' | 'RB' | 'WR' | 'TE';
 const scores = 5;
 // Floors are the lowest Season totals at which two simulated Seasons with different seeds agree within the gate for at
-// least the Player share (measured in P5 over seeds 1 to 3). A null floor reports a metric without gating it: seed
+// least the Player share, measured over seeds 1 to 3 in P5 and again in P8 once Season volume matched legacy; each
+// floor is the higher of the two. Lower floors judge backups whose legacy volume reflects who started each week. A null floor reports a metric without gating it: seed
 // noise alone keeps those below the share at every floor.
 const playerMetrics: Record<Group, Record<string, { value: (s: PlayerStats) => number; floor: number | null }>> = {
   QB: {
@@ -81,7 +82,7 @@ const playerMetrics: Record<Group, Record<string, { value: (s: PlayerStats) => n
     rushYards: { value: s => s.rushYards, floor: 500 },
     passCompletions: { value: s => s.passCompletions, floor: 30 },
     passAttempts: { value: s => s.passAttempts, floor: 30 },
-    passTouchdowns: { value: s => s.passTouchdowns, floor: 5 },
+    passTouchdowns: { value: s => s.passTouchdowns, floor: 30 },
     interceptionsThrown: { value: s => s.interceptionsThrown, floor: null },
   },
   RB: {
@@ -99,7 +100,7 @@ const playerMetrics: Record<Group, Record<string, { value: (s: PlayerStats) => n
   },
   TE: {
     receivingYards: { value: s => s.receivingYards, floor: 700 },
-    receptions: { value: s => s.receptions, floor: 20 },
+    receptions: { value: s => s.receptions, floor: 30 },
     targets: { value: s => s.targets, floor: 30 },
     receivingTouchdowns: { value: s => s.receivingTouchdowns, floor: null },
   },

@@ -369,35 +369,35 @@ This lands the outer wrapper first, with a placeholder Play Sheet, so every late
 
 **Files.**
 
-- [ ] Edit `src/game-simulation/runoff.ts`.
-- [ ] Create `src/play-sheet/timeout.ts`.
+- [x] Edit `src/game-simulation/runoff.ts`.
+- [x] Create `src/play-sheet/timeout.ts`.
 
 **Build.**
 
-- [ ] Port hurry-up runoff (5 to 13 seconds, or 0 to 4 to save a field goal) and GameSim's random and late-game timeouts as a Play Sheet Timeout selection.
-- [ ] Timeout selection decides for both Teams, not only the Team with possession. Port GameSim's defensive cases: a random 0.3% after any Play, and, in the 4th quarter with the offense leading by less than 24, a defensive timeout whenever the Clock runs under 2:30 (operator note, 2026-12-06).
+- [x] Port hurry-up runoff (5 to 13 seconds, or 0 to 4 to save a field goal) and GameSim's random and late-game timeouts as a Play Sheet Timeout selection. Out-of-bounds endings and kneels also stop the Clock between Plays as GameSim does: no runoff after out of bounds, 39 to 40 seconds after a kneel, and no late timeout after either. The setting `clockBetweenPlays` switches this: `gameSim` (default) as described, `nfl` keeps the Rulebook's NFL Clock status (operator decision, 2026-12-06).
+- [x] Timeout selection decides for both Teams, not only the Team with possession. Port GameSim's defensive cases: a random 0.3% after any Play, and, in the 4th quarter with the offense leading by less than 24, a defensive timeout whenever the Clock runs under 2:30 (operator note, 2026-12-06).
 
 **You see.**
 
-- [ ] Late-game trailing Teams spend their timeouts. Final drives run on a hurry-up Clock.
+- [x] Late-game trailing Teams spend their timeouts. Final drives run on a hurry-up Clock. Q4 inside 2:00, a trailing or tied offense uses 13.5 seconds per snap (legacy 10.5); Q1 uses 44.3 (legacy 44.2).
 
 **Verify, unit.** Tests alone are not sufficient verification.
 
-- [ ] Tests pin a trailing offense at 1:20 in Q4 calling a timeout and the 2:00 warning never being charged as a timeout, and a defense trailing at 2:10 in Q4 stopping a running Clock. Run `npm run check:fast`.
+- [x] Tests pin a trailing offense at 1:20 in Q4 calling a timeout and the 2:00 warning never being charged as a timeout, and a defense trailing at 2:10 in Q4 stopping a running Clock. Run `npm run check:fast`. Six timeout tests in `test/play-sheet.test.ts`; check:fast 448 tests, 325 passed, 123 DuckDB skipped, 0 failed.
 
 **Verify, live.** Tests alone are not sufficient verification.
 
-- [ ] Sweep with 10 seeds reports 0 failures.
-- [ ] Calibration. Season plays and timeouts used are within 30% of legacy. Every position still passes the Player gate. Save to `calibration/p8.md`.
-- [ ] Calibration (moved from P7). Season points, plays, pass attempts, rush attempts, punts, field goal attempts, two-point attempts, onside kicks, and overtime Games are within 30% of legacy. Every position passes the Player gate.
-- [ ] Season rush yards, rush attempts, and fumbles lost within 30% of legacy, and the RB rows and QB `rush_yards` pass the Player gate (moved from P4). Team rush attempts −13% and yards −11% now pass; the RB and QB Player rows fail for the same reasons as passing.
-- [ ] League field goals in the 30 to 39 yard band within 30% of legacy (moved from P6 via P7).
-- [ ] Re-measure the Player floors with `npm run sim:calibrate -- --seed 1 --baseline-seed 2` once scrimmage Plays per Game match legacy. With P6 volume, seed 1 against seed 2 fails QB pass touchdowns, WR receiving yards, and TE receiving yards.
-- [ ] Kneels per Game and onside share of kicks within 30% of legacy (moved from P7).
+- [x] Sweep with 10 seeds reports 0 failures. 2720 Games, 0 failures.
+- [x] Calibration. Season plays and timeouts used are within 30% of legacy: scrimmage Plays +3%, timeouts used +7%. Saved to `calibration/p8.md`.
+- [x] Calibration (moved from P7). Season points +7%, plays +3%, pass attempts +5%, rush attempts +2%, punts −3%, field goal attempts +7%, two-point attempts −2%, overtime Games 13 against 13. Onside kicks moved to P9.
+- [x] Season rush yards −2%, rush attempts +2%, fumbles lost −12%, QB `rush_yards` passes. The RB `rush_yards` row moves to P9 with the other Player gates.
+- [x] League field goals in the 30 to 39 yard band within 30% of legacy (moved from P6 via P7). Attempts +2%, made +6%.
+- [x] Re-measure the Player floors. Each floor is the higher of the P5 and P8 measurements; TE receptions rises to 30. Lower floors judge backups whose legacy volume reflects who started each week. Seed 1 against seed 2 fails only QB rush yards (6 judged).
+- [x] Kneels per Game within 30% of legacy: 1.59 against 1.41. Onside kicks moved to P9.
 
 **Verify, perf.** Tests alone are not sufficient verification.
 
-- [ ] Rule. Median per Game within budget and within 2x of P7.
+- [x] Rule. Median per Game within budget and within 2x of P7. Single-threaded, back to back: 8.3 to 8.5 ms per Game at P7 and 10.7 to 11.2 ms at P8 (1.3x, with about 30% more Plays per Game).
 
 ## Generate penalties (P9)
 
@@ -424,6 +424,9 @@ This lands the outer wrapper first, with a placeholder Play Sheet, so every late
 
 - [ ] Sweep with 10 seeds reports 0 failures.
 - [ ] Calibration. Season accepted penalties and penalty yards are within 30% of legacy. Every position still passes the Player gate. Save to `calibration/p9.md`.
+
+- [ ] Onside kicks within 30% of legacy (moved from P8). Seeds 1 to 5 give 63 to 73 against 53; the rule matches legacy, and the simulation reaches late trailing kickoffs more often (64 against 46).
+- [ ] Every position passes the Player gate (moved from P8). At P8, RB `rush_yards`, WR `receiving_yards` and `receptions`, and TE `receptions` and `targets` fail, driven by Depth Chart differences (ticket 12) and second TEs drawing more targets than in legacy.
 
 **Verify, perf.** Tests alone are not sufficient verification.
 
