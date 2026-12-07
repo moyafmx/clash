@@ -25,10 +25,9 @@ export function actionContext(input: {
   onField: PlayersOnField;
   random: Random;
   energy: (playerId: PlayerId) => number;
-  offense?: TeamId;
+  offense: TeamId;
 }): ActionContext {
-  const { state, onField } = input;
-  const offense = input.offense ?? state.possessionTeamId;
+  const { state, onField, offense } = input;
   const defense = offense === state.homeTeamId ? state.awayTeamId : state.homeTeamId;
   return {
     random: input.random,

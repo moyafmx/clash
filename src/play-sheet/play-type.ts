@@ -1,6 +1,6 @@
 // GameSim's scrimmage decisions (getPlayType and probPass) as an ordered rule table. The first rule that returns a
 // choice the Rulebook allows wins; the last always does.
-import { fieldGoalChance } from './field-goal.ts';
+import { makeChance } from '../action-generator.ts';
 import { periodEndsHalf, profile, REGULATION_QUARTERS, type Situation } from './situation.ts';
 
 export type ScrimmageChoice = 'kneel' | 'run' | 'pass' | 'punt' | 'fieldGoal';
@@ -11,6 +11,10 @@ const TWO_MINUTE_WARNING = 120;
 const SECONDS_PER_KNEEL = 42;
 const SECONDS_PER_KNEEL_TIMEOUT = 2;
 const YARDS_PER_KNEEL = 3;
+
+/** GameSim's make chance for the deciding Team's kicker from the current spot. */
+const fieldGoalChance = (situation: Situation) =>
+  makeChance(profile(situation, situation.team).kicker, situation.state.yardsToGoal);
 
 const bound = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
@@ -39,7 +43,7 @@ function neverPunt(situation: Situation): boolean {
 }
 
 /** GameSim's pass odds from both Teams' pre-game ratings, with desperation passing and runs near the goal line. */
-export function passChance(situation: Situation): number {
+function passChance(situation: Situation): number {
   const { quarter, pointsDown, state } = situation;
   const seconds = state.clockSecondsRemaining;
   const desperate =
@@ -99,7 +103,7 @@ function goForItChance(situation: Situation, makeChance: number): number {
 
 type Rule = (situation: Situation) => ScrimmageChoice | undefined;
 
-export const scrimmageRules: readonly (readonly [string, Rule])[] = [
+const scrimmageRules: readonly (readonly [string, Rule])[] = [
   [
     'kneel to run out a lead',
     situation => {

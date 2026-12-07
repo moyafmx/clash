@@ -48,7 +48,7 @@ console.table(
 if (values.out) {
   const file = writeGameFile(
     values.out,
-    { game: records.game, plays: records.plays, events: records.events ?? [], gameStates: records.states },
+    { game: records.game, plays: records.plays, events: records.events, gameStates: records.states },
     { source: `simulated, seed ${seed}` },
   );
   console.log(`wrote ${file}`);

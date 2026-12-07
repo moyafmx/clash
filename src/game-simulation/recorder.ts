@@ -2,25 +2,19 @@ import type { Event, Game, GameState, Play, Player, TeamId } from '../football-e
 import { parseGameState } from '../football-entities.ts';
 import type { GameRecords } from '../game-records.ts';
 import type {
-  ActionEvent,
   DriveContext,
   GameStateValues,
   OvertimeHistory,
+  RulebookAction,
   RulebookInput,
   RulebookResult,
 } from '../rulebook/types.ts';
 import type { createRulebook } from '../rulebook.ts';
 
-export type Rulebook = ReturnType<typeof createRulebook>;
+type Rulebook = ReturnType<typeof createRulebook>;
+type RecordedAction = Pick<RulebookAction, 'events' | 'elapsedClockSeconds' | 'acceptedFlagIndex'>;
 
-/** An action's Events and Clock time, and with two flags the accepted one's position. */
-export interface GeneratedRecord {
-  events: readonly ActionEvent[];
-  elapsedClockSeconds: number;
-  acceptedFlagIndex?: number;
-}
-
-export interface GameRecorderOptions {
+interface GameRecorderOptions {
   rulebook: Rulebook;
   game: Game;
   players: readonly Player[];
@@ -61,25 +55,11 @@ export class GameRecorder {
     return this.latest?.nextPlaySetups?.get(startingPlayType) ?? this.next;
   }
 
-  /** Adjudicates one completed action. */
-  play(
-    startingPlayType: RulebookInput['startingPlayType'],
-    events: readonly ActionEvent[],
-    elapsedClockSeconds: number,
-  ): RulebookResult {
-    return this.playAction(startingPlayType, { events, elapsedClockSeconds });
-  }
-
   /** Adjudicates one completed action, naming the accepted flag when two fit its enforcement. */
-  playAction(
-    startingPlayType: RulebookInput['startingPlayType'],
-    { events, elapsedClockSeconds, acceptedFlagIndex }: GeneratedRecord,
-  ): RulebookResult {
+  playAction(startingPlayType: RulebookInput['startingPlayType'], action: RecordedAction): RulebookResult {
     const initialState = this.startingState(startingPlayType);
     this.next = initialState;
-    const result = this.rulebook.adjudicatePlay(
-      this.input(startingPlayType, events, elapsedClockSeconds, acceptedFlagIndex),
-    );
+    const result = this.rulebook.adjudicatePlay(this.input(startingPlayType, action));
     result.plays.forEach((play, offset) => {
       // A continuation copies the action's state; separate enforcement starts where the action ended.
       const enforcement = play.playType === 'penalty' && offset > 0 ? result.enforcementInitialState : undefined;
@@ -90,12 +70,9 @@ export class GameRecorder {
   }
 
   /** The Rulebook's result for an action, without recording it, or the reason the Rulebook rejects it. */
-  preview(
-    startingPlayType: RulebookInput['startingPlayType'],
-    { events, elapsedClockSeconds, acceptedFlagIndex }: GeneratedRecord,
-  ): RulebookResult | Error {
+  preview(startingPlayType: RulebookInput['startingPlayType'], action: RecordedAction): RulebookResult | Error {
     try {
-      return this.rulebook.adjudicatePlay(this.input(startingPlayType, events, elapsedClockSeconds, acceptedFlagIndex));
+      return this.rulebook.adjudicatePlay(this.input(startingPlayType, action));
     } catch (error) {
       if (error instanceof RangeError) return error;
       throw error;
@@ -104,9 +81,7 @@ export class GameRecorder {
 
   private input(
     startingPlayType: RulebookInput['startingPlayType'],
-    events: readonly ActionEvent[],
-    elapsedClockSeconds: number,
-    acceptedFlagIndex?: number,
+    { events, elapsedClockSeconds, acceptedFlagIndex }: RecordedAction,
   ): RulebookInput {
     return {
       ...(acceptedFlagIndex === undefined ? {} : { acceptedFlagIndex }),

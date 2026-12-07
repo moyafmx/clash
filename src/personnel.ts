@@ -5,11 +5,9 @@ import { depthChart, HOME_FIELD_FACTOR, ratePlayer } from './personnel/depth-cha
 import { FieldPersonnel } from './personnel/players-on-field.ts';
 import { type TeamRatings, teamRatings } from './personnel/team-ratings.ts';
 
-export type { CompositeName, Composites, DepthPosition } from './personnel/composites.ts';
-export type { DepthChart, RatedPlayer } from './personnel/depth-chart.ts';
-export { depthChart, ratePlayer } from './personnel/depth-chart.ts';
-export type { Formation, FormationKind } from './personnel/formations.ts';
-export { formations } from './personnel/formations.ts';
+export type { CompositeName, DepthPosition } from './personnel/composites.ts';
+export type { RatedPlayer } from './personnel/depth-chart.ts';
+export type { FormationKind } from './personnel/formations.ts';
 export type { Lineup, PlayersOnField } from './personnel/players-on-field.ts';
 export { at, FieldPersonnel, longSnapper } from './personnel/players-on-field.ts';
 export type { TeamRatings } from './personnel/team-ratings.ts';

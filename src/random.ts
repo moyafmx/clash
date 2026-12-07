@@ -8,8 +8,6 @@ export interface Random {
   chance(probability: number): boolean;
   /** A uniform integer in [min, max], both inclusive. */
   int(min: number, max: number): number;
-  /** A uniform number in [min, max). */
-  uniform(min: number, max: number): number;
   /** A normal draw redrawn until it falls in [min, max]. */
   truncGauss(mean: number, standardDeviation: number, min: number, max: number): number;
   /** One item, uniformly or in proportion to nonnegative weights. */
@@ -47,7 +45,6 @@ export function createRandom(seed: number): Random {
         throw new RangeError('Random integer bounds must be integers with min <= max');
       return min + Math.floor(next() * (max - min + 1));
     },
-    uniform: (min, max) => min + next() * (max - min),
     truncGauss(mean, standardDeviation, min, max) {
       if (!(min <= max)) throw new RangeError('Truncated Gaussian bounds require min <= max');
       for (let draw = 0; draw < MAX_GAUSS_REDRAWS; draw++) {

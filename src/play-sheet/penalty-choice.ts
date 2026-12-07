@@ -16,7 +16,7 @@ import type { Random } from '../random.ts';
 import type { GameStateValues, RulebookResult } from '../rulebook/types.ts';
 
 /** The Rulebook's result for an action, or the reason it rejects it. */
-export type Preview = (action: GeneratedAction) => RulebookResult | Error;
+type Preview = (action: GeneratedAction) => RulebookResult | Error;
 
 const SNAPPED = new Set(['run', 'pass', 'punt', 'fieldGoal']);
 
@@ -88,7 +88,7 @@ const otherTeam = (state: GameStateValues, team: TeamId) =>
   team === state.homeTeamId ? state.awayTeamId : state.homeTeamId;
 
 /** The records the offended Team chooses from; with offsetting fouls there is no offended Team and one record. */
-export interface FoulChoice {
+interface FoulChoice {
   offended: TeamId | undefined;
   actions: readonly GeneratedAction[];
 }
@@ -111,16 +111,10 @@ export function choosePenaltyOption(
 ): GeneratedAction {
   const candidates = choice.actions
     .map(action => ({ action, result: preview(action) }))
-    .filter((candidate): candidate is { action: GeneratedAction; result: RulebookResult } => {
-      if (candidate.result instanceof Error && process.env.DEBUG_FOULS)
-        console.error(
-          `${candidate.action.events
-            .filter(e => e.eventName === 'flag')
-            .map(e => e.eventDetails)
-            .join('+')}: ${candidate.result.message}`,
-        );
-      return !(candidate.result instanceof Error);
-    });
+    .filter(
+      (candidate): candidate is { action: GeneratedAction; result: RulebookResult } =>
+        !(candidate.result instanceof Error),
+    );
   if (candidates.length === 0) {
     if (fallback) return choosePenaltyOption(fallback(), state, preview, random);
     throw new RangeError('The Rulebook rejects every record of the foul');

@@ -57,10 +57,7 @@ const teamMetrics: Record<string, (season: Season) => number> = {
   penalties: season => sumTeams(season, team => team.penalties),
   penaltyYards: season => sumTeams(season, team => team.penaltyYards),
   timeoutsUsed: season =>
-    season.games.reduce(
-      (sum, game) => sum + (game.records.events ?? []).filter(e => e.eventName === 'timeout').length,
-      0,
-    ),
+    season.games.reduce((sum, game) => sum + game.records.events.filter(e => e.eventName === 'timeout').length, 0),
   overtimeGames: season =>
     season.games.filter(game => game.records.states.some((state: GameState) => state.period === 'OT')).length,
 };

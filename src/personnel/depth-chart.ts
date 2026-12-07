@@ -38,7 +38,7 @@ const OWN_POSITION: Record<Player['detailedPosition'], DepthPosition> = {
 /** GameSim raises home composites by 1% and lowers away ones by the same factor. */
 export const HOME_FIELD_FACTOR = 1.01;
 
-export function ratePlayer(player: Player, factor = 1): RatedPlayer {
+export function ratePlayer(player: Player, factor: number): RatedPlayer {
   const position = OWN_POSITION[player.detailedPosition];
   const base = composites(player.baseRatings);
   const scaled = Object.fromEntries(

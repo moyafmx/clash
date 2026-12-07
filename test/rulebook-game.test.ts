@@ -55,7 +55,7 @@ class Recorder extends GameRecorder {
     });
   }
 
-  override play(
+  play(
     startingPlayType: Input['startingPlayType'],
     events: readonly Event[],
     seconds: number | 'rest',
@@ -63,7 +63,10 @@ class Recorder extends GameRecorder {
   ): RulebookResult {
     if (setup) assert.ok(this.latest?.nextPlaySetups?.has(setup), `expected a ${setup} setup`);
     const remaining = this.startingState(startingPlayType).clockSecondsRemaining;
-    return super.play(startingPlayType, events, seconds === 'rest' ? remaining : seconds);
+    return super.playAction(startingPlayType, {
+      events,
+      elapsedClockSeconds: seconds === 'rest' ? remaining : seconds,
+    });
   }
 }
 

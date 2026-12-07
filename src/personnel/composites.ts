@@ -97,7 +97,7 @@ export type CompositeName = keyof typeof COMPOSITE_WEIGHTS;
 /** Each composite from 0 to 1. */
 export type Composites = Readonly<Record<CompositeName, number>>;
 
-export const compositeNames = Object.keys(COMPOSITE_WEIGHTS) as CompositeName[];
+const compositeNames = Object.keys(COMPOSITE_WEIGHTS) as CompositeName[];
 
 export function composites(ratings: BaseRatings): Composites {
   return Object.fromEntries(

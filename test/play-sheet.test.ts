@@ -203,10 +203,10 @@ test('in whole Games, no Clock Play charges a timeout for the Two-Minute Warning
       settings: { leagueId: 'SIM1' as LeagueId, periodSeconds: 900 },
     });
     const byPlay = new Map<number, string[]>();
-    for (const event of records.events ?? [])
+    for (const event of records.events)
       byPlay.set(event.playId, [...(byPlay.get(event.playId) ?? []), event.eventName]);
     for (const names of byPlay.values()) assert.ok(!(names.includes('timeout') && names.includes('twoMinuteWarning')));
-    for (const event of records.events ?? []) {
+    for (const event of records.events) {
       if (event.eventName !== 'timeout') continue;
       const before = records.states.find(s => s.playId === event.playId);
       if (before?.period === 'Q4' && before.clockSecondsRemaining <= 150) lateTimeouts++;

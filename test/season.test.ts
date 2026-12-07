@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { LeagueId } from '../src/football-entities.ts';
-import { readGameFile, writeGameFile } from '../src/game-files.ts';
+import { writeGameFile } from '../src/game-files.ts';
 import { loadSeasonData, prepareGame, simulateSeason } from '../src/game-simulation.ts';
 import { loadGameFiles } from '../src/league-games.ts';
 import {
@@ -21,7 +21,7 @@ import { checkStatsRoundTrips, insertUncheckedRows, withTestDatabase } from './s
 
 const data = loadSeasonData();
 
-dbTest('a simulated Game agrees as TypeScript records, as its Game File, and as DuckDB rows', async () => {
+dbTest('a simulated Game agrees as TypeScript records and as DuckDB rows', async () => {
   const scheduledGame = data.scheduledGames[0];
   assert.ok(scheduledGame);
   const [simulated] = simulateSeason({
@@ -32,17 +32,11 @@ dbTest('a simulated Game agrees as TypeScript records, as its Game File, and as 
   assert.ok(simulated);
   const { records, stats } = simulated;
   assert.equal(records.game.gameId, scheduledGame.scheduledGameId);
-  const events = records.events ?? [];
+  const events = records.events;
 
   const directory = mkdtempSync(join(tmpdir(), 'clash-season-'));
   try {
-    const file = readGameFile(
-      writeGameFile(directory, { game: records.game, plays: records.plays, events, gameStates: records.states }),
-    );
-    assert.deepEqual(file.game, records.game);
-    assert.deepEqual(file.plays, records.plays);
-    assert.deepEqual(file.events, events);
-    assert.deepEqual(file.gameStates, records.states);
+    writeGameFile(directory, { game: records.game, plays: records.plays, events, gameStates: records.states });
 
     const { players } = prepareGame(scheduledGame, { leagueId: 'SIM1' as LeagueId, players: data.players });
     await withTestDatabase(async db => {

@@ -24,7 +24,7 @@ test('a simulated Game written to a Game File reads back as the same records', (
   try {
     const file = writeGameFile(
       directory,
-      { game: records.game, plays: records.plays, events: records.events ?? [], gameStates: records.states },
+      { game: records.game, plays: records.plays, events: records.events, gameStates: records.states },
       { source: 'simulated, seed 1' },
     );
     assert.equal(file, join(directory, 'gm0001.new-format.json'));

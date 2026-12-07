@@ -15,7 +15,7 @@ import {
   playToRow,
 } from './rows.ts';
 
-export const GAME_FILE_SUFFIX = '.new-format.json';
+const GAME_FILE_SUFFIX = '.new-format.json';
 
 export interface GameFile {
   game: Game;

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Player, TeamId } from '../src/football-entities.ts';
 import { loadSeasonData } from '../src/game-simulation.ts';
-import { type FieldPersonnel, type FormationKind, formations, preparePersonnel } from '../src/personnel.ts';
+import { formations } from '../src/personnel/formations.ts';
+import { type FieldPersonnel, type FormationKind, preparePersonnel } from '../src/personnel.ts';
 import { createRandom } from '../src/random.ts';
 
 const data = loadSeasonData();

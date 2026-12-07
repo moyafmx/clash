@@ -91,14 +91,13 @@ export function simulateGame(input: {
     });
     if (!recorder.allowedPlayTypes.has(call.startingPlayType))
       throw new RangeError(`The Play Sheet chose ${call.startingPlayType}, which the Rulebook does not allow`);
-    const before = recorder.events.length;
     const result = recorder.playAction(call.startingPlayType, call);
     personnel.afterPlay(call.onField);
     const caller = timeoutCaller({
       state: recorder.next,
       eligible: result.timeoutTeams ?? new Set(),
       clockRuns: runsBetweenPlays(recorder, clock),
-      reachedWarning: recorder.events.slice(before).some(event => event.eventName === 'twoMinuteWarning'),
+      reachedWarning: result.events.some(event => event.eventName === 'twoMinuteWarning'),
       random,
     });
     if (caller) recorder.timeout(caller);

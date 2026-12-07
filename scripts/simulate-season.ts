@@ -37,7 +37,7 @@ try {
   for (const { records } of games)
     writeGameFile(
       directory,
-      { game: records.game, plays: records.plays, events: records.events ?? [], gameStates: records.states },
+      { game: records.game, plays: records.plays, events: records.events, gameStates: records.states },
       { source: `simulated, seed ${seed}` },
     );
   const loaded = await replaceLeagueGames(connection, { leagueId, seasonId: data.seasonId, directory });
