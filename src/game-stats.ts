@@ -7,6 +7,7 @@ import {
   type TeamMetrics,
 } from './game-stat-metrics.ts';
 import { foulNames, isFoulName } from './penalties.ts';
+import { opposingTeamOf } from './rulebook/shared.ts';
 
 type MetricCredit = {
   metric: keyof PlayerMetrics;
@@ -45,7 +46,7 @@ export function calculateGameStats(input: GameRecords): GameStatsResult {
       seasonId: game.seasonId,
       week: game.week,
       teamId,
-      opponentTeamId: teamId === game.homeTeamId ? game.awayTeamId : game.homeTeamId,
+      opponentTeamId: opposingTeamOf(game, teamId),
       ...metrics.team(teamId),
       ...advancement.team(teamId),
       drives: possession[index].drives,
@@ -70,7 +71,7 @@ export function calculateGameStats(input: GameRecords): GameStatsResult {
         week: game.week,
         playerId: player.playerId,
         teamId: player.teamId,
-        opponentTeamId: player.teamId === game.homeTeamId ? game.awayTeamId : game.homeTeamId,
+        opponentTeamId: opposingTeamOf(game, player.teamId),
         ...metrics.player(player.playerId),
         snaps: null,
       };
@@ -210,11 +211,7 @@ function calculateMetrics(input: GameRecords, chronology: GameStatChronology) {
         credit({ metric: 'fairCatches', event, playerId: event.mainPlayerId, value: 1 });
       } else if (event.eventName === 'kickoff' || event.eventName === 'onsideKick') {
         const kickoff = event.eventName === 'kickoff';
-        const teamId = kickoff
-          ? event.possessionTeamId === input.game.homeTeamId
-            ? input.game.awayTeamId
-            : input.game.homeTeamId
-          : event.possessionTeamId;
+        const teamId = kickoff ? opposingTeamOf(input.game, event.possessionTeamId) : event.possessionTeamId;
         credit({
           metric: kickoff ? 'kickoffs' : 'onsideKicks',
           event,
@@ -437,7 +434,7 @@ interface AcceptedFoul {
 
 /** Attribute accepted outcomes to their own flags, or the preceding action's flags. */
 function getAcceptedFouls(input: GameRecords): AcceptedFoul[] {
-  const other = (teamId: TeamId) => (teamId === input.game.homeTeamId ? input.game.awayTeamId : input.game.homeTeamId);
+  const other = (teamId: TeamId) => opposingTeamOf(input.game, teamId);
   const flagTeam = (flag: Event): TeamId => {
     if (flag.mainPlayerId !== null) return flag.possessionTeamId;
     if (flag.relatedPlayerId !== null && flag.relatedPlayerTeamId !== null) return flag.relatedPlayerTeamId;
@@ -478,7 +475,7 @@ function getAcceptedFouls(input: GameRecords): AcceptedFoul[] {
 /** Defensive action credit follows its actual movement and ending, never the whole Play label. */
 function calculateDefenseCredits(input: GameRecords, chronology: GameStatChronology): MetricCredit[] {
   const credits: MetricCredit[] = [];
-  const other = (teamId: TeamId) => (teamId === input.game.homeTeamId ? input.game.awayTeamId : input.game.homeTeamId);
+  const other = (teamId: TeamId) => opposingTeamOf(input.game, teamId);
   const credit = ({
     metric,
     event,
@@ -693,11 +690,7 @@ function calculatePossessionStats(input: GameRecords, chronology: GameStatChrono
   ] of chronology.timeline.entries()) {
     if (!continuation && !linkedEnforcement) {
       actionTeam =
-        play.playType === 'onsideKick'
-          ? play.possessionTeamId === input.game.homeTeamId
-            ? input.game.awayTeamId
-            : input.game.homeTeamId
-          : play.possessionTeamId;
+        play.playType === 'onsideKick' ? opposingTeamOf(input.game, play.possessionTeamId) : play.possessionTeamId;
     }
     credit(actionTeam, play.playDurationSeconds);
     if (play.driveNumber !== null && !drives.has(play.driveNumber)) {

@@ -1,7 +1,7 @@
 import type { ClockEventName } from '../event-interpretation.ts';
 import { type GameState, parseEvent, parsePlay, type TeamId } from '../football-entities.ts';
 import { conversionCanChangeWinner, overtimeReadyToDecide, possessionScoreMargin } from './overtime.ts';
-import { freeKickSetups, offering, stateValues } from './shared.ts';
+import { freeKickSetups, offering, opposingTeamOf, stateValues } from './shared.ts';
 import type { GameStateValues, RegulationPeriod, RulebookInput, RulebookResult } from './types.ts';
 
 export type RegulationSetup = {
@@ -219,10 +219,7 @@ export function closeAction(input: RulebookInput, result: RulebookResult, game: 
   const possessionTeamId = freeKickPending
     ? result.events
         .filter(e => e.playId === last.playId && e.isRecorded && e.eventName === 'possessionChange')
-        .reduce(
-          team => (team === resultingState.homeTeamId ? resultingState.awayTeamId : resultingState.homeTeamId),
-          last.possessionTeamId,
-        )
+        .reduce(team => opposingTeamOf(resultingState, team), last.possessionTeamId)
     : resultingState.possessionTeamId;
   const state = {
     ...resultingState,

@@ -10,6 +10,7 @@ import {
 } from '../../src/football-entities.ts';
 import { checkGameRecords, type GameOutcome } from '../../src/game-records.ts';
 import { checkEvents, checkGameStates, checkPlays } from '../../src/record-checks.ts';
+import { opposingTeamOf } from '../../src/rulebook/shared.ts';
 import { casePlayers, makePlayCase } from './play-cases.ts';
 
 type PlayOutcome = GameOutcome;
@@ -38,7 +39,7 @@ export function buildClosingGameFixture({
   ];
   const game = cases[0].games[0];
   function action(value: ActionDetails, flip: boolean) {
-    const swapTeam = (team: typeof game.homeTeamId) => (team === game.homeTeamId ? game.awayTeamId : game.homeTeamId);
+    const swapTeam = (team: typeof game.homeTeamId) => opposingTeamOf(game, team);
     const swapPlayer = (id: ActionDetails['mainPlayerId']) => {
       if (id === null || !flip) return id;
       const player = casePlayers.find(p => p.playerId === id);
@@ -182,7 +183,7 @@ export function buildPlayTypeGameFixture({
   if (continuation) {
     const split = buildTurnoverSplitFixture();
     prefix = { ...target, plays: [split.plays[0]], events: split.events.filter(e => e.playId === 1) };
-    const swapTeam = (team: Game['homeTeamId']) => (team === game.homeTeamId ? game.awayTeamId : game.homeTeamId);
+    const swapTeam = (team: Game['homeTeamId']) => opposingTeamOf(game, team);
     const swapPlayer = (id: ActionDetails['mainPlayerId']) => {
       if (id === null) return null;
       const player = casePlayers.find(p => p.playerId === id);
@@ -258,11 +259,7 @@ export function buildPlayTypeGameFixture({
     const end = actions.at(-1);
     assert.ok(end);
     const team =
-      end.eventName === 'possessionChange'
-        ? end.possessionTeamId === game.homeTeamId
-          ? game.awayTeamId
-          : game.homeTeamId
-        : end.possessionTeamId;
+      end.eventName === 'possessionChange' ? opposingTeamOf(game, end.possessionTeamId) : end.possessionTeamId;
     const touchdown = actions.find(e => e.eventName === 'touchdown' && e.isRecorded);
     outcomes.push({
       playId: play.playId,
@@ -546,7 +543,7 @@ export function buildTurnoverSplitFixture({
     { eventYards: { 6: 7 } },
   );
   const game = first.games[0];
-  const swapTeam = (team: Game['homeTeamId']) => (team === game.homeTeamId ? game.awayTeamId : game.homeTeamId);
+  const swapTeam = (team: Game['homeTeamId']) => opposingTeamOf(game, team);
   const swapPlayer = (id: ActionDetails['mainPlayerId']) => {
     if (id === null) return null;
     const player = casePlayers.find(p => p.playerId === id);

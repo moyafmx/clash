@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseEvent, parseGame, parsePlay, parsePlayer } from '../src/football-entities.ts';
 import { checkEvents, checkPlays } from '../src/record-checks.ts';
+import { opposingTeamOf } from '../src/rulebook/shared.ts';
 import { documentedBranches, makePlayCase } from './support/play-cases.ts';
 
 const game = parseGame({
@@ -782,9 +783,7 @@ test('either specialist can perform every kicking action without changing snap r
       checkEvents({
         ...fixture,
         players: fixture.players.map(p =>
-          p.playerId === kickerId
-            ? parsePlayer({ ...p, teamId: p.teamId === game.homeTeamId ? game.awayTeamId : game.homeTeamId })
-            : p,
+          p.playerId === kickerId ? parsePlayer({ ...p, teamId: opposingTeamOf(game, p.teamId) }) : p,
         ),
       }),
     );

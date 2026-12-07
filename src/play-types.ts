@@ -15,6 +15,7 @@ import {
   spotFoulYardsToGoal,
 } from './event-interpretation.ts';
 import type { ActionDetails, Event, Game, Play, Player, PlayerId, TeamId } from './football-entities.ts';
+import { opposingTeamOf } from './rulebook/shared.ts';
 
 export function checkActionDetails({
   action,
@@ -105,7 +106,7 @@ export function checkPenaltyGroups({
       if (accepted.eventDetails === 'tackOn' && group.some(e => !e.isRecorded))
         throw new RangeError('Tack-on enforcement preserves action Events');
       const game = games.find(candidate => candidate.gameId === play.gameId);
-      const other = (team: TeamId) => (team === game?.homeTeamId ? game.awayTeamId : (game?.homeTeamId ?? team));
+      const other = (team: TeamId) => (game ? opposingTeamOf(game, team) : team);
       if (flags.length && !associateAcceptedFlag({ events: flags, accepted, opposingTeamOf: other }))
         throw new RangeError('Enforcement yard direction disagrees with fouling Team');
     }
@@ -158,7 +159,7 @@ export function checkPlayType({
   if (events.some(event => isClockEventName(event.eventName) || event.eventName === 'endOfPeriod'))
     fail('Clock Events require a Clock Play');
   const actions = events.filter(e => !penaltyEventNames.has(e.eventName));
-  const other = (team: TeamId) => (team === game.homeTeamId ? game.awayTeamId : game.homeTeamId);
+  const other = (team: TeamId) => opposingTeamOf(game, team);
   const hasFollowingFumble = followingPlay?.playType === 'fumble' && followingEvents[0]?.eventName === 'fumble';
   const returnMovement = (name: string | undefined) =>
     name !== undefined && (name.endsWith('Return') || name === 'fumbleRecovered');

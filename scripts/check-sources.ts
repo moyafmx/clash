@@ -77,6 +77,33 @@ function ownedFunction(node: ts.Node): boolean {
       ts.isPropertyDeclaration(node.parent))
   );
 }
+const teamSides = new Set(['homeTeamId', 'awayTeamId']);
+function teamSide(node: ts.Expression): string | undefined {
+  const inner = ts.isParenthesizedExpression(node) ? node.expression : node;
+  return ts.isPropertyAccessExpression(inner) && teamSides.has(inner.name.text) ? inner.name.text : undefined;
+}
+function handWrittenTeamFlip(node: ts.Node): boolean {
+  if (!ts.isConditionalExpression(node) || !ts.isBinaryExpression(node.condition)) return false;
+  const [compared, whenTrue, whenFalse] = [node.condition.right, node.whenTrue, node.whenFalse].map(teamSide);
+  return compared !== undefined && whenTrue !== undefined && whenFalse !== undefined && whenTrue !== whenFalse;
+}
+const flips: string[] = [];
+for (const file of [...files('src'), ...files('test')].filter(file => /\.tsx?$/.test(file))) {
+  const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
+  function visit(node: ts.Node) {
+    if (handWrittenTeamFlip(node)) {
+      const { line } = source.getLineAndCharacterOfPosition(node.getStart(source));
+      flips.push(`${file}:${line + 1}: use opposingTeamOf from src/rulebook/shared.ts for the Game's other Team`);
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(source);
+}
+if (flips.length) {
+  console.error(flips.join('\n'));
+  process.exit(1);
+}
+
 const flags: string[] = [];
 for (const file of files('src').filter(file => /\.tsx?$/.test(file))) {
   const source = ts.createSourceFile(
@@ -107,5 +134,5 @@ if (flags.length) {
   process.exit(1);
 }
 console.log(
-  'sources ok: TypeScript files, imports inside the repository, and named boolean options in production functions',
+  'sources ok: TypeScript files, imports inside the repository, no hand-written other-Team flips, and named boolean options in production functions',
 );

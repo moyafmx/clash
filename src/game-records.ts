@@ -8,6 +8,7 @@ import {
   type PlayTiming,
 } from './record-checks.ts';
 import { hasTwoMinuteWarning } from './rulebook/clock.ts';
+import { opposingTeamOf } from './rulebook/shared.ts';
 
 export type GameOutcome = Pick<Play, 'playId'> & Omit<PlayContext, 'initialState' | 'mayOmitRegulationTry'>;
 export type GameRecords = GameStateRecords & {
@@ -262,9 +263,7 @@ function checkClockTransition(
         ? null
         : event.eventDetails === 'possessionTeam'
           ? state.possessionTeamId
-          : state.possessionTeamId === state.homeTeamId
-            ? state.awayTeamId
-            : state.homeTeamId;
+          : opposingTeamOf(state, state.possessionTeamId);
     const home = state.homeTimeouts - Number(chargedTeam === state.homeTeamId);
     const away = state.awayTimeouts - Number(chargedTeam === state.awayTeamId);
     if (home < 0 || away < 0 || (next && (next.homeTimeouts !== home || next.awayTimeouts !== away)))

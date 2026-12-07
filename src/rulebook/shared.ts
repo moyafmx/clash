@@ -141,7 +141,7 @@ export function freeKickSetups(
   kickingTeam: TeamId,
   receiverYardsToGoal = 35,
 ): ReadonlyMap<Play['playType'], GameStateValues> {
-  const receivingTeam = kickingTeam === state.homeTeamId ? state.awayTeamId : state.homeTeamId;
+  const receivingTeam = opposingTeamOf(state, kickingTeam);
   const freeKick = { ...state, down: null, yardsToDown: null, clockRunStopStatus: 'stopped' as const };
   return new Map<Play['playType'], GameStateValues>([
     ['kickoff', { ...freeKick, possessionTeamId: receivingTeam, yardsToGoal: receiverYardsToGoal }],
