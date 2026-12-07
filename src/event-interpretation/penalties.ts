@@ -245,14 +245,14 @@ export function keepsDownForDefense(foulName: string, { scrimmageKick }: { scrim
 
 /**
  * At most two flags across an action and its enforcement, with one of the supported dispositions: one acceptance, one
- * decline, two declines, a decline then an acceptance, or offsetting. Unknown legacy offsetting may omit its flags.
+ * decline, two declines, a decline then an acceptance, or offsetting, which always follows its two flags.
  */
 export function checkPenaltyOutcomes(flagCount: number, outcomeNames: readonly string[]): void {
   if (flagCount > 2) throw new RangeError('At most two flags are allowed across action and enforcement');
   const sequence = outcomeNames.join(',');
   const valid =
     flagCount === 0
-      ? sequence === '' || sequence === 'penaltiesOffset'
+      ? sequence === ''
       : flagCount === 1
         ? sequence === 'penaltyAccepted' || sequence === 'penaltyDeclined'
         : ['penaltyDeclined,penaltyDeclined', 'penaltyDeclined,penaltyAccepted', 'penaltiesOffset'].includes(sequence);

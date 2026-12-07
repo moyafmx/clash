@@ -15,7 +15,7 @@ import { DATABASE } from './database-backup.ts';
 
 const { values } = parseArgs({ options: { league: { type: 'string' }, seed: { type: 'string', default: '1' } } });
 const leagueId = values.league;
-// The schema's League ID pattern; DEFAULT holds the legacy Games.
+// The schema's League ID pattern; DEFAULT is rebuilt from its own Game Files, so a Season may not replace it.
 if (!isLeagueId(leagueId) || leagueId === 'DEFAULT') {
   console.error('Expected --league with a new League ID such as SIM1');
   process.exit(1);

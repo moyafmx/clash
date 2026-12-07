@@ -22,8 +22,8 @@ export interface SimulationSettings {
    */
   receiverRestShare?: number;
   /**
-   * How the Clock runs between Plays after an out-of-bounds ending or a kneel. `legacy`, the default, stops it,
-   * which matches the legacy Games' volume. `nfl` keeps the Rulebook's NFL Clock status: a running Clock
+   * How the Clock runs between Plays after an out-of-bounds ending or a kneel. `stopWhenOutbounds`, the default,
+   * stops it, which gives more snaps per Game. `nfl` keeps the Rulebook's NFL Clock status: a running Clock
    * loses the normal runoff and may draw a late timeout.
    */
   clockBetweenPlays?: ClockBetweenPlays;
@@ -59,7 +59,7 @@ export function simulateGame(input: {
     receiverRestShare: settings.receiverRestShare ?? 0.25,
   });
   const teams = playSheetTeams(personnel, ratings);
-  const clock = settings.clockBetweenPlays ?? 'legacy';
+  const clock = settings.clockBetweenPlays ?? 'stopWhenOutbounds';
   const periodSeconds = settings.periodSeconds ?? REGULATION_PERIOD_SECONDS;
   const toss = () => (random.chance(0.5) ? 'home' : 'away');
   const recorder = new GameRecorder({

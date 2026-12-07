@@ -240,10 +240,11 @@ test('offsetting fouls replay the Down with both foulers named (14-1-2-Item 8)',
   );
   assert.deepEqual(series(result), at(2, 6, 60, 594));
   validate(result);
-  // Unknown legacy offsetting may omit both flags.
-  const unknown = adjudicate(action([snap, carry, tackle, offsetting]), { elapsedClockSeconds: 6 });
-  assert.deepEqual(series(unknown), at(2, 6, 60, 594));
-  validate(unknown);
+  // Offsetting needs both flags.
+  assert.throws(
+    () => adjudicate(action([snap, carry, tackle, offsetting]), { elapsedClockSeconds: 6 }),
+    /penalty outcome/,
+  );
 });
 
 test('a declined foul keeps the action, its Play Type, and its Clock', () => {

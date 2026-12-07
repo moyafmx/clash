@@ -641,11 +641,9 @@ export function buildTurnoverSplitFixture({
 export function buildPenaltyGameFixture({
   cancelTouchdown = false,
   offset = false,
-  unknownOffset = false,
 }: {
   cancelTouchdown?: boolean;
   offset?: boolean;
-  unknownOffset?: boolean;
 } = {}): ClosingGameFixture {
   const game = makePlayCase('rush', ['snap', 'run', 'tackleInbounds']).games[0];
   const fixture = buildPlayTypeGameFixture({ game, playType: 'rush', branch: ['snap', 'run', 'tackleInbounds'] });
@@ -653,9 +651,9 @@ export function buildPenaltyGameFixture({
   const play = parsePlay({
     ...first,
     playType: 'penalty',
-    mainPlayerId: unknownOffset ? null : 'pl1002',
-    relatedPlayerId: offset && !unknownOffset ? 'pl1106' : null,
-    relatedPlayerTeamId: offset && !unknownOffset ? 'NE' : null,
+    mainPlayerId: 'pl1002',
+    relatedPlayerId: offset ? 'pl1106' : null,
+    relatedPlayerTeamId: offset ? 'NE' : null,
     yardGain: offset ? 0 : -10,
   });
   const actions = fixture.events.map((e, i) =>
@@ -689,9 +687,9 @@ export function buildPenaltyGameFixture({
     });
   const events = [
     actions[0],
-    ...(!unknownOffset ? [flag(false)] : []),
+    flag(false),
     actions[1],
-    ...(offset && !unknownOffset ? [flag(true)] : []),
+    ...(offset ? [flag(true)] : []),
     ...actions.slice(2),
     parseEvent({
       leagueId: game.leagueId,

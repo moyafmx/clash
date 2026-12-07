@@ -1,15 +1,12 @@
-// Compare one simulated set of Games with the 272 translated legacy Games, or with another simulated set.
+// Compare one simulated set of Games with another, simulated from a different seed.
 // Team metrics are league totals over a set; Player metrics are each offensive Player's totals against his own.
 // A value passes within 30%. A position's metric passes when at least 80% of its judged Players pass; a Player is
 // judged on a metric only when his baseline total reaches the metric's volume floor.
-// Usage: npm run sim:calibrate -- [--seed N] [--baseline-seed M]
+// Usage: npm run sim:calibrate -- --baseline-seed M [--seed N]
 import { parseArgs } from 'node:util';
 import type { GameState, LeagueId, Player } from '../src/football-entities.ts';
-import { gameFileRecords, listGameFiles, readGameFile } from '../src/game-files.ts';
 import type { GameRecords, GameStatsResult } from '../src/game-records.ts';
 import { loadSeasonData, simulateSeason } from '../src/game-simulation.ts';
-import { calculateGameStats } from '../src/game-stats.ts';
-import { TRANSLATED_GAMES } from './translated-games.ts';
 
 const GATE = 0.3;
 const PLAYER_SHARE = 0.8;
@@ -71,7 +68,7 @@ type Group = 'QB' | 'RB' | 'WR' | 'TE';
 /** The minimum baseline total for a Player to be judged on a metric with a null floor. */
 const REPORT_ONLY_FLOOR = 5;
 // Floors are the lowest totals at which two simulated sets with different seeds agree within the gate for at least the
-// Player share (seeds 1 to 3, the higher of P5 and P8). Lower floors would judge backups whose legacy volume reflects
+// Player share (seeds 1 to 3, the higher of P5 and P8). Lower floors would judge backups whose volume reflects
 // who started. A null floor reports without gating: seed noise alone keeps those below the share.
 const playerMetrics: Record<Group, Record<string, { value: (s: PlayerStats) => number; floor: number | null }>> = {
   QB: {
@@ -135,18 +132,12 @@ function simulatedGameSet(seed: number): GameSet {
   };
 }
 
-function legacyGameSet(): GameSet {
-  return {
-    label: 'legacy Games',
-    games: listGameFiles(TRANSLATED_GAMES).map(file => {
-      const records = gameFileRecords(readGameFile(file), data.players);
-      return { records, stats: calculateGameStats(records) };
-    }),
-  };
+if (values['baseline-seed'] === undefined) {
+  console.error('Expected --baseline-seed with the seed of the Season to compare against');
+  process.exit(1);
 }
-
 const simulated = simulatedGameSet(Number(values.seed));
-const baseline = values['baseline-seed'] ? simulatedGameSet(Number(values['baseline-seed'])) : legacyGameSet();
+const baseline = simulatedGameSet(Number(values['baseline-seed']));
 const lines: string[] = [];
 let failed = 0;
 

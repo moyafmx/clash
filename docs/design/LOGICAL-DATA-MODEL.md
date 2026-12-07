@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.59        | Draft  | 2026/12/06   |
+| 0.60        | Draft  | 2026/12/07   |
 
 This model defines Teams, Games, Players, Plays, Game States, Events, Player Game Stats, and Team Game Stats, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). The [Play Type design](./PLAY-TYPES.md) defines the confirmed sequence, participant, and Yard Gain rules; completed-batch validation and stored-database auditing enforce those rules. Remaining details of Teams and Players are deferred. Drive is an optional grouping property of Play, not an entity.
 
@@ -372,7 +372,7 @@ Clock Events are recorded and retain actual possession. Player fields and Event 
 
 The canonical catalogue in [`src/penalties.ts`](../../src/penalties.ts) defines `FoulName`. Named-Player flags require exactly one fouler: Main Player on the Event Possession Team, or Related Player on the opponent with its Team. Unnamed Team variants require both Players and Related Player Team to be null; their prefix identifies the fouling side relative to Event possession. No fouling-Team column or flag reference is stored. Its Event Yards record the foul spot only for the flag of an accepted `spotFoul`: the signed distance from the action's starting spot, toward the goal of the flag's Possession Team (spec Q9). Every other flag has null Event Yards. `kickEndOrFoulSpot` records a receiving-team foul during a Punt, enforced from whichever of the end of the kick and the foul spot is worse for the receivers (NFLRB 9-5-1-Item 4); its flag records the foul spot, like `spotFoul`. The SQL row check allows either value; completed-batch validation requires it exactly where the accepted outcome is a spot foul.
 
-| Named-Player `eventDetails` | Legacy names represented |
+| Named-Player `eventDetails` | Represented NFL Fouls |
 |---|---|
 | `holding` | Holding |
 | `passInterference` | Pass interference |
@@ -386,14 +386,14 @@ The canonical catalogue in [`src/penalties.ts`](../../src/penalties.ts) defines 
 | `neutralZoneInfraction` | Neutral zone infraction; Encroachment |
 | `offsides` | Offsides |
 | `illegalMotion` | Illegal motion; Illegal shift |
-| `delayOfGame` | Delay of game with named Player |
-| `tooManyMenOnField` | Too many men on the field with named Player |
-| `illegalFormation` | Illegal formation with named Player |
+| `delayOfGame` | Delay of game by a Player |
+| `tooManyMenOnField` | Too many men on the field, charged to a Player |
+| `illegalFormation` | Illegal formation, charged to a Player |
 | `unsportsmanlikeConduct` | Unsportsmanlike conduct; Taunting |
 | `ineligibleReceiverDownfield` | Ineligible receiver downfield on a pass |
 | `ineligibleKickingPlayerDownfield` | Ineligible man downfield on a punt |
 | `illegalBlock` | Chop block; Illegal blindside block; Illegal low block; Clipping; Illegal crackback block |
-| `illegalSubstitution` | Illegal Substitution |
+| `illegalSubstitution` | Illegal substitution |
 | `illegalTouching` | Illegal touching of a forward pass by an originally ineligible Player |
 
 | Unnamed Team `eventDetails` | Fouling Team |
@@ -416,7 +416,7 @@ Actual acceptance yards reflect half-distance and ball-on-the-one adjustments. N
 
 ### Penalty and turnover batch constraints
 
-A flag stays at its actual sequence position, including relative to historical possession changes. Flags and outcomes need not be adjacent and individual outcomes do not link to flags. Acceptance and decline describe their effect on the action. At most two flags and one acceptance apply across the original action and immediately following enforcement Play together. Allowed outcome combinations are one decline, one acceptance, two declines, decline then acceptance, or offsetting. Unknown legacy offsetting cases may omit their unknown flags and Players.
+A flag stays at its actual sequence position, including relative to historical possession changes. Flags and outcomes need not be adjacent and individual outcomes do not link to flags. Acceptance and decline describe their effect on the action. At most two flags and one acceptance apply across the original action and immediately following enforcement Play together. Allowed outcome combinations are one decline, one acceptance, two declines, decline then acceptance, or offsetting.
 
 FALSE action Events remain in the historical grammar but their result contributes no statistics, score, or effective possession. Require acceptance or offsetting in the same Play, or acceptance in the immediately following Penalty Play. Only-declined and penalty-free action remains recorded. Acceptance need not cancel all action, and cancellation alone does not undo elapsed time. The final penalty outcome is the final Event and Play End in its containing Play.
 
@@ -1934,6 +1934,7 @@ The standalone Player and Team SELECT queries embed query-local WITH components:
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.60 | 2026/12/07 | Name the NFL fouls each Foul Name represents, not legacy names; offsetting always has its two flags. |
 | 0.59 | 2026/12/06 | Key Games and their records by League and Game ID, so each League may reuse Game IDs. |
 | 0.58 | 2026/12/06 | Say Conversion instead of Try. |
 | 0.57 | 2026/12/05 | Add the Clock Play Type, standalone sequences, and Timeout Event Details. |

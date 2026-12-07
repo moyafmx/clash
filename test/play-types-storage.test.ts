@@ -296,7 +296,6 @@ dbTest(
       buildPenaltyGameFixture(),
       buildPenaltyGameFixture({ cancelTouchdown: true }),
       buildPenaltyGameFixture({ offset: true }),
-      buildPenaltyGameFixture({ offset: true, unknownOffset: true }),
       buildTurnoverSplitFixture(),
     ];
     for (const fixture of examples) {

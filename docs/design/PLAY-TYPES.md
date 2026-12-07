@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.77        | Draft  | 2026/12/06   |
+| 0.78        | Draft  | 2026/12/07   |
 
 This design follows the [glossary](../../GLOSSARY.md), [conceptual model](./CONCEPTUAL-MODEL.md), and [data-first approach](./01-A-data-first-approach-to-domain-modeling.md). It defines the confirmed Event sequences, participant assignments, Yard Gain conventions, and Drive grouping for each Play Type. Generation algorithms and probabilities remain deferred.
 
@@ -594,11 +594,10 @@ Penalty is an outcome Play Type, not a Play Sheet starting action. Before-snap a
 |---|---|---|
 | `flag → penaltyAccepted` | Possession Team fouler, or None | Opposing fouler, or None |
 | `flag → flag → penaltiesOffset` | Possession Team fouler, or None | Opposing fouler, or None |
-| `penaltiesOffset` | None | None |
 
 Flags retain their positions within action Events and need not be adjacent to each other or outcomes. A flag during a preserved run remains there; its following enforcement Play may contain only `penaltyAccepted`. Accepted and declined outcomes do not link to individual flags. A declined foul retains the original action type and summary Players. The final outcome is Play End in its containing Play.
 
-At most two flags and one acceptance apply across original action and enforcement together. Allowed outcome combinations are one acceptance, one decline, two declines, decline followed by acceptance, or offsetting. Unknown legacy offsetting cases may omit both unknown flags. Offsetting Play Yard Gain is zero; accepted Penalty Yard Gain equals actual enforcement. Its Event Yards record the foul spot only for the flag of an accepted `spotFoul`: the signed distance from the action's starting spot, toward the goal of the flag's Possession Team (spec Q9). Every other flag has null Event Yards. `kickEndOrFoulSpot` records a receiving-team foul during a Punt, enforced from whichever of the end of the kick and the foul spot is worse for the receivers (NFLRB 9-5-1-Item 4); its flag records the foul spot, like `spotFoul`. A spot foul's acceptance yards count from the foul spot, so its Penalty Yard Gain is the ball's movement from the Penalty Play's starting spot to the enforced spot. After a return that stands, the return after the foul may be recorded as cancelled. Main Player belongs to the Penalty Play's Possession Team; an opposing fouler uses Related Player and Related Player Team. Offsetting records both foulers when known.
+At most two flags and one acceptance apply across original action and enforcement together. Allowed outcome combinations are one acceptance, one decline, two declines, decline followed by acceptance, or offsetting. Offsetting Play Yard Gain is zero; accepted Penalty Yard Gain equals actual enforcement. Its Event Yards record the foul spot only for the flag of an accepted `spotFoul`: the signed distance from the action's starting spot, toward the goal of the flag's Possession Team (spec Q9). Every other flag has null Event Yards. `kickEndOrFoulSpot` records a receiving-team foul during a Punt, enforced from whichever of the end of the kick and the foul spot is worse for the receivers (NFLRB 9-5-1-Item 4); its flag records the foul spot, like `spotFoul`. A spot foul's acceptance yards count from the foul spot, so its Penalty Yard Gain is the ball's movement from the Penalty Play's starting spot to the enforced spot. After a return that stands, the return after the foul may be recorded as cancelled. Main Player belongs to the Penalty Play's Possession Team; an opposing fouler uses Related Player and Related Player Team. Offsetting records both foulers when known.
 
 Every Event has recorded status. Flags and outcomes are always TRUE. Accepted penalties can cancel selected action Events, and offsetting can cancel action; FALSE Events contribute no result to stats, score, or effective possession. FALSE requires acceptance or offsetting in the same Play, or acceptance in the immediately following Penalty Play. Historical sequence remains intact and cancellation alone does not reverse elapsed time. A cancelled touchdown awards nothing.
 
@@ -628,6 +627,7 @@ A Clock Play records one transition. All Events are recorded and retain actual p
 
 | Version | Date | Summary of changes |
 | --- | --- | --- |
+| 0.78 | 2026/12/07 | Offsetting always follows its two flags; drop the flagless legacy case. |
 | 0.77 | 2026/12/06 | List lost fumbles after QB keepers and scrambles in the Fumble branch table, matching the Rush openings the Rulebook accepts. |
 | 0.76 | 2026/12/06 | Say Conversion instead of Try. |
 | 0.75 | 2026/12/05 | Define standalone Clock branches, Timeout attribution, and Drive grouping. |

@@ -1,4 +1,4 @@
-// Game Files: one Game's records as JSON, in the same snake_case rows as the database tables. Translated legacy Games
+// Game Files: one Game's records as JSON, in the same snake_case rows as the database tables. League DEFAULT's Games
 // and simulated Games share this format, so the JSON, TypeScript, and DuckDB representations stay one path.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

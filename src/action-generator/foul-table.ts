@@ -23,7 +23,7 @@ const ALL_PLAYS: FoulPhase[] = ['kickoffReturn', 'fieldGoal', 'punt', 'puntRetur
 const RETURNS_AND_SCRIMMAGE: FoulPhase[] = ['kickoffReturn', 'puntReturn', 'pass', 'run'];
 const DEFENSE_FRONT = { DL: 0.25, LB: 0.25, S: 0.25, CB: 0.25 };
 
-// Taunting and the rarer personal fouls map to the Foul Names the legacy translation uses.
+// Taunting and the rarer personal fouls map to Foul Names as the Logical Data Model's Represented NFL Fouls list them.
 export const FOULS: readonly FoulEntry[] = [
   {
     foul: 'holding',

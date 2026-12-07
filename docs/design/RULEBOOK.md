@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.24        | Draft  | 2026/12/06   |
+| 0.25        | Draft  | 2026/12/07   |
 
 ## Service contract
 
@@ -104,7 +104,7 @@ The Rulebook applies the recorded dispositions. Choosing to accept or decline is
 | --- | --- | --- |
 | Flag and acceptance before the snap | One untimed Penalty Play | From the previous spot. A free kick is replayed from the enforced kick spot (6-1-3), with Kickoff and Onside Kick setups. |
 | Every action Event cancelled, then an acceptance (`scrimmage`) | One Penalty Play holding the whole history, with the action's elapsed time | From the previous spot. A cancelled score or turnover awards nothing. |
-| Offsetting, with or without flags | One Penalty Play with a Yard Gain of 0 | The Down is replayed (14-1-2-Item 8). |
+| Offsetting, with both flags | One Penalty Play with a Yard Gain of 0 | The Down is replayed (14-1-2-Item 8). |
 | Declined fouls only | The action's own records, with the flags and declines left in place | None. The action's Clock is unchanged. |
 | Every action Event cancelled, then a `spotFoul` acceptance | One Penalty Play holding the whole history | From the foul spot (14-1-1). Its Yard Gain is the movement from the previous spot. |
 | A Punt stands, then a `kickEndOrFoulSpot` acceptance | The Punt's records, with the return after the foul cancelled, then an untimed Penalty Play | NFLRB 9-5-1-Item 4: the receiving Team fouled during the kick, after the `punt` Event and before its `possessionChange`, and kept the ball. Enforced from whichever of the end of the kick and the foul spot is worse for the receivers; a foul in their end zone counts at their 20. The receivers get first and 10. |
@@ -132,6 +132,7 @@ Clash rejects spot fouls that cancel a return touchdown. Only tackle and out-of-
 
 | Version | Date       | Summary of Changes                |
 | ------- | ---------- | --------------------------------- |
+| 0.25 | 2026/12/07 | Offsetting always has its two flags. |
 | 0.24 | 2026/12/06 | Say Conversion instead of Try. |
 | 0.23 | 2026/12/05 | Adjudicate regular-season overtime from recorded Plays and Events. |
 | 0.22 | 2026/12/05 | Close the Period after a cancelled extra point or two-point conversion at 0:00. |

@@ -1,6 +1,6 @@
 # Retire the legacy translation
 
-Status: ready-for-agent
+Status: resolved
 
 Blocked by: ../default-league-files/spec.md
 
@@ -78,3 +78,18 @@ Do ../default-league-files/spec.md first: it exports `DEFAULT`, fixes the 28 fla
 - **D8b Foul Name mapping. Decided 2026-12-07:** keep the mapping and rename the column in `docs/design/LOGICAL-DATA-MODEL.md` (line 374) from "Legacy names represented" to "Represented NFL Fouls". Reword rows that describe legacy data rather than an NFL foul ("Delay of game with named Player", "Too many men on the field with named Player", "Illegal formation with named Player", the capital S in "Illegal Substitution"). Change the comment in `src/action-generator/foul-table.ts` line 26 to refer to this mapping, not the legacy translation.
 - **D8c ADR. Decided 2026-12-07:** add `docs/adr/0009-legacy-translation-retired.md`. Drafted 2026-12-07, uncommitted; it describes the finished state, so commit it with the last removal commit and correct it if the implementation differs.
 - **D9 Local legacy data. Decided 2026-12-07:** delete `local-only/legacy-translation/translated/` (135 MB) only after `db:rebuild` from the exported `DEFAULT` Game Files has succeeded. Keep `legacy/` (raw input, 956 MB), `reports/`, and the archived `code/`.
+
+## Comments
+
+### 2026-12-07: done
+
+- D1: `local-only/legacy-translation/code/` holds the three scripts, `scripts/translated-games.ts`, and `test/translated-games.test.ts` as of `a4ebde9`. Annotated tag `legacy-translation-final` on `72d0dc7`, the last commit with the translator (not pushed).
+- Removed `scripts/legacy-translation/`, `scripts/translated-games.ts`, and `test/translated-games.test.ts` (its Game File load test moved to `test/league-games.test.ts` in ../default-league-files/spec.md).
+- D3: `sim:calibrate` requires `--baseline-seed` and exits with a message without it.
+- D4: the translated round-trip test is deleted.
+- D5: `ClockBetweenPlays = 'stopWhenOutbounds' | 'nfl'`; behaviour unchanged.
+- D6: `checkPenaltyOutcomes` rejects flagless offsetting; the Rulebook test now expects the rejection. The survey missed two more places that allowed it, both changed: the `unknownOffset` option of `buildPenaltyGameFixture` (and its case in `test/play-types-storage.test.ts`), and sentences in `docs/design/LOGICAL-DATA-MODEL.md` (line 419) and `docs/design/CONCEPTUAL-MODEL.md` (line 94). Design docs bumped: Play Types 0.78, Rulebook 0.25, Logical Data Model 0.60, Conceptual Model 0.36.
+- D8b: column renamed "Represented NFL Fouls"; four rows reworded; comment in `foul-table.ts` points to it. Also reworded comments in `src/game-files.ts`, `scripts/simulate-season.ts` and `scripts/calibration-report.ts`, and the `sim:calibrate` sentence in `README.md`.
+- D8c: ADR-0009 committed with this change.
+
+Verified: `npm run check:fast` passed; `npm run check` passed (449 tests); `npm run db:validate` passed on the rebuilt database (`DEFAULT` with the fixed offsets, `SIM1` seed 1); `npm run sim:sweep -- --seeds 4` gave 1088 Games, 0 failures, so the simulation does not produce flagless offsetting. Remaining hits for `legacy|translat` outside `.scratch/`, `local-only/` and `docs/adr/` are revision-history rows and unrelated test strings.
