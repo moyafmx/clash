@@ -2,14 +2,14 @@
 WITH offensive_stat_credits AS (
 -- Independent SQL attribution. Ignore bookkeeping when finding the preceding action.
 WITH actions AS (
-    SELECT e.*, LAG(e.event_name) OVER (PARTITION BY e.game_id, e.play_id ORDER BY e.event_order) AS previous_name
+    SELECT e.*, LAG(e.event_name) OVER (PARTITION BY e.league_id, e.game_id, e.play_id ORDER BY e.event_order) AS previous_name
     FROM fact_events e
-    JOIN fact_plays p ON p.game_id = e.game_id AND p.play_id = e.play_id
+    JOIN fact_plays p ON p.game_id = e.game_id AND p.league_id = e.league_id AND p.play_id = e.play_id
     WHERE e.is_recorded AND p.play_type NOT IN ('extraPoint', 'twoPointConversion')
       AND e.event_name NOT IN ('flag', 'penaltyAccepted', 'penaltyDeclined', 'penaltiesOffset')
 ), segments AS (
     SELECT *, SUM(CASE WHEN event_name = 'possessionChange' THEN 1 ELSE 0 END)
-        OVER (PARTITION BY game_id, play_id ORDER BY event_order ROWS UNBOUNDED PRECEDING) AS segment
+        OVER (PARTITION BY league_id, game_id, play_id ORDER BY event_order ROWS UNBOUNDED PRECEDING) AS segment
     FROM actions
 ), context AS (
     SELECT *,
@@ -18,27 +18,27 @@ WITH actions AS (
         MAX(CASE WHEN event_name IN ('run', 'kneel', 'sack')
                       OR (event_name = 'fumble' AND previous_name = 'dropback') THEN 1 ELSE 0 END) OVER action_context AS rushing
     FROM segments
-    WINDOW action_context AS (PARTITION BY game_id, play_id, segment ORDER BY event_order ROWS UNBOUNDED PRECEDING)
+    WINDOW action_context AS (PARTITION BY league_id, game_id, play_id, segment ORDER BY event_order ROWS UNBOUNDED PRECEDING)
 )
-SELECT game_id, play_id AS action_id, possession_team_id AS team_id, main_player_id AS player_id, 'pass_attempts' AS metric, 1 AS value FROM context WHERE event_name IN ('passComplete', 'passIncomplete', 'interception')
-UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'pass_completions', 1 FROM context WHERE event_name = 'passComplete'
-UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'pass_yards', event_yards FROM context WHERE event_name = 'passComplete'
-UNION ALL SELECT game_id, play_id, possession_team_id, related_player_id, 'targets', 1 FROM context WHERE event_name IN ('passComplete', 'passIncomplete')
-UNION ALL SELECT game_id, play_id, possession_team_id, related_player_id, 'receptions', 1 FROM context WHERE event_name = 'passComplete'
-UNION ALL SELECT game_id, play_id, possession_team_id, related_player_id, 'receiving_yards', event_yards FROM context WHERE event_name = 'passComplete'
-UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'interceptions_thrown', 1 FROM context WHERE event_name = 'interception'
-UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'sacked', 1 FROM context WHERE event_name = 'sack'
-UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'sacked_yards', -event_yards FROM context WHERE event_name = 'sack'
-UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'rush_attempts', 1 FROM context WHERE event_name IN ('run', 'kneel') OR (event_name = 'fumble' AND previous_name = 'dropback')
-UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'rush_yards', event_yards FROM context WHERE event_name IN ('run', 'kneel') OR (event_name = 'fumble' AND previous_name = 'dropback')
-UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'fumbles', 1 FROM context WHERE event_name = 'fumble'
-UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'fumbles_lost', 1 FROM fact_plays WHERE play_type = 'fumble'
-UNION ALL SELECT game_id, play_id, possession_team_id, passer, 'pass_yards', event_yards FROM context WHERE event_name = 'fumbleRecovered' AND completed = 1
-UNION ALL SELECT game_id, play_id, possession_team_id, related_player_id, 'receiving_yards', event_yards FROM context WHERE event_name = 'fumbleRecovered' AND completed = 1
-UNION ALL SELECT game_id, play_id, possession_team_id, related_player_id, 'rush_yards', event_yards FROM context WHERE event_name = 'fumbleRecovered' AND completed = 0 AND rushing = 1 AND event_yards IS NOT NULL
-UNION ALL SELECT game_id, play_id, possession_team_id, passer, 'pass_touchdowns', 1 FROM context WHERE event_name = 'touchdown' AND completed = 1
-UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'receiving_touchdowns', 1 FROM context WHERE event_name = 'touchdown' AND completed = 1
-UNION ALL SELECT game_id, play_id, possession_team_id, main_player_id, 'rush_touchdowns', 1 FROM context WHERE event_name = 'touchdown' AND completed = 0 AND rushing = 1
+SELECT league_id, game_id, play_id AS action_id, possession_team_id AS team_id, main_player_id AS player_id, 'pass_attempts' AS metric, 1 AS value FROM context WHERE event_name IN ('passComplete', 'passIncomplete', 'interception')
+UNION ALL SELECT league_id, game_id, play_id, possession_team_id, main_player_id, 'pass_completions', 1 FROM context WHERE event_name = 'passComplete'
+UNION ALL SELECT league_id, game_id, play_id, possession_team_id, main_player_id, 'pass_yards', event_yards FROM context WHERE event_name = 'passComplete'
+UNION ALL SELECT league_id, game_id, play_id, possession_team_id, related_player_id, 'targets', 1 FROM context WHERE event_name IN ('passComplete', 'passIncomplete')
+UNION ALL SELECT league_id, game_id, play_id, possession_team_id, related_player_id, 'receptions', 1 FROM context WHERE event_name = 'passComplete'
+UNION ALL SELECT league_id, game_id, play_id, possession_team_id, related_player_id, 'receiving_yards', event_yards FROM context WHERE event_name = 'passComplete'
+UNION ALL SELECT league_id, game_id, play_id, possession_team_id, main_player_id, 'interceptions_thrown', 1 FROM context WHERE event_name = 'interception'
+UNION ALL SELECT league_id, game_id, play_id, possession_team_id, main_player_id, 'sacked', 1 FROM context WHERE event_name = 'sack'
+UNION ALL SELECT league_id, game_id, play_id, possession_team_id, main_player_id, 'sacked_yards', -event_yards FROM context WHERE event_name = 'sack'
+UNION ALL SELECT league_id, game_id, play_id, possession_team_id, main_player_id, 'rush_attempts', 1 FROM context WHERE event_name IN ('run', 'kneel') OR (event_name = 'fumble' AND previous_name = 'dropback')
+UNION ALL SELECT league_id, game_id, play_id, possession_team_id, main_player_id, 'rush_yards', event_yards FROM context WHERE event_name IN ('run', 'kneel') OR (event_name = 'fumble' AND previous_name = 'dropback')
+UNION ALL SELECT league_id, game_id, play_id, possession_team_id, main_player_id, 'fumbles', 1 FROM context WHERE event_name = 'fumble'
+UNION ALL SELECT league_id, game_id, play_id, possession_team_id, main_player_id, 'fumbles_lost', 1 FROM fact_plays WHERE play_type = 'fumble'
+UNION ALL SELECT league_id, game_id, play_id, possession_team_id, passer, 'pass_yards', event_yards FROM context WHERE event_name = 'fumbleRecovered' AND completed = 1
+UNION ALL SELECT league_id, game_id, play_id, possession_team_id, related_player_id, 'receiving_yards', event_yards FROM context WHERE event_name = 'fumbleRecovered' AND completed = 1
+UNION ALL SELECT league_id, game_id, play_id, possession_team_id, related_player_id, 'rush_yards', event_yards FROM context WHERE event_name = 'fumbleRecovered' AND completed = 0 AND rushing = 1 AND event_yards IS NOT NULL
+UNION ALL SELECT league_id, game_id, play_id, possession_team_id, passer, 'pass_touchdowns', 1 FROM context WHERE event_name = 'touchdown' AND completed = 1
+UNION ALL SELECT league_id, game_id, play_id, possession_team_id, main_player_id, 'receiving_touchdowns', 1 FROM context WHERE event_name = 'touchdown' AND completed = 1
+UNION ALL SELECT league_id, game_id, play_id, possession_team_id, main_player_id, 'rush_touchdowns', 1 FROM context WHERE event_name = 'touchdown' AND completed = 0 AND rushing = 1
 ),
 return_stat_credits AS (
 -- Independent attribution of recorded non-conversion returns and their own-Team recoveries.
@@ -49,103 +49,103 @@ WITH actions AS (
         WHEN 'fumbleReturn' THEN 'fumble_return' WHEN 'fieldGoalReturn' THEN 'field_goal_return'
     END AS return_family
     FROM fact_events e
-    JOIN fact_plays p ON p.game_id = e.game_id AND p.play_id = e.play_id
+    JOIN fact_plays p ON p.game_id = e.game_id AND p.league_id = e.league_id AND p.play_id = e.play_id
     WHERE e.is_recorded AND p.play_type NOT IN ('extraPoint', 'twoPointConversion')
 ), segments AS (
     SELECT *, SUM(CASE WHEN event_name = 'possessionChange' THEN 1 ELSE 0 END)
-        OVER (PARTITION BY game_id, play_id ORDER BY event_order ROWS UNBOUNDED PRECEDING) AS segment
+        OVER (PARTITION BY league_id, game_id, play_id ORDER BY event_order ROWS UNBOUNDED PRECEDING) AS segment
     FROM actions
 ), return_orders AS (
     SELECT *, MAX(CASE WHEN return_family IS NOT NULL THEN event_order END)
-        OVER (PARTITION BY game_id, play_id, segment ORDER BY event_order ROWS UNBOUNDED PRECEDING) AS return_order
+        OVER (PARTITION BY league_id, game_id, play_id, segment ORDER BY event_order ROWS UNBOUNDED PRECEDING) AS return_order
     FROM segments
 ), attributed AS (
     SELECT e.*, r.return_family AS family,
         CAST(e.play_id AS VARCHAR) || ':' || CAST(e.return_order AS VARCHAR) AS action_id
     FROM return_orders e
-    JOIN actions r ON r.game_id = e.game_id AND r.play_id = e.play_id AND r.event_order = e.return_order
+    JOIN actions r ON r.game_id = e.game_id AND r.league_id = e.league_id AND r.play_id = e.play_id AND r.event_order = e.return_order
 )
-SELECT game_id, action_id, possession_team_id AS team_id,
+SELECT league_id, game_id, action_id, possession_team_id AS team_id,
     CASE WHEN event_name = 'fumbleRecovered' THEN related_player_id ELSE main_player_id END AS player_id,
     family || '_yards' AS metric, event_yards AS value
 FROM attributed WHERE event_order = return_order OR event_name = 'fumbleRecovered'
 UNION ALL
-SELECT game_id, action_id, possession_team_id, main_player_id,
+SELECT league_id, game_id, action_id, possession_team_id, main_player_id,
     CASE family WHEN 'kick_return' THEN 'kick_returns' WHEN 'punt_return' THEN 'punt_returns'
         WHEN 'fumble_return' THEN 'fumble_returns' ELSE 'field_goal_returns' END, 1
 FROM attributed WHERE event_order = return_order AND family <> 'interception_return'
 UNION ALL
-SELECT game_id, action_id, possession_team_id, main_player_id, family || '_touchdowns', 1
+SELECT league_id, game_id, action_id, possession_team_id, main_player_id, family || '_touchdowns', 1
 FROM attributed WHERE event_name = 'touchdown'
 ),
 kicking_stat_credits AS (
 -- Independent SQL kicking attribution, over validated source records.
 WITH play_flags AS (
-    SELECT p.*, EXISTS (SELECT 1 FROM fact_events e WHERE e.game_id = p.game_id AND e.play_id = p.play_id AND e.is_recorded AND e.event_name = 'flag') AS has_flag
+    SELECT p.*, EXISTS (SELECT 1 FROM fact_events e WHERE e.game_id = p.game_id AND e.league_id = p.league_id AND e.play_id = p.play_id AND e.is_recorded AND e.event_name = 'flag') AS has_flag
     FROM fact_plays p
 ), heads AS (
     SELECT *, CASE WHEN (play_type = 'fumble' AND drive_number IS NULL)
-        OR (play_type = 'penalty' AND NOT has_flag AND LAG(has_flag) OVER (PARTITION BY game_id ORDER BY play_id)) THEN 0 ELSE 1 END AS head
+        OR (play_type = 'penalty' AND NOT has_flag AND LAG(has_flag) OVER (PARTITION BY league_id, game_id ORDER BY play_id)) THEN 0 ELSE 1 END AS head
     FROM play_flags
 ), grouped AS (
-    SELECT *, SUM(head) OVER (PARTITION BY game_id ORDER BY play_id ROWS UNBOUNDED PRECEDING) AS action_group
+    SELECT *, SUM(head) OVER (PARTITION BY league_id, game_id ORDER BY play_id ROWS UNBOUNDED PRECEDING) AS action_group
     FROM heads
 ), endings AS (
-    SELECT game_id, action_group, MAX(play_id) AS last_play FROM grouped GROUP BY game_id, action_group
+    SELECT league_id, game_id, action_group, MAX(play_id) AS last_play FROM grouped GROUP BY league_id, game_id, action_group
 ), action_results AS (
-    SELECT ends.game_id, ends.action_group, s.possession_team_id AS final_team, s.yards_to_goal AS final_yards
-    FROM endings ends JOIN fact_game_states s ON s.game_id = ends.game_id AND s.play_id = (
+    SELECT ends.league_id, ends.game_id, ends.action_group, s.possession_team_id AS final_team, s.yards_to_goal AS final_yards
+    FROM endings ends JOIN fact_game_states s ON s.game_id = ends.game_id AND s.league_id = ends.league_id AND s.play_id = (
         SELECT MIN(next_state.play_id) FROM fact_game_states next_state
-        WHERE next_state.game_id = ends.game_id AND next_state.play_id > ends.last_play
+        WHERE next_state.game_id = ends.game_id AND next_state.league_id = ends.league_id AND next_state.play_id > ends.last_play
     )
 ), actions AS (
     SELECT e.*, p.yard_gain, initial.yards_to_goal,
         CASE WHEN e.event_name = 'kickoff' THEN CASE WHEN e.possession_team_id = g.home_team_id THEN g.away_team_id ELSE g.home_team_id END ELSE e.possession_team_id END AS credited_team,
         CASE WHEN e.possession_team_id = g.home_team_id THEN g.away_team_id ELSE g.home_team_id END AS receiving_team,
         result.final_team, result.final_yards,
-        EXISTS (SELECT 1 FROM fact_events x WHERE x.game_id = e.game_id AND x.play_id = e.play_id AND x.is_recorded AND x.event_name = 'fieldGoalGood') AS made,
-        EXISTS (SELECT 1 FROM fact_events x WHERE x.game_id = e.game_id AND x.play_id = e.play_id AND x.is_recorded AND x.event_name IN ('fieldGoalBlocked', 'puntBlocked')) AS blocked,
-        EXISTS (SELECT 1 FROM fact_events x JOIN grouped xp ON xp.game_id = x.game_id AND xp.play_id = x.play_id WHERE x.game_id = e.game_id AND xp.action_group = p.action_group AND x.is_recorded AND x.event_name = 'touchback') AS touchback,
-        EXISTS (SELECT 1 FROM fact_events x WHERE x.game_id = e.game_id AND x.play_id = e.play_id AND x.is_recorded AND x.event_name = 'onsideKickSuccessful') AS onside_success
-    FROM fact_events e JOIN grouped p ON p.game_id = e.game_id AND p.play_id = e.play_id
-    JOIN dim_games g ON g.game_id = e.game_id
-    JOIN fact_game_states initial ON initial.game_id = e.game_id AND initial.play_id = e.play_id
-    JOIN action_results result ON result.game_id = e.game_id AND result.action_group = p.action_group
+        EXISTS (SELECT 1 FROM fact_events x WHERE x.game_id = e.game_id AND x.league_id = e.league_id AND x.play_id = e.play_id AND x.is_recorded AND x.event_name = 'fieldGoalGood') AS made,
+        EXISTS (SELECT 1 FROM fact_events x WHERE x.game_id = e.game_id AND x.league_id = e.league_id AND x.play_id = e.play_id AND x.is_recorded AND x.event_name IN ('fieldGoalBlocked', 'puntBlocked')) AS blocked,
+        EXISTS (SELECT 1 FROM fact_events x JOIN grouped xp ON xp.game_id = x.game_id AND xp.league_id = x.league_id AND xp.play_id = x.play_id WHERE x.game_id = e.game_id AND x.league_id = e.league_id AND xp.action_group = p.action_group AND x.is_recorded AND x.event_name = 'touchback') AS touchback,
+        EXISTS (SELECT 1 FROM fact_events x WHERE x.game_id = e.game_id AND x.league_id = e.league_id AND x.play_id = e.play_id AND x.is_recorded AND x.event_name = 'onsideKickSuccessful') AS onside_success
+    FROM fact_events e JOIN grouped p ON p.game_id = e.game_id AND p.league_id = e.league_id AND p.play_id = e.play_id
+    JOIN dim_games g ON g.game_id = e.game_id AND g.league_id = e.league_id
+    JOIN fact_game_states initial ON initial.game_id = e.game_id AND initial.league_id = e.league_id AND initial.play_id = e.play_id
+    JOIN action_results result ON result.game_id = e.game_id AND result.league_id = e.league_id AND result.action_group = p.action_group
     WHERE e.is_recorded AND p.play_type <> 'twoPointConversion'
 ), distances AS (
     SELECT *, CASE WHEN made THEN yard_gain ELSE yards_to_goal + 17 END AS distance FROM actions
 ), bands AS (
     SELECT *, CASE WHEN distance < 20 THEN '0_19' WHEN distance < 30 THEN '20_29' WHEN distance < 40 THEN '30_39' WHEN distance < 50 THEN '40_49' ELSE '50_plus' END AS band FROM distances
 )
-SELECT game_id, CAST(play_id AS VARCHAR) AS action_id, credited_team AS team_id, main_player_id AS player_id, 'fg_attempts_' || band AS metric, 1 AS value FROM bands WHERE event_name = 'fieldGoalKick'
-UNION ALL SELECT game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'fg_made_' || band, 1 FROM bands WHERE event_name = 'fieldGoalKick' AND made
-UNION ALL SELECT game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'fg_long', distance FROM bands WHERE event_name = 'fieldGoalKick' AND made
-UNION ALL SELECT game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'fg_blocked', 1 FROM bands WHERE event_name = 'fieldGoalKick' AND blocked
-UNION ALL SELECT game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'xp_attempts', 1 FROM bands WHERE event_name = 'extraPointKick'
-UNION ALL SELECT game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'xp_made', 1 FROM bands WHERE event_name = 'extraPointGood'
-UNION ALL SELECT game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'fair_catches', 1 FROM bands WHERE event_name = 'fairCatch'
-UNION ALL SELECT game_id, CAST(play_id AS VARCHAR), credited_team, related_player_id, 'kickoffs', 1 FROM bands WHERE event_name = 'kickoff'
-UNION ALL SELECT game_id, CAST(play_id AS VARCHAR), credited_team, related_player_id, 'kickoff_yards', -event_yards FROM bands WHERE event_name = 'kickoff'
-UNION ALL SELECT game_id, CAST(play_id AS VARCHAR), credited_team, related_player_id, 'kickoff_touchbacks', 1 FROM bands WHERE event_name = 'kickoff' AND touchback
-UNION ALL SELECT game_id, CAST(play_id AS VARCHAR), credited_team, related_player_id, 'onside_kicks', 1 FROM bands WHERE event_name = 'onsideKick'
-UNION ALL SELECT game_id, CAST(play_id AS VARCHAR), credited_team, related_player_id, 'onside_kicks_recovered', 1 FROM bands WHERE event_name = 'onsideKick' AND onside_success
-UNION ALL SELECT game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'punts', 1 FROM bands WHERE event_name = 'punt'
-UNION ALL SELECT game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'punt_yards', event_yards FROM bands WHERE event_name = 'punt'
-UNION ALL SELECT game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'punt_touchbacks', 1 FROM bands WHERE event_name = 'punt' AND touchback
-UNION ALL SELECT game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'punts_blocked', 1 FROM bands WHERE event_name = 'punt' AND blocked
-UNION ALL SELECT game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'punts_inside_20', 1 FROM bands WHERE event_name = 'punt' AND NOT blocked AND NOT touchback AND final_team = receiving_team AND final_yards > 80
+SELECT league_id, game_id, CAST(play_id AS VARCHAR) AS action_id, credited_team AS team_id, main_player_id AS player_id, 'fg_attempts_' || band AS metric, 1 AS value FROM bands WHERE event_name = 'fieldGoalKick'
+UNION ALL SELECT league_id, game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'fg_made_' || band, 1 FROM bands WHERE event_name = 'fieldGoalKick' AND made
+UNION ALL SELECT league_id, game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'fg_long', distance FROM bands WHERE event_name = 'fieldGoalKick' AND made
+UNION ALL SELECT league_id, game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'fg_blocked', 1 FROM bands WHERE event_name = 'fieldGoalKick' AND blocked
+UNION ALL SELECT league_id, game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'xp_attempts', 1 FROM bands WHERE event_name = 'extraPointKick'
+UNION ALL SELECT league_id, game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'xp_made', 1 FROM bands WHERE event_name = 'extraPointGood'
+UNION ALL SELECT league_id, game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'fair_catches', 1 FROM bands WHERE event_name = 'fairCatch'
+UNION ALL SELECT league_id, game_id, CAST(play_id AS VARCHAR), credited_team, related_player_id, 'kickoffs', 1 FROM bands WHERE event_name = 'kickoff'
+UNION ALL SELECT league_id, game_id, CAST(play_id AS VARCHAR), credited_team, related_player_id, 'kickoff_yards', -event_yards FROM bands WHERE event_name = 'kickoff'
+UNION ALL SELECT league_id, game_id, CAST(play_id AS VARCHAR), credited_team, related_player_id, 'kickoff_touchbacks', 1 FROM bands WHERE event_name = 'kickoff' AND touchback
+UNION ALL SELECT league_id, game_id, CAST(play_id AS VARCHAR), credited_team, related_player_id, 'onside_kicks', 1 FROM bands WHERE event_name = 'onsideKick'
+UNION ALL SELECT league_id, game_id, CAST(play_id AS VARCHAR), credited_team, related_player_id, 'onside_kicks_recovered', 1 FROM bands WHERE event_name = 'onsideKick' AND onside_success
+UNION ALL SELECT league_id, game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'punts', 1 FROM bands WHERE event_name = 'punt'
+UNION ALL SELECT league_id, game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'punt_yards', event_yards FROM bands WHERE event_name = 'punt'
+UNION ALL SELECT league_id, game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'punt_touchbacks', 1 FROM bands WHERE event_name = 'punt' AND touchback
+UNION ALL SELECT league_id, game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'punts_blocked', 1 FROM bands WHERE event_name = 'punt' AND blocked
+UNION ALL SELECT league_id, game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'punts_inside_20', 1 FROM bands WHERE event_name = 'punt' AND NOT blocked AND NOT touchback AND final_team = receiving_team AND final_yards > 80
 ),
 accepted_fouls AS (
 -- Attribute accepted outcomes independently from the TypeScript implementation.
 WITH accepted AS (
     SELECT a.*, p.play_type, g.home_team_id, g.away_team_id,
-        CASE WHEN EXISTS (SELECT 1 FROM fact_events own_flag WHERE own_flag.game_id = a.game_id AND own_flag.play_id = a.play_id AND own_flag.is_recorded AND own_flag.event_name = 'flag')
+        CASE WHEN EXISTS (SELECT 1 FROM fact_events own_flag WHERE own_flag.game_id = a.game_id AND own_flag.league_id = a.league_id AND own_flag.play_id = a.play_id AND own_flag.is_recorded AND own_flag.event_name = 'flag')
              THEN a.play_id WHEN p.play_type = 'penalty' THEN a.play_id - 1 ELSE a.play_id END AS flag_play_id
-    FROM fact_events a JOIN fact_plays p ON p.game_id = a.game_id AND p.play_id = a.play_id
-    JOIN dim_games g ON g.game_id = a.game_id
+    FROM fact_events a JOIN fact_plays p ON p.game_id = a.game_id AND p.league_id = a.league_id AND p.play_id = a.play_id
+    JOIN dim_games g ON g.game_id = a.game_id AND g.league_id = a.league_id
     WHERE a.is_recorded AND a.event_name = 'penaltyAccepted'
 ), candidates AS (
-    SELECT a.game_id, a.play_id, a.event_id AS accepted_event_id, a.flag_play_id,
+    SELECT a.league_id, a.game_id, a.play_id, a.event_id AS accepted_event_id, a.flag_play_id,
         a.event_yards AS signed_yards, a.possession_team_id AS enforcement_team,
         CASE WHEN a.possession_team_id = a.home_team_id THEN a.away_team_id ELSE a.home_team_id END AS enforcement_opponent,
         f.event_order AS flag_order, COALESCE(f.main_player_id, f.related_player_id) AS player_id,
@@ -154,93 +154,93 @@ WITH accepted AS (
              WHEN f.event_details IN ('defensiveDelayOfGame', 'defensiveTooManyMenOnField')
              THEN CASE WHEN f.possession_team_id = a.home_team_id THEN a.away_team_id ELSE a.home_team_id END
              ELSE f.possession_team_id END AS team_id
-    FROM accepted a JOIN fact_events f ON f.game_id = a.game_id AND f.play_id = a.flag_play_id
+    FROM accepted a JOIN fact_events f ON f.game_id = a.game_id AND f.league_id = a.league_id AND f.play_id = a.flag_play_id
     WHERE f.is_recorded AND f.event_name = 'flag'
 ), ranked AS (
-    SELECT *, ROW_NUMBER() OVER (PARTITION BY game_id, play_id, accepted_event_id ORDER BY
+    SELECT *, ROW_NUMBER() OVER (PARTITION BY league_id, game_id, play_id, accepted_event_id ORDER BY
         CASE WHEN signed_yards = 0 OR team_id = CASE WHEN signed_yards < 0 THEN enforcement_team ELSE enforcement_opponent END THEN 0 ELSE 1 END,
         flag_order) AS credit_order
     FROM candidates
 )
-SELECT game_id, play_id, flag_play_id, team_id, player_id, ABS(signed_yards) AS yards
+SELECT league_id, game_id, play_id, flag_play_id, team_id, player_id, ABS(signed_yards) AS yards
 FROM ranked WHERE credit_order = 1
 ),
 penalty_stat_credits AS (
-SELECT game_id, CAST(play_id AS VARCHAR) AS action_id, team_id, player_id, 'penalties' AS metric, 1 AS value FROM accepted_fouls
+SELECT league_id, game_id, CAST(play_id AS VARCHAR) AS action_id, team_id, player_id, 'penalties' AS metric, 1 AS value FROM accepted_fouls
 UNION ALL
-SELECT game_id, CAST(play_id AS VARCHAR), team_id, player_id, 'penalty_yards', yards FROM accepted_fouls
+SELECT league_id, game_id, CAST(play_id AS VARCHAR), team_id, player_id, 'penalty_yards', yards FROM accepted_fouls
 ),
 defense_stat_credits AS (
 -- Independent SQL attribution of defensive action, excluding conversions and cancelled history.
 WITH actions AS (
     SELECT e.*,
         CASE WHEN e.possession_team_id = g.home_team_id THEN g.away_team_id ELSE g.home_team_id END AS defender_team,
-        LAG(e.event_name) OVER (PARTITION BY e.game_id, e.play_id ORDER BY e.event_order) AS previous_name,
-        LAG(e.related_player_id) OVER (PARTITION BY e.game_id, e.play_id ORDER BY e.event_order) AS previous_related,
-        LEAD(e.event_name) OVER (PARTITION BY e.game_id, e.play_id ORDER BY e.event_order) AS next_name,
+        LAG(e.event_name) OVER (PARTITION BY e.league_id, e.game_id, e.play_id ORDER BY e.event_order) AS previous_name,
+        LAG(e.related_player_id) OVER (PARTITION BY e.league_id, e.game_id, e.play_id ORDER BY e.event_order) AS previous_related,
+        LEAD(e.event_name) OVER (PARTITION BY e.league_id, e.game_id, e.play_id ORDER BY e.event_order) AS next_name,
         MAX(CASE WHEN e.event_name IN ('run','kneel','sack','fumble','fumbleRecovered','fumbleLost','possessionChange','puntReturn','kickoffReturn','onsideKickReturn','interceptionReturn','fumbleReturn','fieldGoalReturn','passComplete') THEN e.event_order END)
-            OVER (PARTITION BY e.game_id, e.play_id ORDER BY e.event_order ROWS UNBOUNDED PRECEDING) AS movement_order
+            OVER (PARTITION BY e.league_id, e.game_id, e.play_id ORDER BY e.event_order ROWS UNBOUNDED PRECEDING) AS movement_order
     FROM fact_events e
-    JOIN fact_plays p ON p.game_id = e.game_id AND p.play_id = e.play_id
-    JOIN dim_games g ON g.game_id = e.game_id
+    JOIN fact_plays p ON p.game_id = e.game_id AND p.league_id = e.league_id AND p.play_id = e.play_id
+    JOIN dim_games g ON g.game_id = e.game_id AND g.league_id = e.league_id
     WHERE e.is_recorded AND p.play_type NOT IN ('extraPoint','twoPointConversion')
       AND e.event_name NOT IN ('flag','penaltyAccepted','penaltyDeclined','penaltiesOffset')
 ), endings AS (
     SELECT a.*, movement.event_name AS movement_name, movement.event_yards AS movement_yards,
         movement.related_player_id AS movement_defender
-    FROM actions a LEFT JOIN actions movement ON movement.game_id = a.game_id AND movement.play_id = a.play_id AND movement.event_order = a.movement_order
+    FROM actions a LEFT JOIN actions movement ON movement.game_id = a.game_id AND movement.league_id = a.league_id AND movement.play_id = a.play_id AND movement.event_order = a.movement_order
 )
-SELECT game_id, CAST(play_id AS VARCHAR) AS action_id, defender_team AS team_id, related_player_id AS player_id, 'tackles_solo' AS metric, 1 AS value
+SELECT league_id, game_id, CAST(play_id AS VARCHAR) AS action_id, defender_team AS team_id, related_player_id AS player_id, 'tackles_solo' AS metric, 1 AS value
 FROM endings WHERE event_name IN ('tackleInbounds','playerOutbounds') AND related_player_id IS NOT NULL AND (previous_name IS NULL OR previous_name <> 'tackleAssist')
 UNION ALL
-SELECT game_id, CAST(play_id AS VARCHAR), defender_team, related_player_id, 'tackles_assisted', 1
+SELECT league_id, game_id, CAST(play_id AS VARCHAR), defender_team, related_player_id, 'tackles_assisted', 1
 FROM endings WHERE event_name = 'tackleAssist' OR (event_name IN ('tackleInbounds','playerOutbounds') AND related_player_id IS NOT NULL AND previous_name = 'tackleAssist')
 UNION ALL
-SELECT game_id, CAST(play_id AS VARCHAR), defender_team, related_player_id, 'sacks', 1 FROM endings WHERE event_name = 'sack'
+SELECT league_id, game_id, CAST(play_id AS VARCHAR), defender_team, related_player_id, 'sacks', 1 FROM endings WHERE event_name = 'sack'
 UNION ALL
-SELECT game_id, CAST(play_id AS VARCHAR), defender_team, related_player_id, 'tackles_for_loss', 1 FROM endings WHERE event_name = 'sack'
+SELECT league_id, game_id, CAST(play_id AS VARCHAR), defender_team, related_player_id, 'tackles_for_loss', 1 FROM endings WHERE event_name = 'sack'
 UNION ALL
-SELECT game_id, CAST(play_id AS VARCHAR), defender_team, related_player_id, 'tackles_solo', 1 FROM endings WHERE event_name = 'sack' AND next_name = 'fumble'
+SELECT league_id, game_id, CAST(play_id AS VARCHAR), defender_team, related_player_id, 'tackles_solo', 1 FROM endings WHERE event_name = 'sack' AND next_name = 'fumble'
 UNION ALL
-SELECT game_id, CAST(play_id AS VARCHAR), defender_team, related_player_id, 'tackles_for_loss', 1 FROM endings
+SELECT league_id, game_id, CAST(play_id AS VARCHAR), defender_team, related_player_id, 'tackles_for_loss', 1 FROM endings
 WHERE (event_name IN ('tackleAssist','tackleInbounds','playerOutbounds') AND related_player_id IS NOT NULL AND movement_name = 'run' AND movement_yards < 0)
    OR (event_name = 'tackleAssist' AND movement_name = 'sack' AND related_player_id <> movement_defender)
 UNION ALL
-SELECT game_id, CAST(play_id AS VARCHAR), defender_team, related_player_id, 'interceptions', 1 FROM endings WHERE event_name = 'interception'
+SELECT league_id, game_id, CAST(play_id AS VARCHAR), defender_team, related_player_id, 'interceptions', 1 FROM endings WHERE event_name = 'interception'
 UNION ALL
-SELECT game_id, CAST(play_id AS VARCHAR), defender_team, related_player_id, 'forced_fumbles', 1 FROM endings WHERE event_name = 'fumble' AND related_player_id IS NOT NULL
+SELECT league_id, game_id, CAST(play_id AS VARCHAR), defender_team, related_player_id, 'forced_fumbles', 1 FROM endings WHERE event_name = 'fumble' AND related_player_id IS NOT NULL
 UNION ALL
-SELECT game_id, CAST(play_id AS VARCHAR), CASE WHEN event_name = 'fumbleRecovered' THEN possession_team_id ELSE defender_team END, related_player_id, 'fumble_recoveries', 1 FROM endings WHERE event_name IN ('fumbleRecovered','fumbleLost')
+SELECT league_id, game_id, CAST(play_id AS VARCHAR), CASE WHEN event_name = 'fumbleRecovered' THEN possession_team_id ELSE defender_team END, related_player_id, 'fumble_recoveries', 1 FROM endings WHERE event_name IN ('fumbleRecovered','fumbleLost')
 UNION ALL
-SELECT game_id, CAST(play_id AS VARCHAR), defender_team, CASE WHEN previous_name = 'tackleInbounds' THEN previous_related ELSE NULL END, 'safeties', 1 FROM endings WHERE event_name = 'safety'
+SELECT league_id, game_id, CAST(play_id AS VARCHAR), defender_team, CASE WHEN previous_name = 'tackleInbounds' THEN previous_related ELSE NULL END, 'safeties', 1 FROM endings WHERE event_name = 'safety'
 ),
 game_stat_credits AS (
-SELECT game_id, CAST(action_id AS VARCHAR) AS action_id, team_id, player_id, metric, value FROM offensive_stat_credits
+SELECT league_id, game_id, CAST(action_id AS VARCHAR) AS action_id, team_id, player_id, metric, value FROM offensive_stat_credits
 UNION ALL
-SELECT game_id, action_id, team_id, player_id, metric, value FROM return_stat_credits
+SELECT league_id, game_id, action_id, team_id, player_id, metric, value FROM return_stat_credits
 UNION ALL
-SELECT game_id, action_id, team_id, player_id, metric, value FROM kicking_stat_credits
+SELECT league_id, game_id, action_id, team_id, player_id, metric, value FROM kicking_stat_credits
 UNION ALL
-SELECT game_id, action_id, team_id, player_id, metric, value FROM penalty_stat_credits
+SELECT league_id, game_id, action_id, team_id, player_id, metric, value FROM penalty_stat_credits
 UNION ALL
-SELECT game_id, action_id, team_id, player_id, metric, value FROM defense_stat_credits
+SELECT league_id, game_id, action_id, team_id, player_id, metric, value FROM defense_stat_credits
 ),
 game_stat_values AS (
-SELECT game_id, team_id, player_id, metric, CASE WHEN metric = 'fg_long' THEN MAX(value) ELSE SUM(value) END AS value
+SELECT league_id, game_id, team_id, player_id, metric, CASE WHEN metric = 'fg_long' THEN MAX(value) ELSE SUM(value) END AS value
 FROM game_stat_credits
-GROUP BY game_id, team_id, player_id, metric
+GROUP BY league_id, game_id, team_id, player_id, metric
 UNION ALL
-SELECT game_id, team_id, player_id, CASE metric WHEN 'pass_yards' THEN 'pass_long' WHEN 'receiving_yards' THEN 'receiving_long' WHEN 'rush_yards' THEN 'rush_long' WHEN 'kick_return_yards' THEN 'kick_return_long' WHEN 'punt_return_yards' THEN 'punt_return_long' WHEN 'interception_return_yards' THEN 'interception_return_long' WHEN 'fumble_return_yards' THEN 'fumble_return_long' WHEN 'field_goal_return_yards' THEN 'field_goal_return_long' WHEN 'punt_yards' THEN 'punt_long' END, MAX(value)
+SELECT league_id, game_id, team_id, player_id, CASE metric WHEN 'pass_yards' THEN 'pass_long' WHEN 'receiving_yards' THEN 'receiving_long' WHEN 'rush_yards' THEN 'rush_long' WHEN 'kick_return_yards' THEN 'kick_return_long' WHEN 'punt_return_yards' THEN 'punt_return_long' WHEN 'interception_return_yards' THEN 'interception_return_long' WHEN 'fumble_return_yards' THEN 'fumble_return_long' WHEN 'field_goal_return_yards' THEN 'field_goal_return_long' WHEN 'punt_yards' THEN 'punt_long' END, MAX(value)
 FROM (
-    SELECT game_id, team_id, player_id, action_id, metric, SUM(value) AS value
+    SELECT league_id, game_id, team_id, player_id, action_id, metric, SUM(value) AS value
     FROM game_stat_credits
     WHERE metric IN ('pass_yards', 'receiving_yards', 'rush_yards', 'kick_return_yards', 'punt_return_yards', 'interception_return_yards', 'fumble_return_yards', 'field_goal_return_yards', 'punt_yards')
-    GROUP BY game_id, team_id, player_id, action_id, metric
+    GROUP BY league_id, game_id, team_id, player_id, action_id, metric
 ) action_distances
-GROUP BY game_id, team_id, player_id, metric
+GROUP BY league_id, game_id, team_id, player_id, metric
 ),
 metrics AS (
-    SELECT game_id, team_id, player_id,
+    SELECT league_id, game_id, team_id, player_id,
            CAST(COALESCE(SUM(CASE WHEN metric = 'pass_attempts' THEN value END), 0) AS INTEGER) AS pass_attempts,
            CAST(COALESCE(SUM(CASE WHEN metric = 'pass_completions' THEN value END), 0) AS INTEGER) AS pass_completions,
            CAST(COALESCE(SUM(CASE WHEN metric = 'pass_yards' THEN value END), 0) AS INTEGER) AS pass_yards,
@@ -316,7 +316,7 @@ metrics AS (
            CAST(COALESCE(SUM(CASE WHEN metric = 'penalties' THEN value END), 0) AS INTEGER) AS fouls
     FROM game_stat_values
     WHERE player_id IS NOT NULL
-    GROUP BY game_id, team_id, player_id
+    GROUP BY league_id, game_id, team_id, player_id
 )
 SELECT g.game_id, g.league_id, g.season_id, p.player_id, g.week, p.team_id,
        CASE WHEN p.team_id = g.home_team_id THEN g.away_team_id ELSE g.home_team_id END AS opponent_team_id,
@@ -395,7 +395,7 @@ SELECT g.game_id, g.league_id, g.season_id, p.player_id, g.week, p.team_id,
        COALESCE(m.fumble_recoveries, 0) AS fumble_recoveries,
        COALESCE(m.safeties, 0) AS safeties
 FROM dim_games g
-JOIN fact_game_states final ON final.game_id = g.game_id AND final.play_id = 999
+JOIN fact_game_states final ON final.game_id = g.game_id AND final.league_id = g.league_id AND final.play_id = 999
 JOIN dim_players p ON p.season_id = g.season_id AND p.team_id IN (g.home_team_id, g.away_team_id)
-LEFT JOIN metrics m ON m.game_id = g.game_id AND m.player_id = p.player_id AND m.team_id = p.team_id
-ORDER BY g.game_id, p.player_id;
+LEFT JOIN metrics m ON m.game_id = g.game_id AND m.league_id = g.league_id AND m.player_id = p.player_id AND m.team_id = p.team_id
+ORDER BY g.league_id, g.game_id, p.player_id;

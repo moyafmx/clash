@@ -1,19 +1,19 @@
 copied_continuations AS (
-    SELECT p.game_id, p.play_id
+    SELECT p.league_id, p.game_id, p.play_id
     FROM fact_plays AS p
     JOIN fact_plays AS previous
-        ON previous.game_id = p.game_id AND previous.play_id = p.play_id - 1
-    JOIN fact_game_states AS s ON s.game_id = p.game_id AND s.play_id = p.play_id
-    JOIN fact_game_states AS original ON original.game_id = previous.game_id AND original.play_id = previous.play_id
-    JOIN fact_events AS first_event ON first_event.game_id = p.game_id AND first_event.play_id = p.play_id AND first_event.event_order = 1
-    JOIN fact_events AS last_action ON last_action.game_id = previous.game_id AND last_action.play_id = previous.play_id
+        ON previous.game_id = p.game_id AND previous.league_id = p.league_id AND previous.play_id = p.play_id - 1
+    JOIN fact_game_states AS s ON s.game_id = p.game_id AND s.league_id = p.league_id AND s.play_id = p.play_id
+    JOIN fact_game_states AS original ON original.game_id = previous.game_id AND original.league_id = previous.league_id AND original.play_id = previous.play_id
+    JOIN fact_events AS first_event ON first_event.game_id = p.game_id AND first_event.league_id = p.league_id AND first_event.play_id = p.play_id AND first_event.event_order = 1
+    JOIN fact_events AS last_action ON last_action.game_id = previous.game_id AND last_action.league_id = previous.league_id AND last_action.play_id = previous.play_id
     WHERE p.play_type = 'fumble' AND p.drive_number IS NULL AND p.play_order IS NULL
       AND previous.play_type IN ('interception', 'fumble', 'punt', 'kickoff', 'fieldGoal')
       AND first_event.event_name = 'fumble' AND first_event.is_play_start AND first_event.is_recorded
       AND first_event.possession_team_id = p.possession_team_id
       AND last_action.event_order = (
           SELECT MAX(e.event_order) FROM fact_events AS e
-          WHERE e.game_id = previous.game_id AND e.play_id = previous.play_id
+          WHERE e.game_id = previous.game_id AND e.league_id = previous.league_id AND e.play_id = previous.play_id
             AND e.event_name NOT IN ('flag', 'penaltyAccepted', 'penaltyDeclined', 'penaltiesOffset')
       )
       AND last_action.event_name IN ('interceptionReturn', 'fumbleReturn', 'puntReturn', 'kickoffReturn', 'fieldGoalReturn', 'fumbleRecovered')

@@ -86,7 +86,7 @@ dbTest(
             fixture.states.map(state => ({ ...gameStateToRow(state) })),
           );
         }
-      assert.equal(count, 76 + modelAdjustmentCases.length);
+      assert.equal(count, 78 + modelAdjustmentCases.length);
       const rows = (await db.runAndReadAll('SELECT * FROM fact_plays ORDER BY game_id,play_id')).getRowObjectsJson();
       const eventRows = (
         await db.runAndReadAll('SELECT * FROM fact_events ORDER BY game_id,play_id,event_order')

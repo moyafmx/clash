@@ -314,15 +314,18 @@ export interface Foul {
 }
 
 /**
- * Draws a foul for one phase. `possession` is the Team in possession during the phase (the returning Team during a
- * return); `opponent` the other. Each foul is drawn independently as in GameSim; when several are called, one is kept.
+ * Draws the fouls for one phase, at most `most`. `possession` is the Team in possession during the phase (the
+ * returning Team during a return); `opponent` the other. Each foul is drawn independently as in GameSim; when more
+ * are called than allowed, a random subset is kept.
  */
-export function drawFoul(random: Random, phase: FoulPhase, possession: Side, opponent: Side): Foul | undefined {
+export function drawFouls(random: Random, phase: FoulPhase, possession: Side, opponent: Side, most = 2): Foul[] {
   const called = FOULS.filter(kind => kind.phases.includes(phase) && random.next() < (chancePerPlay.get(kind) ?? 0));
-  if (called.length === 0) return undefined;
-  const kind = called[random.int(0, called.length - 1)] as FoulKind;
-  const side = kind.side === 'offense' ? possession : opponent;
-  return { kind, phase, fouler: fouler(random, side.lineup, kind.positions), foulingTeam: side.team };
+  const kept: FoulKind[] = [];
+  while (called.length > 0 && kept.length < most) kept.push(...called.splice(random.int(0, called.length - 1), 1));
+  return kept.map(kind => {
+    const side = kind.side === 'offense' ? possession : opponent;
+    return { kind, phase, fouler: fouler(random, side.lineup, kind.positions), foulingTeam: side.team };
+  });
 }
 
 function fouler(random: Random, lineup: Lineup, odds: FoulKind['positions']): RatedPlayer {
@@ -401,7 +404,9 @@ function numbered(events: readonly ActionEvent[]): ActionEvent[] {
   }));
 }
 
-const cancel = (events: readonly ActionEvent[]) => events.map(event => ({ ...event, isRecorded: false }));
+/** Marks Events cancelled; a Kickoff's kickFirstTouch is always recorded. */
+const cancel = (events: readonly ActionEvent[]) =>
+  events.map(event => (event.eventName === 'kickFirstTouch' ? event : { ...event, isRecorded: false }));
 
 /** A foul before the snap: one flag and its acceptance, with no Clock time. */
 export function beforeSnapOptions(foul: Foul, state: GameStateValues): FoulOptions {
@@ -516,4 +521,56 @@ export function duringPlayOptions(input: {
     outcome('penaltyAccepted', start, 'scrimmage', yards),
   ];
   return { foul, accepted: { ...action, events: numbered(accepted) }, declined: declined(flagAt) };
+}
+
+/**
+ * Two fouls during one action. By opposing Teams they offset and the Down is replayed (14-3-1). By the same Team, the
+ * offended Team may accept either and decline the other, or decline both; at most one is accepted.
+ */
+export function doubleFoulActions(input: {
+  fouls: readonly [Foul, Foul];
+  action: GeneratedAction;
+  state: GameStateValues;
+  end: ActionEnd;
+  random: Random;
+}): GeneratedAction[] {
+  const { fouls, action, state } = input;
+  const [first, second] = fouls;
+  const start = state.possessionTeamId;
+  if (first.foulingTeam !== second.foulingTeam) {
+    const events = action.events;
+    // Flagged after the snap, or where a return starts so the kick and its first touch come first.
+    const returnIndex = events.findIndex(e => e.eventName === 'kickoffReturn' || e.eventName === 'puntReturn');
+    const at = first.phase === 'kickoffReturn' || first.phase === 'puntReturn' ? Math.max(1, returnIndex) : 1;
+    const other = start === state.homeTeamId ? state.awayTeamId : state.homeTeamId;
+    const flagged = possessionBefore(events, at, { start, other }, 'historical');
+    const offset = [
+      ...cancel(events.slice(0, at)),
+      flag(first, flagged, null),
+      flag(second, flagged, null),
+      ...cancel(events.slice(at)),
+      outcome('penaltiesOffset', start, null, null),
+    ];
+    return [{ ...action, events: numbered(offset) }];
+  }
+  const options = fouls.map(foul => duringPlayOptions({ ...input, foul }));
+  const [one, other] = options as [FoulOptions, FoulOptions];
+  const actions = [withDeclined(one.accepted, second), withDeclined(other.accepted, first)];
+  if (one.declined) actions.push(withDeclined(one.declined, second));
+  return actions;
+}
+
+/**
+ * Adds a declined foul to a one-flag action: its flag right after the existing flag, and its decline before the final
+ * outcome, so a decline precedes any acceptance. An accepted flag is named by its position, since both may fit.
+ */
+function withDeclined(action: GeneratedAction, foul: Foul): GeneratedAction {
+  const events = [...action.events];
+  const at = events.findIndex(event => event.eventName === 'flag');
+  const existing = events[at] as ActionEvent;
+  events.splice(at + 1, 0, flag(foul, existing.possessionTeamId, null));
+  const last = events.at(-1) as ActionEvent;
+  events.splice(events.length - 1, 0, outcome('penaltyDeclined', last.possessionTeamId, null, null));
+  const accepted = last.eventName === 'penaltyAccepted';
+  return { ...action, events: numbered(events), ...(accepted ? { acceptedFlagIndex: at } : {}) };
 }

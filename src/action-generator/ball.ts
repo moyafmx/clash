@@ -25,6 +25,8 @@ export interface GeneratedAction {
   events: ActionEvent[];
   /** Whole Clock seconds the action used. */
   elapsedClockSeconds: number;
+  /** With two flags, the accepted one's position in `events`. */
+  acceptedFlagIndex?: number;
 }
 
 /** GameSim's fatigue: a rested Player plays at full strength, a tired one less, never below 0.05. */

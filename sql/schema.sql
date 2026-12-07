@@ -41,7 +41,7 @@ CREATE TABLE dim_scheduled_games (
 );
 
 CREATE TABLE dim_games (
-    game_id varchar(6) PRIMARY KEY
+    game_id varchar(6) NOT NULL
         CHECK (game_id SIMILAR TO 'gm[0-9]{4}' AND game_id <> 'gm0000'),
     league_id varchar(20) NOT NULL,
     season_id varchar(20) NOT NULL,
@@ -52,6 +52,7 @@ CREATE TABLE dim_games (
     FOREIGN KEY (league_id, season_id) REFERENCES dim_leagues (league_id, season_id),
     FOREIGN KEY (season_id, scheduled_game_id, week, home_team_id, away_team_id)
         REFERENCES dim_scheduled_games (season_id, scheduled_game_id, week, home_team_id, away_team_id),
+    PRIMARY KEY (league_id, game_id),
     UNIQUE (league_id, scheduled_game_id),
     UNIQUE (game_id, league_id, season_id),
     UNIQUE (game_id, league_id, season_id, home_team_id, away_team_id),
@@ -129,7 +130,7 @@ CREATE TABLE fact_plays (
     CHECK ((related_player_id IS NULL AND related_player_team_id IS NULL) OR
            (related_player_id IS NOT NULL AND related_player_team_id IS NOT NULL)),
     CHECK (main_player_id <> related_player_id),
-    PRIMARY KEY (game_id, play_id),
+    PRIMARY KEY (league_id, game_id, play_id),
     CHECK ((drive_number IS NULL AND play_order IS NULL) OR (drive_number IS NOT NULL AND play_order IS NOT NULL)),
     CHECK (CASE WHEN play_type IN ('kickoff', 'onsideKick') THEN drive_number IS NULL
                 WHEN play_type IN ('extraPoint', 'twoPointConversion', 'penalty', 'fumble', 'clock') THEN TRUE
@@ -138,7 +139,7 @@ CREATE TABLE fact_plays (
            AND yard_gain IS NULL AND clock_run_stop_after_play <> 'running')),
     FOREIGN KEY (game_id, league_id, season_id) REFERENCES dim_games (game_id, league_id, season_id),
     UNIQUE (game_id, play_id, league_id, season_id),
-    UNIQUE (game_id, drive_number, play_order)
+    UNIQUE (league_id, game_id, drive_number, play_order)
 );
 
 
@@ -161,7 +162,7 @@ CREATE TABLE fact_game_states (
     period varchar(2) NOT NULL CHECK (period IN ('Q1', 'Q2', 'Q3', 'Q4', 'OT')),
     clock_seconds_remaining integer NOT NULL CHECK (clock_seconds_remaining >= 0),
     clock_run_stop_status varchar(7) NOT NULL,
-    PRIMARY KEY (game_id, play_id),
+    PRIMARY KEY (league_id, game_id, play_id),
     FOREIGN KEY (game_id, league_id, season_id, home_team_id, away_team_id)
         REFERENCES dim_games (game_id, league_id, season_id, home_team_id, away_team_id),
     CHECK (game_state_sequence = play_id),
@@ -210,9 +211,9 @@ CREATE TABLE fact_events (
     CHECK ((related_player_id IS NULL AND related_player_team_id IS NULL) OR
            (related_player_id IS NOT NULL AND related_player_team_id IS NOT NULL)),
     CHECK (main_player_id <> related_player_id),
-    PRIMARY KEY (game_id, play_id, event_id),
+    PRIMARY KEY (league_id, game_id, play_id, event_id),
     FOREIGN KEY (game_id, play_id, league_id, season_id) REFERENCES fact_plays (game_id, play_id, league_id, season_id),
-    UNIQUE (game_id, play_id, event_order),
+    UNIQUE (league_id, game_id, play_id, event_order),
     CHECK (event_name SIMILAR TO '[a-z][A-Za-z0-9]*'),
     CHECK (CHAR_LENGTH(event_name) <= 60),
     CONSTRAINT fact_events_penalty_details CHECK (
@@ -330,7 +331,7 @@ CREATE TABLE fact_player_game_stats (
     fumble_recoveries integer NOT NULL CHECK (fumble_recoveries >= 0),
     safeties integer NOT NULL CHECK (safeties >= 0),
     -- END player-game-metrics
-    PRIMARY KEY (game_id, player_id),
+    PRIMARY KEY (league_id, game_id, player_id),
     FOREIGN KEY (season_id, player_id, team_id) REFERENCES dim_players (season_id, player_id, team_id),
     FOREIGN KEY (game_id, league_id, season_id, week) REFERENCES dim_games (game_id, league_id, season_id, week),
     CHECK (team_id <> opponent_team_id)
@@ -436,7 +437,7 @@ CREATE TABLE fact_team_game_stats (
     drive_start_yards integer NOT NULL CHECK (drive_start_yards >= 0),
     time_of_possession integer NOT NULL CHECK (time_of_possession >= 0),
     -- END team-game-metrics
-    PRIMARY KEY (game_id, team_id),
+    PRIMARY KEY (league_id, game_id, team_id),
     FOREIGN KEY (game_id, league_id, season_id, week) REFERENCES dim_games (game_id, league_id, season_id, week),
     CHECK (team_id <> opponent_team_id)
 );

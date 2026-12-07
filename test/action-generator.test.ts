@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   beforeSnapOptions,
+  doubleFoulActions,
   duringPlayOptions,
   FOULS,
   type Foul,
+  type FoulKind,
   type FoulPhase,
 } from '../src/action-generator/fouls.ts';
 import {
@@ -23,7 +25,7 @@ import {
 import type { LeagueId, PlayType } from '../src/football-entities.ts';
 import { loadSeasonData, prepareGame } from '../src/game-simulation.ts';
 import { type FormationKind, preparePersonnel } from '../src/personnel.ts';
-import { choosePenaltyOption } from '../src/play-sheet/penalty-choice.ts';
+import { choosePenaltyOption, foulChoice } from '../src/play-sheet/penalty-choice.ts';
 import { createRandom } from '../src/random.ts';
 import type { GameStateValues, RulebookInput } from '../src/rulebook/types.ts';
 import { createRulebook } from '../src/rulebook.ts';
@@ -248,6 +250,8 @@ test('3,000 seeded fouls before and during every fouled phase give the offended 
   const fouled: Kind[] = ['run', 'scramble', 'pass', 'punt', 'fieldGoal', 'kickoff'];
   let samples = 0;
   let acceptRejected = 0;
+  let offsetRejected = 0;
+  const offsets = new Set<FoulPhase>();
   const outcomes = new Map<string, number>();
   while (samples < 3000) {
     const kind = random.choice(fouled);
@@ -264,13 +268,11 @@ test('3,000 seeded fouls before and during every fouled phase give the offended 
     const kindOfFoul = random.choice(FOULS.filter(foul => foul.phases.includes(phase)));
     const returning = phase === 'kickoffReturn' || phase === 'puntReturn';
     const possession = returning ? context.defense : context.offense;
-    const side = kindOfFoul.side === 'offense' ? possession : returning ? context.offense : context.defense;
-    const foul: Foul = {
-      kind: kindOfFoul,
-      phase,
-      fouler: random.choice([...side.lineup.values()].flat()),
-      foulingTeam: side.team,
+    const foulFor = (foulKind: FoulKind): Foul => {
+      const by = foulKind.side === 'offense' ? possession : returning ? context.offense : context.defense;
+      return { kind: foulKind, phase, fouler: random.choice([...by.lineup.values()].flat()), foulingTeam: by.team };
     };
+    const foul = foulFor(kindOfFoul);
     const preview = (generated: typeof action) => {
       try {
         return rulebook.adjudicatePlay({
@@ -279,6 +281,7 @@ test('3,000 seeded fouls before and during every fouled phase give the offended 
           lastUsedPlayId: 10,
           startingPlayType: starting,
           elapsedClockSeconds: generated.elapsedClockSeconds,
+          ...(generated.acceptedFlagIndex === undefined ? {} : { acceptedFlagIndex: generated.acceptedFlagIndex }),
           ...(starting === 'kickoff'
             ? {}
             : { driveContext: { lastDriveNumber: 3, active: { possessionTeamId: offense, lastPlayOrder: 2 } } }),
@@ -303,7 +306,34 @@ test('3,000 seeded fouls before and during every fouled phase give the offended 
           random,
         });
     if (preview(options.accepted) instanceof Error) acceptRejected++;
-    const chosen = choosePenaltyOption(options, state, preview, random);
+    if (!beforeSnap) {
+      // A second foul in the same phase: offsetting when by the other Team, else the offended Team picks one.
+      const second = foulFor(random.choice(FOULS.filter(foul => foul.phases.includes(phase))));
+      const end = {
+        possessionTeamId: plain.resultingState.possessionTeamId,
+        yardsToGoal: plain.resultingState.yardsToGoal,
+        scored: plain.resultingState.homeScore + plain.resultingState.awayScore > state.homeScore + state.awayScore,
+      };
+      const actions = doubleFoulActions({ fouls: [foul, second], action, state, end, random });
+      if (foul.foulingTeam !== second.foulingTeam) {
+        const [offset] = actions;
+        assert.ok(offset);
+        const names = offset.events.map(event => event.eventName);
+        assert.equal(names.indexOf('kickFirstTouch') - names.indexOf('kickoff'), names.includes('kickoff') ? 1 : 0);
+        // A replayed Kickoff would cancel kickFirstTouch, which is always recorded, so the first foul stands alone.
+        if (preview(offset) instanceof Error) {
+          assert.equal(phase, 'kickoffReturn');
+          offsetRejected++;
+        } else offsets.add(phase);
+      }
+      const offended =
+        foul.foulingTeam === second.foulingTeam ? (foul.foulingTeam === offense ? defense : offense) : undefined;
+      const chosen = choosePenaltyOption({ offended, actions }, state, preview, random, () =>
+        foulChoice(options, state),
+      );
+      assert.ok(!(preview(chosen) instanceof Error));
+    }
+    const chosen = choosePenaltyOption(foulChoice(options, state), state, preview, random);
     const result = preview(chosen);
     assert.ok(
       !(result instanceof Error),
@@ -315,6 +345,8 @@ test('3,000 seeded fouls before and during every fouled phase give the offended 
     samples++;
   }
   assert.ok(acceptRejected / samples < 0.02, `${acceptRejected} accept options rejected`);
+  assert.ok(offsetRejected > 0);
+  assert.deepEqual([...offsets].sort(), ['fieldGoal', 'pass', 'punt', 'puntReturn', 'run']);
   assert.ok((outcomes.get('penaltyAccepted') ?? 0) > 1000 && (outcomes.get('penaltyDeclined') ?? 0) > 100);
 });
 
@@ -391,6 +423,7 @@ test('on a 40-yard completion the offense declines defensive holding and the def
         lastUsedPlayId: 10,
         startingPlayType: 'pass',
         elapsedClockSeconds: generated.elapsedClockSeconds,
+        ...(generated.acceptedFlagIndex === undefined ? {} : { acceptedFlagIndex: generated.acceptedFlagIndex }),
         driveContext: { lastDriveNumber: 3, active: { possessionTeamId: offense, lastPlayOrder: 2 } },
       } as RulebookInput);
     } catch (error) {
@@ -413,7 +446,7 @@ test('on a 40-yard completion the offense declines defensive holding and the def
       end: { possessionTeamId: offense, yardsToGoal: plain.resultingState.yardsToGoal, scored: false },
       random,
     });
-    const chosen = choosePenaltyOption(options, state, preview, random);
+    const chosen = choosePenaltyOption(foulChoice(options, state), state, preview, random);
     const result = preview(chosen);
     assert.ok(!(result instanceof Error));
     return { decision: chosen.events.at(-1)?.eventName, result };
@@ -432,6 +465,53 @@ test('on a 40-yard completion the offense declines defensive holding and the def
       offensive.result.resultingState.down,
       offensive.result.resultingState.yardsToDown,
       offensive.result.resultingState.yardsToGoal,
+    ],
+    [2, 18, 80],
+  );
+  // Two fouls: by opposing Teams they offset and the Down is replayed; by one Team, the better is accepted.
+  const foulBy = (name: string, side: 'offense' | 'defense') => {
+    const kind = FOULS.find(foul => foul.foul === name && foul.side === side);
+    assert.ok(kind);
+    return side === 'offense'
+      ? { kind, phase: 'pass' as const, fouler: holder, foulingTeam: offense }
+      : { kind, phase: 'pass' as const, fouler: tackler, foulingTeam: defense };
+  };
+  const end = { possessionTeamId: offense, yardsToGoal: plain.resultingState.yardsToGoal, scored: false };
+  const [offset] = doubleFoulActions({
+    fouls: [foulBy('holding', 'offense'), foulBy('holding', 'defense')],
+    action,
+    state,
+    end,
+    random,
+  });
+  assert.ok(offset);
+  const offsetResult = preview(offset);
+  assert.ok(!(offsetResult instanceof Error), String(offsetResult));
+  assert.equal(offset.events.at(-1)?.eventName, 'penaltiesOffset');
+  assert.deepEqual(
+    [offsetResult.plays[0]?.playType, offsetResult.resultingState.down, offsetResult.resultingState.yardsToGoal],
+    ['penalty', 2, 70],
+  );
+  const sameTeam = doubleFoulActions({
+    fouls: [foulBy('holding', 'offense'), foulBy('passInterference', 'offense')],
+    action,
+    state,
+    end,
+    random,
+  });
+  const chosen = choosePenaltyOption({ offended: defense, actions: sameTeam }, state, preview, random);
+  const chosenResult = preview(chosen);
+  assert.ok(!(chosenResult instanceof Error), String(chosenResult));
+  assert.deepEqual(
+    chosen.events.slice(-2).map(event => event.eventName),
+    ['penaltyDeclined', 'penaltyAccepted'],
+  );
+  // Holding and pass interference are both ten yards from the previous spot: second and 18 from the 20.
+  assert.deepEqual(
+    [
+      chosenResult.resultingState.down,
+      chosenResult.resultingState.yardsToDown,
+      chosenResult.resultingState.yardsToGoal,
     ],
     [2, 18, 80],
   );

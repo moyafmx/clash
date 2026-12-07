@@ -138,60 +138,65 @@ dbTest('mixed Game rows reconcile every shared additive metric with summed Playe
   await checkStatsRoundTrips(roundTrips);
 });
 
-dbTest('SQL statistics isolate Leagues sharing a Scheduled Game and exclude other Season Players', async () => {
-  const first = buildClosingGameFixture();
-  const original = buildTurnoverSplitFixture();
-  const identity = { gameId: 'gm0002', leagueId: 'OTHER-LEAGUE', seasonId: first.game.seasonId };
-  const second = {
-    ...original,
-    game: parseGame({ ...first.game, ...identity }),
-    plays: original.plays.map(p => parsePlay({ ...p, ...identity })),
-    events: original.events.map(e => parseEvent({ ...e, ...identity })),
-    states: original.states.map(s => parseGameState({ ...s, ...identity })),
-  };
-  checkClosingGameFixture(second);
-  const expected = [calculateGameStats(first), calculateGameStats(second)];
-  await withStoredGame(first, async db => {
-    await insertUncheckedRow(db, 'dim_seasons', { season_id: 'OTHER-SEASON' });
-    await db.run(
-      `INSERT INTO dim_players
+dbTest(
+  'SQL statistics isolate Leagues sharing a Game ID and a Scheduled Game and exclude other Season Players',
+  async () => {
+    const first = buildClosingGameFixture();
+    const original = buildTurnoverSplitFixture();
+    const identity = { gameId: first.game.gameId, leagueId: 'OTHER-LEAGUE', seasonId: first.game.seasonId };
+    const second = {
+      ...original,
+      game: parseGame({ ...first.game, ...identity }),
+      plays: original.plays.map(p => parsePlay({ ...p, ...identity })),
+      events: original.events.map(e => parseEvent({ ...e, ...identity })),
+      states: original.states.map(s => parseGameState({ ...s, ...identity })),
+    };
+    checkClosingGameFixture(second);
+    const expected = [first, second]
+      .sort((a, b) => a.game.leagueId.localeCompare(b.game.leagueId))
+      .map(records => calculateGameStats(records));
+    await withStoredGame(first, async db => {
+      await insertUncheckedRow(db, 'dim_seasons', { season_id: 'OTHER-SEASON' });
+      await db.run(
+        `INSERT INTO dim_players
       SELECT * REPLACE ('OTHER-SEASON' AS season_id)
       FROM dim_players WHERE season_id = ? AND player_id = 'pl1001'`,
-      [first.game.seasonId],
-    );
-    await insertUncheckedRow(db, 'dim_leagues', { league_id: second.game.leagueId, season_id: second.game.seasonId });
-    await insertUncheckedRow(db, 'dim_games', { ...gameToRow(second.game) });
-    await insertUncheckedRows(
-      db,
-      'fact_plays',
-      second.plays.map(p => ({ ...playToRow(p) })),
-    );
-    await insertUncheckedRows(
-      db,
-      'fact_events',
-      second.events.map(e => ({ ...eventToRow(e) })),
-    );
-    await insertUncheckedRows(
-      db,
-      'fact_game_states',
-      second.states.map(s => ({ ...gameStateToRow(s) })),
-    );
-    for (let repetition = 0; repetition < 2; repetition++) {
-      const players = (await db.runAndReadAll(readFileSync('sql/stats/calculate-player-game-stats.sql', 'utf8')))
-        .getRowObjectsJson()
-        .map(parsePlayerGameStatsRow);
-      const teams = (await db.runAndReadAll(readFileSync('sql/stats/calculate-team-game-stats.sql', 'utf8')))
-        .getRowObjectsJson()
-        .map(parseTeamGameStatsRow);
-      assert.deepEqual(
-        players,
-        expected.flatMap(s => s.players),
+        [first.game.seasonId],
       );
-      assert.deepEqual(
-        teams,
-        expected.flatMap(s => s.teams),
+      await insertUncheckedRow(db, 'dim_leagues', { league_id: second.game.leagueId, season_id: second.game.seasonId });
+      await insertUncheckedRow(db, 'dim_games', { ...gameToRow(second.game) });
+      await insertUncheckedRows(
+        db,
+        'fact_plays',
+        second.plays.map(p => ({ ...playToRow(p) })),
       );
-      assert.deepEqual(JSON.parse(JSON.stringify(teams.map(teamGameStatsToRow))).map(parseTeamGameStatsRow), teams);
-    }
-  });
-});
+      await insertUncheckedRows(
+        db,
+        'fact_events',
+        second.events.map(e => ({ ...eventToRow(e) })),
+      );
+      await insertUncheckedRows(
+        db,
+        'fact_game_states',
+        second.states.map(s => ({ ...gameStateToRow(s) })),
+      );
+      for (let repetition = 0; repetition < 2; repetition++) {
+        const players = (await db.runAndReadAll(readFileSync('sql/stats/calculate-player-game-stats.sql', 'utf8')))
+          .getRowObjectsJson()
+          .map(parsePlayerGameStatsRow);
+        const teams = (await db.runAndReadAll(readFileSync('sql/stats/calculate-team-game-stats.sql', 'utf8')))
+          .getRowObjectsJson()
+          .map(parseTeamGameStatsRow);
+        assert.deepEqual(
+          players,
+          expected.flatMap(s => s.players),
+        );
+        assert.deepEqual(
+          teams,
+          expected.flatMap(s => s.teams),
+        );
+        assert.deepEqual(JSON.parse(JSON.stringify(teams.map(teamGameStatsToRow))).map(parseTeamGameStatsRow), teams);
+      }
+    });
+  },
+);

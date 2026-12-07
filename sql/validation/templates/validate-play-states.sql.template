@@ -1,6 +1,7 @@
 -- Run after complete batches. Only an adjacent return continuation may reuse its prior Initial Game State.
 WITH {{COPIED_CONTINUATIONS}}
 SELECT
+    COALESCE(p.league_id, s.league_id) AS league_id,
     COALESCE(p.game_id, s.game_id) AS game_id,
     COALESCE(p.play_id, s.play_id) AS play_id,
     CASE WHEN p.game_id IS NULL THEN 'missing_play'
@@ -8,10 +9,10 @@ SELECT
          ELSE 'possession_mismatch' END AS violation
 FROM fact_plays AS p
 FULL OUTER JOIN fact_game_states AS s
-    ON p.game_id = s.game_id AND p.play_id = s.play_id
+    ON p.game_id = s.game_id AND p.league_id = s.league_id AND p.play_id = s.play_id
 LEFT JOIN copied_continuations AS continuation
-    ON continuation.game_id = p.game_id AND continuation.play_id = p.play_id
+    ON continuation.game_id = p.game_id AND continuation.league_id = p.league_id AND continuation.play_id = p.play_id
 WHERE s.game_id IS NULL
    OR (p.game_id IS NULL AND s.play_id <> 999)
    OR (p.possession_team_id <> s.possession_team_id AND continuation.play_id IS NULL)
-ORDER BY game_id, play_id;
+ORDER BY league_id, game_id, play_id;

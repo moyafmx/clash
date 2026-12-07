@@ -409,7 +409,7 @@ This lands the outer wrapper first, with a placeholder Play Sheet, so every late
 
 **Build.**
 
-- [x] Port the GameSim fouls that have a Clash Foul Name in `src/penalties.ts`, with their `numPerSeason` rates, phases, and position odds. Record the dropped fouls in the ticket. Leverage (6 a Season) has no Clash Foul Name and is dropped. One foul per Play, no offsetting fouls, and no fouls on extra points or two-point conversions.
+- [x] Port the GameSim fouls that have a Clash Foul Name in `src/penalties.ts`, with their `numPerSeason` rates, phases, and position odds. Record the dropped fouls in the ticket. Leverage (6 a Season) has no Clash Foul Name and is dropped. The foul generator draws at most one foul per Play, although GameSim draws up to two and Clash supports two flags with offsetting fouls; so simulated Games have no second flag and no offsetting fouls yet. No fouls on extra points or two-point conversions.
 - [x] Choose accept or decline by adjudicating each option with the Rulebook, which is pure, and keeping the best for the offended Team. Port the ordering from GameSim `getBestPenaltyResult.ts`. `src/play-sheet/penalty-choice.ts`.
 
 **You see.**
@@ -436,33 +436,33 @@ This lands the outer wrapper first, with a placeholder Play Sheet, so every late
 
 **Files.**
 
-- [ ] Create `src/game-simulation/season.ts`, `scripts/simulate-season.ts`.
-- [ ] Edit `package.json`.
+- [x] Create `src/game-simulation/season.ts`, `scripts/simulate-season.ts`. The Game File loader moved from `scripts/translated-games.ts` to `loadGameFiles` in `src/league-games.ts`, which adds stats only for the Leagues it loads.
+- [x] Edit `package.json`. `sim:season`.
 
 **Build.**
 
-- [ ] Simulate every Scheduled Game in Week order for a new League and store the records and stats through production code, per D4.
-- [ ] Write each Game's Game File under `local-only/simulated/<leagueId>/`, and load the League into DuckDB from those files with the Game File reader. TypeScript, JSON, and DuckDB then share one path.
+- [x] Simulate every Scheduled Game in Week order for a new League and store the records and stats through production code, per D4. A Game ID is unique within its League (schema key `(league_id, game_id)`, LOGICAL-DATA-MODEL 0.59), so each simulated Game takes its Scheduled Game's ID; SIM1 and DEFAULT both hold `gm0001` to `gm0272`. Each Game's draws depend only on the seed and its Scheduled Game.
+- [x] Write each Game's Game File under `local-only/simulated/<leagueId>/`, and load the League into DuckDB from those files with the Game File reader. TypeScript, JSON, and DuckDB then share one path.
 
 **You see.**
 
-- [ ] `npm run sim:season -- --league SIM1 --seed 1` stores 272 Games in DuckDB and writes 272 Game Files, and `npm run db:validate` passes.
-- [ ] Running it again with the same seed writes byte-identical Game Files.
+- [x] `npm run sim:season -- --league SIM1 --seed 1` stores 272 Games in DuckDB and writes 272 Game Files, and `npm run db:validate` passes. 272 Games and 544 Team and 28,288 Player stat rows per League; `db:validate` passes.
+- [x] Running it again with the same seed writes byte-identical Game Files. Same SHA-256 over all 272 files.
 
 **Verify, unit.** Tests alone are not sufficient verification.
 
-- [ ] A `dbTest` simulates one Game and checks it three ways. Its TypeScript records equal the records read back from its Game File and from DuckDB. Its TypeScript stats from `calculateGameStats` equal the SQL stats, through the existing `checkStatsRoundTrips`. Run `npm run check`, which the operator asked for at this step.
+- [x] A `dbTest` simulates one Game and checks it three ways. Its TypeScript records equal the records read back from its Game File and from DuckDB. Its TypeScript stats from `calculateGameStats` equal the SQL stats, through the existing `checkStatsRoundTrips`. Run `npm run check`, which the operator asked for at this step. `test/season.test.ts`. `npm run check` 452 tests, 452 passed; it also caught a stale branch count in `test/play-types-storage.test.ts` from P4's PLAY-TYPES 0.77 (76 to 78).
 
 **Verify, live.** Tests alone are not sufficient verification.
 
-- [ ] `db:validate` passes, and `db:rebuild` still keeps the legacy Games.
+- [x] `db:validate` passes, and `db:rebuild` still keeps the legacy Games. After `db:rebuild`, DEFAULT holds 272 Games and SIM1 is gone, per D4; `sim:season` restored it.
 
 - [ ] Onside kicks within 30% of legacy (moved from P8 via P9). At P9 seed 1 gives 69 against 53 (+30%); at P8 seeds 1 to 5 gave 63 to 73; the rule matches legacy, and the simulation reaches late trailing kickoffs more often (64 against 46).
 - [ ] Every position passes the Player gate (moved from P8 via P9). At P9, RB `rush_yards`, WR `receiving_yards` and `receptions`, and TE `receptions` and `targets` fail, driven by Depth Chart differences (ticket 12) and second TEs drawing more targets than in legacy.
 
 **Verify, perf.** Tests alone are not sufficient verification.
 
-- [ ] Rule. A full Season stores in under 2 minutes on this machine.
+- [x] Rule. A full Season stores in under 2 minutes on this machine. 51.6 to 55.8 s.
 
 ## Close the program
 

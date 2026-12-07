@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.58        | Draft  | 2026/12/06   |
+| 0.59        | Draft  | 2026/12/06   |
 
 This model defines Teams, Games, Players, Plays, Game States, Events, Player Game Stats, and Team Game Stats, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). The [Play Type design](./PLAY-TYPES.md) defines the confirmed sequence, participant, and Yard Gain rules; completed-batch validation and stored-database auditing enforce those rules. Remaining details of Teams and Players are deferred. Drive is an optional grouping property of Play, not an entity.
 
@@ -28,7 +28,7 @@ Prefer modest denormalization when it makes a row easier to read and avoids rout
 | Player | `dim_players` | Add required `season_id` referencing Season. Use primary key `(season_id, player_id)`. Keep `team_id`, starting `injury_status`, Base Ratings, and the other Player attributes on the row. |
 | Scheduled Game | `dim_scheduled_games` | Store `season_id`, `scheduled_game_id`, `week`, `home_team_id`, and `away_team_id`. Primary key `(season_id, scheduled_game_id)`. Both Team references must be distinct. Enforce at most one appearance per Team and Week in the Season, counting home and away together. |
 | League | `dim_leagues` | Primary key `league_id` and required `season_id` referencing the League’s fixed Season. |
-| Game | `dim_games` | Keep primary key `game_id`. Store `league_id`, `season_id`, `scheduled_game_id`, `week`, `home_team_id`, and `away_team_id`. The Season must agree with the League. The Season, Week, and Teams must agree with the Scheduled Game. Require unique `(league_id, scheduled_game_id)`. |
+| Game | `dim_games` | Primary key `(league_id, game_id)`: a Game ID is unique within its League, and each League may reuse the same Game IDs. Store `league_id`, `season_id`, `scheduled_game_id`, `week`, `home_team_id`, and `away_team_id`. The Season must agree with the League. The Season, Week, and Teams must agree with the Scheduled Game. Require unique `(league_id, scheduled_game_id)`. |
 
 ### Approved Game record table changes
 
@@ -36,11 +36,11 @@ Each table below stores required `league_id` and `season_id` alongside `game_id`
 
 | Entity | Table | Retained primary key | Additional consistency rules |
 |---|---|---|---|
-| Play | `fact_plays` | `(game_id, play_id)` | Resolve Main and Related Players within the stored Season and preserve existing Team checks. |
-| Event | `fact_events` | `(game_id, play_id, event_id)` | Match the League and Season of the parent Play and apply the same Player and Team checks as Play. |
-| Game State | `fact_game_states` | `(game_id, play_id)` | Preserve the existing home and away Team checks against the Game. |
-| Player Game Stats | `fact_player_game_stats` | `(game_id, player_id)` | Match the Player and Team to the Season roster and require the existing Week to match the Game. |
-| Team Game Stats | `fact_team_game_stats` | `(game_id, team_id)` | Require the Team, opponent, and existing Week to match the Game. |
+| Play | `fact_plays` | `(league_id, game_id, play_id)` | Resolve Main and Related Players within the stored Season and preserve existing Team checks. |
+| Event | `fact_events` | `(league_id, game_id, play_id, event_id)` | Match the League and Season of the parent Play and apply the same Player and Team checks as Play. |
+| Game State | `fact_game_states` | `(league_id, game_id, play_id)` | Preserve the existing home and away Team checks against the Game. |
+| Player Game Stats | `fact_player_game_stats` | `(league_id, game_id, player_id)` | Match the Player and Team to the Season roster and require the existing Week to match the Game. |
+| Team Game Stats | `fact_team_game_stats` | `(league_id, game_id, team_id)` | Require the Team, opponent, and existing Week to match the Game. |
 
 Tracking League-specific Player status across Weeks is deferred. The approved Player table stores the Season’s starting injury status.
 
@@ -492,7 +492,7 @@ CREATE TABLE dim_scheduled_games (
 );
 
 CREATE TABLE dim_games (
-    game_id varchar(6) PRIMARY KEY
+    game_id varchar(6) NOT NULL
         CHECK (game_id SIMILAR TO 'gm[0-9]{4}' AND game_id <> 'gm0000'),
     league_id varchar(20) NOT NULL,
     season_id varchar(20) NOT NULL,
@@ -503,6 +503,7 @@ CREATE TABLE dim_games (
     FOREIGN KEY (league_id, season_id) REFERENCES dim_leagues (league_id, season_id),
     FOREIGN KEY (season_id, scheduled_game_id, week, home_team_id, away_team_id)
         REFERENCES dim_scheduled_games (season_id, scheduled_game_id, week, home_team_id, away_team_id),
+    PRIMARY KEY (league_id, game_id),
     UNIQUE (league_id, scheduled_game_id),
     UNIQUE (game_id, league_id, season_id),
     UNIQUE (game_id, league_id, season_id, home_team_id, away_team_id),
@@ -589,7 +590,7 @@ CREATE TABLE fact_game_states (
     period varchar(2) NOT NULL CHECK (period IN ('Q1', 'Q2', 'Q3', 'Q4', 'OT')),
     clock_seconds_remaining integer NOT NULL CHECK (clock_seconds_remaining >= 0),
     clock_run_stop_status varchar(7) NOT NULL,
-    PRIMARY KEY (game_id, play_id),
+    PRIMARY KEY (league_id, game_id, play_id),
     FOREIGN KEY (game_id, league_id, season_id, home_team_id, away_team_id)
         REFERENCES dim_games (game_id, league_id, season_id, home_team_id, away_team_id),
     CHECK (game_state_sequence = play_id),
@@ -616,7 +617,7 @@ CREATE TABLE fact_game_states (
 
 Application validation checks that states numbered 1–998 reference existing Plays in the same Game; 999 is exempt. It also checks null down/distance for Kickoff, Onside Kick, and conversion Play Types, the Rulebook's Period-length limit, and that final-state existence agrees with completion. Standalone parsing and SQL row checks admit 0/expired because Game State has no Play Type or predecessor. Complete-record validation checks conversion eligibility, matching Period, and the expiring touchdown; PlayContext includes the existing Period and Clock status. The stored database audit applies those checks too. No new Game State field or type is needed. The primary key allows at most one final state per Game. SQL enforces the remaining value and relationship rules above.
 
-The one-to-one Play/Initial Game State relationship uses the full `(game_id, play_id)` key. Primary keys enforce at most one record per side. The [SQL relationship validation query](../../sql/validation/validate-play-states.sql) detects missing partners in either direction and invalid possession mismatches, exempting final Game State 999 and the explicitly permitted copied continuation state. The [SQL Clock validation query](../../sql/validation/validate-game-clocks.sql) checks final Clock continuity, including copied continuation Plays, and rejects leaving or restarting OT. Run `npm run db:validate` after writing a complete batch; database rebuilds run it before replacing the database. This is a validation step, not an immediate cross-table insertion constraint: inserting the two separate records can temporarily leave one side unmatched. TypeScript's `checkGameStates` rejects duplicate identities and missing partners before accepting a complete Game's records.
+The one-to-one Play/Initial Game State relationship uses the full `(league_id, game_id, play_id)` key. Primary keys enforce at most one record per side. The [SQL relationship validation query](../../sql/validation/validate-play-states.sql) detects missing partners in either direction and invalid possession mismatches, exempting final Game State 999 and the explicitly permitted copied continuation state. The [SQL Clock validation query](../../sql/validation/validate-game-clocks.sql) checks final Clock continuity, including copied continuation Plays, and rejects leaving or restarting OT. Run `npm run db:validate` after writing a complete batch; database rebuilds run it before replacing the database. This is a validation step, not an immediate cross-table insertion constraint: inserting the two separate records can temporarily leave one side unmatched. TypeScript's `checkGameStates` rejects duplicate identities and missing partners before accepting a complete Game's records.
 
 ### Plays
 
@@ -645,7 +646,7 @@ CREATE TABLE fact_plays (
     CHECK ((related_player_id IS NULL AND related_player_team_id IS NULL) OR
            (related_player_id IS NOT NULL AND related_player_team_id IS NOT NULL)),
     CHECK (main_player_id <> related_player_id),
-    PRIMARY KEY (game_id, play_id),
+    PRIMARY KEY (league_id, game_id, play_id),
     CHECK ((drive_number IS NULL AND play_order IS NULL) OR (drive_number IS NOT NULL AND play_order IS NOT NULL)),
     CHECK (CASE WHEN play_type IN ('kickoff', 'onsideKick') THEN drive_number IS NULL
                 WHEN play_type IN ('extraPoint', 'twoPointConversion', 'penalty', 'fumble', 'clock') THEN TRUE
@@ -654,7 +655,7 @@ CREATE TABLE fact_plays (
            AND yard_gain IS NULL AND clock_run_stop_after_play <> 'running')),
     FOREIGN KEY (game_id, league_id, season_id) REFERENCES dim_games (game_id, league_id, season_id),
     UNIQUE (game_id, play_id, league_id, season_id),
-    UNIQUE (game_id, drive_number, play_order)
+    UNIQUE (league_id, game_id, drive_number, play_order)
 );
 ```
 
@@ -688,9 +689,9 @@ CREATE TABLE fact_events (
     CHECK ((related_player_id IS NULL AND related_player_team_id IS NULL) OR
            (related_player_id IS NOT NULL AND related_player_team_id IS NOT NULL)),
     CHECK (main_player_id <> related_player_id),
-    PRIMARY KEY (game_id, play_id, event_id),
+    PRIMARY KEY (league_id, game_id, play_id, event_id),
     FOREIGN KEY (game_id, play_id, league_id, season_id) REFERENCES fact_plays (game_id, play_id, league_id, season_id),
-    UNIQUE (game_id, play_id, event_order),
+    UNIQUE (league_id, game_id, play_id, event_order),
     CHECK (event_name SIMILAR TO '[a-z][A-Za-z0-9]*'),
     CHECK (CHAR_LENGTH(event_name) <= 60),
     CONSTRAINT fact_events_penalty_details CHECK (
@@ -1933,6 +1934,7 @@ The standalone Player and Team SELECT queries embed query-local WITH components:
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.59 | 2026/12/06 | Key Games and their records by League and Game ID, so each League may reuse Game IDs. |
 | 0.58 | 2026/12/06 | Say Conversion instead of Try. |
 | 0.57 | 2026/12/05 | Add the Clock Play Type, standalone sequences, and Timeout Event Details. |
 | 0.56 | 2026/12/05 | Bring the EnforcementSpot type and SQL check excerpt in line with the schema; enforcement before a free kick belongs to no Drive. |

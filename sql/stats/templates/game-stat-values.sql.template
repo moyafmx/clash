@@ -1,12 +1,12 @@
-SELECT game_id, team_id, player_id, metric, CASE WHEN metric = 'fg_long' THEN MAX(value) ELSE SUM(value) END AS value
+SELECT league_id, game_id, team_id, player_id, metric, CASE WHEN metric = 'fg_long' THEN MAX(value) ELSE SUM(value) END AS value
 FROM game_stat_credits
-GROUP BY game_id, team_id, player_id, metric
+GROUP BY league_id, game_id, team_id, player_id, metric
 UNION ALL
-SELECT game_id, team_id, player_id, CASE metric {{LONGEST_CASES}} END, MAX(value)
+SELECT league_id, game_id, team_id, player_id, CASE metric {{LONGEST_CASES}} END, MAX(value)
 FROM (
-    SELECT game_id, team_id, player_id, action_id, metric, SUM(value) AS value
+    SELECT league_id, game_id, team_id, player_id, action_id, metric, SUM(value) AS value
     FROM game_stat_credits
     WHERE metric IN ({{YARD_COLUMNS}})
-    GROUP BY game_id, team_id, player_id, action_id, metric
+    GROUP BY league_id, game_id, team_id, player_id, action_id, metric
 ) action_distances
-GROUP BY game_id, team_id, player_id, metric
+GROUP BY league_id, game_id, team_id, player_id, metric

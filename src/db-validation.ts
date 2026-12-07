@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import type { DuckDBConnection } from '@duckdb/node-api';
-import { checkOneGamePerTeamPerWeek } from './football-entities.ts';
+import { checkOneGamePerTeamPerWeek, sameGame } from './football-entities.ts';
 import { checkGameRecords, type GameRecords, type GameStatsCalculator, type GameStatsResult } from './game-records.ts';
 import {
   parseEventRow,
@@ -51,13 +51,13 @@ export async function checkStoredDatabaseStructure(connection: DuckDBConnection)
   const teamStats = await rows('fact_team_game_stats', parseTeamGameStatsRow);
   const summaries: StoredGameStats[] = [];
   for (const game of games) {
-    const gamePlays = plays.filter(play => play.gameId === game.gameId);
-    const gameStates = states.filter(state => state.gameId === game.gameId);
+    const gamePlays = plays.filter(play => sameGame(play, game));
+    const gameStates = states.filter(state => sameGame(state, game));
     const records = {
       game,
       plays: gamePlays,
       states: gameStates,
-      events: events.filter(event => event.gameId === game.gameId),
+      events: events.filter(event => sameGame(event, game)),
       players: players.filter(player => player.seasonId === game.seasonId),
       periodSeconds: null,
       isComplete: gameStates.some(state => state.playId === 999),
@@ -67,11 +67,9 @@ export async function checkStoredDatabaseStructure(connection: DuckDBConnection)
     };
     checkGameRecords(records);
     const storedPlayers = playerStats
-      .filter(s => s.gameId === game.gameId)
+      .filter(s => sameGame(s, game))
       .sort((a, b) => a.playerId.localeCompare(b.playerId));
-    const storedTeams = teamStats
-      .filter(s => s.gameId === game.gameId)
-      .sort((a, b) => a.teamId.localeCompare(b.teamId));
+    const storedTeams = teamStats.filter(s => sameGame(s, game)).sort((a, b) => a.teamId.localeCompare(b.teamId));
     if (storedPlayers.length || storedTeams.length) {
       if (!records.isComplete) throw new RangeError('Game Stats require a final Game State');
       const roster = records.players

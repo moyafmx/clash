@@ -17,7 +17,7 @@ Fouls come from GameSim's table with Clash Foul Names (`src/action-generator/fou
 
 Dropped or simplified, recorded here as the spec asks:
 - Leverage (6 a Season) has no Clash Foul Name.
-- One foul per Play (GameSim allows two), so no offsetting fouls.
+- The foul generator draws up to two fouls per Play during the action, as GameSim does (P10 follow-up). By opposing Teams they offset and the Down is replayed; by one Team, the offended Team accepts one and declines the other. Exception: offsetting fouls on a Kickoff return. Replaying the Kickoff would cancel `kickFirstTouch`, which is always recorded, so the Rulebook rejects it and the first foul stands alone. Before the snap, one foul is drawn.
 - No fouls on extra points or two-point conversions. GameSim also skipped two-point conversions. Extra points are skipped because Game validation rejects a Penalty Play right after a Clock Play before a conversion ("A Timeout or warning cannot change the situation"), although the Rulebook accepts it. Open for the operator: whether that check should allow a Penalty Play that replays the conversion.
 - A punt-return foul is a spot foul; `kickEndOrFoulSpot` covers fouls during the kick, which GameSim's table does not generate.
 

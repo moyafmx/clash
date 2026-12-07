@@ -27,6 +27,7 @@
     "stats:generate:calculations": "node scripts/generate-stat-calculations.ts",
     "check:stats-calculations": "node scripts/generate-stat-calculations.ts --check",
     "sim:game": "node scripts/simulate-game.ts",
+    "sim:season": "node scripts/simulate-season.ts",
     "sim:sweep": "node scripts/simulate-sweep.ts",
     "sim:calibrate": "node scripts/calibration-report.ts"
   },

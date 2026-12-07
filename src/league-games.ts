@@ -1,5 +1,9 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { DuckDBConnection } from '@duckdb/node-api';
-import { parseScheduledGameRow, scheduledGameToRow } from './rows.ts';
+import { listGameFiles, readGameFile } from './game-files.ts';
+import { eventToRow, gameStateToRow, gameToRow, parseScheduledGameRow, playToRow, scheduledGameToRow } from './rows.ts';
 
 // DuckDB permits concurrent appends that only conflict across home and away columns.
 // Serialize schedule loads so every writer sees the completed schedule.
@@ -45,4 +49,79 @@ export function loadScheduledGames(connection: DuckDBConnection, games: readonly
       [JSON.stringify(rows)],
     );
   });
+}
+
+/**
+ * Loads every Game File under `directory` into a database that already holds their Season, Leagues, Scheduled Games,
+ * and Players, then calculates their Player and Team Game Stats with the standalone SQL. Stats are added only for the
+ * Leagues loaded, so Games already stored keep theirs. Returns the number of Games loaded.
+ */
+export async function loadGameFiles(connection: DuckDBConnection, directory: string): Promise<number> {
+  const tables: Record<string, unknown[]> = { dim_games: [], fact_plays: [], fact_events: [], fact_game_states: [] };
+  const files = listGameFiles(directory);
+  const leagues = new Set<string>();
+  for (const file of files) {
+    const records = readGameFile(file);
+    leagues.add(records.game.leagueId);
+    tables.dim_games?.push(gameToRow(records.game));
+    tables.fact_plays?.push(...records.plays.map(playToRow));
+    tables.fact_events?.push(...records.events.map(eventToRow));
+    tables.fact_game_states?.push(...records.gameStates.map(gameStateToRow));
+  }
+  if (!files.length) return 0;
+  const staging = mkdtempSync(join(tmpdir(), 'clash-games-'));
+  try {
+    for (const [table, rows] of Object.entries(tables)) {
+      const file = join(staging, `${table}.json`);
+      writeFileSync(file, rows.map(row => JSON.stringify(row)).join('\n'));
+      await connection.run(
+        `INSERT INTO ${table} BY NAME SELECT * FROM read_json_auto(?, format = 'newline_delimited', sample_size = -1)`,
+        [file],
+      );
+    }
+  } finally {
+    rmSync(staging, { recursive: true, force: true });
+  }
+  const leagueList = [...leagues].map(league => `'${league.replaceAll("'", "''")}'`).join(', ');
+  for (const [table, sql] of [
+    ['fact_player_game_stats', 'calculate-player-game-stats.sql'],
+    ['fact_team_game_stats', 'calculate-team-game-stats.sql'],
+  ]) {
+    const query = readFileSync(join('sql/stats', sql), 'utf8').trim().replace(/;$/, '');
+    await connection.run(`INSERT INTO ${table} BY NAME SELECT * FROM (${query}) WHERE league_id IN (${leagueList})`);
+  }
+  return files.length;
+}
+
+const LEAGUE_TABLES = [
+  'fact_player_game_stats',
+  'fact_team_game_stats',
+  'fact_events',
+  'fact_game_states',
+  'fact_plays',
+  'dim_games',
+] as const;
+
+/** Replaces one League's stored Games with the Game Files under `directory`. Returns the number of Games loaded. */
+export async function replaceLeagueGames(
+  connection: DuckDBConnection,
+  league: { leagueId: string; seasonId: string; directory: string },
+): Promise<number> {
+  // DuckDB checks foreign and unique keys against rows deleted earlier in the same transaction, so each table's old
+  // rows are removed in their own statement, children first, before the new rows load.
+  for (const table of LEAGUE_TABLES)
+    await connection.run(`DELETE FROM ${table} WHERE league_id = ?`, [league.leagueId]);
+  await connection.run(
+    'INSERT INTO dim_leagues SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM dim_leagues WHERE league_id = ?)',
+    [league.leagueId, league.seasonId, league.leagueId],
+  );
+  await connection.run('BEGIN TRANSACTION');
+  try {
+    const loaded = await loadGameFiles(connection, league.directory);
+    await connection.run('COMMIT');
+    return loaded;
+  } catch (error) {
+    await connection.run('ROLLBACK');
+    throw error;
+  }
 }

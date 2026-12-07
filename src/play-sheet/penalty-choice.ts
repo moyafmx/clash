@@ -3,7 +3,8 @@
 import {
   type ActionEnd,
   beforeSnapOptions,
-  drawFoul,
+  doubleFoulActions,
+  drawFouls,
   duringPlayOptions,
   type Foul,
   type FoulOptions,
@@ -28,7 +29,8 @@ export function foulBeforeSnap(input: {
   random: Random;
 }): FoulOptions | undefined {
   if (!SNAPPED.has(input.choice)) return undefined;
-  const foul = drawFoul(input.random, 'beforeSnap', input.offense, input.defense);
+  // A foul before the snap kills the Play, so one is drawn.
+  const [foul] = drawFouls(input.random, 'beforeSnap', input.offense, input.defense, 1);
   return foul && beforeSnapOptions(foul, input.state);
 }
 
@@ -59,13 +61,14 @@ export function withFoulDuringPlay(input: {
   random: Random;
 }): GeneratedAction {
   const { choice, action, state, offense, defense, preview, random } = input;
-  let foul: Foul | undefined;
+  let fouls: Foul[] = [];
   for (const phase of phases(choice, action)) {
     const returning = phase === 'kickoffReturn' || phase === 'puntReturn';
-    foul = drawFoul(random, phase, returning ? defense : offense, returning ? offense : defense);
-    if (foul) break;
+    fouls = drawFouls(random, phase, returning ? defense : offense, returning ? offense : defense);
+    if (fouls.length > 0) break;
   }
-  if (!foul) return action;
+  const [first, second] = fouls;
+  if (!first) return action;
   const plain = preview(action);
   if (plain instanceof Error) throw plain;
   const end: ActionEnd = {
@@ -73,26 +76,56 @@ export function withFoulDuringPlay(input: {
     yardsToGoal: plain.resultingState.yardsToGoal,
     scored: plain.resultingState.homeScore !== state.homeScore || plain.resultingState.awayScore !== state.awayScore,
   };
-  return choosePenaltyOption(duringPlayOptions({ foul, action, state, end, random }), state, preview, random);
+  const single = () => foulChoice(duringPlayOptions({ foul: first, action, state, end, random }), state);
+  if (!second) return choosePenaltyOption(single(), state, preview, random);
+  const offended = first.foulingTeam === second.foulingTeam ? otherTeam(state, first.foulingTeam) : undefined;
+  const double = { offended, actions: doubleFoulActions({ fouls: [first, second], action, state, end, random }) };
+  // When the Rulebook accepts no record of both fouls, the first stands alone.
+  return choosePenaltyOption(double, state, preview, random, single);
+}
+
+const otherTeam = (state: GameStateValues, team: TeamId) =>
+  team === state.homeTeamId ? state.awayTeamId : state.homeTeamId;
+
+/** The records the offended Team chooses from; with offsetting fouls there is no offended Team and one record. */
+export interface FoulChoice {
+  offended: TeamId | undefined;
+  actions: readonly GeneratedAction[];
+}
+
+/** One foul's choice: accept it, or decline it where the action can stand. */
+export function foulChoice(options: FoulOptions, state: GameStateValues): FoulChoice {
+  return {
+    offended: otherTeam(state, options.foul.foulingTeam),
+    actions: [options.accepted, ...(options.declined ? [options.declined] : [])],
+  };
 }
 
 /** The option the offended Team prefers among those the Rulebook accepts. */
 export function choosePenaltyOption(
-  options: FoulOptions,
+  choice: FoulChoice,
   state: GameStateValues,
   preview: Preview,
   random: Random,
+  fallback?: () => FoulChoice,
 ): GeneratedAction {
-  const offended = options.foul.foulingTeam === state.homeTeamId ? state.awayTeamId : state.homeTeamId;
-  const candidates = [options.accepted, ...(options.declined ? [options.declined] : [])]
+  const candidates = choice.actions
     .map(action => ({ action, result: preview(action) }))
     .filter((candidate): candidate is { action: GeneratedAction; result: RulebookResult } => {
       if (candidate.result instanceof Error && process.env.DEBUG_FOULS)
-        console.error(`${options.foul.kind.foul} ${options.foul.phase}: ${candidate.result.message}`);
+        console.error(
+          `${candidate.action.events
+            .filter(e => e.eventName === 'flag')
+            .map(e => e.eventDetails)
+            .join('+')}: ${candidate.result.message}`,
+        );
       return !(candidate.result instanceof Error);
     });
-  const first = candidates[0];
-  if (!first) throw new RangeError(`The Rulebook rejects every option for ${options.foul.kind.foul}`);
+  if (candidates.length === 0) {
+    if (fallback) return choosePenaltyOption(fallback(), state, preview, random);
+    throw new RangeError('The Rulebook rejects every record of the foul');
+  }
+  const offended = choice.offended ?? state.possessionTeamId;
   const scored = candidates.map(candidate => ({ ...candidate, score: score(candidate.result, state, offended) }));
   const best = scored.reduce(
     (top, next) => (compare(next.score, top.score) > 0 ? next : top),
