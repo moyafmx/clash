@@ -63,29 +63,42 @@ export function loadScheduledGames(connection: DuckDBConnection, games: readonly
   });
 }
 
-/**
- * Loads every Game File under `directory` into a database that already holds their Season, Leagues, Scheduled Games,
- * and Players, then calculates their Player and Team Game Stats with the standalone SQL. Stats are added only for the
- * Leagues loaded, so Games already stored keep theirs. Returns the number of Games loaded.
- */
-export async function loadGameFiles(connection: DuckDBConnection, directory: string): Promise<number> {
-  const tables: {
+interface GameFileRows {
+  tables: {
     dim_games: GameRow[];
     fact_plays: PlayRow[];
     fact_events: EventRow[];
     fact_game_states: GameStateRow[];
-  } = { dim_games: [], fact_plays: [], fact_events: [], fact_game_states: [] };
-  const files = listGameFiles(directory);
-  const leagues = new Set<string>();
-  for (const file of files) {
+  };
+  leagues: Set<string>;
+  games: number;
+}
+
+/** Parses every Game File under `directory` into rows, so a malformed file fails before anything is stored. */
+function readGameFiles(directory: string): GameFileRows {
+  const rows: GameFileRows = {
+    tables: { dim_games: [], fact_plays: [], fact_events: [], fact_game_states: [] },
+    leagues: new Set(),
+    games: 0,
+  };
+  for (const file of listGameFiles(directory)) {
     const records = readGameFile(file);
-    leagues.add(records.game.leagueId);
-    tables.dim_games.push(gameToRow(records.game));
-    tables.fact_plays.push(...records.plays.map(playToRow));
-    tables.fact_events.push(...records.events.map(eventToRow));
-    tables.fact_game_states.push(...records.gameStates.map(gameStateToRow));
+    rows.leagues.add(records.game.leagueId);
+    rows.tables.dim_games.push(gameToRow(records.game));
+    rows.tables.fact_plays.push(...records.plays.map(playToRow));
+    rows.tables.fact_events.push(...records.events.map(eventToRow));
+    rows.tables.fact_game_states.push(...records.gameStates.map(gameStateToRow));
+    rows.games++;
   }
-  if (!files.length) return 0;
+  return rows;
+}
+
+/** Inserts parsed Game File rows, then calculates Player and Team Game Stats for their Leagues only. */
+async function insertGameFiles(
+  connection: DuckDBConnection,
+  { tables, leagues, games }: GameFileRows,
+): Promise<number> {
+  if (!games) return 0;
   const staging = mkdtempSync(join(tmpdir(), 'clash-games-'));
   try {
     for (const [table, rows] of Object.entries(tables)) {
@@ -109,7 +122,16 @@ export async function loadGameFiles(connection: DuckDBConnection, directory: str
       [listValue([...leagues])],
     );
   }
-  return files.length;
+  return games;
+}
+
+/**
+ * Loads every Game File under `directory` into a database that already holds their Season, Leagues, Scheduled Games,
+ * and Players, then calculates their Player and Team Game Stats with the standalone SQL. Stats are added only for the
+ * Leagues loaded, so Games already stored keep theirs. Returns the number of Games loaded.
+ */
+export async function loadGameFiles(connection: DuckDBConnection, directory: string): Promise<number> {
+  return insertGameFiles(connection, readGameFiles(directory));
 }
 
 const LEAGUE_TABLES = [
@@ -121,11 +143,17 @@ const LEAGUE_TABLES = [
   'dim_games',
 ] as const;
 
-/** Replaces one League's stored Games with the Game Files under `directory`. Returns the number of Games loaded. */
+/**
+ * Replaces one League's stored Games with the Game Files under `directory`. Every file is parsed first, so a malformed
+ * file leaves the stored League untouched. Returns the number of Games loaded.
+ */
 export async function replaceLeagueGames(
   connection: DuckDBConnection,
   league: { leagueId: LeagueId; seasonId: string; directory: string },
 ): Promise<number> {
+  const rows = readGameFiles(league.directory);
+  const other = [...rows.leagues].find(leagueId => leagueId !== league.leagueId);
+  if (other) throw new RangeError(`${league.directory} holds a Game of League ${other}, not ${league.leagueId}`);
   // DuckDB checks foreign and unique keys against rows deleted earlier in the same transaction, so each table's old
   // rows are removed in their own statement, children first, before the new rows load.
   for (const table of LEAGUE_TABLES)
@@ -136,7 +164,7 @@ export async function replaceLeagueGames(
   );
   await connection.run('BEGIN TRANSACTION');
   try {
-    const loaded = await loadGameFiles(connection, league.directory);
+    const loaded = await insertGameFiles(connection, rows);
     await connection.run('COMMIT');
     return loaded;
   } catch (error) {

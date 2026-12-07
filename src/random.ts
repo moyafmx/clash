@@ -17,8 +17,9 @@ export interface Random {
 const MAX_GAUSS_REDRAWS = 1_000_000;
 
 export function createRandom(seed: number): Random {
-  if (!Number.isSafeInteger(seed)) throw new RangeError('Random seed must be a safe integer');
-  let state = seed | 0;
+  // mulberry32 keeps 32 bits of state, so a wider seed would silently repeat a narrower one's sequence.
+  if (!Number.isInteger(seed) || seed !== (seed | 0)) throw new RangeError('Random seed must be a 32-bit integer');
+  let state = seed;
   // mulberry32
   const next = () => {
     state = (state + 0x6d2b79f5) | 0;

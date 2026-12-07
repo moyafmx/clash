@@ -13,6 +13,12 @@ test('one seed gives one sequence and another seed a different one', () => {
   assert.ok(draws(7).every(value => value >= 0 && value < 1));
 });
 
+test('a seed wider than 32 bits is rejected rather than repeating a narrower seed', () => {
+  assert.throws(() => createRandom(2 ** 32 + 1), RangeError);
+  assert.throws(() => createRandom(1.5), RangeError);
+  assert.deepEqual(draws(-(2 ** 31)), draws(-(2 ** 31)));
+});
+
 test('integers cover both bounds and nothing outside them', () => {
   const random = createRandom(1);
   const seen = new Set(Array.from({ length: 2000 }, () => random.int(-2, 3)));

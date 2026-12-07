@@ -264,6 +264,11 @@ test('3,000 seeded fouls before and during every fouled phase give the offended 
       ? beforeSnapOptions(foul, state)
       : duringPlayOptions({ foul, action, state, end, random });
     if (preview(options.accepted) instanceof Error) acceptRejected++;
+    if (returning && foulEntry.side === 'defense')
+      assert.ok(
+        !options.accepted.events.some(event => event.eventDetails === 'spotFoul'),
+        `${phase} ${foulEntry.foul}: a kicking-Team foul is enforced against the returning Team`,
+      );
     if (!beforeSnap) {
       // A second foul in the same phase: offsetting when by the other Team, else the offended Team picks one.
       const second = foulFor(random.choice(FOULS.filter(foul => foul.phases.includes(phase))));

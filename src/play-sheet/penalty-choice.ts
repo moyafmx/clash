@@ -120,8 +120,9 @@ function compare(a: readonly number[], b: readonly number[]): number {
 }
 
 /**
- * GameSim's ordering for the offended Team, best first: touchdown or two-point points gained, possession gained, a
- * first down, any points, the opponent left with a long 4th down, field position, Down, and distance to gain.
+ * GameSim's ordering for the offended Team, best first: a touchdown or safety gained, possession gained, a first down,
+ * any points, the opponent left with a long 4th down, field position, Down, and distance to gain. Conversions draw no
+ * fouls, so 2 points gained here is always a safety.
  */
 function score(result: RulebookResult, initial: GameStateValues, team: TeamId): number[] {
   const after = result.resultingState;

@@ -14,7 +14,7 @@ Committed: 1 `4164b49` (dead weight), 2 `c500d8d` (one helper per rule), 3 `9f48
 At commit 4: `npm run check:fast` passed (328, 124 DuckDB tests skipped). The DuckDB and other test files for the renamed modules pass (102). The pin script (`/tmp/claude-1001/s/403165006708/scratchpad/verify.sh`, seeds 1 and 7 against `3f3139c`) is byte-identical, and the calibration report output is identical. The full `npm run check` has not been run; the pre-push hook runs it.
 
 ## Pending approvals
-A check that fails when a checkpoint names already-committed work as pending; it needs a structured line in state.md, which is the operator's format decision. Whether the excluded bugs become tickets.
+A check that fails when a checkpoint names already-committed work as pending; it needs a structured line in state.md, which is the operator's format decision. The excluded suspected bugs were checked on 2026-12-06: the kicking-Team scoring-return foul, the safety-ranking comment, the League replace and the seed range are fixed; the 8-7-4 fumble advance stays as is by operator decision (simplicity over mirroring every special case).
 
 ## Next action
 None in scope until the operator decides on either item.

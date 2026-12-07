@@ -207,7 +207,7 @@ function returningTeamFoul(enforcement: Enforcement): FoulOptions | undefined {
   const { foul, action, state, end, random, teams } = enforcement;
   const events = action.events;
   const returnAt = returnIndex(events);
-  if (!RETURN_PHASES.has(foul.phase) || returnAt <= 0) return undefined;
+  if (!RETURN_PHASES.has(foul.phase) || foul.entry.side !== 'offense' || returnAt <= 0) return undefined;
   const returner = possessionBefore(events, returnAt, teams, 'historical');
   const returnYards = Number(events[returnAt]?.eventYards ?? 0);
   const caught = end.yardsToGoal + (end.possessionTeamId === returner ? returnYards : 0);

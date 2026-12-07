@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { LeagueId } from '../src/football-entities.ts';
 import { toGameFile, writeGameFile } from '../src/game-files.ts';
 import { loadSeasonData, prepareGame, simulateSeason } from '../src/game-simulation.ts';
-import { loadGameFiles } from '../src/league-games.ts';
+import { loadGameFiles, replaceLeagueGames } from '../src/league-games.ts';
 import {
   parseEventRow,
   parseGameRow,
@@ -20,6 +20,7 @@ import { dbTest } from './support/db-test.ts';
 import { checkStatsRoundTrips, insertUncheckedRows, withTestDatabase } from './support/stored-game.ts';
 
 const data = loadSeasonData();
+type GameFileJson = { game: Record<string, unknown>; plays: Record<string, unknown>[] };
 
 dbTest('a simulated Game agrees as TypeScript records and as DuckDB rows', async () => {
   const scheduledGame = data.scheduledGames[0];
@@ -77,4 +78,53 @@ dbTest('a simulated Game agrees as TypeScript records and as DuckDB rows', async
     rmSync(directory, { recursive: true, force: true });
   }
   await checkStatsRoundTrips([{ ...records, events }]);
+});
+
+dbTest('replacing a League with a malformed or foreign Game File keeps its stored Games', async () => {
+  const scheduledGame = data.scheduledGames[0];
+  assert.ok(scheduledGame);
+  const league = 'SIM1' as LeagueId;
+  const [simulated] = simulateSeason({
+    data: { ...data, scheduledGames: [scheduledGame] },
+    seed: 1,
+    settings: { leagueId: league },
+  });
+  assert.ok(simulated);
+  const root = mkdtempSync(join(tmpdir(), 'clash-replace-'));
+  try {
+    const good = join(root, 'good');
+    const file = writeGameFile(good, toGameFile(simulated.records));
+    const malformed = join(root, 'malformed');
+    const foreign = join(root, 'foreign');
+    for (const [directory, change] of [
+      [malformed, (game: GameFileJson) => Object.assign(game.plays[0] ?? {}, { play_type: 'bogus' })],
+      [foreign, (game: GameFileJson) => Object.assign(game.game, { league_id: 'SIM2' })],
+    ] as const) {
+      const game = JSON.parse(readFileSync(file, 'utf8'));
+      change(game);
+      mkdirSync(directory);
+      writeFileSync(join(directory, 'gm0001.new-format.json'), JSON.stringify(game));
+    }
+    const { players } = prepareGame(scheduledGame, { leagueId: league, players: data.players });
+    await withTestDatabase(async db => {
+      await db.run('INSERT INTO dim_seasons VALUES (?)', [data.seasonId]);
+      await insertUncheckedRows(db, 'dim_scheduled_games', [{ ...scheduledGameToRow(scheduledGame) }]);
+      await insertUncheckedRows(
+        db,
+        'dim_players',
+        players.map(player => ({ ...playerToRow(player) })),
+      );
+      const stored = async () => (await db.runAndReadAll('SELECT count(*)::INT FROM dim_games')).getRows()[0]?.[0];
+      assert.equal(await replaceLeagueGames(db, { leagueId: league, seasonId: data.seasonId, directory: good }), 1);
+      await assert.rejects(replaceLeagueGames(db, { leagueId: league, seasonId: data.seasonId, directory: malformed }));
+      assert.equal(await stored(), 1, 'a malformed Game File leaves the League stored');
+      await assert.rejects(
+        replaceLeagueGames(db, { leagueId: league, seasonId: data.seasonId, directory: foreign }),
+        /League SIM2, not SIM1/,
+      );
+      assert.equal(await stored(), 1, "another League's Game File leaves the League stored");
+    });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
