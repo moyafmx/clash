@@ -4,6 +4,7 @@ import { type DuckDBConnection, DuckDBInstance, type DuckDBValue } from '@duckdb
 import { checkStoredDatabaseStructure } from '../../src/db-validation.ts';
 import type { Event, Game, GameState, Play, Player } from '../../src/football-entities.ts';
 import type { GameRecords, GameStatsCalculator, GameStatsResult } from '../../src/game-records.ts';
+import { insertGameTables } from '../../src/league-games.ts';
 import {
   eventToRow,
   gameStateToRow,
@@ -110,8 +111,7 @@ async function insertRows(
   }
 }
 
-/** Unchecked: add a Game with its Season, League and Scheduled Game, reusing any that already exist. */
-export async function insertUncheckedGame(db: DuckDBConnection, game: Game) {
+async function insertGameContext(db: DuckDBConnection, game: Game) {
   await db.run('INSERT INTO dim_seasons VALUES (?) ON CONFLICT DO NOTHING', [game.seasonId]);
   await db.run('INSERT INTO dim_leagues VALUES (?, ?) ON CONFLICT DO NOTHING', [game.leagueId, game.seasonId]);
   const schedule = scheduledGameToRow(game);
@@ -119,6 +119,11 @@ export async function insertUncheckedGame(db: DuckDBConnection, game: Game) {
     'INSERT INTO dim_scheduled_games VALUES (?, ?, ?, ?, ?) ON CONFLICT (season_id, scheduled_game_id) DO NOTHING',
     [schedule.scheduled_game_id, schedule.season_id, schedule.week, schedule.home_team_id, schedule.away_team_id],
   );
+}
+
+/** Unchecked: add a Game with its Season, League and Scheduled Game, reusing any that already exist. */
+export async function insertUncheckedGame(db: DuckDBConnection, game: Game) {
+  await insertGameContext(db, game);
   await insertUncheckedRow(db, 'dim_games', { ...gameToRow(game) });
 }
 
@@ -130,7 +135,7 @@ export async function storeGame(db: DuckDBConnection, records: StorableGame) {
 }
 
 async function insertGameRecords(db: DuckDBConnection, records: StorableGame) {
-  await insertUncheckedGame(db, records.game);
+  await insertGameContext(db, records.game);
   // Players belong to the Season, so a second League's Game reuses them.
   await insertRows(
     db,
@@ -138,24 +143,12 @@ async function insertGameRecords(db: DuckDBConnection, records: StorableGame) {
     'dim_players',
     records.players.map(p => ({ ...playerToRow(p) })),
   );
-  await insertRows(
-    db,
-    'INSERT',
-    'fact_plays',
-    records.plays.map(p => ({ ...playToRow(p) })),
-  );
-  await insertRows(
-    db,
-    'INSERT',
-    'fact_events',
-    records.events.map(e => ({ ...eventToRow(e) })),
-  );
-  await insertRows(
-    db,
-    'INSERT',
-    'fact_game_states',
-    records.states.map(s => ({ ...gameStateToRow(s) })),
-  );
+  await insertGameTables(db, {
+    dim_games: [gameToRow(records.game)],
+    fact_plays: records.plays.map(playToRow),
+    fact_events: records.events.map(eventToRow),
+    fact_game_states: records.states.map(gameStateToRow),
+  });
 }
 
 /** Open a test database holding one checked Game. */

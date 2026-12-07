@@ -63,13 +63,15 @@ export function loadScheduledGames(connection: DuckDBConnection, games: readonly
   });
 }
 
+export type GameTables = {
+  dim_games: GameRow[];
+  fact_plays: PlayRow[];
+  fact_events: EventRow[];
+  fact_game_states: GameStateRow[];
+};
+
 interface GameFileRows {
-  tables: {
-    dim_games: GameRow[];
-    fact_plays: PlayRow[];
-    fact_events: EventRow[];
-    fact_game_states: GameStateRow[];
-  };
+  tables: GameTables;
   leagues: Set<string>;
   games: number;
 }
@@ -93,15 +95,12 @@ function readGameFiles(directory: string): GameFileRows {
   return rows;
 }
 
-/** Inserts parsed Game File rows, then calculates Player and Team Game Stats for their Leagues only. */
-async function insertGameFiles(
-  connection: DuckDBConnection,
-  { tables, leagues, games }: GameFileRows,
-): Promise<number> {
-  if (!games) return 0;
+/** Inserts Game rows, parents first, through DuckDB's JSON reader. Stats are not calculated. */
+export async function insertGameTables(connection: DuckDBConnection, tables: GameTables): Promise<void> {
   const staging = mkdtempSync(join(tmpdir(), 'clash-games-'));
   try {
-    for (const [table, rows] of Object.entries(tables)) {
+    for (const [table, rows] of Object.entries<readonly object[]>(tables)) {
+      if (!rows.length) continue;
       const file = join(staging, `${table}.json`);
       writeFileSync(file, rows.map(row => JSON.stringify(row)).join('\n'));
       await connection.run(
@@ -112,6 +111,15 @@ async function insertGameFiles(
   } finally {
     rmSync(staging, { recursive: true, force: true });
   }
+}
+
+/** Inserts parsed Game File rows, then calculates Player and Team Game Stats for their Leagues only. */
+async function insertGameFiles(
+  connection: DuckDBConnection,
+  { tables, leagues, games }: GameFileRows,
+): Promise<number> {
+  if (!games) return 0;
+  await insertGameTables(connection, tables);
   for (const [table, sql] of [
     ['fact_player_game_stats', 'calculate-player-game-stats.sql'],
     ['fact_team_game_stats', 'calculate-team-game-stats.sql'],

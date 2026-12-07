@@ -2,9 +2,7 @@ import type {
   BaseRatings,
   Event,
   Game,
-  GameId,
   GameState,
-  LeagueId,
   Play,
   Player,
   PlayerAge,
@@ -14,7 +12,6 @@ import type {
   ScheduledGame,
   SeasonId,
   Team,
-  TeamCode,
   TeamGameStats,
   TeamId,
   Week,
@@ -40,25 +37,19 @@ import {
   teamMetricsToRow,
 } from './game-stat-metrics.ts';
 
-export interface TeamRow {
-  team_id: TeamId;
-  team_code: TeamCode;
-  team_name: string;
-  region: string;
-}
-export interface GameIdentityRow {
-  game_id: GameId;
-  league_id: LeagueId;
-  season_id: SeasonId;
-}
-export interface ScheduledGameRow {
-  scheduled_game_id: ScheduledGame['scheduledGameId'];
-  season_id: SeasonId;
-  week: Week;
-  home_team_id: TeamId;
-  away_team_id: TeamId;
-}
-export type GameRow = GameIdentityRow & ScheduledGameRow;
+type SnakeCase<S extends string> = S extends `${infer Head}${infer Tail}`
+  ? `${Head extends Lowercase<Head> ? Head : `_${Lowercase<Head>}`}${SnakeCase<Tail>}`
+  : S;
+/** An entity's stored row: the same fields under the snake_case names the schema gives its columns. */
+export type SnakeCaseKeys<T> = { [K in keyof T as SnakeCase<K & string>]: T[K] };
+
+export type TeamRow = SnakeCaseKeys<Team>;
+export type GameIdentityRow = SnakeCaseKeys<Pick<Game, 'gameId' | 'leagueId' | 'seasonId'>>;
+export type ScheduledGameRow = SnakeCaseKeys<ScheduledGame>;
+export type GameRow = SnakeCaseKeys<Game>;
+export type PlayRow = SnakeCaseKeys<Play>;
+export type GameStateRow = SnakeCaseKeys<GameState>;
+export type EventRow = SnakeCaseKeys<Event>;
 export type PlayerRow = BaseRatings & {
   player_id: PlayerId;
   season_id: SeasonId;
@@ -79,31 +70,24 @@ function row(value: unknown): Record<string, unknown> {
   return value;
 }
 
+function renameKeys(data: object, rename: (key: string) => string): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(data).map(([key, field]) => [rename(key), field]));
+}
+function camelCased(data: Record<string, unknown>): Record<string, unknown> {
+  return renameKeys(data, key => key.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase()));
+}
+function snakeCased<T extends object>(entity: T): SnakeCaseKeys<T> {
+  return renameKeys(entity, key => key.replace(/[A-Z]/g, letter => `_${letter.toLowerCase()}`)) as SnakeCaseKeys<T>;
+}
+
 export function parseTeamRow(value: unknown): Team {
-  const data = row(value);
-  return parseTeam({ teamId: data.team_id, teamCode: data.team_code, teamName: data.team_name, region: data.region });
+  return parseTeam(camelCased(row(value)));
 }
 export function parseGameRow(value: unknown): Game {
-  const data = row(value);
-  return parseGame({
-    gameId: data.game_id,
-    leagueId: data.league_id,
-    scheduledGameId: data.scheduled_game_id,
-    seasonId: data.season_id,
-    week: data.week,
-    homeTeamId: data.home_team_id,
-    awayTeamId: data.away_team_id,
-  });
+  return parseGame(camelCased(row(value)));
 }
 export function parseScheduledGameRow(value: unknown): ScheduledGame {
-  const data = row(value);
-  return parseScheduledGame({
-    scheduledGameId: data.scheduled_game_id,
-    seasonId: data.season_id,
-    week: data.week,
-    homeTeamId: data.home_team_id,
-    awayTeamId: data.away_team_id,
-  });
+  return parseScheduledGame(camelCased(row(value)));
 }
 export function parsePlayerRow(value: unknown): Player {
   const data = row(value);
@@ -121,19 +105,20 @@ export function parsePlayerRow(value: unknown): Player {
   });
 }
 export function teamToRow(team: Team): TeamRow {
-  return { team_id: team.teamId, team_code: team.teamCode, team_name: team.teamName, region: team.region };
+  return snakeCased(team);
 }
 export function gameToRow(game: Game): GameRow {
-  return { game_id: game.gameId, league_id: game.leagueId, ...scheduledGameToRow(game) };
+  return snakeCased(game);
 }
-export function scheduledGameToRow(game: ScheduledGame): ScheduledGameRow {
-  return {
-    scheduled_game_id: game.scheduledGameId,
-    season_id: game.seasonId,
-    week: game.week,
-    home_team_id: game.homeTeamId,
-    away_team_id: game.awayTeamId,
-  };
+/** Takes only the Scheduled Game fields, so a Game passes without its own identity. */
+export function scheduledGameToRow({
+  scheduledGameId,
+  seasonId,
+  week,
+  homeTeamId,
+  awayTeamId,
+}: ScheduledGame): ScheduledGameRow {
+  return snakeCased({ scheduledGameId, seasonId, week, homeTeamId, awayTeamId });
 }
 export function playerToRow(player: Player): PlayerRow {
   return {
@@ -170,175 +155,23 @@ export function playerToRow(player: Player): PlayerRow {
   };
 }
 
-export interface PlayRow extends GameIdentityRow {
-  possession_team_id: Play['possessionTeamId'];
-  main_player_id: Play['mainPlayerId'];
-  related_player_id: Play['relatedPlayerId'];
-  related_player_team_id: Play['relatedPlayerTeamId'];
-  yard_gain: Play['yardGain'];
-  play_id: Play['playId'];
-  drive_number: number | null;
-  play_order: number | null;
-  play_type: Play['playType'];
-  play_duration_seconds: number;
-  clock_run_stop_after_play: Play['clockRunStopAfterPlay'];
-}
 export function parsePlayRow(value: unknown): Play {
-  const data = row(value);
-  return parsePlay({
-    possessionTeamId: data.possession_team_id,
-    mainPlayerId: data.main_player_id,
-    relatedPlayerId: data.related_player_id,
-    relatedPlayerTeamId: data.related_player_team_id,
-    yardGain: data.yard_gain,
-    gameId: data.game_id,
-    leagueId: data.league_id,
-    seasonId: data.season_id,
-    playId: data.play_id,
-    driveNumber: data.drive_number,
-    playOrder: data.play_order,
-    playType: data.play_type,
-    playDurationSeconds: data.play_duration_seconds,
-    clockRunStopAfterPlay: data.clock_run_stop_after_play,
-  });
+  return parsePlay(camelCased(row(value)));
 }
 export function playToRow(play: Play): PlayRow {
-  return {
-    possession_team_id: play.possessionTeamId,
-    main_player_id: play.mainPlayerId,
-    related_player_id: play.relatedPlayerId,
-    related_player_team_id: play.relatedPlayerTeamId,
-    yard_gain: play.yardGain,
-    game_id: play.gameId,
-    league_id: play.leagueId,
-    season_id: play.seasonId,
-    play_id: play.playId,
-    drive_number: play.driveNumber,
-    play_order: play.playOrder,
-    play_type: play.playType,
-    play_duration_seconds: play.playDurationSeconds,
-    clock_run_stop_after_play: play.clockRunStopAfterPlay,
-  };
-}
-
-export interface GameStateRow extends GameIdentityRow {
-  play_id: GameState['playId'];
-  game_state_sequence: GameState['gameStateSequence'];
-  home_team_id: GameState['homeTeamId'];
-  away_team_id: GameState['awayTeamId'];
-  possession_team_id: GameState['possessionTeamId'];
-  home_score: GameState['homeScore'];
-  away_score: GameState['awayScore'];
-  home_timeouts: GameState['homeTimeouts'];
-  away_timeouts: GameState['awayTimeouts'];
-  down: GameState['down'];
-  yards_to_down: GameState['yardsToDown'];
-  yards_to_goal: GameState['yardsToGoal'];
-  period: GameState['period'];
-  clock_seconds_remaining: GameState['clockSecondsRemaining'];
-  clock_run_stop_status: GameState['clockRunStopStatus'];
+  return snakeCased(play);
 }
 export function parseGameStateRow(value: unknown): GameState {
-  const data = row(value);
-  return parseGameState({
-    gameId: data.game_id,
-    leagueId: data.league_id,
-    seasonId: data.season_id,
-    playId: data.play_id,
-    gameStateSequence: data.game_state_sequence,
-    homeTeamId: data.home_team_id,
-    awayTeamId: data.away_team_id,
-    possessionTeamId: data.possession_team_id,
-    homeScore: data.home_score,
-    awayScore: data.away_score,
-    homeTimeouts: data.home_timeouts,
-    awayTimeouts: data.away_timeouts,
-    down: data.down,
-    yardsToDown: data.yards_to_down,
-    yardsToGoal: data.yards_to_goal,
-    period: data.period,
-    clockSecondsRemaining: data.clock_seconds_remaining,
-    clockRunStopStatus: data.clock_run_stop_status,
-  });
+  return parseGameState(camelCased(row(value)));
 }
 export function gameStateToRow(state: GameState): GameStateRow {
-  return {
-    game_id: state.gameId,
-    league_id: state.leagueId,
-    season_id: state.seasonId,
-    play_id: state.playId,
-    game_state_sequence: state.gameStateSequence,
-    home_team_id: state.homeTeamId,
-    away_team_id: state.awayTeamId,
-    possession_team_id: state.possessionTeamId,
-    home_score: state.homeScore,
-    away_score: state.awayScore,
-    home_timeouts: state.homeTimeouts,
-    away_timeouts: state.awayTimeouts,
-    down: state.down,
-    yards_to_down: state.yardsToDown,
-    yards_to_goal: state.yardsToGoal,
-    period: state.period,
-    clock_seconds_remaining: state.clockSecondsRemaining,
-    clock_run_stop_status: state.clockRunStopStatus,
-  };
-}
-
-export interface EventRow extends GameIdentityRow {
-  possession_team_id: Event['possessionTeamId'];
-  main_player_id: Event['mainPlayerId'];
-  related_player_id: Event['relatedPlayerId'];
-  related_player_team_id: Event['relatedPlayerTeamId'];
-  event_yards: Event['eventYards'];
-  event_details: Event['eventDetails'];
-  is_recorded: Event['isRecorded'];
-  play_id: Event['playId'];
-  event_id: Event['eventId'];
-  event_order: Event['eventOrder'];
-  event_name: Event['eventName'];
-  is_play_start: boolean;
-  is_play_end: boolean;
+  return snakeCased(state);
 }
 export function parseEventRow(value: unknown): Event {
-  const data = row(value);
-  return parseEvent({
-    possessionTeamId: data.possession_team_id,
-    mainPlayerId: data.main_player_id,
-    relatedPlayerId: data.related_player_id,
-    relatedPlayerTeamId: data.related_player_team_id,
-    eventYards: data.event_yards,
-    eventDetails: data.event_details,
-    isRecorded: data.is_recorded,
-    gameId: data.game_id,
-    leagueId: data.league_id,
-    seasonId: data.season_id,
-    playId: data.play_id,
-    eventId: data.event_id,
-    eventOrder: data.event_order,
-    eventName: data.event_name,
-    isPlayStart: data.is_play_start,
-    isPlayEnd: data.is_play_end,
-  });
+  return parseEvent(camelCased(row(value)));
 }
 export function eventToRow(event: Event): EventRow {
-  return {
-    possession_team_id: event.possessionTeamId,
-    main_player_id: event.mainPlayerId,
-    related_player_id: event.relatedPlayerId,
-    related_player_team_id: event.relatedPlayerTeamId,
-    event_yards: event.eventYards,
-    event_details: event.eventDetails,
-    is_recorded: event.isRecorded,
-    game_id: event.gameId,
-    league_id: event.leagueId,
-    season_id: event.seasonId,
-    play_id: event.playId,
-    event_id: event.eventId,
-    event_order: event.eventOrder,
-    event_name: event.eventName,
-    is_play_start: event.isPlayStart,
-    is_play_end: event.isPlayEnd,
-  };
+  return snakeCased(event);
 }
 
 export interface GameStatsIdentityRow extends GameIdentityRow {
