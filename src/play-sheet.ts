@@ -18,10 +18,11 @@ import type { Play, TeamId } from './football-entities.ts';
 import type { FieldPersonnel, FormationKind, PlayersOnField, TeamRatings } from './personnel.ts';
 import { goForTwo } from './play-sheet/conversion-chart.ts';
 import { onsideChance } from './play-sheet/onside.ts';
+import { foulBeforeSnap, withFoulDuringPlay } from './play-sheet/penalty-choice.ts';
 import { type ScrimmageChoice, scrimmageChoice } from './play-sheet/play-type.ts';
 import { type PlaySheetTeam, situation } from './play-sheet/situation.ts';
 import type { Random } from './random.ts';
-import type { GameStateValues, RulebookInput } from './rulebook/types.ts';
+import type { GameStateValues, RulebookInput, RulebookResult } from './rulebook/types.ts';
 
 export type { PlaySheetTeam } from './play-sheet/situation.ts';
 export { timeoutCaller } from './play-sheet/timeout.ts';
@@ -81,12 +82,14 @@ export function chooseNextPlay(input: {
   return scrimmageChoice(seen(state, state.possessionTeamId), allowed);
 }
 
-/** Fills the Formation for a choice and generates its action. */
+/** Fills the Formation for a choice, draws any foul, and generates its action. */
 export function callPlay(input: {
   choice: Choice;
   startingState: (playType: Play['playType']) => GameStateValues;
   personnel: FieldPersonnel;
   random: Random;
+  /** The Rulebook's result for an action of this starting Play Type, without recording it. */
+  preview: (startingPlayType: RulebookInput['startingPlayType'], action: GeneratedAction) => RulebookResult | Error;
 }): PlayCall {
   const { choice, personnel, random } = input;
   const { starting, formation, generate } = CALLS[choice];
@@ -96,7 +99,13 @@ export function callPlay(input: {
   const [offense, defense] = choice === 'kickoff' ? [other, state.possessionTeamId] : [state.possessionTeamId, other];
   const onField = personnel.fill(formation, offense, defense, random);
   const context = actionContext({ state, onField, random, energy: id => personnel.energy(id), offense });
-  return { choice, startingPlayType: starting, onField, ...generate(context, state) };
+  const call = { choice, startingPlayType: starting, onField };
+  const sides = { offense: context.offense, defense: context.defense };
+  const beforeSnap = foulBeforeSnap({ choice, state, ...sides, random });
+  if (beforeSnap) return { ...call, ...beforeSnap.accepted };
+  const action = generate(context, state);
+  const preview = (generated: GeneratedAction) => input.preview(starting, generated);
+  return { ...call, ...withFoulDuringPlay({ choice, action, state, ...sides, preview, random }) };
 }
 
 /** D1: each Team's pre-game Team Ratings, starting quarterback, and kicker, from the top of its Depth Chart. */

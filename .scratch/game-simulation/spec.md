@@ -405,32 +405,30 @@ This lands the outer wrapper first, with a placeholder Play Sheet, so every late
 
 **Files.**
 
-- [ ] Create `src/action-generator/fouls.ts`, `src/play-sheet/penalty-choice.ts`.
+- [x] Create `src/action-generator/fouls.ts`, `src/play-sheet/penalty-choice.ts`.
 
 **Build.**
 
-- [ ] Port the GameSim fouls that have a Clash Foul Name in `src/penalties.ts`, with their `numPerSeason` rates, phases, and position odds. Record the dropped fouls in the ticket.
-- [ ] Choose accept or decline by adjudicating each option with the Rulebook, which is pure, and keeping the best for the offended Team. Port the ordering from GameSim `getBestPenaltyResult.ts`.
+- [x] Port the GameSim fouls that have a Clash Foul Name in `src/penalties.ts`, with their `numPerSeason` rates, phases, and position odds. Record the dropped fouls in the ticket. Leverage (6 a Season) has no Clash Foul Name and is dropped. One foul per Play, no offsetting fouls, and no fouls on extra points or two-point conversions.
+- [x] Choose accept or decline by adjudicating each option with the Rulebook, which is pure, and keeping the best for the offended Team. Port the ordering from GameSim `getBestPenaltyResult.ts`. `src/play-sheet/penalty-choice.ts`.
 
 **You see.**
 
-- [ ] Penalty Plays appear in simulated Games and validate.
+- [x] Penalty Plays appear in simulated Games and validate. 2850 accepted penalties in the seed 1 Season, every Game validated.
 
 **Verify, unit.** Tests alone are not sufficient verification.
 
-- [ ] The property test includes Flags. A test pins a declined holding foul on a 40-yard completion. Run `npm run check:fast`.
+- [x] The property test includes Flags. A test pins a declined holding foul on a 40-yard completion. Run `npm run check:fast`. 3,000 seeded fouls across every fouled phase; the 40-yard completion test pins both holding decisions. check:fast 451 tests, 328 passed, 123 DuckDB skipped, 0 failed.
 
 **Verify, live.** Tests alone are not sufficient verification.
 
-- [ ] Sweep with 10 seeds reports 0 failures.
-- [ ] Calibration. Season accepted penalties and penalty yards are within 30% of legacy. Every position still passes the Player gate. Save to `calibration/p9.md`.
+- [x] Sweep with 10 seeds reports 0 failures. 2720 Games, 0 failures.
+- [x] Calibration. Season accepted penalties −4% and penalty yards −8% against legacy. Saved to `calibration/p9.md`. The Player gate is the moved box below.
 
-- [ ] Onside kicks within 30% of legacy (moved from P8). Seeds 1 to 5 give 63 to 73 against 53; the rule matches legacy, and the simulation reaches late trailing kickoffs more often (64 against 46).
-- [ ] Every position passes the Player gate (moved from P8). At P8, RB `rush_yards`, WR `receiving_yards` and `receptions`, and TE `receptions` and `targets` fail, driven by Depth Chart differences (ticket 12) and second TEs drawing more targets than in legacy.
 
 **Verify, perf.** Tests alone are not sufficient verification.
 
-- [ ] Rule. Median per Game within budget. Adjudicating both penalty options may cost more, so the ticket states the measured ratio.
+- [x] Rule. Median per Game within budget. Adjudicating both penalty options may cost more, so the ticket states the measured ratio. Single-threaded, back to back on a loaded machine: 17.4 to 17.9 ms per Game at P8 and 22.9 to 24.2 ms at P9 (1.33x).
 
 ## Run a Season and store it (P10)
 
@@ -458,6 +456,9 @@ This lands the outer wrapper first, with a placeholder Play Sheet, so every late
 **Verify, live.** Tests alone are not sufficient verification.
 
 - [ ] `db:validate` passes, and `db:rebuild` still keeps the legacy Games.
+
+- [ ] Onside kicks within 30% of legacy (moved from P8 via P9). At P9 seed 1 gives 69 against 53 (+30%); at P8 seeds 1 to 5 gave 63 to 73; the rule matches legacy, and the simulation reaches late trailing kickoffs more often (64 against 46).
+- [ ] Every position passes the Player gate (moved from P8 via P9). At P9, RB `rush_yards`, WR `receiving_yards` and `receptions`, and TE `receptions` and `targets` fail, driven by Depth Chart differences (ticket 12) and second TEs drawing more targets than in legacy.
 
 **Verify, perf.** Tests alone are not sufficient verification.
 

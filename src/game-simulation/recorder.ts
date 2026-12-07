@@ -62,15 +62,7 @@ export class GameRecorder {
   ): RulebookResult {
     const initialState = this.startingState(startingPlayType);
     this.next = initialState;
-    const result = this.rulebook.adjudicatePlay({
-      initialState,
-      events,
-      lastUsedPlayId: this.plays.length,
-      startingPlayType,
-      elapsedClockSeconds,
-      driveContext: this.driveContext(),
-      overtimeHistory: this.overtimeHistory(),
-    } as RulebookInput);
+    const result = this.rulebook.adjudicatePlay(this.input(startingPlayType, events, elapsedClockSeconds));
     result.plays.forEach((play, offset) => {
       // A continuation copies the action's state; separate enforcement starts where the action ended.
       const enforcement = play.playType === 'penalty' && offset > 0 ? result.enforcementInitialState : undefined;
@@ -78,6 +70,36 @@ export class GameRecorder {
     });
     this.record(result);
     return result;
+  }
+
+  /** The Rulebook's result for an action, without recording it, or the reason the Rulebook rejects it. */
+  preview(
+    startingPlayType: RulebookInput['startingPlayType'],
+    events: readonly ActionEvent[],
+    elapsedClockSeconds: number,
+  ): RulebookResult | Error {
+    try {
+      return this.rulebook.adjudicatePlay(this.input(startingPlayType, events, elapsedClockSeconds));
+    } catch (error) {
+      if (error instanceof RangeError) return error;
+      throw error;
+    }
+  }
+
+  private input(
+    startingPlayType: RulebookInput['startingPlayType'],
+    events: readonly ActionEvent[],
+    elapsedClockSeconds: number,
+  ): RulebookInput {
+    return {
+      initialState: this.startingState(startingPlayType),
+      events,
+      lastUsedPlayId: this.plays.length,
+      startingPlayType,
+      elapsedClockSeconds,
+      driveContext: this.driveContext(),
+      overtimeHistory: this.overtimeHistory(),
+    } as RulebookInput;
   }
 
   /** The running Clock reaches 2:00 between Plays. */

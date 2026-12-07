@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  beforeSnapOptions,
+  duringPlayOptions,
+  FOULS,
+  type Foul,
+  type FoulPhase,
+} from '../src/action-generator/fouls.ts';
+import {
   actionContext,
   type GeneratedAction,
   generateExtraPoint,
@@ -16,6 +23,7 @@ import {
 import type { LeagueId, PlayType } from '../src/football-entities.ts';
 import { loadSeasonData, prepareGame } from '../src/game-simulation.ts';
 import { type FormationKind, preparePersonnel } from '../src/personnel.ts';
+import { choosePenaltyOption } from '../src/play-sheet/penalty-choice.ts';
 import { createRandom } from '../src/random.ts';
 import type { GameStateValues, RulebookInput } from '../src/rulebook/types.ts';
 import { createRulebook } from '../src/rulebook.ts';
@@ -222,4 +230,209 @@ test('5,000 seeded actions of every starting Play Type follow documented branche
     'twoPointConversion: snap → dropback → passIncomplete → twoPointConversionFailed',
   ])
     assert.ok(seen.has(required), `never generated ${required}`);
+});
+
+/** The phases of a generated action in which a foul can happen. */
+function foulPhases(kind: Kind, names: readonly string[]): FoulPhase[] {
+  if (kind === 'run' || kind === 'scramble' || (kind === 'pass' && names.includes('run'))) return ['run'];
+  if (kind === 'pass') return ['pass'];
+  if (kind === 'punt') return names.includes('puntReturn') ? ['punt', 'puntReturn'] : ['punt'];
+  if (kind === 'kickoff') return names.includes('kickoffReturn') ? ['kickoffReturn'] : [];
+  if (kind === 'fieldGoal') return ['fieldGoal'];
+  return [];
+}
+
+test('3,000 seeded fouls before and during every fouled phase give the offended Team a choice the Rulebook accepts', () => {
+  const random = createRandom(9);
+  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters, receiverRestShare: 0.25 });
+  const fouled: Kind[] = ['run', 'scramble', 'pass', 'punt', 'fieldGoal', 'kickoff'];
+  let samples = 0;
+  let acceptRejected = 0;
+  const outcomes = new Map<string, number>();
+  while (samples < 3000) {
+    const kind = random.choice(fouled);
+    const { starting, formation, generate } = kinds[kind];
+    const { state, offense, defense } = situation(random, kind);
+    const onField = personnel.fill(formation, offense, defense, random);
+    const context = actionContext({ state, onField, random, energy: id => personnel.energy(id), offense });
+    const action = generate(context, state);
+    const names = action.events.map(event => event.eventName);
+    const beforeSnap = kind !== 'kickoff' && random.chance(0.25);
+    const during = foulPhases(kind, names);
+    if (!beforeSnap && during.length === 0) continue;
+    const phase: FoulPhase = beforeSnap ? 'beforeSnap' : random.choice(during);
+    const kindOfFoul = random.choice(FOULS.filter(foul => foul.phases.includes(phase)));
+    const returning = phase === 'kickoffReturn' || phase === 'puntReturn';
+    const possession = returning ? context.defense : context.offense;
+    const side = kindOfFoul.side === 'offense' ? possession : returning ? context.offense : context.defense;
+    const foul: Foul = {
+      kind: kindOfFoul,
+      phase,
+      fouler: random.choice([...side.lineup.values()].flat()),
+      foulingTeam: side.team,
+    };
+    const preview = (generated: typeof action) => {
+      try {
+        return rulebook.adjudicatePlay({
+          initialState: state,
+          events: generated.events,
+          lastUsedPlayId: 10,
+          startingPlayType: starting,
+          elapsedClockSeconds: generated.elapsedClockSeconds,
+          ...(starting === 'kickoff'
+            ? {}
+            : { driveContext: { lastDriveNumber: 3, active: { possessionTeamId: offense, lastPlayOrder: 2 } } }),
+        } as RulebookInput);
+      } catch (error) {
+        return error as Error;
+      }
+    };
+    const plain = preview(action);
+    assert.ok(!(plain instanceof Error), `${kind}: ${names.join(' → ')}`);
+    const options = beforeSnap
+      ? beforeSnapOptions(foul, state)
+      : duringPlayOptions({
+          foul,
+          action,
+          state,
+          end: {
+            possessionTeamId: plain.resultingState.possessionTeamId,
+            yardsToGoal: plain.resultingState.yardsToGoal,
+            scored: plain.resultingState.homeScore + plain.resultingState.awayScore > state.homeScore + state.awayScore,
+          },
+          random,
+        });
+    if (preview(options.accepted) instanceof Error) acceptRejected++;
+    const chosen = choosePenaltyOption(options, state, preview, random);
+    const result = preview(chosen);
+    assert.ok(
+      !(result instanceof Error),
+      `${phase} ${kindOfFoul.foul}: ${chosen.events.map(e => e.eventName).join(' → ')}`,
+    );
+    assert.ok(chosen.events.some(event => event.eventName === 'flag'));
+    const decision = chosen.events.at(-1)?.eventName ?? '';
+    outcomes.set(decision, (outcomes.get(decision) ?? 0) + 1);
+    samples++;
+  }
+  assert.ok(acceptRejected / samples < 0.02, `${acceptRejected} accept options rejected`);
+  assert.ok((outcomes.get('penaltyAccepted') ?? 0) > 1000 && (outcomes.get('penaltyDeclined') ?? 0) > 100);
+});
+
+test('on a 40-yard completion the offense declines defensive holding and the defense accepts offensive holding', () => {
+  const random = createRandom(2);
+  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters, receiverRestShare: 0.25 });
+  const offense = game.homeTeamId;
+  const defense = game.awayTeamId;
+  const state: GameStateValues = {
+    ...rulebook.openingSetup.initialState,
+    possessionTeamId: offense,
+    period: 'Q1',
+    clockSecondsRemaining: 600,
+    clockRunStopStatus: 'running',
+    down: 2,
+    yardsToDown: 8,
+    yardsToGoal: 70,
+  };
+  const onField = personnel.fill('normal', offense, defense, random);
+  const context = actionContext({ state, onField, random, energy: () => 1, offense });
+  const passer = context.offense.lineup.get('QB')?.[0];
+  const receiver = context.offense.lineup.get('WR')?.[0];
+  const tackler = context.defense.lineup.get('CB')?.[0];
+  const holder = context.offense.lineup.get('OL')?.[0];
+  assert.ok(passer && receiver && tackler && holder);
+  const event = (eventName: string, extra: object = {}) => ({
+    eventId: 0,
+    eventOrder: 0,
+    eventName,
+    isPlayStart: false,
+    isPlayEnd: false,
+    isRecorded: true,
+    eventDetails: null,
+    eventYards: null,
+    possessionTeamId: offense,
+    mainPlayerId: null,
+    relatedPlayerId: null,
+    relatedPlayerTeamId: null,
+    ...extra,
+  });
+  const action = {
+    elapsedClockSeconds: 7,
+    events: [
+      event('snap', {
+        mainPlayerId: passer.player.playerId,
+        relatedPlayerId: onField.offense.get('OL')?.[0]?.player.playerId,
+        relatedPlayerTeamId: offense,
+      }),
+      event('dropback', { mainPlayerId: passer.player.playerId }),
+      event('passComplete', {
+        mainPlayerId: passer.player.playerId,
+        relatedPlayerId: receiver.player.playerId,
+        relatedPlayerTeamId: offense,
+        eventYards: 40,
+      }),
+      event('tackleInbounds', {
+        mainPlayerId: receiver.player.playerId,
+        relatedPlayerId: tackler.player.playerId,
+        relatedPlayerTeamId: defense,
+      }),
+    ].map((e, index, all) => ({
+      ...e,
+      eventId: index + 1,
+      eventOrder: index + 1,
+      isPlayStart: index === 0,
+      isPlayEnd: index === all.length - 1,
+    })),
+  } as GeneratedAction;
+  const preview = (generated: GeneratedAction) => {
+    try {
+      return rulebook.adjudicatePlay({
+        initialState: state,
+        events: generated.events,
+        lastUsedPlayId: 10,
+        startingPlayType: 'pass',
+        elapsedClockSeconds: generated.elapsedClockSeconds,
+        driveContext: { lastDriveNumber: 3, active: { possessionTeamId: offense, lastPlayOrder: 2 } },
+      } as RulebookInput);
+    } catch (error) {
+      return error as Error;
+    }
+  };
+  const plain = preview(action);
+  assert.ok(!(plain instanceof Error), String(plain));
+  const choose = (side: 'offense' | 'defense') => {
+    const kind = FOULS.find(foul => foul.foul === 'holding' && foul.side === side);
+    assert.ok(kind);
+    const foul =
+      side === 'offense'
+        ? { kind, phase: 'pass' as const, fouler: holder, foulingTeam: offense }
+        : { kind, phase: 'pass' as const, fouler: tackler, foulingTeam: defense };
+    const options = duringPlayOptions({
+      foul,
+      action,
+      state,
+      end: { possessionTeamId: offense, yardsToGoal: plain.resultingState.yardsToGoal, scored: false },
+      random,
+    });
+    const chosen = choosePenaltyOption(options, state, preview, random);
+    const result = preview(chosen);
+    assert.ok(!(result instanceof Error));
+    return { decision: chosen.events.at(-1)?.eventName, result };
+  };
+  const defensive = choose('defense');
+  assert.equal(defensive.decision, 'penaltyDeclined');
+  assert.deepEqual(
+    defensive.result.plays.map(play => [play.playType, play.yardGain]),
+    [['pass', 40]],
+  );
+  assert.equal(defensive.result.resultingState.yardsToGoal, 30);
+  const offensive = choose('offense');
+  assert.equal(offensive.decision, 'penaltyAccepted');
+  assert.deepEqual(
+    [
+      offensive.result.resultingState.down,
+      offensive.result.resultingState.yardsToDown,
+      offensive.result.resultingState.yardsToGoal,
+    ],
+    [2, 18, 80],
+  );
 });

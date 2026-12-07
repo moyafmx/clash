@@ -82,7 +82,13 @@ export function simulateGame(input: {
       firstOvertimePossession: firstOvertimePossession(recorder.states, recorder.next),
       random,
     });
-    const call = callPlay({ choice, startingState, personnel, random });
+    const call = callPlay({
+      choice,
+      startingState,
+      personnel,
+      random,
+      preview: (type, action) => recorder.preview(type, action.events, action.elapsedClockSeconds),
+    });
     if (!recorder.allowedPlayTypes.has(call.startingPlayType))
       throw new RangeError(`The Play Sheet chose ${call.startingPlayType}, which the Rulebook does not allow`);
     const before = recorder.events.length;
