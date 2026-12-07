@@ -7,7 +7,7 @@ import { parseArgs } from 'node:util';
 import type { GameState, LeagueId, Player } from '../src/football-entities.ts';
 import { gameFileRecords, listGameFiles, readGameFile } from '../src/game-files.ts';
 import type { GameRecords, GameStatsResult } from '../src/game-records.ts';
-import { loadSeasonData, simulateGame } from '../src/game-simulation.ts';
+import { loadSeasonData, simulateSeason } from '../src/game-simulation.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
 import { TRANSLATED_GAMES } from './translated-games.ts';
 
@@ -131,14 +131,7 @@ const playersById = new Map<string, Player>(data.players.map(player => [player.p
 function simulatedSeason(seed: number): Season {
   return {
     label: `simulated seed ${seed}`,
-    games: data.scheduledGames.map(scheduledGame =>
-      simulateGame({
-        scheduledGame,
-        players: data.players,
-        seed,
-        settings: { leagueId: 'SIM1' as LeagueId, periodSeconds: 900 },
-      }),
-    ),
+    games: simulateSeason({ data, seed, settings: { leagueId: 'SIM1' as LeagueId } }),
   };
 }
 

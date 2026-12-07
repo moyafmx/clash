@@ -1,6 +1,6 @@
 import type { Event, Game, GameState, Play, Player, TeamId } from '../football-entities.ts';
 import { parseGameState } from '../football-entities.ts';
-import type { GameRecords } from '../game-records.ts';
+import { type GameRecords, gameRecords } from '../game-records.ts';
 import type {
   DriveContext,
   GameStateValues,
@@ -117,7 +117,7 @@ export class GameRecorder {
   /** The records so far, with the final Game State once End of Game is recorded. */
   finish(): GameRecords {
     const complete = this.events.at(-1)?.eventName === 'endOfGame';
-    return {
+    return gameRecords({
       game: this.game,
       players: this.players,
       plays: this.plays,
@@ -126,11 +126,7 @@ export class GameRecorder {
         ? [...this.states, parseGameState({ ...this.next, playId: 999, gameStateSequence: 999 })]
         : this.states,
       periodSeconds: this.periodSeconds,
-      isComplete: complete,
-      kickoffReceivingTeamIds: new Map(
-        this.plays.filter(play => play.playType === 'kickoff').map(play => [play.playId, play.possessionTeamId]),
-      ),
-    };
+    });
   }
 
   private clock(

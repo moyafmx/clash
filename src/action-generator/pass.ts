@@ -1,15 +1,14 @@
 // Passes, sacks, interceptions, and scrambles, ported from GameSim's doPass, doSack, and doInterception.
 import { at, longSnapper, type RatedPlayer } from '../personnel.ts';
+import { bound } from '../random.ts';
 import type { GameStateValues } from '../rulebook/types.ts';
 import { type ActionContext, ActionLog, type GeneratedAction, pick } from './ball.ts';
 import { fumble, fumbleChance } from './fumble.ts';
-import { generateRush } from './rush.ts';
-import { endCarry, safety } from './tackle.ts';
+import { finishCarry, generateRush } from './rush.ts';
+import { endReturn } from './tackle.ts';
 
 /** GameSim keeps the Clock running after 75% of completions; the rest end out of bounds. */
 const COMPLETION_CLOCK_RUNNING = 0.75;
-
-const bound = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 function sackChance(context: ActionContext, quarterback: RatedPlayer): number {
   const { ratings } = context;
@@ -128,17 +127,7 @@ export function generatePass(context: ActionContext, state: GameStateValues): Ge
     return log.finish(state.clockSecondsRemaining);
   }
   log.add({ eventName: 'passComplete', possessionTeamId: team, main: quarterback, related: target, eventYards: yards });
-  if (yards === state.yardsToGoal) log.add({ eventName: 'touchdown', possessionTeamId: team, main: target });
-  else if (yards === ownGoal) safety(context, log, target);
-  else if (random.next() < fumbleChance(context, target)) fumble(context, log, target, state.yardsToGoal - yards);
-  else
-    endCarry(context, log, {
-      carrier: target,
-      offense,
-      defense,
-      yardsFromScrimmage: yards,
-      stopsClock: random.next() >= COMPLETION_CLOCK_RUNNING,
-    });
+  finishCarry(context, log, { carrier: target, yards, state, clockRunning: COMPLETION_CLOCK_RUNNING });
   return log.finish(state.clockSecondsRemaining);
 }
 
@@ -172,6 +161,5 @@ function interception(
   log.addSeconds(Math.abs(returned) / 8);
   log.add({ eventName: 'interceptionReturn', possessionTeamId: defense.team, main: interceptor, eventYards: returned });
   if (touchback) log.add({ eventName: 'touchback', possessionTeamId: defense.team, main: interceptor });
-  else if (returned === ahead) log.add({ eventName: 'touchdown', possessionTeamId: defense.team, main: interceptor });
-  else endCarry(context, log, { carrier: interceptor, offense: defense, defense: offense, stopsClock: false });
+  else endReturn(context, log, { returner: interceptor, yards: returned, ahead });
 }

@@ -1,6 +1,7 @@
 // When a Team calls a timeout after a Play, ported from GameSim. Either Team may call one: the offense or the defense.
 import type { TeamId } from '../football-entities.ts';
 import type { Random } from '../random.ts';
+import { opposingTeamOf } from '../rulebook/shared.ts';
 import type { GameStateValues } from '../rulebook/types.ts';
 
 const RANDOM_OFFENSE = 0.01;
@@ -24,7 +25,7 @@ export function timeoutCaller(input: {
   const { state, eligible, reachedWarning, clockRuns, random } = input;
   if (reachedWarning || eligible.size === 0 || state.clockSecondsRemaining <= 0) return undefined;
   const offense = state.possessionTeamId;
-  const defense = offense === state.homeTeamId ? state.awayTeamId : state.homeTeamId;
+  const defense = opposingTeamOf(state, offense);
   const pick = (team: TeamId) => (eligible.has(team) ? team : undefined);
   // A small chance at any time.
   if (random.next() < RANDOM_OFFENSE) return pick(offense);

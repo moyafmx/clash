@@ -3,7 +3,7 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Event, Game, GameState, Play, Player } from './football-entities.ts';
-import type { GameRecords } from './game-records.ts';
+import { type GameRecords, gameRecords } from './game-records.ts';
 import {
   eventToRow,
   gameStateToRow,
@@ -63,10 +63,15 @@ export function writeGameFile(directory: string, records: GameFile, options: { s
   return file;
 }
 
+/** The Game File of a Game's records, the inverse of `gameFileRecords`. */
+export function toGameFile(records: GameRecords): GameFile {
+  return { game: records.game, plays: records.plays, events: records.events, gameStates: records.states };
+}
+
 /** A Game File's records for validation and stats. A file holds no Period lengths, so those checks are skipped. */
 export function gameFileRecords(file: GameFile, players: readonly Player[]): GameRecords {
   const { game, plays, events, gameStates } = file;
-  return {
+  return gameRecords({
     game,
     plays,
     events,
@@ -76,9 +81,5 @@ export function gameFileRecords(file: GameFile, players: readonly Player[]): Gam
         player.seasonId === game.seasonId && (player.teamId === game.homeTeamId || player.teamId === game.awayTeamId),
     ),
     periodSeconds: null,
-    isComplete: gameStates.some(state => state.playId === 999),
-    kickoffReceivingTeamIds: new Map(
-      plays.filter(play => play.playType === 'kickoff').map(play => [play.playId, play.possessionTeamId]),
-    ),
-  };
+  });
 }

@@ -3,6 +3,7 @@
 import type { TeamId } from '../football-entities.ts';
 import type { RatedPlayer, TeamRatings } from '../personnel.ts';
 import type { Random } from '../random.ts';
+import { opposingTeamOf } from '../rulebook/shared.ts';
 import type { GameStateValues } from '../rulebook/types.ts';
 
 export interface PlaySheetTeam {
@@ -39,7 +40,7 @@ export function situation(input: {
   const home = team === state.homeTeamId;
   return {
     ...input,
-    opponent: home ? state.awayTeamId : state.homeTeamId,
+    opponent: opposingTeamOf(state, team),
     pointsDown: home ? state.awayScore - state.homeScore : state.homeScore - state.awayScore,
     quarter: state.period === 'OT' ? 5 : Number(state.period.slice(1)),
   };

@@ -27,7 +27,7 @@ function runSeed(seed: number): SeedReport {
         scheduledGame,
         players: data.players,
         seed,
-        settings: { leagueId: 'SIM1' as LeagueId, periodSeconds: 900 },
+        settings: { leagueId: 'SIM1' as LeagueId },
       });
       report.milliseconds.push(performance.now() - start);
       report.maxPlayId = Math.max(report.maxPlayId, ...records.plays.map(play => play.playId));

@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DuckDBConnection } from '@duckdb/node-api';
+import type { LeagueId } from './football-entities.ts';
 import { listGameFiles, readGameFile } from './game-files.ts';
 import { eventToRow, gameStateToRow, gameToRow, parseScheduledGameRow, playToRow, scheduledGameToRow } from './rows.ts';
 
@@ -105,7 +106,7 @@ const LEAGUE_TABLES = [
 /** Replaces one League's stored Games with the Game Files under `directory`. Returns the number of Games loaded. */
 export async function replaceLeagueGames(
   connection: DuckDBConnection,
-  league: { leagueId: string; seasonId: string; directory: string },
+  league: { leagueId: LeagueId; seasonId: string; directory: string },
 ): Promise<number> {
   // DuckDB checks foreign and unique keys against rows deleted earlier in the same transaction, so each table's old
   // rows are removed in their own statement, children first, before the new rows load.

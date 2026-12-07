@@ -12,10 +12,9 @@ import { DuckDBInstance } from '@duckdb/node-api';
 import { checkStoredDatabase } from '../src/db-validation.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
 import { loadGameFiles, loadScheduledGames } from '../src/league-games.ts';
-import { replaceDatabase } from './database-backup.ts';
+import { DATABASE, replaceDatabase } from './database-backup.ts';
 import { TRANSLATED_GAMES } from './translated-games.ts';
 
-const DATABASE = 'local-only/nonstop.duckdb';
 const TEMP = 'local-only/nonstop.rebuild.duckdb';
 const BACKUP = 'local-only/nonstop.backup.duckdb';
 mkdirSync('local-only', { recursive: true });

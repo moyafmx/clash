@@ -12,8 +12,8 @@ import { type ClockBetweenPlays, runBetweenPlays, runsBetweenPlays } from './run
 
 export interface SimulationSettings {
   leagueId: LeagueId;
-  /** Length of each regulation Period. */
-  periodSeconds: number;
+  /** Length of each regulation Period; GameSim's quarter, 900, by default. */
+  periodSeconds?: number;
   /**
    * How much a fully rested WR is held out of each Formation spot, from 0 (never) to 1. GameSim's default, 0.25,
    * rotates the top receivers so the lower ones play.
@@ -59,16 +59,17 @@ export function simulateGame(input: {
   });
   const teams = playSheetTeams(personnel, ratings);
   const clock = settings.clockBetweenPlays ?? 'gameSim';
+  const periodSeconds = settings.periodSeconds ?? 900;
   const toss = () => (random.chance(0.5) ? 'home' : 'away');
   const recorder = new GameRecorder({
-    rulebook: createRulebook({ game, firstPeriodSeconds: settings.periodSeconds, toss, overtimeToss: toss }),
+    rulebook: createRulebook({ game, firstPeriodSeconds: periodSeconds, toss, overtimeToss: toss }),
     game,
     players,
     periodSeconds: {
-      Q1: settings.periodSeconds,
-      Q2: settings.periodSeconds,
-      Q3: settings.periodSeconds,
-      Q4: settings.periodSeconds,
+      Q1: periodSeconds,
+      Q2: periodSeconds,
+      Q3: periodSeconds,
+      Q4: periodSeconds,
       OT: OVERTIME_SECONDS,
     },
   });

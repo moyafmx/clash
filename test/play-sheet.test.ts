@@ -149,7 +149,7 @@ test('whole Games choose only Play Types the Rulebook allows', () => {
         scheduledGame: scheduled,
         players: data.players,
         seed,
-        settings: { leagueId: 'SIM1' as LeagueId, periodSeconds: 900 },
+        settings: { leagueId: 'SIM1' as LeagueId },
       });
 });
 
@@ -200,7 +200,7 @@ test('in whole Games, no Clock Play charges a timeout for the Two-Minute Warning
       scheduledGame: scheduled,
       players: data.players,
       seed: 1,
-      settings: { leagueId: 'SIM1' as LeagueId, periodSeconds: 900 },
+      settings: { leagueId: 'SIM1' as LeagueId },
     });
     const byPlay = new Map<number, string[]>();
     for (const event of records.events)
@@ -222,7 +222,7 @@ test("the NFL Clock between Plays runs on after out-of-bounds endings, so Games 
         scheduledGame: scheduled,
         players: data.players,
         seed: 1,
-        settings: { leagueId: 'SIM1' as LeagueId, periodSeconds: 900, clockBetweenPlays },
+        settings: { leagueId: 'SIM1' as LeagueId, clockBetweenPlays },
       });
       return sum + stats.teams.reduce((s, team) => s + team.passAttempts + team.rushAttempts + team.sacked, 0);
     }, 0);

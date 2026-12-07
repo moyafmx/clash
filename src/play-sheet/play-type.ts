@@ -1,6 +1,7 @@
 // GameSim's scrimmage decisions (getPlayType and probPass) as an ordered rule table. The first rule that returns a
 // choice the Rulebook allows wins; the last always does.
 import { makeChance } from '../action-generator.ts';
+import { bound } from '../random.ts';
 import { periodEndsHalf, profile, REGULATION_QUARTERS, type Situation } from './situation.ts';
 
 export type ScrimmageChoice = 'kneel' | 'run' | 'pass' | 'punt' | 'fieldGoal';
@@ -15,8 +16,6 @@ const YARDS_PER_KNEEL = 3;
 /** GameSim's make chance for the deciding Team's kicker from the current spot. */
 const fieldGoalChance = (situation: Situation) =>
   makeChance(profile(situation, situation.team).kicker, situation.state.yardsToGoal);
-
-const bound = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 /** Clock left after kneeling out `downs`, with `timeouts` stops (the Two-Minute Warning counts as one). */
 function secondsAfterKneels(situation: Situation, downs: number, timeouts: number): number {

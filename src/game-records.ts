@@ -7,6 +7,7 @@ import {
   type PlayContext,
   type PlayTiming,
 } from './record-checks.ts';
+import { hasTwoMinuteWarning } from './rulebook/clock.ts';
 
 export type GameOutcome = Pick<Play, 'playId'> & Omit<PlayContext, 'initialState' | 'mayOmitRegulationTry'>;
 export type GameRecords = GameStateRecords & {
@@ -14,6 +15,17 @@ export type GameRecords = GameStateRecords & {
   players: readonly Player[];
   outcomes?: readonly GameOutcome[];
 };
+/** A Game's records with `isComplete` from its final Game State (Play ID 999) and each Kickoff's receiving Team. */
+export function gameRecords(stored: Omit<GameRecords, 'isComplete' | 'kickoffReceivingTeamIds'>): GameRecords {
+  return {
+    ...stored,
+    isComplete: stored.states.some(state => state.playId === 999),
+    kickoffReceivingTeamIds: new Map(
+      stored.plays.filter(play => play.playType === 'kickoff').map(play => [play.playId, play.possessionTeamId]),
+    ),
+  };
+}
+
 export interface GameStatsResult {
   players: PlayerGameStats[];
   teams: TeamGameStats[];
@@ -28,10 +40,6 @@ export interface PlayTimelineEntry extends PlayTiming<GameState> {
 export interface GameTimeline {
   readonly plays: readonly PlayTimelineEntry[];
   readonly states: readonly GameState[];
-}
-
-function hasTwoMinuteWarning(period: GameState['period']): boolean {
-  return period === 'Q2' || period === 'Q4' || period === 'OT';
 }
 
 /** Validate a Game and return its timeline. Supplied outcomes describe Rulebook adjudication. */

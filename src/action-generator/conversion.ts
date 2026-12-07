@@ -1,6 +1,6 @@
 // Two Point Conversions, ported from GameSim's doTwoPointConversion: an even split between the pass and run scripts.
 import type { ActionEvent, GameStateValues } from '../rulebook/types.ts';
-import type { ActionContext, GeneratedAction } from './ball.ts';
+import { type ActionContext, type GeneratedAction, numbered } from './ball.ts';
 import { generatePass } from './pass.ts';
 import { generateRush } from './rush.ts';
 
@@ -30,19 +30,10 @@ export function generateTwoPointConversion(context: ActionContext, state: GameSt
       relatedPlayerTeamId: null,
       eventYards: null,
       eventDetails: null,
-    } as ActionEvent);
+    });
   }
   return {
     elapsedClockSeconds: 0,
-    events: kept.map(
-      (event, index) =>
-        ({
-          ...event,
-          eventId: index + 1,
-          eventOrder: index + 1,
-          isPlayStart: index === 0,
-          isPlayEnd: index === kept.length - 1,
-        }) as ActionEvent,
-    ),
+    events: numbered(kept),
   };
 }

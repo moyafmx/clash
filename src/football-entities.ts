@@ -50,4 +50,4 @@ export {
   type PlayType,
   parsePlay,
 } from './football-entities/play.ts';
-export { isInteger, sameGame } from './football-entities/shared.ts';
+export { isInteger, isLeagueId, sameGame } from './football-entities/shared.ts';

@@ -5,7 +5,7 @@ import { checkGameRecords } from '../src/game-records.ts';
 import { loadSeasonData, simulateGame } from '../src/game-simulation.ts';
 
 const data = loadSeasonData();
-const settings = { leagueId: 'SIM1' as LeagueId, periodSeconds: 900 };
+const settings = { leagueId: 'SIM1' as LeagueId };
 const simulate = (scheduledGameId: string, seed: number) => {
   const scheduledGame = data.scheduledGames.find(game => game.scheduledGameId === scheduledGameId);
   assert.ok(scheduledGame);

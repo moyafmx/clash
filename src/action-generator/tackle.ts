@@ -22,16 +22,16 @@ function tacklerPositions(context: ActionContext, yardsFromScrimmage: number | u
 export function endCarry(
   context: ActionContext,
   log: ActionLog,
-  carry: { carrier: RatedPlayer; offense: Side; defense: Side; yardsFromScrimmage?: number; stopsClock: boolean },
+  carry: { carrier: RatedPlayer; carrying: Side; tackling: Side; yardsFromScrimmage?: number; stopsClock: boolean },
 ): void {
   const { random } = context;
   const credited = random.next() < 0.9;
   const positions = tacklerPositions(context, carry.yardsFromScrimmage);
   const options = { rating: 'tackling' as const, positions, power: 1.5 };
   const assisted = random.next() < 0.25;
-  const tackler = pick(context, carry.defense, options);
-  const assistant = assisted ? pick(context, carry.defense, options) : undefined;
-  const team = carry.offense.team;
+  const tackler = pick(context, carry.tackling, options);
+  const assistant = assisted ? pick(context, carry.tackling, options) : undefined;
+  const team = carry.carrying.team;
   if (carry.stopsClock && !credited) {
     log.add({ eventName: 'playerOutbounds', possessionTeamId: team, main: carry.carrier });
     return;
@@ -53,4 +53,22 @@ export function safety(context: ActionContext, log: ActionLog, carrier: RatedPla
   const team = context.offense.team;
   log.add({ eventName: 'tackleInbounds', possessionTeamId: team, main: carrier, related: tackler });
   log.add({ eventName: 'safety', possessionTeamId: team, main: carrier });
+}
+
+/** Ends a return: a touchdown when it covered the `ahead` yards to the goal, else a tackle that never stops the Clock. */
+export function endReturn(
+  context: ActionContext,
+  log: ActionLog,
+  returned: { returner: RatedPlayer; yards: number; ahead: number },
+): void {
+  const { returner } = returned;
+  if (returned.yards === returned.ahead)
+    log.add({ eventName: 'touchdown', possessionTeamId: context.defense.team, main: returner });
+  else
+    endCarry(context, log, {
+      carrier: returner,
+      carrying: context.defense,
+      tackling: context.offense,
+      stopsClock: false,
+    });
 }

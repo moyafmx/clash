@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { LeagueId } from '../src/football-entities.ts';
-import { writeGameFile } from '../src/game-files.ts';
+import { toGameFile, writeGameFile } from '../src/game-files.ts';
 import { loadSeasonData, prepareGame, simulateSeason } from '../src/game-simulation.ts';
 import { loadGameFiles } from '../src/league-games.ts';
 import {
@@ -27,7 +27,7 @@ dbTest('a simulated Game agrees as TypeScript records and as DuckDB rows', async
   const [simulated] = simulateSeason({
     data: { ...data, scheduledGames: [scheduledGame] },
     seed: 1,
-    settings: { leagueId: 'SIM1' as LeagueId, periodSeconds: 900 },
+    settings: { leagueId: 'SIM1' as LeagueId },
   });
   assert.ok(simulated);
   const { records, stats } = simulated;
@@ -36,7 +36,7 @@ dbTest('a simulated Game agrees as TypeScript records and as DuckDB rows', async
 
   const directory = mkdtempSync(join(tmpdir(), 'clash-season-'));
   try {
-    writeGameFile(directory, { game: records.game, plays: records.plays, events, gameStates: records.states });
+    writeGameFile(directory, toGameFile(records));
 
     const { players } = prepareGame(scheduledGame, { leagueId: 'SIM1' as LeagueId, players: data.players });
     await withTestDatabase(async db => {

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { numbered } from '../src/action-generator/ball.ts';
 import {
   beforeSnapOptions,
   doubleFoulActions,
@@ -27,6 +28,7 @@ import { loadSeasonData, prepareGame } from '../src/game-simulation.ts';
 import { type FormationKind, preparePersonnel } from '../src/personnel.ts';
 import { choosePenaltyOption, foulChoice } from '../src/play-sheet/penalty-choice.ts';
 import { createRandom } from '../src/random.ts';
+import { opposingTeamOf } from '../src/rulebook/shared.ts';
 import type { GameStateValues, RulebookInput } from '../src/rulebook/types.ts';
 import { createRulebook } from '../src/rulebook.ts';
 import { documentedBranches } from './support/play-cases.ts';
@@ -121,7 +123,7 @@ const weights: [Kind, number][] = [
 /** A random Q1 situation where `kind` is a legal start: a free kick, a conversion after a touchdown, or a series. */
 function situation(random: ReturnType<typeof createRandom>, kind: Kind) {
   const offense = random.chance(0.5) ? game.homeTeamId : game.awayTeamId;
-  const defense = offense === game.homeTeamId ? game.awayTeamId : game.homeTeamId;
+  const defense = opposingTeamOf(game, offense);
   const base: GameStateValues = {
     ...rulebook.openingSetup.initialState,
     possessionTeamId: offense,
@@ -389,7 +391,7 @@ test('on a 40-yard completion the offense declines defensive holding and the def
   });
   const action = {
     elapsedClockSeconds: 7,
-    events: [
+    events: numbered([
       event('snap', {
         mainPlayerId: passer.player.playerId,
         relatedPlayerId: onField.offense.get('OL')?.[0]?.player.playerId,
@@ -407,13 +409,7 @@ test('on a 40-yard completion the offense declines defensive holding and the def
         relatedPlayerId: tackler.player.playerId,
         relatedPlayerTeamId: defense,
       }),
-    ].map((e, index, all) => ({
-      ...e,
-      eventId: index + 1,
-      eventOrder: index + 1,
-      isPlayStart: index === 0,
-      isPlayEnd: index === all.length - 1,
-    })),
+    ]),
   } as GeneratedAction;
   const preview = (generated: GeneratedAction) => {
     try {

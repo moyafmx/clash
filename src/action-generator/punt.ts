@@ -2,7 +2,7 @@
 import { at, longSnapper } from '../personnel.ts';
 import type { GameStateValues } from '../rulebook/types.ts';
 import { type ActionContext, ActionLog, type GeneratedAction } from './ball.ts';
-import { endCarry } from './tackle.ts';
+import { endReturn } from './tackle.ts';
 
 /**
  * GameSim's punt averages 50 yards, up 6 or down 14 by punting power. A punt that would reach the end zone is aimed
@@ -34,7 +34,6 @@ export function generatePunt(context: ActionContext, state: GameStateValues): Ge
   const returned = Math.min(ahead, Math.max(0, raw));
   log.addSeconds(returned / 8);
   log.add({ eventName: 'puntReturn', possessionTeamId: defense.team, main: returner, eventYards: returned });
-  if (returned === ahead) log.add({ eventName: 'touchdown', possessionTeamId: defense.team, main: returner });
-  else endCarry(context, log, { carrier: returner, offense: defense, defense: offense, stopsClock: false });
+  endReturn(context, log, { returner, yards: returned, ahead });
   return log.finish(state.clockSecondsRemaining);
 }

@@ -7,17 +7,17 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { DuckDBInstance } from '@duckdb/node-api';
 import { checkStoredDatabase } from '../src/db-validation.ts';
-import type { LeagueId } from '../src/football-entities.ts';
-import { writeGameFile } from '../src/game-files.ts';
+import { isLeagueId } from '../src/football-entities.ts';
+import { toGameFile, writeGameFile } from '../src/game-files.ts';
 import { loadSeasonData, simulateSeason } from '../src/game-simulation.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
 import { replaceLeagueGames } from '../src/league-games.ts';
+import { DATABASE } from './database-backup.ts';
 
-const DATABASE = 'local-only/nonstop.duckdb';
 const { values } = parseArgs({ options: { league: { type: 'string' }, seed: { type: 'string', default: '1' } } });
 const leagueId = values.league;
 // The schema's League ID pattern; DEFAULT holds the legacy Games.
-if (!leagueId || !/^[A-Z0-9][A-Z0-9-]{0,19}$/.test(leagueId) || leagueId === 'DEFAULT') {
+if (!isLeagueId(leagueId) || leagueId === 'DEFAULT') {
   console.error('Expected --league with a new League ID such as SIM1');
   process.exit(1);
 }
@@ -31,15 +31,10 @@ try {
   const games = simulateSeason({
     data,
     seed,
-    settings: { leagueId: leagueId as LeagueId, periodSeconds: 900 },
+    settings: { leagueId },
   });
   rmSync(directory, { recursive: true, force: true });
-  for (const { records } of games)
-    writeGameFile(
-      directory,
-      { game: records.game, plays: records.plays, events: records.events, gameStates: records.states },
-      { source: `simulated, seed ${seed}` },
-    );
+  for (const { records } of games) writeGameFile(directory, toGameFile(records), { source: `simulated, seed ${seed}` });
   const loaded = await replaceLeagueGames(connection, { leagueId, seasonId: data.seasonId, directory });
   await checkStoredDatabase(connection, calculateGameStats);
   console.log(

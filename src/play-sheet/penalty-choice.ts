@@ -9,10 +9,12 @@ import {
   type Foul,
   type FoulOptions,
   type FoulPhase,
+  RETURN_PHASES,
 } from '../action-generator/fouls.ts';
 import type { GeneratedAction, Side } from '../action-generator.ts';
 import type { TeamId } from '../football-entities.ts';
 import type { Random } from '../random.ts';
+import { opposingTeamOf } from '../rulebook/shared.ts';
 import type { GameStateValues, RulebookResult } from '../rulebook/types.ts';
 
 /** The Rulebook's result for an action, or the reason it rejects it. */
@@ -63,7 +65,7 @@ export function withFoulDuringPlay(input: {
   const { choice, action, state, offense, defense, preview, random } = input;
   let fouls: Foul[] = [];
   for (const phase of phases(choice, action)) {
-    const returning = phase === 'kickoffReturn' || phase === 'puntReturn';
+    const returning = RETURN_PHASES.has(phase);
     fouls = drawFouls(random, phase, returning ? defense : offense, returning ? offense : defense);
     if (fouls.length > 0) break;
   }
@@ -78,14 +80,11 @@ export function withFoulDuringPlay(input: {
   };
   const single = () => foulChoice(duringPlayOptions({ foul: first, action, state, end, random }), state);
   if (!second) return choosePenaltyOption(single(), state, preview, random);
-  const offended = first.foulingTeam === second.foulingTeam ? otherTeam(state, first.foulingTeam) : undefined;
+  const offended = first.foulingTeam === second.foulingTeam ? opposingTeamOf(state, first.foulingTeam) : undefined;
   const double = { offended, actions: doubleFoulActions({ fouls: [first, second], action, state, end, random }) };
   // When the Rulebook accepts no record of both fouls, the first stands alone.
   return choosePenaltyOption(double, state, preview, random, single);
 }
-
-const otherTeam = (state: GameStateValues, team: TeamId) =>
-  team === state.homeTeamId ? state.awayTeamId : state.homeTeamId;
 
 /** The records the offended Team chooses from; with offsetting fouls there is no offended Team and one record. */
 interface FoulChoice {
@@ -96,7 +95,7 @@ interface FoulChoice {
 /** One foul's choice: accept it, or decline it where the action can stand. */
 export function foulChoice(options: FoulOptions, state: GameStateValues): FoulChoice {
   return {
-    offended: otherTeam(state, options.foul.foulingTeam),
+    offended: opposingTeamOf(state, options.foul.foulingTeam),
     actions: [options.accepted, ...(options.declined ? [options.declined] : [])],
   };
 }

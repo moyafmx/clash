@@ -2,7 +2,7 @@
 import { at } from '../personnel.ts';
 import type { GameStateValues } from '../rulebook/types.ts';
 import { type ActionContext, ActionLog, type GeneratedAction, pick } from './ball.ts';
-import { endCarry } from './tackle.ts';
+import { endReturn } from './tackle.ts';
 
 /**
  * GameSim picks where the kick lands, as the receiving Team's yard line (negative in the end zone): 5 yards deep to the
@@ -44,8 +44,7 @@ export function generateKickoff(context: ActionContext, state: GameStateValues):
   const returned = Math.min(ahead, Math.max(1 - kickTo, raw));
   log.addSeconds(Math.abs(returned) / 8);
   log.add({ eventName: 'kickoffReturn', possessionTeamId: team, main: returner, eventYards: returned });
-  if (returned === ahead) log.add({ eventName: 'touchdown', possessionTeamId: team, main: returner });
-  else endCarry(context, log, { carrier: returner, offense: receiving, defense: kicking, stopsClock: false });
+  endReturn(context, log, { returner, yards: returned, ahead });
   return log.finish(state.clockSecondsRemaining);
 }
 
@@ -77,7 +76,6 @@ export function generateOnsideKick(context: ActionContext, state: GameStateValue
   const returned = Math.min(ahead, random.next() < 0.003 ? 100 : random.int(0, 5));
   log.addSeconds(Math.abs(returned) / 8);
   log.add({ eventName: 'onsideKickReturn', possessionTeamId: receiving.team, main: recoverer, eventYards: returned });
-  if (returned === ahead) log.add({ eventName: 'touchdown', possessionTeamId: receiving.team, main: recoverer });
-  else endCarry(context, log, { carrier: recoverer, offense: receiving, defense: kicking, stopsClock: false });
+  endReturn(context, log, { returner: recoverer, yards: returned, ahead });
   return log.finish(state.clockSecondsRemaining);
 }

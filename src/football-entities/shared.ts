@@ -17,7 +17,7 @@ function isGameId(value: unknown): value is GameId {
 export function isSeasonId(value: unknown): value is SeasonId {
   return typeof value === 'string' && value.length <= 20 && /^[A-Z0-9][A-Z0-9-]*$/.test(value);
 }
-function isLeagueId(value: unknown): value is LeagueId {
+export function isLeagueId(value: unknown): value is LeagueId {
   return isSeasonId(value);
 }
 export function isScheduledGameId(value: unknown): value is ScheduledGameId {

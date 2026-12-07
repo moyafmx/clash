@@ -8,7 +8,7 @@ Behavior-preserving cleanup of the game simulation code (P1 to P10, 8aa0a64 to 5
 Branch `main`, baseline `3f3139c`. One commit per approved plan commit.
 
 ## Progress
-Commit 1 (dead weight) committed. Commit 2 (one helper per rule) in progress.
+Commits 1 (dead weight) and 2 (one helper per rule) committed. Commit 3 (reshapes) in progress. Dropped from commit 2: a half-distance yards helper (an options object added more than it removed).
 
 ## Verification
 Pin: `/tmp/claude-1001/s/403165006708/scratchpad/verify.sh` simulates seeds 1 and 7 (272 Games each) and diffs Game Files and Game Stats byte for byte against the baseline from `3f3139c`. Baseline `npm run check:fast`: 328 passed, 124 DuckDB tests skipped.
@@ -17,4 +17,4 @@ Pin: `/tmp/claude-1001/s/403165006708/scratchpad/verify.sh` simulates seeds 1 an
 Commit 4. Whether the excluded bugs become tickets.
 
 ## Next action
-Finish commit 2, verify, commit.
+Finish commit 3, verify, commit.

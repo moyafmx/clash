@@ -57,8 +57,8 @@ export function fumble(
   // After a lost fumble the Clock stops anyway; an own recovery goes out of bounds 5% of the time.
   endCarry(context, log, {
     carrier: recoverer,
-    offense: recovering,
-    defense: lost ? offense : defense,
+    carrying: recovering,
+    tackling: lost ? offense : defense,
     stopsClock: !lost && random.next() < 0.05,
   });
 }

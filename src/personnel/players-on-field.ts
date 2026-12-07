@@ -13,6 +13,9 @@ export interface PlayersOnField {
   defense: Lineup;
 }
 
+/** GameSim's fatigue: a rested Player plays at full strength, a tired one less, never below 0.05. */
+export const fatigue = (energy: number) => Math.min(1, energy + 0.05);
+
 const FATIGUE_POSITIONS: ReadonlySet<DepthPosition> = new Set(['RB', 'WR', 'TE', 'DL', 'LB', 'CB', 'S']);
 
 /** The Players at a Depth Position, which the Formation guarantees. */
@@ -107,7 +110,7 @@ export class FieldPersonnel {
         for (const rated of depth) {
           if (players.length >= count) break;
           if (used.has(rated.player.playerId)) continue;
-          if (random.next() < odds * Math.min(1, this.energy(rated.player.playerId) + 0.05)) take(rated);
+          if (random.next() < odds * fatigue(this.energy(rated.player.playerId))) take(rated);
         }
       for (const rated of depth) {
         if (players.length >= count) break;

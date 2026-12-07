@@ -6,6 +6,7 @@ import type { ActionContext } from './action-generator/ball.ts';
 import type { PlayerId, TeamId } from './football-entities.ts';
 import { type PlayersOnField, teamRatings } from './personnel.ts';
 import type { Random } from './random.ts';
+import { opposingTeamOf } from './rulebook/shared.ts';
 import type { GameStateValues } from './rulebook/types.ts';
 
 export type { ActionContext, GeneratedAction, Side } from './action-generator/ball.ts';
@@ -28,12 +29,11 @@ export function actionContext(input: {
   offense: TeamId;
 }): ActionContext {
   const { state, onField, offense } = input;
-  const defense = offense === state.homeTeamId ? state.awayTeamId : state.homeTeamId;
   return {
     random: input.random,
     energy: input.energy,
     offense: { team: offense, lineup: onField.offense },
-    defense: { team: defense, lineup: onField.defense },
+    defense: { team: opposingTeamOf(state, offense), lineup: onField.defense },
     ratings: teamRatings(onField),
   };
 }

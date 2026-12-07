@@ -1,6 +1,13 @@
 // Shared pieces of the Action Generator: the Play's context, weighted Player picks, and the Event log.
 import type { PlayerId, TeamId } from '../football-entities.ts';
-import type { CompositeName, DepthPosition, Lineup, RatedPlayer, TeamRatings } from '../personnel.ts';
+import {
+  type CompositeName,
+  type DepthPosition,
+  fatigue,
+  type Lineup,
+  type RatedPlayer,
+  type TeamRatings,
+} from '../personnel.ts';
 import type { Random } from '../random.ts';
 import type { ActionEvent } from '../rulebook/types.ts';
 
@@ -29,9 +36,6 @@ export interface GeneratedAction {
   acceptedFlagIndex?: number;
 }
 
-/** GameSim's fatigue: a rested Player plays at full strength, a tired one less, never below 0.05. */
-export const fatigue = (energy: number) => Math.min(1, energy + 0.05);
-
 /** A Player on the field, weighted by a composite and fatigue raised to `power`, or uniformly without a composite. */
 export function pick(
   context: ActionContext,
@@ -49,6 +53,17 @@ export function pick(
     pool,
     rated => (rated.composites[rating] * fatigue(context.energy(rated.player.playerId))) ** power,
   );
+}
+
+/** Numbers the Events of one action in order. */
+export function numbered(events: readonly ActionEvent[]): ActionEvent[] {
+  return events.map((event, index) => ({
+    ...event,
+    eventId: index + 1,
+    eventOrder: index + 1,
+    isPlayStart: index === 0,
+    isPlayEnd: index === events.length - 1,
+  }));
 }
 
 type Step = Pick<ActionEvent, 'eventName' | 'possessionTeamId'> & {
@@ -72,26 +87,24 @@ export class ActionLog {
   }
 
   finish(clockSecondsRemaining: number): GeneratedAction {
-    const steps = this.#steps;
     return {
       elapsedClockSeconds: Math.min(Math.round(this.#seconds), clockSecondsRemaining),
-      events: steps.map(
-        (step, index) =>
-          ({
-            eventId: index + 1,
-            eventOrder: index + 1,
-            eventName: step.eventName,
-            isPlayStart: index === 0,
-            isPlayEnd: index === steps.length - 1,
-            isRecorded: true,
-            eventDetails: step.eventDetails ?? null,
-            // Rounding a small loss gives -0, which JSON and DuckDB store as 0.
-            eventYards: step.eventYards == null ? null : step.eventYards + 0,
-            possessionTeamId: step.possessionTeamId,
-            mainPlayerId: step.main?.player.playerId ?? null,
-            relatedPlayerId: step.related?.player.playerId ?? null,
-            relatedPlayerTeamId: step.related?.player.teamId ?? null,
-          }) as ActionEvent,
+      events: numbered(
+        this.#steps.map(step => ({
+          eventId: 0,
+          eventOrder: 0,
+          eventName: step.eventName,
+          isPlayStart: false,
+          isPlayEnd: false,
+          isRecorded: true,
+          eventDetails: step.eventDetails ?? null,
+          // Rounding a small loss gives -0, which JSON and DuckDB store as 0.
+          eventYards: step.eventYards == null ? null : step.eventYards + 0,
+          possessionTeamId: step.possessionTeamId,
+          mainPlayerId: step.main?.player.playerId ?? null,
+          relatedPlayerId: step.related?.player.playerId ?? null,
+          relatedPlayerTeamId: step.related?.player.teamId ?? null,
+        })),
       ),
     };
   }

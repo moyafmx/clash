@@ -5,8 +5,9 @@ import type { TeamId } from '../football-entities.ts';
 import type { FoulName } from '../penalties.ts';
 import type { DepthPosition, Lineup, RatedPlayer } from '../personnel.ts';
 import type { Random } from '../random.ts';
+import { opposingTeamOf } from '../rulebook/shared.ts';
 import type { ActionEvent, GameStateValues } from '../rulebook/types.ts';
-import type { GeneratedAction, Side } from './ball.ts';
+import { type GeneratedAction, numbered, type Side } from './ball.ts';
 
 /** When a foul can happen: before the snap, or during one part of a Play. */
 export type FoulPhase = 'beforeSnap' | 'run' | 'pass' | 'punt' | 'puntReturn' | 'kickoffReturn' | 'fieldGoal';
@@ -23,6 +24,12 @@ export interface FoulKind {
   /** Fouler odds by position; empty weighs every Player equally. */
   positions: Partial<Record<DepthPosition, number>>;
 }
+
+export const RETURN_PHASES: ReadonlySet<FoulPhase> = new Set(['kickoffReturn', 'puntReturn']);
+
+/** Where a Kickoff or Punt return starts in an action's Events, or -1. */
+const returnIndex = (events: readonly ActionEvent[]) =>
+  events.findIndex(event => event.eventName === 'kickoffReturn' || event.eventName === 'puntReturn');
 
 const ALL_PLAYS: FoulPhase[] = ['kickoffReturn', 'fieldGoal', 'punt', 'puntReturn', 'pass', 'run'];
 const RETURNS_AND_SCRIMMAGE: FoulPhase[] = ['kickoffReturn', 'puntReturn', 'pass', 'run'];
@@ -390,18 +397,7 @@ function flag(foul: Foul, team: TeamId, foulSpot: number | null): ActionEvent {
     mainPlayerId: own ? foul.fouler.player.playerId : null,
     relatedPlayerId: own ? null : foul.fouler.player.playerId,
     relatedPlayerTeamId: own ? null : foul.foulingTeam,
-  } as ActionEvent;
-}
-
-/** Numbers the Events of one action in order. */
-function numbered(events: readonly ActionEvent[]): ActionEvent[] {
-  return events.map((event, index) => ({
-    ...event,
-    eventId: index + 1,
-    eventOrder: index + 1,
-    isPlayStart: index === 0,
-    isPlayEnd: index === events.length - 1,
-  }));
+  };
 }
 
 /** Marks Events cancelled; a Kickoff's kickFirstTouch is always recorded. */
@@ -446,8 +442,8 @@ export function duringPlayOptions(input: {
   const { foul, action, state, end, random } = input;
   const events = action.events;
   const start = state.possessionTeamId;
-  const other = start === state.homeTeamId ? state.awayTeamId : state.homeTeamId;
-  const returning = foul.phase === 'kickoffReturn' || foul.phase === 'puntReturn';
+  const other = opposingTeamOf(state, start);
+  const returning = RETURN_PHASES.has(foul.phase);
   const sameTeam = end.possessionTeamId === start;
   const gain = sameTeam ? state.yardsToGoal - end.yardsToGoal : 0;
   const incomplete = events.some(event => event.eventName === 'passIncomplete');
@@ -479,24 +475,22 @@ export function duringPlayOptions(input: {
   }
 
   // A foul by the returning Team: the kick stands and the return after the foul is taken back.
-  const returnIndex = events.findIndex(
-    event => event.eventName === 'kickoffReturn' || event.eventName === 'puntReturn',
-  );
-  if (returning && returnIndex > 0) {
-    const returner = possessionBefore(events, returnIndex, teams, 'historical');
-    const returnYards = Number(events[returnIndex]?.eventYards ?? 0);
+  const returnAt = returnIndex(events);
+  if (returning && returnAt > 0) {
+    const returner = possessionBefore(events, returnAt, teams, 'historical');
+    const returnYards = Number(events[returnAt]?.eventYards ?? 0);
     const caught = end.yardsToGoal + (end.possessionTeamId === returner ? returnYards : 0);
     const foulYardsToGoal = Math.max(1, Math.min(99, caught - random.int(0, Math.max(0, returnYards))));
     const startForReturner = returner === start ? state.yardsToGoal : 100 - state.yardsToGoal;
     const yards = -halfDistance(foul.kind.yards, 100 - foulYardsToGoal);
-    const kept = events.slice(0, returnIndex);
+    const kept = events.slice(0, returnAt);
     const accepted = [
       ...kept,
       flag(foul, returner, startForReturner - foulYardsToGoal),
-      ...cancel(events.slice(returnIndex)),
+      ...cancel(events.slice(returnAt)),
       outcome('penaltyAccepted', returner, 'spotFoul', yards),
     ];
-    return { foul, accepted: { ...action, events: numbered(accepted) }, declined: declined(returnIndex) };
+    return { foul, accepted: { ...action, events: numbered(accepted) }, declined: declined(returnAt) };
   }
 
   // Defensive pass interference: first down at the spot of the foul, never inside the 1 (8-6-1(b)).
@@ -540,9 +534,8 @@ export function doubleFoulActions(input: {
   if (first.foulingTeam !== second.foulingTeam) {
     const events = action.events;
     // Flagged after the snap, or where a return starts so the kick and its first touch come first.
-    const returnIndex = events.findIndex(e => e.eventName === 'kickoffReturn' || e.eventName === 'puntReturn');
-    const at = first.phase === 'kickoffReturn' || first.phase === 'puntReturn' ? Math.max(1, returnIndex) : 1;
-    const other = start === state.homeTeamId ? state.awayTeamId : state.homeTeamId;
+    const at = RETURN_PHASES.has(first.phase) ? Math.max(1, returnIndex(events)) : 1;
+    const other = opposingTeamOf(state, start);
     const flagged = possessionBefore(events, at, { start, other }, 'historical');
     const offset = [
       ...cancel(events.slice(0, at)),

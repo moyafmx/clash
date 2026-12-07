@@ -74,6 +74,9 @@ export function createRandom(seed: number): Random {
   };
 }
 
+/** `value` held within [`min`, `max`]. */
+export const bound = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+
 /** A Game's seed from the League's seed and the Scheduled Game, so each Game draws its own sequence. */
 export function gameSeed(seed: number, scheduledGameId: string): number {
   // FNV-1a over the seed and the ID

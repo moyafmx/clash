@@ -2,7 +2,13 @@ import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import type { DuckDBConnection } from '@duckdb/node-api';
 import { checkOneGamePerTeamPerWeek, sameGame } from './football-entities.ts';
-import { checkGameRecords, type GameRecords, type GameStatsCalculator, type GameStatsResult } from './game-records.ts';
+import {
+  checkGameRecords,
+  type GameRecords,
+  type GameStatsCalculator,
+  type GameStatsResult,
+  gameRecords,
+} from './game-records.ts';
 import {
   parseEventRow,
   parseGameRow,
@@ -13,6 +19,7 @@ import {
   parseScheduledGameRow,
   parseTeamGameStatsRow,
 } from './rows.ts';
+import { opposingTeamOf } from './rulebook/shared.ts';
 
 async function checkRelationship(connection: DuckDBConnection, query: string, description: string): Promise<void> {
   const sql = readFileSync(new URL(`../sql/validation/${query}`, import.meta.url), 'utf8');
@@ -51,20 +58,14 @@ export async function checkStoredDatabaseStructure(connection: DuckDBConnection)
   const teamStats = await rows('fact_team_game_stats', parseTeamGameStatsRow);
   const summaries: StoredGameStats[] = [];
   for (const game of games) {
-    const gamePlays = plays.filter(play => sameGame(play, game));
-    const gameStates = states.filter(state => sameGame(state, game));
-    const records = {
+    const records = gameRecords({
       game,
-      plays: gamePlays,
-      states: gameStates,
+      plays: plays.filter(play => sameGame(play, game)),
+      states: states.filter(state => sameGame(state, game)),
       events: events.filter(event => sameGame(event, game)),
       players: players.filter(player => player.seasonId === game.seasonId),
       periodSeconds: null,
-      isComplete: gameStates.some(state => state.playId === 999),
-      kickoffReceivingTeamIds: new Map(
-        gamePlays.filter(play => play.playType === 'kickoff').map(play => [play.playId, play.possessionTeamId]),
-      ),
-    };
+    });
     checkGameRecords(records);
     const storedPlayers = playerStats
       .filter(s => sameGame(s, game))
@@ -81,7 +82,7 @@ export async function checkStoredDatabaseStructure(connection: DuckDBConnection)
         seasonId: game.seasonId,
         week: game.week,
         teamId,
-        opponentTeamId: teamId === game.homeTeamId ? game.awayTeamId : game.homeTeamId,
+        opponentTeamId: opposingTeamOf(game, teamId),
       });
       const expectedPlayers = roster.map(player => ({ ...identity(player.teamId), playerId: player.playerId }));
       const expectedTeams = [game.homeTeamId, game.awayTeamId].sort().map(identity);

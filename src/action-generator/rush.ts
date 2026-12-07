@@ -1,5 +1,5 @@
 // Runs and kneels, ported from GameSim's doRun and doKneel.
-import { at, longSnapper } from '../personnel.ts';
+import { at, longSnapper, type RatedPlayer } from '../personnel.ts';
 import type { GameStateValues } from '../rulebook/types.ts';
 import { type ActionContext, ActionLog, type GeneratedAction, pick } from './ball.ts';
 import { fumble, fumbleChance } from './fumble.ts';
@@ -55,17 +55,7 @@ export function generateRush(
   log.addSeconds(random.int(2, 4) + Math.abs(yards) / 10);
   log.add({ eventName: 'run', possessionTeamId: team, main: runner, eventYards: yards });
 
-  if (yards === state.yardsToGoal) log.add({ eventName: 'touchdown', possessionTeamId: team, main: runner });
-  else if (yards === ownGoal) safety(context, log, runner);
-  else if (random.next() < fumbleChance(context, runner)) fumble(context, log, runner, state.yardsToGoal - yards);
-  else
-    endCarry(context, log, {
-      carrier: runner,
-      offense,
-      defense: context.defense,
-      yardsFromScrimmage: yards,
-      stopsClock: random.next() >= RUN_CLOCK_RUNNING,
-    });
+  finishCarry(context, log, { carrier: runner, yards, state, clockRunning: RUN_CLOCK_RUNNING });
   return log.finish(state.clockSecondsRemaining);
 }
 
@@ -93,4 +83,28 @@ export function generateKneel(context: ActionContext, state: GameStateValues): G
   });
   log.addSeconds(random.int(1, 2));
   return log.finish(state.clockSecondsRemaining);
+}
+
+/**
+ * Ends a scrimmage carry that gained `yards`, in GameSim's order: a touchdown at the goal line, a safety in the own end
+ * zone, a fumble, or a tackle that stops the Clock `1 - clockRunning` of the time.
+ */
+export function finishCarry(
+  context: ActionContext,
+  log: ActionLog,
+  carry: { carrier: RatedPlayer; yards: number; state: GameStateValues; clockRunning: number },
+): void {
+  const { random, offense, defense } = context;
+  const { carrier, yards, state } = carry;
+  if (yards === state.yardsToGoal) log.add({ eventName: 'touchdown', possessionTeamId: offense.team, main: carrier });
+  else if (yards === -(100 - state.yardsToGoal)) safety(context, log, carrier);
+  else if (random.next() < fumbleChance(context, carrier)) fumble(context, log, carrier, state.yardsToGoal - yards);
+  else
+    endCarry(context, log, {
+      carrier,
+      carrying: offense,
+      tackling: defense,
+      yardsFromScrimmage: yards,
+      stopsClock: random.next() >= carry.clockRunning,
+    });
 }

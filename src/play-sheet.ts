@@ -22,6 +22,7 @@ import { foulBeforeSnap, withFoulDuringPlay } from './play-sheet/penalty-choice.
 import { type ScrimmageChoice, scrimmageChoice } from './play-sheet/play-type.ts';
 import { type PlaySheetTeam, situation } from './play-sheet/situation.ts';
 import type { Random } from './random.ts';
+import { opposingTeamOf } from './rulebook/shared.ts';
 import type { GameStateValues, RulebookInput, RulebookResult } from './rulebook/types.ts';
 
 export { timeoutCaller } from './play-sheet/timeout.ts';
@@ -51,6 +52,9 @@ const CALLS: Record<
   fieldGoal: { starting: 'fieldGoal', formation: 'fieldGoal', generate: generateFieldGoal },
 };
 
+/** On a Kickoff the receiving Team has possession, so the kicking Team is the other one. */
+const kickingTeam = (state: GameStateValues) => opposingTeamOf(state, state.possessionTeamId);
+
 /** The choice for the next Play, always one the Rulebook allows. */
 export function chooseNextPlay(input: {
   allowedPlayTypes: ReadonlySet<Play['playType']>;
@@ -64,11 +68,7 @@ export function chooseNextPlay(input: {
   if (allowed.has('kickoff') || allowed.has('onsideKick')) {
     const state = startingState(allowed.has('kickoff') ? 'kickoff' : 'onsideKick');
     // A Kickoff state gives the receiving Team possession; the kicking Team decides.
-    const kicking = allowed.has('kickoff')
-      ? state.possessionTeamId === state.homeTeamId
-        ? state.awayTeamId
-        : state.homeTeamId
-      : state.possessionTeamId;
+    const kicking = allowed.has('kickoff') ? kickingTeam(state) : state.possessionTeamId;
     const onside = allowed.has('onsideKick') && random.next() < onsideChance(seen(state, kicking));
     return onside || !allowed.has('kickoff') ? 'onsideKick' : 'kickoff';
   }
@@ -93,9 +93,8 @@ export function callPlay(input: {
   const { choice, personnel, random } = input;
   const { starting, formation, generate } = CALLS[choice];
   const state = input.startingState(starting);
-  const other = state.possessionTeamId === state.homeTeamId ? state.awayTeamId : state.homeTeamId;
-  // On a Kickoff the receiving Team has possession; the kicking Team lines up as the offense.
-  const [offense, defense] = choice === 'kickoff' ? [other, state.possessionTeamId] : [state.possessionTeamId, other];
+  const offense = choice === 'kickoff' ? kickingTeam(state) : state.possessionTeamId;
+  const defense = opposingTeamOf(state, offense);
   const onField = personnel.fill(formation, offense, defense, random);
   const context = actionContext({ state, onField, random, energy: id => personnel.energy(id), offense });
   const call = { choice, startingPlayType: starting, onField };

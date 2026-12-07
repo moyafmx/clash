@@ -2,7 +2,7 @@
 // Usage: npm run sim:game -- <scheduledGameId> [--seed N] [--league ID] [--out DIR]
 import { parseArgs } from 'node:util';
 import type { LeagueId } from '../src/football-entities.ts';
-import { writeGameFile } from '../src/game-files.ts';
+import { toGameFile, writeGameFile } from '../src/game-files.ts';
 import { loadSeasonData, simulateGame } from '../src/game-simulation.ts';
 
 const { values, positionals } = parseArgs({
@@ -25,7 +25,7 @@ const { records, stats } = simulateGame({
   scheduledGame,
   players: data.players,
   seed,
-  settings: { leagueId: values.league as LeagueId, periodSeconds: 900 },
+  settings: { leagueId: values.league as LeagueId },
 });
 const final = records.states.at(-1);
 console.log(
@@ -46,10 +46,6 @@ console.table(
   })),
 );
 if (values.out) {
-  const file = writeGameFile(
-    values.out,
-    { game: records.game, plays: records.plays, events: records.events, gameStates: records.states },
-    { source: `simulated, seed ${seed}` },
-  );
+  const file = writeGameFile(values.out, toGameFile(records), { source: `simulated, seed ${seed}` });
   console.log(`wrote ${file}`);
 }

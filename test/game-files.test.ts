@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { TRANSLATED_GAMES } from '../scripts/translated-games.ts';
 import type { LeagueId } from '../src/football-entities.ts';
-import { gameFileRecords, listGameFiles, readGameFile, writeGameFile } from '../src/game-files.ts';
+import { gameFileRecords, listGameFiles, readGameFile, toGameFile, writeGameFile } from '../src/game-files.ts';
 import { checkGameRecords } from '../src/game-records.ts';
 import { loadSeasonData, simulateGame } from '../src/game-simulation.ts';
 
@@ -18,15 +18,11 @@ test('a simulated Game written to a Game File reads back as the same records', (
     scheduledGame,
     players: data.players,
     seed: 1,
-    settings: { leagueId: 'SIM1' as LeagueId, periodSeconds: 900 },
+    settings: { leagueId: 'SIM1' as LeagueId },
   });
   const directory = mkdtempSync(join(tmpdir(), 'clash-game-files-'));
   try {
-    const file = writeGameFile(
-      directory,
-      { game: records.game, plays: records.plays, events: records.events, gameStates: records.states },
-      { source: 'simulated, seed 1' },
-    );
+    const file = writeGameFile(directory, toGameFile(records), { source: 'simulated, seed 1' });
     assert.equal(file, join(directory, 'gm0001.new-format.json'));
     assert.deepEqual(listGameFiles(directory), [file]);
     const read = readGameFile(file);

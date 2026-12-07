@@ -9,7 +9,7 @@ export type { CompositeName, DepthPosition } from './personnel/composites.ts';
 export type { RatedPlayer } from './personnel/depth-chart.ts';
 export type { FormationKind } from './personnel/formations.ts';
 export type { Lineup, PlayersOnField } from './personnel/players-on-field.ts';
-export { at, FieldPersonnel, longSnapper } from './personnel/players-on-field.ts';
+export { at, FieldPersonnel, fatigue, longSnapper } from './personnel/players-on-field.ts';
 export type { TeamRatings } from './personnel/team-ratings.ts';
 export { teamRatings } from './personnel/team-ratings.ts';
 
