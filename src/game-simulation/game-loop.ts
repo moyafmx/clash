@@ -1,6 +1,7 @@
 import type { LeagueId, Player, ScheduledGame } from '../football-entities.ts';
 import type { GameRecords, GameStatsResult } from '../game-records.ts';
 import { calculateGameStats } from '../game-stats.ts';
+import { preparePersonnel } from '../personnel.ts';
 import { createRandom, gameSeed } from '../random.ts';
 import { createRulebook } from '../rulebook.ts';
 import { placeholderAction } from './placeholder.ts';
@@ -12,6 +13,11 @@ export interface SimulationSettings {
   leagueId: LeagueId;
   /** Length of each regulation Period. */
   periodSeconds: number;
+  /**
+   * How much a fully rested WR is held out of each Formation spot, from 0 (never) to 1. GameSim's default, 0.25,
+   * rotates the top receivers so the lower ones play.
+   */
+  receiverRestShare?: number;
 }
 
 export interface SimulatedGame {
@@ -39,6 +45,11 @@ export function simulateGame(input: {
     leagueId: settings.leagueId,
     players: input.players,
   });
+  const { personnel } = preparePersonnel({
+    homeTeamId: game.homeTeamId,
+    rosters,
+    receiverRestShare: settings.receiverRestShare ?? 0.25,
+  });
   const toss = () => (random.chance(0.5) ? 'home' : 'away');
   const recorder = new GameRecorder({
     rulebook: createRulebook({ game, firstPeriodSeconds: settings.periodSeconds, toss, overtimeToss: toss }),
@@ -57,10 +68,11 @@ export function simulateGame(input: {
     const planned = placeholderAction({
       allowedPlayTypes: recorder.allowedPlayTypes,
       startingState: type => recorder.startingState(type),
-      rosters,
+      personnel,
       random,
     });
     recorder.play(planned.startingPlayType, planned.events, planned.elapsedClockSeconds);
+    personnel.afterPlay(planned.onField);
     if (recorder.allowedPlayTypes.size > 0) runBetweenPlays(recorder, random);
   }
   const records = recorder.finish();

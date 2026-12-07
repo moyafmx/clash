@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.29        | Draft  | 2026/12/06   |
+| 0.30        | Draft  | 2026/12/06   |
 
 Clash is an American football simulation engine that generates game events through weighted random rolls.
 
@@ -111,7 +111,7 @@ Plays start before the Clock runs out, except an Extra Point or Two Point Conver
 The entity that interprets the Events of a completed on-field action to produce its Play records, the resulting Game State, and the allowed Play Types for the next Play. It interprets Events but never produces them. See the [Rulebook design](docs/design/RULEBOOK.md).
 
 **Play Sheet**:
-The entity both Teams use to select the setup for the next Play, its Play Call, using the same selection logic for each Team. For each Play, it selects a valid Play Type as the intended starting action from the perspective of the Team with possession, then chooses each Team's Formation for that action and its Players on Field; the recorded Play Type describes the action or outcome that occurs. Penalty, Interception, and Fumble arise from the action rather than being selected starting actions. Timeout is the only Clock action the Play Sheet can select. Selection uses weighted randomness influenced by the Down, Yards To Down, Yards To Goal, both Teams' scores, Period, Clock and its status, both Teams' remaining timeouts, both Teams' Team Ratings, and the Base Ratings of the kicker of the Team with possession. Formation selection depends only on the selected action; Player selection depends only on the Formation, the Depth Chart, and Players' attributes and roles. Both selections can use weighted randomness, and injury status can make a Player unavailable.
+The entity both Teams use to select the setup for the next Play, its Play Call, using the same selection logic for each Team. For each Play, it selects a valid Play Type as the intended starting action from the perspective of the Team with possession, then chooses each Team's Formation for that action and its Players on Field; the recorded Play Type describes the action or outcome that occurs. Penalty, Interception, and Fumble arise from the action rather than being selected starting actions. Timeout is the only Clock action the Play Sheet can select. Selection uses weighted randomness influenced by the Down, Yards To Down, Yards To Goal, both Teams' scores, Period, Clock and its status, both Teams' remaining timeouts, both Teams' Team Ratings, and the Base Ratings of the kicker of the Team with possession. Formation selection depends only on the selected action; Player selection depends only on the Formation, the Depth Chart, Players' attributes and roles, and how much each Player has played so far in the Game. Both selections can use weighted randomness, and injury status can make a Player unavailable.
 
 **Play Call**:
 The Play Sheet's selection for one Play: the intended starting Play Type, each Team's Formation, and the Players on Field.

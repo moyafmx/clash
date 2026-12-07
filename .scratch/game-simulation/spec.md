@@ -208,31 +208,31 @@ This lands the outer wrapper first, with a placeholder Play Sheet, so every late
 
 **Files.**
 
-- [ ] Create `src/personnel.ts`, `src/personnel/composites.ts`, `src/personnel/formations.ts`, `src/personnel/depth-chart.ts`, `src/personnel/players-on-field.ts`.
-- [ ] Create `test/personnel.test.ts`.
+- [x] Create `src/personnel.ts`, `src/personnel/composites.ts`, `src/personnel/formations.ts`, `src/personnel/depth-chart.ts`, `src/personnel/players-on-field.ts`. Team composites went to `src/personnel/team-ratings.ts`.
+- [x] Create `test/personnel.test.ts`.
 
 **Build.**
 
-- [ ] Port `COMPOSITE_WEIGHTS` (GameSim `constants.football.ts` 11 to 136) and the position ratings from `ovr.football.ts` onto Clash `BaseRatings`. The rating keys are identical.
-- [ ] Port `getCompositeFactor` and `getBlockingFactors` as Team composites for a set of Players on Field, plus the home-field factor.
-- [ ] Derive each Team's Depth Chart pre-game by position rating, including KR and PR return roles. Map Clash Detailed Positions to GameSim positions (FS and SS to S, DE, DT, and NT to DL).
-- [ ] Port the formation table and fill each spot with GameSim's fatigue rolls and fallbacks. Apply `receiverRestShare` to WR spots, per D2. The seed rosters have no NT or LS Players, so the long snapper falls back to the Team's center.
+- [x] Port `COMPOSITE_WEIGHTS` (GameSim `constants.football.ts` 11 to 136) and the position ratings from `ovr.football.ts` onto Clash `BaseRatings`. The rating keys are identical.
+- [x] Port `getCompositeFactor` and `getBlockingFactors` as Team composites for a set of Players on Field, plus the home-field factor.
+- [x] Derive each Team's Depth Chart pre-game by position rating, including KR and PR return roles. Map Clash Detailed Positions to GameSim positions (FS and SS to S, DE, DT, and NT to DL).
+- [x] Port the formation table and fill each spot with GameSim's fatigue rolls and fallbacks. Apply `receiverRestShare` to WR spots, per D2. The seed rosters have no NT or LS Players, so the long snapper falls back to the Team's center.
 
 **You see.**
 
-- [ ] Every Formation fills for all 32 Teams from `data/players.json`.
+- [x] Every Formation fills for all 32 Teams from `data/players.json`.
 
 **Verify, unit.** Tests alone are not sufficient verification.
 
-- [ ] `test/personnel.test.ts` asserts full Formations for every Team, no injured Player on the field, and that a higher-rated receiver gets more snaps over 10,000 seeded fills. It also asserts that a fully rested top WR plays about 75% of snaps at the default `receiverRestShare` of 0.25 and every snap at 0. Run `npm run check:fast`.
+- [x] `test/personnel.test.ts` asserts full Formations for every Team, no injured Player on the field, and that a higher-rated receiver gets more snaps over 10,000 seeded fills. It also asserts that a fully rested top WR plays about 75% of snaps at the default `receiverRestShare` of 0.25 and every snap at 0. Run `npm run check:fast`.
 
 **Verify, live.** Tests alone are not sufficient verification.
 
-- [ ] Sweep with 10 seeds reports 0 failures, with placeholder Events now naming real Players on Field.
+- [x] Sweep with 10 seeds reports 0 failures, with placeholder Events now naming real Players on Field.
 
 **Verify, perf.** Tests alone are not sufficient verification.
 
-- [ ] Rule. Median per Game within budget and within 2x of P2.
+- [x] Rule. Median per Game within budget and within 2x of P2. Single-threaded, 3.0 ms per Game at P2 and 4.8 ms at P3 (1.6x).
 
 ## Generate rushing actions (P4)
 

@@ -1,0 +1,99 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { Player, TeamId } from '../src/football-entities.ts';
+import { loadSeasonData } from '../src/game-simulation.ts';
+import { type FieldPersonnel, type FormationKind, formations, preparePersonnel } from '../src/personnel.ts';
+import { createRandom } from '../src/random.ts';
+
+const data = loadSeasonData();
+const teams = [...new Set(data.players.map(player => player.teamId))].sort();
+const rosters = (home: TeamId, away: TeamId) =>
+  new Map<TeamId, readonly Player[]>([home, away].map(team => [team, data.players.filter(p => p.teamId === team)]));
+const prepare = (home: string, away: string, receiverRestShare = 0.25) =>
+  preparePersonnel({
+    homeTeamId: home as TeamId,
+    rosters: rosters(home as TeamId, away as TeamId),
+    receiverRestShare,
+  });
+
+test('every Formation fills for all 32 Teams with distinct healthy Players and a center on the line', () => {
+  assert.equal(teams.length, 32);
+  const random = createRandom(1);
+  for (const [index, team] of teams.entries()) {
+    const opponent = teams[(index + 1) % teams.length] as TeamId;
+    const { personnel } = prepare(team, opponent);
+    for (const kind of Object.keys(formations) as FormationKind[])
+      for (let draw = 0; draw < 20; draw++)
+        for (const [offense, defense] of [
+          [team, opponent],
+          [opponent, team],
+        ] as const) {
+          const onField = personnel.fill(kind, offense, defense, random);
+          for (const [side, lineup, counts] of [
+            [offense, onField.offense, onField.formation.offense],
+            [defense, onField.defense, onField.formation.defense],
+          ] as const) {
+            const players = [...lineup.values()].flat().map(rated => rated.player);
+            assert.equal(players.length, 11, `${side} ${kind}`);
+            assert.equal(new Set(players.map(p => p.playerId)).size, 11, `${side} ${kind} repeats a Player`);
+            assert.ok(players.every(p => p.teamId === side && p.injuryStatus === 'healthy'));
+            for (const [position, count] of Object.entries(counts))
+              assert.equal(lineup.get(position as never)?.length, count);
+            if (lineup.has('OL'))
+              assert.ok(
+                players.some(p => p.detailedPosition === 'C'),
+                `${side} ${kind} has no C`,
+              );
+          }
+        }
+  }
+});
+
+test('Depth Charts leave injured Players out and rank each position by its rating', () => {
+  const { personnel } = prepare('LAR', 'DET');
+  const chart = personnel.depthCharts.get('LAR' as TeamId);
+  const linemen = chart?.get('DL') ?? [];
+  assert.ok(!linemen.some(rated => rated.player.playerName === 'Aaron Donald'));
+  const own = linemen.filter(rated => rated.position === 'DL');
+  assert.deepEqual(linemen.slice(0, own.length), own, 'own position first');
+  assert.ok(own.every((rated, i) => i === 0 || (own[i - 1]?.positionRatings.DL ?? 0) >= rated.positionRatings.DL));
+});
+
+function receiverSnaps(personnel: FieldPersonnel, team: TeamId, opponent: TeamId, options: { tire: boolean }) {
+  const random = createRandom(7);
+  const snaps = new Map<string, number>();
+  const fills = 10_000;
+  for (let play = 0; play < fills; play++) {
+    const onField = personnel.fill('normal', team, opponent, random);
+    for (const rated of onField.offense.get('WR') ?? [])
+      snaps.set(rated.player.playerId, (snaps.get(rated.player.playerId) ?? 0) + 1);
+    if (options.tire) personnel.afterPlay(onField);
+  }
+  const order = (personnel.depthCharts.get(team)?.get('WR') ?? []).map(rated => rated.player.playerId);
+  return order.map(id => (snaps.get(id) ?? 0) / fills);
+}
+
+test('higher-rated receivers play more snaps as Players tire', () => {
+  const { personnel } = prepare('CIN', 'TB');
+  const shares = receiverSnaps(personnel, 'CIN' as TeamId, 'TB' as TeamId, { tire: true });
+  assert.ok((shares[0] ?? 0) > (shares[3] ?? 0), `top WR ${shares[0]} against fourth ${shares[3]}`);
+  assert.ok((shares[1] ?? 0) > (shares[4] ?? 0));
+});
+
+test('receiverRestShare holds a fully rested top WR out of a share of his snaps', () => {
+  const rested = (share: number) =>
+    receiverSnaps(prepare('CIN', 'TB', share).personnel, 'CIN' as TeamId, 'TB' as TeamId, { tire: false })[0];
+  const atDefault = rested(0.25) ?? 0;
+  assert.ok(Math.abs(atDefault - 0.75) < 0.02, `top WR played ${atDefault}`);
+  assert.equal(rested(0), 1);
+});
+
+test('Team Ratings come from both Teams starters and favor the home Team slightly', () => {
+  const home = prepare('CIN', 'TB').ratings.get('CIN' as TeamId);
+  const away = prepare('TB', 'CIN').ratings.get('CIN' as TeamId);
+  assert.ok(home && away);
+  for (const [name, value] of Object.entries(home)) {
+    assert.ok(value > 0 && value < 1.2, `${name} ${value}`);
+    if (name !== 'receiving') assert.ok(value > away[name as keyof typeof away], `${name} home advantage`);
+  }
+});
