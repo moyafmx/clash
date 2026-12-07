@@ -1,5 +1,5 @@
 // Rebuild local-only/nonstop.duckdb from sql/schema.sql and the seed files in data/, then reload League DEFAULT's
-// Games from its Game Files in local-only/leagues/DEFAULT when that folder exists. Other Leagues are dropped.
+// Games from its Game Files in data/leagues/DEFAULT, untracked, when that folder exists. Other Leagues are dropped.
 //
 // Usage: npm run db:rebuild
 //
@@ -17,7 +17,7 @@ const TEMP = 'local-only/nonstop.rebuild.duckdb';
 const BACKUP = 'local-only/nonstop.backup.duckdb';
 mkdirSync('local-only', { recursive: true });
 const SCHEMA = 'sql/schema.sql';
-const DEFAULT_GAMES = 'local-only/leagues/DEFAULT';
+const DEFAULT_GAMES = 'data/leagues/DEFAULT';
 
 rmSync(TEMP, { force: true });
 rmSync(`${TEMP}.wal`, { force: true });

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { checkStoredDatabase } from '../src/db-validation.ts';
@@ -20,10 +20,18 @@ import {
   withTestDatabase,
 } from './support/stored-game.ts';
 
+/** Links the schema and the seed files, not `data/leagues`, so a rebuild in `directory` never sees stored Games. */
+function linkSeeds(directory: string): void {
+  symlinkSync(resolve('sql'), join(directory, 'sql'), 'dir');
+  mkdirSync(join(directory, 'data'));
+  for (const seed of ['teams.json', 'players.json', 'games.json'])
+    symlinkSync(resolve('data', seed), join(directory, 'data', seed));
+}
+
 dbTest('a seed rebuild gives the default 2026 League its complete schedule and empty Game history', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'clash-season-seed-'));
   try {
-    for (const source of ['data', 'sql']) symlinkSync(resolve(source), join(directory, source), 'dir');
+    linkSeeds(directory);
     execFileSync(process.execPath, [resolve('scripts/rebuild-db.ts')], { cwd: directory, encoding: 'utf8' });
     await withDatabase(
       join(directory, 'local-only/nonstop.duckdb'),
@@ -65,7 +73,7 @@ dbTest('a seed rebuild gives the default 2026 League its complete schedule and e
 dbTest('a rebuild reloads League DEFAULT from its Game Files', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'clash-default-games-'));
   try {
-    for (const source of ['data', 'sql']) symlinkSync(resolve(source), join(directory, source), 'dir');
+    linkSeeds(directory);
     const data = loadSeasonData();
     const scheduledGame = data.scheduledGames[0];
     assert.ok(scheduledGame);
@@ -75,7 +83,7 @@ dbTest('a rebuild reloads League DEFAULT from its Game Files', async () => {
       seed: 1,
       settings: { leagueId: 'DEFAULT' as LeagueId },
     });
-    writeGameFile(join(directory, 'local-only/leagues/DEFAULT'), toGameFile(records));
+    writeGameFile(join(directory, 'data/leagues/DEFAULT'), toGameFile(records));
     execFileSync(process.execPath, [resolve('scripts/rebuild-db.ts')], { cwd: directory, encoding: 'utf8' });
     await withDatabase(
       join(directory, 'local-only/nonstop.duckdb'),

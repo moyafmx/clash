@@ -69,3 +69,7 @@ The legacy data had no offsetting Play with flags at all, so all 28 offsets were
 Code: `scripts/rebuild-db.ts` loads `local-only/leagues/DEFAULT` instead of the translated folder. New test `a rebuild reloads League DEFAULT from its Game Files` in `test/season-and-league.test.ts`; the seed-only rebuild test is unchanged. The Game File load test moved from `test/translated-games.test.ts` to `test/league-games.test.ts`. `README.md` and `docs/agents/domain.md` updated. `test/rows.test.ts` needed no change.
 
 Verified: `npm run db:rebuild` reloaded 272 `DEFAULT` Games; `sim:season --league SIM1 --seed 1` restored `SIM1` (272 Games); `npm run db:validate` passed; `npm run check:fast` passed (329 tests, 126 DB tests skipped); `npm run check` passed (455 tests).
+
+### 2026-12-07: moved to data/leagues/DEFAULT
+
+At the user's request the Game Files moved from `local-only/leagues/DEFAULT/` to `data/leagues/DEFAULT/`, next to the seed files; `data/leagues/` is in `.gitignore` because the files are too large for GitHub. `db:rebuild`, `README.md`, `docs/agents/domain.md` and ADR-0009 point there. Both rebuild tests in `test/season-and-league.test.ts` now link only `sql/` and the three seed files, so they never read or write the real `data/leagues/`. The export script stays at `local-only/leagues/export-default.ts`, now writing to the new folder. Verified: `db:rebuild` reloaded 272 `DEFAULT` Games from `data/leagues/DEFAULT`; `SIM1` re-simulated with seed 1; `npm run db:validate` and `npm run check` (451 tests) passed.

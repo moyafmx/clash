@@ -1,5 +1,7 @@
 tmp/
 local-only/
+# League Game Files that db:rebuild restores; too large for GitHub.
+data/leagues/
 node_modules/
 .hidden
 docs/nfl/
