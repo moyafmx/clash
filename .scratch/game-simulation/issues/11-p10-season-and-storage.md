@@ -1,6 +1,6 @@
 # Run a Season and store it (P10)
 
-Status: claimed
+Status: resolved
 Blocked by: 10
 
 Spec: [game simulation plan](../spec.md), section "Run a Season and store it (P10)". The spec owns the Files, Build, You see, and Verify boxes. Copy each box's evidence here as it is checked.
@@ -8,6 +8,8 @@ Spec: [game simulation plan](../spec.md), section "Run a Season and store it (P1
 No Clash code may import, load, or run a GameSim file. "Port" means a rewrite in Clash.
 
 ## Comments
+
+2026-12-06: Resolved by the operator's decision. The Season build, Game Files, League-keyed storage and stats shipped in `57a400b` and were verified as recorded under Progress. Two calibration boxes stay open outside this ticket: onside kicks (+30%) in the spec, and the Player gates in ticket 12. Cleanup commits `4164b49` to `aa4c989` followed, with seeded output byte-identical and `npm run check:fast` passing.
 
 ## Progress
 
