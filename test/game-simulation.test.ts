@@ -235,6 +235,10 @@ test('a Season carries injuries: a Player out in a Week plays only to snap, play
     }
   }
   assert.ok(missed > 10, `injured Players miss later Games (${missed})`);
+  assert.ok(
+    injuries.some(injury => injury.totalInjuryWeeks === 0),
+    'some injuries are 0 Weeks: the Player can play next Week',
+  );
   const again = simulateSeason({
     data: { ...data, scheduledGames: data.scheduledGames.filter(game => game.week <= 2) },
     seed: 1,

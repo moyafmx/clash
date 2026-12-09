@@ -14,7 +14,7 @@ Tickets 01 to 04 resolved; spec resolved.
 `check:fast` passes (462 tests). `sim:sweep --seeds 10`: 0 failures. `sim:season` SIM1 seed 1 + `db:validate` pass. Full `npm run check` run at the end of the implementation.
 
 ## Pending approvals
-The operator accepts or rejects the calibration metrics (Player gates fall from 77% to 54%; no 0-Week injuries are drawn).
+Calibration accepted 2026-12-09. 0-Week injuries: draw is round(uniform(0, 2) × mean), operator choice A.
 
 ## Next action
 None, pending the operator's review.

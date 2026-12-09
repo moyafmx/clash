@@ -40,8 +40,9 @@ export function drawInjury(onField: PlayersOnField, random: Random): DrawnInjury
   if (!hits.length) return undefined;
   const { player } = random.choice(hits);
   const injuryType = random.choice(injuryTypeNames, name => injuryTypes[name].weight);
-  // The NFL data's mean Games missed is read as Weeks out.
-  const weeksOut = Math.round((0.25 + 1.5 * random.next()) * injuryTypes[injuryType].meanGames);
+  // The NFL data's mean Games missed is read as Weeks out. Scaling by uniform(0, 2) keeps that mean and lets a short
+  // draw round to 0 Weeks: the Player is hurt but can play next Week.
+  const weeksOut = Math.round(2 * random.next() * injuryTypes[injuryType].meanGames);
   return { playerId: player.playerId, teamId: player.teamId, injuryType, weeksOut };
 }
 

@@ -37,7 +37,7 @@ One row per `injury` Event of a simulated Game.
 
 ### Weeks, not Games
 
-The drawn length is Weeks out, not Games missed. A bye Week counts toward recovery. The draw itself is unchanged: `round(uniform(0.25, 1.75) × meanGames)`, with the type's mean now read as Weeks. Rename `gamesMissed` to Weeks out in code.
+The drawn length is Weeks out, not Games missed. A bye Week counts toward recovery. The draw is `round(uniform(0, 2) × meanGames)`, with the type's mean read as Weeks; the uniform(0, 2) factor keeps each type's mean and lets a short draw round to 0 Weeks (operator decision, 2026-12-09, replacing GameSim's uniform(0.25, 1.75), which never gave 0). Rename `gamesMissed` to Weeks out in code.
 
 Example: hurt in Week 6 with 2 Weeks out, bye in Week 7. Row: start 6, end 8, total 2. He misses Week 8's Game and plays in Week 9.
 
@@ -139,3 +139,7 @@ Over seeds 1, 2, 3 (272-Game Seasons):
 - `sim:sweep --seeds 10`: 2720 Games, 0 failures.
 
 Pending: the operator accepts or rejects the reported metrics.
+
+**2026-12-09, operator.** Calibration accepted. The operator asks that the draw also produce 0-Week injuries.
+
+**2026-12-09, 0-Week injuries.** Draw changed to `round(uniform(0, 2) × mean)`. Seeds 1 to 3: 3.97, 3.97, 3.93 injuries per Game; mean Weeks out 3.19, 3.15, 3.17; 0-Week share 7.7%, 8.4%, 8.9%; about 89 Player-Weeks lost per Team; 45, 35, 30 Games with an out Player in Events. `sim:sweep --seeds 10`: 2720 Games, 0 failures.
