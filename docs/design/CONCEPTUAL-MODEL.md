@@ -20,7 +20,7 @@ See [ADR-0005](../adr/0005-leagues-simulate-one-season.md) for the scope of a Le
 
 ## Entities and identity
 
-Each Team, Season, League, Player, Scheduled Game, Game, Play, Event, Game State, Player Game Stats, and Team Game Stats has its own identity. Correcting its details does not make it a different entity. This model does not prescribe an ID format or storage scheme.
+Each Team, Season, League, Player, Scheduled Game, Game, Play, Event, Game State, Player Injury, Player Game Stats, and Team Game Stats has its own identity. Correcting its details does not make it a different entity. This model does not prescribe an ID format or storage scheme.
 
 | Entity | Attributes and references |
 |---|---|
@@ -32,6 +32,7 @@ Each Team, Season, League, Player, Scheduled Game, Game, Play, Event, Game State
 | **Game** | `gameId`; a League and a Scheduled Game in that League’s Season. |
 | **Play** | Composite identity `(gameId, playId)`; optional `driveNumber` grouping and `playOrder` within the group; `playType`; `playDurationSeconds`; `clockRunStopAfterPlay` (running, stopped, or expired); Possession Team; optional Main Player, Related Player and its Team, and Yard Gain. |
 | **Event** | Composite identity `(gameId, playId, eventId)`; `eventName`; `eventOrder` in its Play; optional `eventDetails` qualifier; `isRecorded` result status. Possession Team; optional Main Player, Related Player and its Team, and Event Yards; Play Start and Play End markers. |
+| **Player Injury** | Composite identity: its Game and Play (one Injury per Play); the injured Player and his Team; injury type, matching the Play's injury Event; first Week (the Game's), last Week out, and total Weeks out. Only simulated Games have them. |
 | **Game State** | Composite identity: its Game and Play (or the reserved final-state marker); state sequence matching the Play number; home and away Teams, scores, possession, down, Yards To Down, Yards To Goal, Period, remaining Clock seconds and running/stopped/expired status, and timeouts. |
 
 Player Game Stats identifies one Player's summary in one completed Game by that Game and Player. Team Game Stats identifies one Team's summary in one completed Game by that Game and Team. Statistical formulas belong to the separate [Metric Reference](METRIC-REFERENCE.md); the [logical model](LOGICAL-DATA-MODEL.md) defines the currently implemented properties.
@@ -124,7 +125,7 @@ One Clock Play records one Clock transition, with ordered Events and its own Ini
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
-| 0.38 | 2026/12/09 | Drop the Season-start injury status: every Player starts the Season healthy. |
+| 0.38 | 2026/12/09 | Drop the Season-start injury status: every Player starts the Season healthy. Add Player Injury. |
 | 0.37 | 2026/12/09 | An injury Event follows the last outcome and names the injured Player. |
 | 0.36 | 2026/12/07 | Offsetting always has its two flags. |
 | 0.35 | 2026/12/06 | Say Conversion instead of Try. |

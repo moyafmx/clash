@@ -4,8 +4,8 @@ import { isPlayId, type PlayId } from './play.ts';
 import { type GameIdentity, isInteger, isPlayerId, isRecord, isTeamId, isWeek, parseGameIdentity } from './shared.ts';
 
 /**
- * A Player hurt during a Play, with the Weeks he is out: from the Week of the Game through `injuryWeekEnd`, which may
- * pass the last Week. He can play again in the Week after `injuryWeekEnd`.
+ * A Player Injury: a Player hurt during a Play, out in the Weeks after his Game's Week through `injuryWeekEnd`, which
+ * may pass the last Week. He can play again in the Week after `injuryWeekEnd`.
  */
 export type PlayerInjury = GameIdentity & {
   playId: PlayId;

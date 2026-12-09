@@ -58,7 +58,8 @@ export function ratePlayer(player: Player, factor: number): RatedPlayer {
 /**
  * Each Depth Position lists the Team's Players: those who play it first, then everyone else as fallbacks,
  * each group by position rating. Return roles have no own players, so every Player is ranked on rating alone.
- * Players out with an injury stay listed; the Players on Field use them only when no healthy Player can fill a role.
+ * The ranking includes injured Players, but the Players on Field treat them as off the Depth Chart, using one only when
+ * no healthy Player can snap, play quarterback, or kick.
  */
 export function depthChart(roster: readonly RatedPlayer[]): DepthChart {
   return new Map(

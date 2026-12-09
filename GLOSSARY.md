@@ -257,6 +257,9 @@ A Play Type recording a lost fumble and its resulting possession change or touch
 **Injury**:
 A Player getting hurt during a Play, recorded as an Event at the end of that Play with its injury type, such as Knee or Ankle. The injured Player leaves the Game and misses a number of later Weeks, which a bye Week counts toward, unless his Team has no healthy Player left for his role. The Rulebook ignores injuries.
 
+**Player Injury**:
+The record of one Injury in a League: the Player, his Team, the injury type, the Week of the Game, and the last Week he is out. A Player is out in the Weeks after the Game through that last Week, which may pass the end of the Season. Every Injury in a simulated Game has one; League DEFAULT's Games have none.
+
 **Recorded Event**:
 An Event whose result counts toward statistics, score, and effective possession. A cancelled Event remains in the action history but its result does not count, and cancellation alone does not undo elapsed time.
 
