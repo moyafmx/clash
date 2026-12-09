@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.78        | Draft  | 2026/12/07   |
+| 0.79        | Draft  | 2026/12/09   |
 
 This design follows the [glossary](../../GLOSSARY.md), [conceptual model](./CONCEPTUAL-MODEL.md), and [data-first approach](./01-A-data-first-approach-to-domain-modeling.md). It defines the confirmed Event sequences, participant assignments, Yard Gain conventions, and Drive grouping for each Play Type. Generation algorithms and probabilities remain deferred.
 
@@ -56,6 +56,12 @@ Nonzero recovery movement uses a named `tackleInbounds` or `playerOutbounds` end
 An own recoverer may fumble again, including after backward movement, with at most two fumbles per Play. Recovery of a second own-team fumble may record signed movement but cannot lead to a third fumble. Effective lost-fumble branches use Fumble Play classification and split later lost return fumbles into continuation Plays. Expand each existing `fumbleRecovered → tackleInbounds` suffix using these rules, retaining the original Play participant assignments. This shared expansion and the optional assist rule supplement the base branch tables below. They also apply recursively to the second permitted fumble.
 
 Rush, Pass, Interception, and Fumble include this signed movement in net Play Yard Gain in the starting Team's direction. Statistical recovery movement retains its continuing action family; opponent recovery movement belongs to returns. The [Metric Reference](METRIC-REFERENCE.md) owns metric credit, replacing the earlier blanket recovery-as-rushing convention. Other Play Types keep their existing Play Yard Gain rules. The Rulebook determines resulting Game State; no cross-record field-position equality is required, because penalties may affect awarded position.
+
+### Injury
+
+Any branch of a Play with a snap or a kick may end with one `injury` Event after its last listed Event; it does not change the branch. Kneels, Clock Plays, and Plays stopped by a foul before the snap record none. When the action splits into several Plays, the injury ends the last Play of the action, never a Clock Play or a separate enforcement Penalty Play. The injury is the Play End; the Event before it is not.
+
+The injured Player is the Main Player when his Team is the Event's Possession Team, else the Related Player with his Team and no Main Player. Event Details holds the injury type, Event Yards is null, and the Event is always recorded, even when a foul cancels the action. The Rulebook ignores `injury` Events, and so do sequence validation and statistics. The injury types are listed in [`src/injuries.ts`](../../src/injuries.ts).
 
 ### Drive grouping
 
@@ -627,6 +633,7 @@ A Clock Play records one transition. All Events are recorded and retain actual p
 
 | Version | Date | Summary of changes |
 | --- | --- | --- |
+| 0.79 | 2026/12/09 | Record an `injury` Event as the last Event of a snapped or kicked Play. |
 | 0.78 | 2026/12/07 | Offsetting always follows its two flags; drop the flagless legacy case. |
 | 0.77 | 2026/12/06 | List lost fumbles after QB keepers and scrambles in the Fumble branch table, matching the Rush openings the Rulebook accepts. |
 | 0.76 | 2026/12/06 | Say Conversion instead of Try. |

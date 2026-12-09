@@ -231,6 +231,12 @@ CREATE TABLE fact_events (
         WHEN event_name = 'timeout' THEN
             event_details IS NOT NULL AND event_details IN ('possessionTeam', 'opponent')
             AND event_yards IS NULL AND is_recorded AND main_player_id IS NULL AND related_player_id IS NULL
+        WHEN event_name = 'injury' THEN
+            event_details IS NOT NULL AND event_details IN ('Knee', 'Ankle', 'Shoulder', 'Hip & groin', 'Hamstring', 'Foot & toe', 'Head & face', 'Wrist & hand', 'Back', 'Lower leg', 'Chest & ribs', 'Thigh', 'Neck', 'Arm & elbow', 'Abdomen & core', 'Achilles', 'Other')
+            AND event_yards IS NULL AND is_recorded AND NOT is_play_start AND is_play_end
+            AND ((main_player_id IS NOT NULL AND related_player_id IS NULL)
+                OR (main_player_id IS NULL AND related_player_id IS NOT NULL
+                    AND related_player_team_id <> possession_team_id))
         WHEN event_name IN ('twoMinuteWarning', 'endOfQuarter', 'endOfHalf', 'halftime',
                             'endOfRegulation', 'endOfOvertime', 'endOfGame', 'penaltyDeclined', 'penaltiesOffset') THEN
             event_details IS NULL AND event_yards IS NULL AND is_recorded

@@ -13,6 +13,7 @@ import {
   type PlayId,
   sameGame,
   type TeamId,
+  withoutInjuries,
 } from './football-entities.ts';
 import type { PlayOutcome, PlaySituation } from './play-types.ts';
 import { checkActionDetails, checkPenaltyGroups, checkPlayType, isContinuationFumble } from './play-types.ts';
@@ -381,7 +382,9 @@ export function checkEvents({
     group.ids.add(event.eventId);
     group.orders.add(event.eventOrder);
   }
-  checkPenaltyGroups({ plays, events, games });
+  // Injuries are checked here, then left out: the Rulebook ignores them, so the Play Type checks never see one.
+  const adjudicated = withoutInjuries(events);
+  checkPenaltyGroups({ plays, events: adjudicated, games });
   for (const [id, group] of groups) {
     if (group.ids.size === 0) throw new RangeError(`Play requires at least one Event: ${id}`);
     for (let order = 1; order <= group.orders.size; order++)
@@ -394,21 +397,23 @@ export function checkEvents({
         throw new RangeError(`Event start/end flags must match first/last order: ${id}`);
       if (event.isPlayStart && event.possessionTeamId !== group.play.possessionTeamId)
         throw new RangeError(`Starting Event possession must match Play: ${id}`);
+      if (event.eventName === 'injury' && !event.isPlayEnd) throw new RangeError(`An injury must end its Play: ${id}`);
     }
+    const own = withoutInjuries(group.events);
     const game = games.find(game => game.gameId === group.play.gameId);
     if (!game) throw new RangeError('Missing Game reference');
     outcomes.push(
       checkPlayType({
         play: group.play,
-        events: [...group.events].sort((a, b) => a.eventOrder - b.eventOrder),
+        events: own.sort((a, b) => a.eventOrder - b.eventOrder),
         game,
         players,
         previousPlay: plays.find(p => p.gameId === group.play.gameId && p.playId === group.play.playId - 1),
-        previousEvents: events
+        previousEvents: adjudicated
           .filter(e => e.gameId === group.play.gameId && e.playId === group.play.playId - 1)
           .sort((a, b) => a.eventOrder - b.eventOrder),
         followingPlay: plays.find(p => p.gameId === group.play.gameId && p.playId === group.play.playId + 1),
-        followingEvents: events
+        followingEvents: adjudicated
           .filter(e => e.gameId === group.play.gameId && e.playId === group.play.playId + 1)
           .sort((a, b) => a.eventOrder - b.eventOrder),
         situation: situations.find(s => s.gameId === group.play.gameId && s.playId === group.play.playId),

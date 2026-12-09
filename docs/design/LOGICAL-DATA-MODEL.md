@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.60        | Draft  | 2026/12/07   |
+| 0.61        | Draft  | 2026/12/09   |
 
 This model defines Teams, Games, Players, Plays, Game States, Events, Player Game Stats, and Team Game Stats, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). The [Play Type design](./PLAY-TYPES.md) defines the confirmed sequence, participant, and Yard Gain rules; completed-batch validation and stored-database auditing enforce those rules. Remaining details of Teams and Players are deferred. Drive is an optional grouping property of Play, not an entity.
 
@@ -368,6 +368,10 @@ An interception Event records the passing Team as possessing, with the QB as Mai
 
 Clock Events are recorded and retain actual possession. Player fields and Event Yards are null. Timeout uses Event Details to charge either the Event's Possession Team or its opponent. The remaining Clock Events have null Event Details.
 
+### Injury Event Details
+
+An `injury` Event's Event Details holds one injury type from [`src/injuries.ts`](../../src/injuries.ts), such as `Knee` or `Hip & groin`. It names exactly one Player: the Main Player on the Event Possession Team, or the Related Player on the opponent with its Team. Event Yards is null, it is recorded, and it is always its Play's Play End, never its Play Start. See [Injury](./PLAY-TYPES.md#injury).
+
 ### Penalty Event Details
 
 The canonical catalogue in [`src/penalties.ts`](../../src/penalties.ts) defines `FoulName`. Named-Player flags require exactly one fouler: Main Player on the Event Possession Team, or Related Player on the opponent with its Team. Unnamed Team variants require both Players and Related Player Team to be null; their prefix identifies the fouling side relative to Event possession. No fouling-Team column or flag reference is stored. Its Event Yards record the foul spot only for the flag of an accepted `spotFoul`: the signed distance from the action's starting spot, toward the goal of the flag's Possession Team (spec Q9). Every other flag has null Event Yards. `kickEndOrFoulSpot` records a receiving-team foul during a Punt, enforced from whichever of the end of the kick and the foul spot is worse for the receivers (NFLRB 9-5-1-Item 4); its flag records the foul spot, like `spotFoul`. The SQL row check allows either value; completed-batch validation requires it exactly where the accepted outcome is a spot foul.
@@ -709,6 +713,12 @@ CREATE TABLE fact_events (
         WHEN event_name = 'timeout' THEN
             event_details IS NOT NULL AND event_details IN ('possessionTeam', 'opponent')
             AND event_yards IS NULL AND is_recorded AND main_player_id IS NULL AND related_player_id IS NULL
+        WHEN event_name = 'injury' THEN
+            event_details IS NOT NULL AND event_details IN ('Knee', 'Ankle', 'Shoulder', 'Hip & groin', 'Hamstring', 'Foot & toe', 'Head & face', 'Wrist & hand', 'Back', 'Lower leg', 'Chest & ribs', 'Thigh', 'Neck', 'Arm & elbow', 'Abdomen & core', 'Achilles', 'Other')
+            AND event_yards IS NULL AND is_recorded AND NOT is_play_start AND is_play_end
+            AND ((main_player_id IS NOT NULL AND related_player_id IS NULL)
+                OR (main_player_id IS NULL AND related_player_id IS NOT NULL
+                    AND related_player_team_id <> possession_team_id))
         WHEN event_name IN ('twoMinuteWarning', 'endOfQuarter', 'endOfHalf', 'halftime',
                             'endOfRegulation', 'endOfOvertime', 'endOfGame', 'penaltyDeclined', 'penaltiesOffset') THEN
             event_details IS NULL AND event_yards IS NULL AND is_recorded
@@ -1934,6 +1944,7 @@ The standalone Player and Team SELECT queries embed query-local WITH components:
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.61 | 2026/12/09 | Add the `injury` Event and its Event Details check. |
 | 0.60 | 2026/12/07 | Name the NFL fouls each Foul Name represents, not legacy names; offsetting always has its two flags. |
 | 0.59 | 2026/12/06 | Key Games and their records by League and Game ID, so each League may reuse Game IDs. |
 | 0.58 | 2026/12/06 | Say Conversion instead of Try. |

@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { checkStoredDatabase } from '../src/db-validation.ts';
 import { parseEvent, parseGameState, parsePlay } from '../src/football-entities.ts';
 import { checkGameRecords } from '../src/game-records.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
+import { injuryTypes } from '../src/injuries.ts';
 import { eventToRow, gameStateToRow, playerToRow, playToRow } from '../src/rows.ts';
 import { dbTest } from './support/db-test.ts';
 import {
@@ -209,4 +211,83 @@ dbTest('single OT rejects reentry and resetting its Clock in TypeScript and SQL'
   );
   assert.throws(() => checkGameRecords(reset), /Clock continuity/);
   await assert.rejects(checkPersisted(reset), /overtime_clock_reset/);
+});
+
+/** The fixture with an injury Event appended to Play 5's Events, where NE has possession. */
+function withInjury(players: { mainPlayerId: string | null; relatedPlayerId: string | null }, last = true): Fixture {
+  const fixture = buildClosingGameFixture();
+  const own = fixture.events.filter(event => event.playId === 5);
+  const end = own.at(-1);
+  assert.ok(end);
+  const injury = parseEvent({
+    ...end,
+    eventId: own.length + 1,
+    eventOrder: own.length + 1,
+    eventName: 'injury',
+    eventDetails: 'Knee',
+    eventYards: null,
+    isPlayStart: false,
+    isPlayEnd: true,
+    relatedPlayerTeamId: players.relatedPlayerId === null ? null : 'CLE',
+    ...players,
+  });
+  const events = fixture.events.map(event => (event === end ? parseEvent({ ...event, isPlayEnd: false }) : event));
+  if (!last) {
+    // The injury moves ahead of the tackle that ends the Play.
+    const swapped = events.map(event =>
+      event.playId === 5 && event.eventOrder === own.length
+        ? parseEvent({ ...event, eventOrder: own.length + 1, eventId: own.length + 1, isPlayEnd: true })
+        : event,
+    );
+    return {
+      ...fixture,
+      events: [...swapped, parseEvent({ ...injury, eventOrder: own.length, eventId: own.length, isPlayEnd: false })],
+    };
+  }
+  return { ...fixture, events: [...events, injury] };
+}
+
+test('an injury Event at the end of a Play passes validation and changes nothing else', () => {
+  const plain = checkGameRecords(buildClosingGameFixture());
+  const hurtDefender = withInjury({ mainPlayerId: null, relatedPlayerId: 'pl1006' });
+  const hurtCarrier = withInjury({ mainPlayerId: 'pl1100', relatedPlayerId: null });
+  for (const fixture of [hurtDefender, hurtCarrier]) {
+    const timeline = checkGameRecords(fixture);
+    assert.deepEqual(
+      timeline.plays.map(entry => entry.endClock),
+      plain.plays.map(entry => entry.endClock),
+    );
+    assert.deepEqual(calculateGameStats(fixture), calculateGameStats(buildClosingGameFixture()));
+  }
+});
+
+test('an injury Event must end its Play and name one Player on his own side', () => {
+  assert.throws(() => checkGameRecords(withInjury({ mainPlayerId: null, relatedPlayerId: 'pl1006' }, false)), /injury/);
+  assert.throws(() => checkGameRecords(withInjury({ mainPlayerId: 'pl1006', relatedPlayerId: null })), RangeError);
+  assert.throws(() => withInjury({ mainPlayerId: 'pl1100', relatedPlayerId: 'pl1006' }), TypeError);
+  assert.throws(() => withInjury({ mainPlayerId: null, relatedPlayerId: null }), TypeError);
+  assert.throws(
+    () =>
+      parseEvent({
+        ...withInjury({ mainPlayerId: 'pl1100', relatedPlayerId: null }).events.at(-1),
+        eventDetails: 'Elbow',
+      }),
+    TypeError,
+  );
+});
+
+dbTest('a stored injury Event passes the schema, validation SQL, and stats SQL', async () => {
+  await checkPersisted(withInjury({ mainPlayerId: null, relatedPlayerId: 'pl1006' }));
+});
+
+test('the schema allows exactly the injury types', () => {
+  const schema = readFileSync('sql/schema.sql', 'utf8');
+  const list = /WHEN event_name = 'injury' THEN\s+event_details IS NOT NULL AND event_details IN \(([^)]*)\)/.exec(
+    schema,
+  )?.[1];
+  assert.ok(list);
+  assert.deepEqual(
+    [...list.matchAll(/'([^']*)'/g)].map(match => match[1]),
+    Object.keys(injuryTypes),
+  );
 });

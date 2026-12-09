@@ -32,6 +32,7 @@ export {
   type EventId,
   type EventName,
   parseEvent,
+  withoutInjuries,
 } from './football-entities/event.ts';
 export {
   type GameStatsIdentity,

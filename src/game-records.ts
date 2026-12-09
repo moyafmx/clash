@@ -1,4 +1,12 @@
-import type { Event, GameState, Play, Player, PlayerGameStats, TeamGameStats } from './football-entities.ts';
+import {
+  type Event,
+  type GameState,
+  type Play,
+  type Player,
+  type PlayerGameStats,
+  type TeamGameStats,
+  withoutInjuries,
+} from './football-entities.ts';
 import {
   checkEvents,
   checkGameStates,
@@ -52,8 +60,10 @@ export interface GameTimeline {
 
 /** Validate a Game and return its timeline. Supplied outcomes describe Rulebook adjudication. */
 export function checkGameRecords(input: GameRecords): GameTimeline {
-  checkGameStates(input);
-  const { game, plays, events, players } = input;
+  // checkEvents validates injury Events; every other check reads only the Events the Rulebook adjudicates.
+  const events = withoutInjuries(input.events);
+  checkGameStates({ ...input, events });
+  const { game, plays, players } = input;
   const states = [...input.states].sort((a, b) => a.playId - b.playId);
   const stateByPlay = new Map(states.map((state, index) => [state.playId, { state, next: states[index + 1] }]));
   const playById = new Map<number, Play>(plays.map(play => [play.playId, play]));
@@ -67,7 +77,7 @@ export function checkGameRecords(input: GameRecords): GameTimeline {
       endingYardsToGoal: link.next?.yardsToGoal,
     };
   });
-  const outcomes = checkEvents({ games: [game], players, plays, events, situations });
+  const outcomes = checkEvents({ games: [game], players, plays, events: input.events, situations });
   const eventsByPlay = new Map<number, Event[]>();
   for (const event of events) {
     const group = eventsByPlay.get(event.playId);

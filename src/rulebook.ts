@@ -18,6 +18,7 @@ import {
   TWO_MINUTE_WARNING_SECONDS,
   timeoutTeams,
 } from './rulebook/clock.ts';
+import { adjudicateWithoutInjuries } from './rulebook/injuries.ts';
 import { checkOvertimeHistory, OVERTIME_PERIOD_SECONDS, OVERTIME_TIMEOUTS } from './rulebook/overtime.ts';
 import { adjudicatePenalties, isPenaltyEvent } from './rulebook/penalties.ts';
 import { scrimmagePlayTypes, stateValues } from './rulebook/shared.ts';
@@ -146,8 +147,10 @@ export function createRulebook({
             throw new RangeError('Overtime must open with its Kickoff at 10:00');
         }
       }
-      const result = closeAction(input, adjudicatePlay(input), setup);
-      return result.regulationEnd === 'tied' ? result : offerTimeout(result);
+      return adjudicateWithoutInjuries(input, action => {
+        const result = closeAction(action, adjudicatePlay(action), setup);
+        return result.regulationEnd === 'tied' ? result : offerTimeout(result);
+      });
     },
     adjudicateClock(input: ClockInput): RulebookResult {
       const { state, lastUsedPlayId, driveContext } = input;

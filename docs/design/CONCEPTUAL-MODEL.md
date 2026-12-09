@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.36        | Draft  | 2026/12/07   |
+| 0.37        | Draft  | 2026/12/09   |
 
 This initial model describes the record of a football game. It uses the language in the [Clash glossary](../../GLOSSARY.md). Play Type scripts and Rulebook behavior are outside this model.
 
@@ -97,7 +97,9 @@ Acceptance records its enforcement basis and actual yards; decline and offsettin
 
 Recorded status separates action history from results that count. A cancelled scoring or possession-change Event stays in history without awarding points or effective possession. Accepted enforcement can cancel selected Events in its own Play or the immediately preceding action Play; offsetting can cancel Events in its own Play. Flags and outcomes always count. Cancellation alone does not undo elapsed time.
 
-A penalty cancelling an interception or lost fumble leaves one Penalty Play because no effective possession change remains. A turnover that stands has separate penalty enforcement. A run that stands followed by tack-on enforcement also has two Plays. When the flag occurred during the preserved action, it stays there; enforcement may therefore begin a following Penalty Play without another flag. The last outcome is Play End of its containing Play.
+A penalty cancelling an interception or lost fumble leaves one Penalty Play because no effective possession change remains. A turnover that stands has separate penalty enforcement. A run that stands followed by tack-on enforcement also has two Plays. When the flag occurred during the preserved action, it stays there; enforcement may therefore begin a following Penalty Play without another flag. The last outcome is Play End of its containing Play, unless an injury follows it.
+
+An injury Event names the injured Player: the Main Player when his Team has possession before the Event, else the Related Player. It follows the last outcome of the action's final Play and is that Play's Play End. The Rulebook ignores it.
 
 ## Kicking eligibility
 
@@ -122,6 +124,7 @@ One Clock Play records one Clock transition, with ordered Events and its own Ini
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.37 | 2026/12/09 | An injury Event follows the last outcome and names the injured Player. |
 | 0.36 | 2026/12/07 | Offsetting always has its two flags. |
 | 0.35 | 2026/12/06 | Say Conversion instead of Try. |
 | 0.34 | 2026/12/05 | Record Clock transitions as standalone Plays with their own Initial Game States. |

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { parseEvent, parseGameState, parsePlayer } from '../src/football-entities.ts';
 import { checkEvents } from '../src/record-checks.ts';
 import { parsePlayRow } from '../src/rows.ts';
+import type { ActionEvent } from '../src/rulebook/types.ts';
 import { createRulebook } from '../src/rulebook.ts';
 import { dbTest } from './support/db-test.ts';
 import { buildKickoffTouchbackFixture } from './support/game-fixtures.ts';
@@ -398,4 +399,60 @@ test('out of bounds restarts the Clock on the ready signal except in the late wi
     driveContext: { lastDriveNumber: 0 },
   });
   assert.equal(result.resultingState.clockRunStopStatus, 'stopped');
+});
+
+test('the Rulebook ignores an injury Event and records it last on the action Play', () => {
+  const { events } = makePlayCase('rush', ['snap', 'handoff', 'run', 'tackleInbounds']);
+  const tackle = events.at(-1);
+  assert.ok(tackle?.relatedPlayerId);
+  const injury = {
+    ...tackle,
+    eventId: events.length + 1,
+    eventOrder: events.length + 1,
+    eventName: 'injury',
+    eventDetails: 'Ankle',
+    eventYards: null,
+    isPlayStart: false,
+    isPlayEnd: true,
+    mainPlayerId: null,
+  } as const;
+  // The run takes the last 4 seconds of Q1, so a Clock Play follows the action Play.
+  const input = (actionEvents: readonly ActionEvent[]) =>
+    rulebook.adjudicatePlay({
+      initialState: {
+        ...rulebook.openingSetup.initialState,
+        down: 2,
+        yardsToDown: 8,
+        yardsToGoal: 40,
+        clockSecondsRemaining: 4,
+      },
+      events: actionEvents,
+      lastUsedPlayId: 5,
+      startingPlayType: 'rush',
+      elapsedClockSeconds: 4,
+      driveContext: { lastDriveNumber: 2, active: { possessionTeamId: caseGame.homeTeamId, lastPlayOrder: 3 } },
+    });
+  const plain = input(events);
+  const hurt = input([...events.map(event => (event === tackle ? { ...event, isPlayEnd: false } : event)), injury]);
+  assert.deepEqual(hurt.plays, plain.plays);
+  assert.deepEqual(hurt.resultingState, plain.resultingState);
+  assert.deepEqual(
+    hurt.plays.map(play => play.playType),
+    ['rush', 'clock'],
+  );
+  const actionEvents = hurt.events.filter(event => event.playId === 6);
+  assert.deepEqual(
+    actionEvents.map(event => [event.eventName, event.eventOrder, event.isPlayEnd]),
+    [
+      ['snap', 1, false],
+      ['handoff', 2, false],
+      ['run', 3, false],
+      ['tackleInbounds', 4, false],
+      ['injury', 5, true],
+    ],
+  );
+  assert.deepEqual(
+    hurt.events.filter(event => event.playId !== 6),
+    plain.events.filter(event => event.playId !== 6),
+  );
 });

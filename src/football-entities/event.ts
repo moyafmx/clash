@@ -1,3 +1,4 @@
+import { type InjuryType, isInjuryType } from '../injuries.ts';
 import type { EnforcementSpot, FoulName } from '../penalties.ts';
 import { foulNames, isEnforcementSpot, isFoulName } from '../penalties.ts';
 import { type ActionDetails, isPlayId, type PlayId, parseActionDetails, parseDistance } from './play.ts';
@@ -12,7 +13,8 @@ export type EventName =
   | 'flag'
   | 'penaltyAccepted'
   | 'penaltyDeclined'
-  | 'penaltiesOffset';
+  | 'penaltiesOffset'
+  | 'injury';
 type EventIdentity = GameIdentity & {
   playId: PlayId;
   eventId: EventId;
@@ -40,6 +42,14 @@ export type Event = ActionDetails &
         eventYards: null;
       })
     | { eventName: 'flag'; eventDetails: FoulName; isRecorded: true; eventYards: number | null }
+    | {
+        eventName: 'injury';
+        eventDetails: InjuryType;
+        isRecorded: true;
+        eventYards: null;
+        isPlayStart: false;
+        isPlayEnd: true;
+      }
     | (NoEventPlayers & {
         eventName: 'penaltyAccepted';
         eventDetails: EnforcementSpot;
@@ -62,7 +72,9 @@ function isActionEventName(value: unknown): value is ActionEventName {
     value.length >= 1 &&
     value.length <= 60 &&
     /^[a-z][A-Za-z0-9]*$/.test(value) &&
-    !['timeout', 'kickFirstTouch', 'flag', 'penaltyAccepted', 'penaltyDeclined', 'penaltiesOffset'].includes(value)
+    !['timeout', 'kickFirstTouch', 'flag', 'penaltyAccepted', 'penaltyDeclined', 'penaltiesOffset', 'injury'].includes(
+      value,
+    )
   );
 }
 export function parseEvent(value: unknown): Event {
@@ -127,6 +139,28 @@ export function parseEvent(value: unknown): Event {
     }
     return { ...common, eventName: 'flag', eventDetails: value.eventDetails, isRecorded: true, eventYards };
   }
+  if (eventName === 'injury') {
+    // The hurt Player is the Main Player on the Possession Team, else the Related Player on the other Team.
+    if (
+      !isInjuryType(value.eventDetails) ||
+      eventYards !== null ||
+      !value.isRecorded ||
+      value.isPlayStart ||
+      !value.isPlayEnd ||
+      (players.mainPlayerId === null) === (players.relatedPlayerId === null) ||
+      (players.relatedPlayerId !== null && players.relatedPlayerTeamId === players.possessionTeamId)
+    )
+      throw new TypeError('Invalid injury');
+    return {
+      ...common,
+      eventName,
+      eventDetails: value.eventDetails,
+      isRecorded: true,
+      eventYards: null,
+      isPlayStart: false,
+      isPlayEnd: true,
+    };
+  }
   if (eventName === 'penaltyAccepted') {
     if (
       !isEnforcementSpot(value.eventDetails) ||
@@ -184,4 +218,29 @@ export function parseEvent(value: unknown): Event {
   }
   if (!isActionEventName(eventName)) throw new TypeError('Invalid Event Name');
   return { ...common, eventName, eventDetails: null, isRecorded: value.isRecorded, eventYards };
+}
+
+/**
+ * The Events the Rulebook adjudicates: every Event but injuries. An injury ends its Play, so the Event before it
+ * becomes the Play End.
+ */
+export function withoutInjuries<
+  T extends {
+    eventName: string;
+    eventOrder: number;
+    isPlayEnd: boolean;
+    leagueId?: string;
+    gameId?: string;
+    playId?: number;
+  },
+>(events: readonly T[]): T[] {
+  // One action's Events carry no identity; stored Events are keyed by League, Game, and Play.
+  const key = (event: T, order: number) => `${event.leagueId}:${event.gameId}:${event.playId}:${order}`;
+  const ends = new Set(
+    events.filter(event => event.eventName === 'injury').map(event => key(event, event.eventOrder - 1)),
+  );
+  if (!ends.size) return [...events];
+  return events
+    .filter(event => event.eventName !== 'injury')
+    .map(event => (ends.has(key(event, event.eventOrder)) ? ({ ...event, isPlayEnd: true } as T) : event));
 }

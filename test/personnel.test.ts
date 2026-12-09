@@ -98,3 +98,19 @@ test("Team Ratings come from each Team's own starters and favor the home Team sl
     if (name !== 'receiving') assert.ok(value > away[name as keyof typeof away], `${name} home advantage`);
   }
 });
+
+test('an injured Player leaves the Players on Field unless no healthy Player is left at his Detailed Position', () => {
+  const { personnel } = prepare('LAR', 'DET');
+  const team = 'LAR' as TeamId;
+  const quarterbacks = personnel.depthCharts.get(team)?.get('QB') ?? [];
+  const starter = quarterbacks[0]?.player.playerId;
+  assert.ok(starter);
+  const quarterback = () => personnel.fill('normal', team, 'DET' as TeamId, createRandom(1)).offense.get('QB')?.[0];
+  assert.equal(quarterback()?.player.playerId, starter);
+  personnel.injure(starter);
+  assert.notEqual(quarterback()?.player.playerId, starter);
+  // Only a QB may take the snap, so an injured QB comes back before a healthy Player of another position moves up.
+  for (const rated of quarterbacks.filter(rated => rated.player.detailedPosition === 'QB'))
+    personnel.injure(rated.player.playerId);
+  assert.equal(quarterback()?.player.detailedPosition, 'QB');
+});

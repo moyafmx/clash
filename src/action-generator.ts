@@ -23,6 +23,7 @@ export {
   type FoulOptions,
   RETURN_PHASES,
 } from './action-generator/fouls.ts';
+export { type DrawnInjury, drawInjury, INJURY_RATE, withInjury } from './action-generator/injury.ts';
 export { generateKickoff, generateOnsideKick } from './action-generator/kickoff.ts';
 export { generatePass } from './action-generator/pass.ts';
 export { generatePunt } from './action-generator/punt.ts';

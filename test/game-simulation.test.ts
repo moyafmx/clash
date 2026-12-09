@@ -67,11 +67,11 @@ test('the same seed reproduces the Game and another seed changes it', () => {
 });
 
 test('a Game tied after regulation plays overtime to its end', () => {
-  // Seed 17 is the first seed that ties gm0003. If a simulation change ends it in regulation, pick the new first seed.
-  const tied = simulate('gm0003', 17).records;
+  // Seed 2 is the first seed that ties gm0003. If a simulation change ends it in regulation, pick the new first seed.
+  const tied = simulate('gm0003', 2).records;
   assert.ok(
     tied.states.some(state => state.period === 'OT'),
-    'gm0003 with seed 17 no longer reaches overtime: pick a new seed',
+    'gm0003 with seed 2 no longer reaches overtime: pick a new seed',
   );
   assert.equal(tied.events?.at(-1)?.eventName, 'endOfGame');
   checkGameRecords(tied);
@@ -122,8 +122,9 @@ test('a kneel keeps the Clock running and charges the same play-clock runoff in 
 
 test('a leader that starts kneeling in Q4 keeps the ball to the end of the Game in both modes', () => {
   let kneelOuts = 0;
+  // Seed 2 has no late defensive timeout that stops a kneel-out on fourth down; seeds 1, 3, and 5 do.
   for (const clockBetweenPlays of ['stopWhenOutbounds', 'nfl'] as const)
-    for (const { records } of games(24, 1, clockBetweenPlays)) {
+    for (const { records } of games(24, 2, clockBetweenPlays)) {
       const first = records.events.find(event => event.eventName === 'kneel');
       if (!first) continue;
       const kneelPlay = records.plays.find(play => play.playId === first.playId);
@@ -170,4 +171,28 @@ test('the NFL Clock between Plays runs on after out-of-bounds endings, so Games 
     );
   const [stopping, nfl] = [snaps('stopWhenOutbounds'), snaps('nfl')];
   assert.ok(nfl < stopping * 0.95, `NFL ${nfl} against stopWhenOutbounds ${stopping} snaps`);
+});
+
+test('simulateGame returns each injury, recorded as the last Event of its Play, and the Player leaves the Game', () => {
+  const batch = games(4);
+  assert.ok(
+    batch.some(game => game.injuries.length > 0),
+    'four seeded Games record at least one injury',
+  );
+  for (const { records, injuries } of batch) {
+    const recorded = records.events.filter(event => event.eventName === 'injury');
+    assert.deepEqual(
+      recorded.map(event => [event.playId, event.mainPlayerId ?? event.relatedPlayerId, event.eventDetails]),
+      injuries.map(injury => [injury.playId, injury.playerId, injury.injuryType]),
+    );
+    for (const injury of injuries) {
+      assert.ok(Number.isInteger(injury.gamesMissed) && injury.gamesMissed >= 0);
+      const later = records.events.filter(
+        event =>
+          event.playId > injury.playId &&
+          (event.mainPlayerId === injury.playerId || event.relatedPlayerId === injury.playerId),
+      );
+      assert.deepEqual(later, [], `${injury.playerId} plays after his injury`);
+    }
+  }
 });

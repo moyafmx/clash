@@ -2,11 +2,11 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.25        | Draft  | 2026/12/07   |
+| 0.26        | Draft  | 2026/12/09   |
 
 ## Service contract
 
-The [Rulebook](../../GLOSSARY.md) receives the pre-Play Game State values, all ordered Events from one completed on-field action, the elapsed Game Clock seconds for that action, the starting Play Type selected by the Play Sheet, and the last used Play ID. It interprets the Events in order and can judge or qualify their outcomes. It deterministically returns the Play records, the resulting Game State, and the set of allowed Play Types for the next Play. It adds no football Events. It adds Clock Events on separate Clock Plays where applicable. The Game State values it receives and returns carry neither a Play ID nor a Game State sequence. The caller uses the returned Play ID to associate the pre-Play Game State with its Play record. The recording code assigns the Game State sequence. For the opening Kickoff, the caller supplies last used Play ID 0, the Rulebook assigns Play ID 1, and the recording code assigns sequence 1 to the pre-Kickoff Game State. The next ordinary Play and its Initial Game State use 2.
+The [Rulebook](../../GLOSSARY.md) receives the pre-Play Game State values, all ordered Events from one completed on-field action, the elapsed Game Clock seconds for that action, the starting Play Type selected by the Play Sheet, and the last used Play ID. It interprets the Events in order and can judge or qualify their outcomes. It deterministically returns the Play records, the resulting Game State, and the set of allowed Play Types for the next Play. It adds no football Events. It ignores an `injury` Event: it adjudicates the action without it, then records it last on the action's final Play (see [Injury](./PLAY-TYPES.md#injury)). It adds Clock Events on separate Clock Plays where applicable. The Game State values it receives and returns carry neither a Play ID nor a Game State sequence. The caller uses the returned Play ID to associate the pre-Play Game State with its Play record. The recording code assigns the Game State sequence. For the opening Kickoff, the caller supplies last used Play ID 0, the Rulebook assigns Play ID 1, and the recording code assigns sequence 1 to the pre-Kickoff Game State. The next ordinary Play and its Initial Game State use 2.
 
 One on-field action can produce multiple Play records. An Interception followed by a lost Fumble during the return produces linked Play records and one resulting Game State after the whole action. The caller must supply the last used Play ID explicitly, using 0 for the opener. The Rulebook assigns consecutive Play IDs and returns the mapping from input Events to the Play records it produces. Input Events arrive in action order without preassigned Play IDs. The records follow the existing [continuation boundaries](../adr/0004-penalty-and-turnover-record-boundaries.md).
 
@@ -132,6 +132,7 @@ Clash rejects spot fouls that cancel a return touchdown. Only tackle and out-of-
 
 | Version | Date       | Summary of Changes                |
 | ------- | ---------- | --------------------------------- |
+| 0.26 | 2026/12/09 | Ignore `injury` Events, recording each last on the action's final Play. |
 | 0.25 | 2026/12/07 | Offsetting always has its two flags. |
 | 0.24 | 2026/12/06 | Say Conversion instead of Try. |
 | 0.23 | 2026/12/05 | Adjudicate regular-season overtime from recorded Plays and Events. |

@@ -5,6 +5,7 @@
 import {
   type ActionContext,
   actionContext,
+  type DrawnInjury,
   type FoulPhase,
   type GeneratedAction,
   generateExtraPoint,
@@ -16,6 +17,7 @@ import {
   generatePunt,
   generateRush,
   generateTwoPointConversion,
+  withInjury,
 } from './action-generator.ts';
 import type { Play, TeamId } from './football-entities.ts';
 import type { FieldPersonnel, FormationKind, PlayersOnField, TeamRatings } from './personnel.ts';
@@ -36,6 +38,7 @@ interface PlayCall extends GeneratedAction {
   choice: Choice;
   startingPlayType: RulebookInput['startingPlayType'];
   onField: PlayersOnField;
+  injury?: DrawnInjury;
 }
 
 interface Call {
@@ -45,6 +48,8 @@ interface Call {
   foulsBeforeSnap: boolean;
   /** The phases of the generated action in which a foul can happen, in order. */
   foulPhases: (action: GeneratedAction) => readonly FoulPhase[];
+  /** False for a kneel, the one snapped action with no injury draw. */
+  injuries?: false;
 }
 
 const happened = (action: GeneratedAction, eventName: string) =>
@@ -70,7 +75,7 @@ export const CALLS: Record<Choice, Call> = {
     generate: generateTwoPointConversion,
     ...NO_FOULS,
   },
-  kneel: { starting: 'rush', formation: 'normal', generate: generateKneel, ...NO_FOULS },
+  kneel: { starting: 'rush', formation: 'normal', generate: generateKneel, ...NO_FOULS, injuries: false },
   run: {
     starting: 'rush',
     formation: 'normal',
@@ -130,7 +135,10 @@ export function chooseNextPlay(input: {
   return scrimmageChoice(seen(state, state.possessionTeamId), choice => allowed.has(CALLS[choice].starting));
 }
 
-/** Fills the Formation for a choice, draws any foul, and generates its action. */
+/**
+ * Fills the Formation for a choice, draws any foul, and generates its action. A Play stopped by a foul before the
+ * snap draws no injury; any other Play but a kneel draws one after its fouls.
+ */
 export function callPlay(input: {
   choice: Choice;
   startingState: (playType: Play['playType']) => GameStateValues;
@@ -140,7 +148,7 @@ export function callPlay(input: {
   preview: (startingPlayType: RulebookInput['startingPlayType'], action: GeneratedAction) => RulebookResult | Error;
 }): PlayCall {
   const { choice, personnel, random } = input;
-  const { starting, formation, generate, foulsBeforeSnap, foulPhases } = CALLS[choice];
+  const { starting, formation, generate, foulsBeforeSnap, foulPhases, injuries = true } = CALLS[choice];
   const state = input.startingState(starting);
   const offense = choice === 'kickoff' ? kickingTeam(state) : state.possessionTeamId;
   const defense = opposingTeamOf(state, offense);
@@ -153,7 +161,8 @@ export function callPlay(input: {
   const action = generate(context, state);
   const preview = (generated: GeneratedAction) => input.preview(starting, generated);
   const phases = foulPhases(action);
-  return { ...call, ...withFoulDuringPlay({ phases, action, state, ...sides, preview, random }) };
+  const played = withFoulDuringPlay({ phases, action, state, ...sides, preview, random });
+  return { ...call, ...(injuries ? withInjury(played, onField, random) : played) };
 }
 
 /**
