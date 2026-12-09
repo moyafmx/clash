@@ -1,11 +1,12 @@
-// Simulate every Scheduled Game for seeds 1..N, one worker thread per seed, and report failures and timing.
-// Every simulated Game passes checkGameRecords inside calculateGameStats, so a failure is any thrown error.
+// Simulate a Season for seeds 1..N, one worker thread per seed, and report failures and timing. Each Season runs Week
+// by Week with carried injuries. Every simulated Game passes checkGameRecords inside calculateGameStats, so a failure
+// is any thrown error; it ends that seed's Season, since later Weeks depend on its injuries.
 // Usage: npm run sim:sweep -- [--seeds N]
 import { availableParallelism } from 'node:os';
 import { parseArgs } from 'node:util';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import type { LeagueId } from '../src/football-entities.ts';
-import { loadSeasonData, simulateGame } from '../src/game-simulation.ts';
+import { loadSeasonData, simulateSeason } from '../src/game-simulation.ts';
 
 interface SeedReport {
   seed: number;
@@ -19,22 +20,24 @@ interface SeedReport {
 function runSeed(seed: number): SeedReport {
   const data = loadSeasonData();
   const report: SeedReport = { seed, games: 0, failures: [], milliseconds: [], maxPlayId: 0, overtimeGames: 0 };
-  for (const scheduledGame of data.scheduledGames) {
-    report.games++;
-    const start = performance.now();
-    try {
-      const { records } = simulateGame({
-        scheduledGame,
-        players: data.players,
-        seed,
-        settings: { leagueId: 'SIM1' as LeagueId },
-      });
-      report.milliseconds.push(performance.now() - start);
-      report.maxPlayId = Math.max(report.maxPlayId, ...records.plays.map(play => play.playId));
-      if (records.states.some(state => state.period === 'OT')) report.overtimeGames++;
-    } catch (error) {
-      report.failures.push({ scheduledGameId: scheduledGame.scheduledGameId, message: (error as Error).message });
-    }
+  let start = performance.now();
+  let last = '(none)';
+  try {
+    simulateSeason({
+      data,
+      seed,
+      settings: { leagueId: 'SIM1' as LeagueId },
+      onGame: ({ records }) => {
+        report.games++;
+        report.milliseconds.push(performance.now() - start);
+        report.maxPlayId = Math.max(report.maxPlayId, ...records.plays.map(play => play.playId));
+        if (records.states.some(state => state.period === 'OT')) report.overtimeGames++;
+        last = records.game.gameId;
+        start = performance.now();
+      },
+    });
+  } catch (error) {
+    report.failures.push({ scheduledGameId: `after ${last}`, message: (error as Error).message });
   }
   return report;
 }

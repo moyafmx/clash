@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Player, TeamId } from '../src/football-entities.ts';
+import type { Player, PlayerId, TeamId } from '../src/football-entities.ts';
 import { loadSeasonData } from '../src/game-simulation.ts';
 import { formations } from '../src/personnel/formations.ts';
 import { type FieldPersonnel, type FormationKind, preparePersonnel } from '../src/personnel.ts';
@@ -110,10 +110,48 @@ test('an injured Player leaves the Players on Field unless no healthy Player is 
   assert.ok(starter);
   const quarterback = () => personnel.fill('normal', team, 'DET' as TeamId, createRandom(1)).offense.get('QB')?.[0];
   assert.equal(quarterback()?.player.playerId, starter);
-  personnel.injure(starter);
+  personnel.injure(starter, 9);
   assert.notEqual(quarterback()?.player.playerId, starter);
-  // Only a QB may take the snap, so an injured QB comes back before a healthy Player of another position moves up.
-  for (const rated of quarterbacks.filter(rated => rated.player.detailedPosition === 'QB'))
-    personnel.injure(rated.player.playerId);
-  assert.equal(quarterback()?.player.detailedPosition, 'QB');
+  // Only a QB may take the snap, so an injured QB comes back before a healthy Player of another position moves up:
+  // the one closest to returning.
+  const all = quarterbacks.filter(rated => rated.player.detailedPosition === 'QB').map(rated => rated.player.playerId);
+  for (const playerId of all) if (playerId !== starter) personnel.injure(playerId, 12);
+  assert.equal(quarterback()?.player.playerId, starter);
+});
+
+test('Players out before the Game are off the Players on Field, unless one must snap, play quarterback, or kick', () => {
+  const team = 'LAR' as TeamId;
+  const roster = data.players.filter(p => p.teamId === team);
+  const ids = (position: string) =>
+    roster.filter(p => p.detailedPosition === position).map(p => p.playerId as PlayerId);
+  const [first, second, ...others] = ids('QB');
+  assert.ok(first && second, 'LAR has two QBs');
+  const kickers = [...ids('K'), ...ids('P')];
+  const receivers = ids('WR');
+  // Every QB and kicker is out; the QB returning first (Week 6, then by Player ID) and the kicker returning first fill in.
+  const out = new Map<PlayerId, number>([
+    [first, 8],
+    [second, 6],
+    ...others.map(id => [id, 6] as [PlayerId, number]),
+    ...kickers.map((id, index) => [id, 10 - index] as [PlayerId, number]),
+    ...receivers.map(id => [id, 7] as [PlayerId, number]),
+  ]);
+  const { personnel, ratings } = preparePersonnel({
+    homeTeamId: team,
+    rosters: rosters(team, 'DET' as TeamId),
+    receiverRestShare: 0.25,
+    out,
+  });
+  assert.ok(ratings.get(team));
+  const random = createRandom(3);
+  const expectedQb = [second, ...others].sort()[0];
+  for (let draw = 0; draw < 50; draw++) {
+    const offense = personnel.fill('normal', team, 'DET' as TeamId, random).offense;
+    assert.equal(offense.get('QB')?.[0]?.player.playerId, expectedQb);
+    for (const rated of [...offense.values()].flat())
+      if (rated.player.detailedPosition !== 'QB')
+        assert.ok(!out.has(rated.player.playerId), `${rated.player.playerId} plays while out`);
+  }
+  const kick = personnel.fill('fieldGoal', team, 'DET' as TeamId, random).offense.get('K')?.[0];
+  assert.equal(kick?.player.playerId, kickers.at(-1));
 });

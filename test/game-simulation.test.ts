@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { KNEEL_SECONDS } from '../src/action-generator.ts';
-import type { LeagueId } from '../src/football-entities.ts';
+import { isOut, type LeagueId } from '../src/football-entities.ts';
 import { checkGameRecords } from '../src/game-records.ts';
 import { runBetweenPlays, runsBetweenPlays } from '../src/game-simulation/runoff.ts';
-import { type GameRecorder, loadSeasonData, prepareGame, simulateGame } from '../src/game-simulation.ts';
+import {
+  type GameRecorder,
+  loadSeasonData,
+  prepareGame,
+  simulateGame,
+  simulateSeason,
+} from '../src/game-simulation.ts';
 import { createRandom } from '../src/random.ts';
 import type { GameStateValues } from '../src/rulebook/types.ts';
 import { createRulebook } from '../src/rulebook.ts';
@@ -202,4 +208,41 @@ test('simulateGame returns each injury, recorded as the last Event of its Play, 
       assert.deepEqual(later, [], `${injury.playerId} plays after his injury`);
     }
   }
+});
+
+test('a Season carries injuries: a Player out in a Week plays only to snap, play quarterback, or kick', () => {
+  const season = simulateSeason({
+    data: { ...data, scheduledGames: data.scheduledGames.filter(game => game.week <= 4) },
+    seed: 1,
+    settings,
+  });
+  const injuries = season.flatMap(game => game.injuries);
+  const position = new Map(data.players.map(player => [player.playerId, player.detailedPosition]));
+  let missed = 0;
+  for (const { records } of season) {
+    const { week, homeTeamId, awayTeamId } = records.game;
+    const out = injuries.filter(
+      injury => isOut(injury, week) && (injury.teamId === homeTeamId || injury.teamId === awayTeamId),
+    );
+    const playing = new Set(records.events.flatMap(event => [event.mainPlayerId, event.relatedPlayerId]));
+    for (const injury of out) {
+      if (!playing.has(injury.playerId)) missed++;
+      else
+        assert.ok(
+          ['C', 'QB', 'K', 'P'].includes(position.get(injury.playerId) ?? ''),
+          `${injury.playerId} plays in Week ${week} while out`,
+        );
+    }
+  }
+  assert.ok(missed > 10, `injured Players miss later Games (${missed})`);
+  const again = simulateSeason({
+    data: { ...data, scheduledGames: data.scheduledGames.filter(game => game.week <= 2) },
+    seed: 1,
+    settings,
+  });
+  assert.deepEqual(
+    again.flatMap(game => game.injuries),
+    injuries.filter(injury => injury.injuryWeekStart <= 2),
+    'the same seed reproduces the Season',
+  );
 });

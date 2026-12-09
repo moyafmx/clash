@@ -1,4 +1,13 @@
-import type { GameState, LeagueId, Play, Player, PlayerInjury, ScheduledGame } from '../football-entities.ts';
+import {
+  type GameState,
+  isOut,
+  type LeagueId,
+  type Play,
+  type Player,
+  type PlayerId,
+  type PlayerInjury,
+  type ScheduledGame,
+} from '../football-entities.ts';
 import type { GameRecords, GameStatsResult } from '../game-records.ts';
 import { calculateGameStats } from '../game-stats.ts';
 import { preparePersonnel } from '../personnel.ts';
@@ -40,13 +49,16 @@ const MAX_ACTIONS = 2000;
 
 /**
  * Simulates one Scheduled Game from the opening toss to End of Game, then calculates its stats. `seed` is the League's:
- * the Game's own draws come from it and the Scheduled Game, so a Game plays the same alone or within its Season.
+ * the Game's own draws come from it and the Scheduled Game. `injuries` are the League's injuries so far: Players they
+ * keep out in this Game's Week sit out, unless one must snap, play quarterback, or kick. Without them every Player is
+ * healthy.
  */
 export function simulateGame(input: {
   scheduledGame: ScheduledGame;
   players: readonly Player[];
   seed: number;
   settings: SimulationSettings;
+  injuries?: readonly PlayerInjury[];
 }): CompletedGame {
   const { settings } = input;
   const random = createRandom(gameSeed(input.seed, input.scheduledGame.scheduledGameId));
@@ -58,6 +70,7 @@ export function simulateGame(input: {
     homeTeamId: game.homeTeamId,
     rosters,
     receiverRestShare: settings.receiverRestShare ?? 0.25,
+    out: outInWeek(input.injuries ?? [], game),
   });
   const teams = playSheetTeams(personnel, ratings);
   const clock = settings.clockBetweenPlays ?? 'stopWhenOutbounds';
@@ -101,7 +114,7 @@ export function simulateGame(input: {
       const { playerId, teamId, injuryType, weeksOut } = call.injury;
       const recorded = result.events.find(event => event.eventName === 'injury');
       if (!recorded) throw new RangeError(`${game.gameId}: the Rulebook did not record ${playerId}'s injury`);
-      personnel.injure(playerId);
+      personnel.injure(playerId, game.week + weeksOut);
       injuries.push({
         gameId: game.gameId,
         leagueId: game.leagueId,
@@ -128,6 +141,18 @@ export function simulateGame(input: {
   const records = recorder.finish();
   if (!records.isComplete) throw new RangeError(`${game.gameId} stopped before End of Game`);
   return { records, stats: calculateGameStats(records), injuries };
+}
+
+/** The Players of the Game's Teams out in its Week, each with the last Week he is out. */
+function outInWeek(
+  injuries: readonly PlayerInjury[],
+  game: Pick<ScheduledGame, 'week' | 'homeTeamId' | 'awayTeamId'>,
+): Map<PlayerId, number> {
+  const out = new Map<PlayerId, number>();
+  for (const injury of injuries)
+    if (isOut(injury, game.week) && (injury.teamId === game.homeTeamId || injury.teamId === game.awayTeamId))
+      out.set(injury.playerId, Math.max(injury.injuryWeekEnd, out.get(injury.playerId) ?? 0));
+  return out;
 }
 
 /** In overtime, whether every overtime Game State so far, and the next, has the same Team in possession. */

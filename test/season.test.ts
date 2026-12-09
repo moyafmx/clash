@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { LeagueId } from '../src/football-entities.ts';
 import { toGameFile, writeGameFile } from '../src/game-files.ts';
-import { loadSeasonData, prepareGame, simulateSeason } from '../src/game-simulation.ts';
+import { loadSeasonData, prepareGame, simulateGame, simulateSeason } from '../src/game-simulation.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
 import { loadGameFiles, replaceLeagueGames } from '../src/league-games.ts';
 import {
@@ -168,6 +168,78 @@ dbTest('replacing a League with a malformed or foreign Game File keeps its store
         ),
         'an injury starts in the Week of its Game',
       );
+    });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+dbTest('a stored League rejects a Player who plays in a Week his injury keeps him out', async () => {
+  const league = 'SIM1' as LeagueId;
+  // Find a Week 1 injury whose Player, simulated without carried injuries, plays his Team's Week 2 Game.
+  const position = new Map(data.players.map(player => [player.playerId, player.detailedPosition]));
+  const found = (() => {
+    for (const first of data.scheduledGames.filter(game => game.week === 1)) {
+      const week1 = simulateGame({
+        scheduledGame: first,
+        players: data.players,
+        seed: 1,
+        settings: { leagueId: league },
+      });
+      for (const injury of week1.injuries) {
+        if (['C', 'QB', 'K', 'P'].includes(position.get(injury.playerId) ?? '')) continue;
+        const second = data.scheduledGames.find(
+          game => game.week === 2 && [game.homeTeamId, game.awayTeamId].includes(injury.teamId),
+        );
+        if (!second) continue;
+        const week2 = simulateGame({
+          scheduledGame: second,
+          players: data.players,
+          seed: 1,
+          settings: { leagueId: league },
+        });
+        if (week2.records.events.some(event => [event.mainPlayerId, event.relatedPlayerId].includes(injury.playerId)))
+          return { week1, week2, injury };
+      }
+    }
+    return undefined;
+  })();
+  assert.ok(found, 'a Week 1 injured Player plays in Week 2 when injuries are not carried');
+  const { week1, week2, injury } = found;
+  // Every other Week 1 injury heals at once, so only the chosen Player is out in Week 2.
+  const healed = week1.injuries.map(row => ({ ...row, injuryWeekEnd: 1, totalInjuryWeeks: 0 }));
+  const outThroughWeek2 = week1.injuries.map((row, index) =>
+    row === injury ? { ...row, injuryWeekEnd: 2, totalInjuryWeeks: 1 } : healed[index],
+  );
+  const root = mkdtempSync(join(tmpdir(), 'clash-out-'));
+  try {
+    for (const [name, injuries] of [
+      ['healed', healed],
+      ['out', outThroughWeek2],
+    ] as const) {
+      writeGameFile(join(root, name), toGameFile(week1.records, injuries));
+      writeGameFile(join(root, name), toGameFile(week2.records, week2.injuries));
+    }
+    await withTestDatabase(async db => {
+      await db.run('INSERT INTO dim_seasons VALUES (?)', [data.seasonId]);
+      await insertUncheckedRows(
+        db,
+        'dim_scheduled_games',
+        [week1, week2].map(({ records }) => ({ ...scheduledGameToRow(records.game) })),
+      );
+      await insertUncheckedRows(
+        db,
+        'dim_players',
+        data.players.map(player => ({ ...playerToRow(player) })),
+      );
+      const replace = (name: string) =>
+        replaceLeagueGames(
+          db,
+          { leagueId: league, seasonId: data.seasonId, directory: join(root, name) },
+          calculateGameStats,
+        );
+      assert.equal(await replace('healed'), 2);
+      await assert.rejects(replace('out'), /out_player_plays/);
     });
   } finally {
     rmSync(root, { recursive: true, force: true });

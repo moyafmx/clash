@@ -175,12 +175,10 @@ export function playSheetTeams(
 ): ReadonlyMap<TeamId, PlaySheetTeam> {
   return new Map(
     [...ratings].map(([team, teamRatings]) => {
-      const first = (position: 'QB' | 'K') => {
-        const rated = personnel.depthCharts.get(team)?.get(position)?.[0];
-        if (!rated) throw new RangeError(`${team} has no ${position}`);
-        return rated;
-      };
-      return [team, { ratings: teamRatings, quarterback: first('QB'), kicker: first('K') }];
+      return [
+        team,
+        { ratings: teamRatings, quarterback: personnel.lead(team, 'QB'), kicker: personnel.lead(team, 'K') },
+      ];
     }),
   );
 }

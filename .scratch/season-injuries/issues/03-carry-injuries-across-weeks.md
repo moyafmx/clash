@@ -4,14 +4,18 @@
 
 **Blocked by:** 01, 02
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] An injured Player misses exactly the Weeks his row says, except as a snap, QB, or kick fallback.
-- [ ] The fallback picks the injured Player closest to returning, in the same Game and across Weeks.
-- [ ] `sim:game` simulates with every Player healthy and writes no injury rows.
-- [ ] The same seed reproduces the same Season.
-- [ ] `db:validate` check 5 passes on a simulated League.
-- [ ] Glossary entries Injury and Depth Chart match the behavior.
-- [ ] `npm run check:fast` passes.
+- [x] An injured Player misses exactly the Weeks his row says, except as a snap, QB, or kick fallback.
+- [x] The fallback picks the injured Player closest to returning, in the same Game and across Weeks.
+- [x] `sim:game` simulates with every Player healthy and writes no injury rows.
+- [x] The same seed reproduces the same Season.
+- [x] `db:validate` check 5 passes on a simulated League.
+- [x] Glossary entries Injury and Depth Chart match the behavior.
+- [x] `npm run check:fast` passes.
 
 ## Comments
+
+**2026-12-09, implementation.** `simulateSeason` runs the schedule in Week order and passes each Game the League's injuries so far; `simulateGame` turns those into the Players out in its Week (`isOut`) and hands them to `preparePersonnel` as `out` (Player to last Week out). `FieldPersonnel` keeps injured Players, from earlier Weeks or this Game, with their last Week out. They fill only the C, QB, and K/P roles, and only when no healthy Player with that Detailed Position is left, the one returning first (then by Player ID). Every other position draws from healthy Players only. The Play Sheet's quarterback and kicker come from the same rule (`FieldPersonnel.lead`). `sim:sweep` now runs each seed through `simulateSeason`; a failure ends that seed's Season. `sim:game` passes no injuries, so every Player is healthy. Check 5 is in `sql/validation/validate-injuries.sql`: an out Player may appear in that Week's Events only with Detailed Position C, QB, K, or P (it does not check the role he filled).
+
+Verified: `check:fast` (462 tests), the DuckDB tests in `season.test.ts`, `sim:sweep --seeds 10` (2720 Games, 0 failures), `sim:season --league SIM1 --seed 1` then `db:validate`.

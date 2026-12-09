@@ -17,7 +17,10 @@ export interface PlayersOnField {
 export const fatigue = (energy: number) => Math.min(1, energy + 0.05);
 
 const isSpecialist = (rated: RatedPlayer) => ['K', 'P'].includes(rated.player.detailedPosition);
-/** Depth Positions whose Player must have a given Detailed Position: the quarterback takes the snap, a K or P kicks. */
+/**
+ * Depth Positions whose Player must have a given Detailed Position: the quarterback takes the snap, a K or P kicks.
+ * With no healthy Player for one, an injured Player fills it. The center is handled with the line.
+ */
 const ELIGIBLE: Partial<Record<DepthPosition, (rated: RatedPlayer) => boolean>> = {
   QB: rated => rated.player.detailedPosition === 'QB',
   K: isSpecialist,
@@ -50,11 +53,19 @@ export class FieldPersonnel {
   /** From 0 (exhausted) to 1 (fully rested). */
   readonly #energy = new Map<PlayerId, number>();
   readonly #everyone: readonly PlayerId[];
-  /** Players hurt in this Game, off the Depth Chart unless no healthy Player is left at a position. */
-  readonly #injured = new Set<PlayerId>();
+  /**
+   * Players out with an injury, from earlier Weeks or this Game, each with the last Week he is out. They play only
+   * when no healthy Player can snap, play quarterback, or kick, the one closest to returning first.
+   */
+  readonly #injured: Map<PlayerId, number>;
 
-  constructor(options: { depthCharts: ReadonlyMap<TeamId, DepthChart>; receiverRestShare: number }) {
+  constructor(options: {
+    depthCharts: ReadonlyMap<TeamId, DepthChart>;
+    receiverRestShare: number;
+    out?: ReadonlyMap<PlayerId, number>;
+  }) {
     this.depthCharts = options.depthCharts;
+    this.#injured = new Map(options.out);
     this.#receiverRestShare = options.receiverRestShare;
     this.#everyone = [...new Set([...options.depthCharts.values()].flatMap(chart => [...chart.values()].flat()))].map(
       rated => rated.player.playerId,
@@ -65,9 +76,31 @@ export class FieldPersonnel {
     return this.#energy.get(playerId) ?? 1;
   }
 
-  /** The Player is hurt and leaves the Game: the next Player at each of his positions moves up. */
-  injure(playerId: PlayerId): void {
-    this.#injured.add(playerId);
+  /** The Player is hurt and leaves the Game, out through `injuryWeekEnd`: the next Player at each position moves up. */
+  injure(playerId: PlayerId, injuryWeekEnd: number): void {
+    this.#injured.set(playerId, Math.max(injuryWeekEnd, this.#injured.get(playerId) ?? injuryWeekEnd));
+  }
+
+  /** The first Player for a snap, quarterback, or kick role: the top healthy one, else the injured one returning first. */
+  lead(team: TeamId, position: 'QB' | 'K'): RatedPlayer {
+    const depth = this.depthCharts.get(team)?.get(position) ?? [];
+    const eligible = ELIGIBLE[position];
+    const rated = eligible && this.#ranked(depth, eligible)[0];
+    if (!rated) throw new RangeError(`${team} has no ${position}`);
+    return rated;
+  }
+
+  /** Healthy Players in Depth Chart order, then injured ones by return Week and Player ID. */
+  #ranked(depth: readonly RatedPlayer[], eligible: (rated: RatedPlayer) => boolean): RatedPlayer[] {
+    const healthy = depth.filter(rated => eligible(rated) && !this.#injured.has(rated.player.playerId));
+    const injured = depth
+      .filter(rated => eligible(rated) && this.#injured.has(rated.player.playerId))
+      .sort(
+        (a, b) =>
+          (this.#injured.get(a.player.playerId) ?? 0) - (this.#injured.get(b.player.playerId) ?? 0) ||
+          a.player.playerId.localeCompare(b.player.playerId),
+      );
+    return [...healthy, ...injured];
   }
 
   fill(kind: FormationKind, offense: TeamId, defense: TeamId, random: Random): PlayersOnField {
@@ -114,11 +147,10 @@ export class FieldPersonnel {
         players.push(rated);
         used.add(rated.player.playerId);
       };
-      // Clash requires a C to snap on scrimmage Plays, so every line starts with the top healthy center.
+      // Clash requires a C to snap on scrimmage Plays, so every line starts with the top healthy center, else the
+      // injured one returning first.
       const healthy = depth.filter(rated => !this.#injured.has(rated.player.playerId));
-      // An injured center comes back when no healthy one is left.
-      const isCenter = (rated: RatedPlayer) => rated.player.detailedPosition === 'C';
-      const center = position === 'OL' && (healthy.find(isCenter) ?? depth.find(isCenter));
+      const center = position === 'OL' && this.#ranked(depth, rated => rated.player.detailedPosition === 'C')[0];
       if (center && count > 0) take(center);
       // The lower WR odds let the lower receivers play; without them only the top three would.
       const odds = position === 'WR' ? 1 - this.#receiverRestShare : 1;
@@ -128,12 +160,10 @@ export class FieldPersonnel {
           if (used.has(rated.player.playerId)) continue;
           if (random.next() < odds * fatigue(this.energy(rated.player.playerId))) take(rated);
         }
-      // An injured Player comes back only when no healthy Player is left at the position. For the snap and the
-      // kick, the position is the Detailed Position the Rulebook requires there.
+      // An injured Player plays only to snap, play quarterback, or kick, when no healthy Player with the Detailed
+      // Position the Rulebook requires there is left.
       const eligible = ELIGIBLE[position];
-      const ranked = eligible
-        ? [...healthy.filter(eligible), ...depth.filter(eligible), ...healthy, ...depth]
-        : [...healthy, ...depth];
+      const ranked = eligible ? [...this.#ranked(depth, eligible), ...healthy] : healthy;
       for (const rated of ranked) {
         if (players.length >= count) break;
         if (!used.has(rated.player.playerId)) take(rated);
