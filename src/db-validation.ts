@@ -46,6 +46,7 @@ export async function checkStoredDatabaseStructure(connection: DuckDBConnection)
   await checkStoredPlayStates(connection);
   await checkStoredEvents(connection);
   await checkRelationship(connection, 'validate-game-clocks.sql', 'Game Clock');
+  await checkRelationship(connection, 'validate-injuries.sql', 'Player injury/Event');
   async function rows<T>(table: string, parse: (value: unknown) => T): Promise<T[]> {
     return (await connection.runAndReadAll(`SELECT * FROM ${table}`)).getRowObjectsJson().map(parse);
   }

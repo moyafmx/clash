@@ -33,7 +33,8 @@ try {
     settings: { leagueId },
   });
   rmSync(directory, { recursive: true, force: true });
-  for (const { records } of games) writeGameFile(directory, toGameFile(records), { source: `simulated, seed ${seed}` });
+  for (const { records, injuries } of games)
+    writeGameFile(directory, toGameFile(records, injuries), { source: `simulated, seed ${seed}` });
   const loaded = await replaceLeagueGames(
     connection,
     { leagueId, seasonId: data.seasonId, directory },

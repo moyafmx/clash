@@ -280,14 +280,17 @@ dbTest('a stored injury Event passes the schema, validation SQL, and stats SQL',
   await checkPersisted(withInjury({ mainPlayerId: null, relatedPlayerId: 'pl1006' }));
 });
 
-test('the schema allows exactly the injury types', () => {
+test('the schema allows exactly the injury types, in injury Events and Player injuries', () => {
   const schema = readFileSync('sql/schema.sql', 'utf8');
-  const list = /WHEN event_name = 'injury' THEN\s+event_details IS NOT NULL AND event_details IN \(([^)]*)\)/.exec(
-    schema,
-  )?.[1];
-  assert.ok(list);
-  assert.deepEqual(
-    [...list.matchAll(/'([^']*)'/g)].map(match => match[1]),
-    Object.keys(injuryTypes),
-  );
+  for (const pattern of [
+    /WHEN event_name = 'injury' THEN\s+event_details IS NOT NULL AND event_details IN \(([^)]*)\)/,
+    /injury_type varchar\(\d+\) NOT NULL CHECK \(injury_type IN \(([^)]*)\)\)/,
+  ]) {
+    const list = pattern.exec(schema)?.[1];
+    assert.ok(list, String(pattern));
+    assert.deepEqual(
+      [...list.matchAll(/'([^']*)'/g)].map(match => match[1]),
+      Object.keys(injuryTypes),
+    );
+  }
 });

@@ -12,6 +12,7 @@ import {
   parseGameRow,
   parseGameStateRow,
   parsePlayerGameStatsRow,
+  parsePlayerInjuryRow,
   parsePlayRow,
   parseTeamGameStatsRow,
   playerToRow,
@@ -21,7 +22,11 @@ import { dbTest } from './support/db-test.ts';
 import { checkStatsRoundTrips, insertUncheckedRows, withTestDatabase } from './support/stored-game.ts';
 
 const data = loadSeasonData();
-type GameFileJson = { game: Record<string, unknown>; plays: Record<string, unknown>[] };
+type GameFileJson = {
+  game: Record<string, unknown>;
+  plays: Record<string, unknown>[];
+  injuries: Record<string, unknown>[];
+};
 
 dbTest('a simulated Game agrees as TypeScript records and as DuckDB rows', async () => {
   const scheduledGame = data.scheduledGames[0];
@@ -32,13 +37,14 @@ dbTest('a simulated Game agrees as TypeScript records and as DuckDB rows', async
     settings: { leagueId: 'SIM1' as LeagueId },
   });
   assert.ok(simulated);
-  const { records, stats } = simulated;
+  const { records, stats, injuries } = simulated;
   assert.equal(records.game.gameId, scheduledGame.scheduledGameId);
+  assert.ok(injuries.length > 0, 'seed 1 hurts a Player in gm0001');
   const events = records.events;
 
   const directory = mkdtempSync(join(tmpdir(), 'clash-season-'));
   try {
-    writeGameFile(directory, toGameFile(records));
+    writeGameFile(directory, toGameFile(records, injuries));
 
     const { players } = prepareGame(scheduledGame, { leagueId: 'SIM1' as LeagueId, players: data.players });
     await withTestDatabase(async db => {
@@ -61,6 +67,10 @@ dbTest('a simulated Game agrees as TypeScript records and as DuckDB rows', async
       assert.deepEqual(
         (await rows('SELECT * FROM fact_game_states ORDER BY game_state_sequence')).map(parseGameStateRow),
         records.states,
+      );
+      assert.deepEqual(
+        (await rows('SELECT * FROM fact_injury_players ORDER BY play_id')).map(parsePlayerInjuryRow),
+        injuries,
       );
       assert.deepEqual(
         (await rows('SELECT * FROM fact_team_game_stats'))
@@ -94,12 +104,20 @@ dbTest('replacing a League with a malformed or foreign Game File keeps its store
   const root = mkdtempSync(join(tmpdir(), 'clash-replace-'));
   try {
     const good = join(root, 'good');
-    const file = writeGameFile(good, toGameFile(simulated.records));
+    const file = writeGameFile(good, toGameFile(simulated.records, simulated.injuries));
     const malformed = join(root, 'malformed');
     const foreign = join(root, 'foreign');
+    const wrongInjuryType = join(root, 'wrong-injury-type');
+    const wrongInjuryWeek = join(root, 'wrong-injury-week');
+    const shift = (injury: Record<string, unknown> | undefined) => {
+      assert.ok(injury, 'seed 1 hurts a Player in gm0001');
+      return Object.assign(injury, { injury_week_start: 2, injury_week_end: Number(injury.injury_week_end) + 1 });
+    };
     for (const [directory, change] of [
       [malformed, (game: GameFileJson) => Object.assign(game.plays[0] ?? {}, { play_type: 'bogus' })],
       [foreign, (game: GameFileJson) => Object.assign(game.game, { league_id: 'SIM2' })],
+      [wrongInjuryType, (game: GameFileJson) => Object.assign(game.injuries[0] ?? {}, { injury_type: 'Achilles' })],
+      [wrongInjuryWeek, (game: GameFileJson) => shift(game.injuries[0])],
     ] as const) {
       const game = JSON.parse(readFileSync(file, 'utf8'));
       change(game);
@@ -133,6 +151,23 @@ dbTest('replacing a League with a malformed or foreign Game File keeps its store
         /League SIM2, not SIM1/,
       );
       assert.equal(await stored(), 1, "another League's Game File leaves the League stored");
+      await assert.rejects(
+        replaceLeagueGames(
+          db,
+          { leagueId: league, seasonId: data.seasonId, directory: wrongInjuryType },
+          calculateGameStats,
+        ),
+        /Player injury\/Event relationship violations/,
+        'an injury row must match its injury Event',
+      );
+      await assert.rejects(
+        replaceLeagueGames(
+          db,
+          { leagueId: league, seasonId: data.seasonId, directory: wrongInjuryWeek },
+          calculateGameStats,
+        ),
+        'an injury starts in the Week of its Game',
+      );
     });
   } finally {
     rmSync(root, { recursive: true, force: true });

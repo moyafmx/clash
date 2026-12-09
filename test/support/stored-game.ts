@@ -148,6 +148,7 @@ async function insertGameRecords(db: DuckDBConnection, records: StorableGame) {
     fact_plays: records.plays.map(playToRow),
     fact_events: records.events.map(eventToRow),
     fact_game_states: records.states.map(gameStateToRow),
+    fact_injury_players: [],
   });
 }
 

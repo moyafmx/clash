@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.62        | Draft  | 2026/12/09   |
+| 0.63        | Draft  | 2026/12/09   |
 
 This model defines Teams, Games, Players, Plays, Game States, Events, Player Game Stats, and Team Game Stats, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). The [Play Type design](./PLAY-TYPES.md) defines the confirmed sequence, participant, and Yard Gain rules; completed-batch validation and stored-database auditing enforce those rules. Remaining details of Teams and Players are deferred. Drive is an optional grouping property of Play, not an entity.
 
@@ -41,12 +41,13 @@ Each table below stores required `league_id` and `season_id` alongside `game_id`
 | Game State | `fact_game_states` | `(league_id, game_id, play_id)` | Preserve the existing home and away Team checks against the Game. |
 | Player Game Stats | `fact_player_game_stats` | `(league_id, game_id, player_id)` | Match the Player and Team to the Season roster and require the existing Week to match the Game. |
 | Team Game Stats | `fact_team_game_stats` | `(league_id, game_id, team_id)` | Require the Team, opponent, and existing Week to match the Game. |
+| Player injury | `fact_injury_players` | `(league_id, game_id, play_id)` | One row per `injury` Event of a simulated Game. Match the Player and Team to the Season roster and `injury_week_start` to the Game's Week. |
 
-The Player table has no injury status: every Player starts the Season healthy.
+The Player table has no injury status: every Player starts the Season healthy. A League's Player state across Weeks is its Player injuries. A Player is out in Week *w* when any of his rows in the League has `injury_week_start < w <= injury_week_end`; overlapping rows are not merged.
 
 A Game is created when simulation starts. A retry resolves the same League and Scheduled Game pair to the existing Game identity. A League can display unplayed matchups directly from the Season schedule. A custom Season may supply a single Scheduled Game for a retained test Game.
 
-Plays, Events, Game States, Player Game Stats, and Team Game Stats retain their Game-based identities. A Player reference in any of those records resolves within the Game’s Season. Game statistics use the Season’s Team assignments, which stay fixed throughout the League. Future League-specific Player state belongs to the League and must preserve other Leagues’ state and the Season’s starting Player data.
+Plays, Events, Game States, Player Game Stats, and Team Game Stats retain their Game-based identities. A Player reference in any of those records resolves within the Game’s Season. Game statistics use the Season’s Team assignments, which stay fixed throughout the League. League-specific Player state belongs to the League and must preserve other Leagues’ state and the Season’s starting Player data.
 
 The first implementation covers the approved table changes above. Protected column groups require explicit scope in the implementation spec. The acceptance case uses one Scheduled Game and two Leagues of its Season, then verifies that each simulated Game has its own records and results.
 
@@ -370,6 +371,8 @@ Clock Events are recorded and retain actual possession. Player fields and Event 
 ### Injury Event Details
 
 An `injury` Event's Event Details holds one injury type from [`src/injuries.ts`](../../src/injuries.ts), such as `Knee` or `Hip & groin`. It names exactly one Player: the Main Player on the Event Possession Team, or the Related Player on the opponent with its Team. Event Yards is null, it is recorded, and it is always its Play's Play End, never its Play Start. See [Injury](./PLAY-TYPES.md#injury).
+
+A simulated Game also stores each injury's length as a [Player injury](#player-injuries) row. League DEFAULT's Games have injury Events only if their records hold them, and no Player injury rows.
 
 ### Penalty Event Details
 
@@ -759,6 +762,29 @@ ORDER BY p.game_id, p.play_id;
 ```
 
 Run this validation alongside the existing database batch checks, including action-Team participation and Play/Initial Game State agreement with the copied-continuation exception. Inserting the parent Play before its Events can temporarily leave a group empty; completeness is checked after the batch. This design specifies record validation and storage without implementing Event generation.
+
+### Player injuries
+
+One row per `injury` Event of a simulated Game, holding the Weeks the Player is out. `injury_week_start` is the Week of the Game; `injury_week_end` is the last Week out and may pass Week 18; `total_injury_weeks` is their difference, and 0 means the Player can play next Week. A bye Week counts toward recovery. Rows travel in a simulated Game File's `injuries` array. Every row must have its `injury` Event with the same Player and an `event_details` equal to `injury_type`; an Event without a row is allowed, since League DEFAULT holds no injury data.
+
+```sql
+CREATE TABLE fact_injury_players (
+    league_id varchar(20) NOT NULL,
+    season_id varchar(20) NOT NULL,
+    game_id varchar(6) NOT NULL,
+    play_id integer NOT NULL,
+    team_id varchar(3) NOT NULL,
+    player_id varchar(6) NOT NULL,
+    injury_type varchar(14) NOT NULL CHECK (injury_type IN ('Knee', 'Ankle', 'Shoulder', 'Hip & groin', 'Hamstring', 'Foot & toe', 'Head & face', 'Wrist & hand', 'Back', 'Lower leg', 'Chest & ribs', 'Thigh', 'Neck', 'Arm & elbow', 'Abdomen & core', 'Achilles', 'Other')),
+    injury_week_start integer NOT NULL,
+    injury_week_end integer NOT NULL,
+    total_injury_weeks integer NOT NULL CHECK (total_injury_weeks >= 0),
+    CHECK (injury_week_end = injury_week_start + total_injury_weeks),
+    PRIMARY KEY (league_id, game_id, play_id),
+    FOREIGN KEY (game_id, play_id, league_id, season_id) REFERENCES fact_plays (game_id, play_id, league_id, season_id),
+    FOREIGN KEY (game_id, league_id, season_id, injury_week_start) REFERENCES dim_games (game_id, league_id, season_id, week),
+    FOREIGN KEY (season_id, player_id, team_id) REFERENCES dim_players (season_id, player_id, team_id)
+);```
 
 ## JSON
 
@@ -1941,6 +1967,7 @@ The standalone Player and Team SELECT queries embed query-local WITH components:
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.63 | 2026/12/09 | Add `fact_injury_players`: one row per simulated injury Event, with its Weeks out. |
 | 0.62 | 2026/12/09 | Drop `injury_status` from `dim_players`: every Player starts the Season healthy. |
 | 0.61 | 2026/12/09 | Add the `injury` Event and its Event Details check. |
 | 0.60 | 2026/12/07 | Name the NFL fouls each Foul Name represents, not legacy names; offsetting always has its two flags. |

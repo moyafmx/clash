@@ -8,6 +8,7 @@ import type {
   PlayerAge,
   PlayerGameStats,
   PlayerId,
+  PlayerInjury,
   PlayerPosition,
   ScheduledGame,
   SeasonId,
@@ -23,6 +24,7 @@ import {
   parsePlay,
   parsePlayer,
   parsePlayerGameStats,
+  parsePlayerInjury,
   parseScheduledGame,
   parseTeam,
   parseTeamGameStats,
@@ -50,6 +52,7 @@ export type GameRow = SnakeCaseKeys<Game>;
 export type PlayRow = SnakeCaseKeys<Play>;
 export type GameStateRow = SnakeCaseKeys<GameState>;
 export type EventRow = SnakeCaseKeys<Event>;
+export type PlayerInjuryRow = SnakeCaseKeys<PlayerInjury>;
 type PlayerRow = BaseRatings & {
   player_id: PlayerId;
   season_id: SeasonId;
@@ -169,6 +172,12 @@ export function parseEventRow(value: unknown): Event {
 }
 export function eventToRow(event: Event): EventRow {
   return snakeCased(event);
+}
+export function parsePlayerInjuryRow(value: unknown): PlayerInjury {
+  return parsePlayerInjury(camelCased(row(value)));
+}
+export function playerInjuryToRow(injury: PlayerInjury): PlayerInjuryRow {
+  return snakeCased(injury);
 }
 
 interface GameStatsIdentityRow extends GameIdentityRow {

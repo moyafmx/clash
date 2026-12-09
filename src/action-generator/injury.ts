@@ -1,5 +1,5 @@
 // In-game injuries, after GameSim's mechanism: every Player on the field for both Teams draws once per Play with a
-// snap or a kick. At most one Player is hurt per Play; he gets an injury type and the Games he will miss.
+// snap or a kick. At most one Player is hurt per Play; he gets an injury type and the Weeks he will be out.
 import type { PlayerId, TeamId } from '../football-entities.ts';
 import { type InjuryType, injuryTypes } from '../injuries.ts';
 import type { PlayersOnField, RatedPlayer } from '../personnel.ts';
@@ -21,13 +21,13 @@ export interface DrawnInjury {
   playerId: PlayerId;
   teamId: TeamId;
   injuryType: InjuryType;
-  /** Games the Player misses beyond this one. */
-  gamesMissed: number;
+  /** Weeks the Player is out after this Game's Week; a bye Week counts. 0 means he can play next Week. */
+  weeksOut: number;
 }
 
 const injuryTypeNames = Object.keys(injuryTypes) as InjuryType[];
 
-/** The Player hurt on this Play, if any, with his injury type and Games missed. */
+/** The Player hurt on this Play, if any, with his injury type and Weeks out. */
 export function drawInjury(onField: PlayersOnField, random: Random): DrawnInjury | undefined {
   const hits: RatedPlayer[] = [];
   for (const lineup of [onField.offense, onField.defense])
@@ -40,8 +40,9 @@ export function drawInjury(onField: PlayersOnField, random: Random): DrawnInjury
   if (!hits.length) return undefined;
   const { player } = random.choice(hits);
   const injuryType = random.choice(injuryTypeNames, name => injuryTypes[name].weight);
-  const gamesMissed = Math.round((0.25 + 1.5 * random.next()) * injuryTypes[injuryType].meanGames);
-  return { playerId: player.playerId, teamId: player.teamId, injuryType, gamesMissed };
+  // The NFL data's mean Games missed is read as Weeks out.
+  const weeksOut = Math.round((0.25 + 1.5 * random.next()) * injuryTypes[injuryType].meanGames);
+  return { playerId: player.playerId, teamId: player.teamId, injuryType, weeksOut };
 }
 
 /**

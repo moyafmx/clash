@@ -252,6 +252,24 @@ CREATE TABLE fact_events (
     )
 );
 
+CREATE TABLE fact_injury_players (
+    league_id varchar(20) NOT NULL,
+    season_id varchar(20) NOT NULL,
+    game_id varchar(6) NOT NULL,
+    play_id integer NOT NULL,
+    team_id varchar(3) NOT NULL,
+    player_id varchar(6) NOT NULL,
+    injury_type varchar(14) NOT NULL CHECK (injury_type IN ('Knee', 'Ankle', 'Shoulder', 'Hip & groin', 'Hamstring', 'Foot & toe', 'Head & face', 'Wrist & hand', 'Back', 'Lower leg', 'Chest & ribs', 'Thigh', 'Neck', 'Arm & elbow', 'Abdomen & core', 'Achilles', 'Other')),
+    injury_week_start integer NOT NULL,
+    injury_week_end integer NOT NULL,
+    total_injury_weeks integer NOT NULL CHECK (total_injury_weeks >= 0),
+    CHECK (injury_week_end = injury_week_start + total_injury_weeks),
+    PRIMARY KEY (league_id, game_id, play_id),
+    FOREIGN KEY (game_id, play_id, league_id, season_id) REFERENCES fact_plays (game_id, play_id, league_id, season_id),
+    FOREIGN KEY (game_id, league_id, season_id, injury_week_start) REFERENCES dim_games (game_id, league_id, season_id, week),
+    FOREIGN KEY (season_id, player_id, team_id) REFERENCES dim_players (season_id, player_id, team_id)
+);
+
 CREATE TABLE fact_player_game_stats (
     game_id varchar(6) NOT NULL,
     league_id varchar(20) NOT NULL,

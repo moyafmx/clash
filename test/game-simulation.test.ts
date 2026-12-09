@@ -186,7 +186,14 @@ test('simulateGame returns each injury, recorded as the last Event of its Play, 
       injuries.map(injury => [injury.playId, injury.playerId, injury.injuryType]),
     );
     for (const injury of injuries) {
-      assert.ok(Number.isInteger(injury.gamesMissed) && injury.gamesMissed >= 0);
+      const { game } = records;
+      assert.deepEqual(
+        [injury.leagueId, injury.seasonId, injury.gameId, injury.injuryWeekStart],
+        [game.leagueId, game.seasonId, game.gameId, game.week],
+      );
+      assert.ok(Number.isInteger(injury.totalInjuryWeeks) && injury.totalInjuryWeeks >= 0);
+      assert.equal(injury.injuryWeekEnd, injury.injuryWeekStart + injury.totalInjuryWeeks);
+      assert.equal(injury.teamId, data.players.find(player => player.playerId === injury.playerId)?.teamId);
       const later = records.events.filter(
         event =>
           event.playId > injury.playId &&

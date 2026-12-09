@@ -13,8 +13,10 @@ import {
   type GameStateRow,
   gameStateToRow,
   gameToRow,
+  type PlayerInjuryRow,
   type PlayRow,
   parseScheduledGameRow,
+  playerInjuryToRow,
   playToRow,
   scheduledGameToRow,
 } from './rows.ts';
@@ -70,6 +72,7 @@ type GameTables = {
   fact_plays: PlayRow[];
   fact_events: EventRow[];
   fact_game_states: GameStateRow[];
+  fact_injury_players: PlayerInjuryRow[];
 };
 
 interface GameFileRows {
@@ -81,7 +84,7 @@ interface GameFileRows {
 /** Parses every Game File under `directory` into rows, so a malformed file fails before anything is stored. */
 function readGameFiles(directory: string): GameFileRows {
   const rows: GameFileRows = {
-    tables: { dim_games: [], fact_plays: [], fact_events: [], fact_game_states: [] },
+    tables: { dim_games: [], fact_plays: [], fact_events: [], fact_game_states: [], fact_injury_players: [] },
     leagues: new Set(),
     games: 0,
   };
@@ -92,6 +95,7 @@ function readGameFiles(directory: string): GameFileRows {
     rows.tables.fact_plays.push(...records.plays.map(playToRow));
     rows.tables.fact_events.push(...records.events.map(eventToRow));
     rows.tables.fact_game_states.push(...records.gameStates.map(gameStateToRow));
+    rows.tables.fact_injury_players.push(...(records.injuries ?? []).map(playerInjuryToRow));
     rows.games++;
   }
   return rows;
@@ -162,6 +166,7 @@ export async function loadGameFiles(
 }
 
 const LEAGUE_TABLES = [
+  'fact_injury_players',
   'fact_player_game_stats',
   'fact_team_game_stats',
   'fact_events',

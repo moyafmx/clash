@@ -9,6 +9,7 @@
     "dim_teams",
     "fact_events",
     "fact_game_states",
+    "fact_injury_players",
     "fact_player_game_stats",
     "fact_plays",
     "fact_team_game_stats"

@@ -10,6 +10,27 @@ import { loadSeasonData, simulateGame } from '../src/game-simulation.ts';
 
 const data = loadSeasonData();
 
+test("a simulated Game File carries the Game's injuries, and a Game File without them reads as having none", () => {
+  const scheduledGame = data.scheduledGames[0];
+  assert.ok(scheduledGame);
+  const { records, injuries } = simulateGame({
+    scheduledGame,
+    players: data.players,
+    seed: 1,
+    settings: { leagueId: 'SIM1' as LeagueId },
+  });
+  assert.ok(injuries.length > 0, 'seed 1 hurts a Player in gm0001');
+  const directory = mkdtempSync(join(tmpdir(), 'clash-game-files-'));
+  try {
+    const withInjuries = readGameFile(writeGameFile(directory, toGameFile(records, injuries)));
+    assert.deepEqual(withInjuries.injuries, injuries);
+    const without = readGameFile(writeGameFile(directory, toGameFile(records)));
+    assert.equal(without.injuries, undefined);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('a simulated Game written to a Game File reads back as the same records', () => {
   const scheduledGame = data.scheduledGames[0];
   assert.ok(scheduledGame);
