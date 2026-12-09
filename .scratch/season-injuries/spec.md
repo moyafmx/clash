@@ -1,6 +1,6 @@
 # Carry injuries across a Season's Weeks
 
-**Status:** needs-triage
+**Status:** resolved
 
 Requested by the operator on 2026-12-09. Follows [ticket 13](../game-simulation/issues/13-in-game-injuries.md), which draws in-game injuries but does not store or carry them.
 
@@ -122,3 +122,20 @@ Over seeds 1, 2, 3 (272-Game Seasons):
 - Playoffs.
 
 ## Comments
+
+**2026-12-09, calibration (ticket 04).** 272-Game Seasons with carried injuries, at `af37b7c`.
+
+| Seed | Injuries | Per Game | Mean Weeks out | 0-Week share | End past Week 18 | Player-Weeks lost per Team | Games with an out Player in Events |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 1108 | 4.07 | 3.14 | 0% | 195 | 93.6 | 36 (C 26, P 9, K 2, QB 1) |
+| 2 | 1085 | 3.99 | 3.21 | 0% | 193 | 93.3 | 28 (C 22, P 6, K 2, QB 1) |
+| 3 | 1008 | 3.71 | 3.16 | 0% | 182 | 85.5 | 33 (C 31, K 5, P 1) |
+
+- **Gate met.** Injuries per Game average 3.92, within 30% of 4.
+- **No 0-Week injuries.** The draw `round(uniform(0.25, 1.75) × mean)` is at least `round(0.25 × 2.14) = 1` for the shortest type (Head & face), so `total_injury_weeks` is never 0. The schema and model allow 0; the draw does not produce it.
+- **Fallback.** About 1 Game in 9 has an out Player filling a role, nearly always a C (three Teams carry one). Counted from Events, so a lower bound: a C who snaps is not always named.
+- **Player-Weeks lost.** About 90 per Team per Season, about 5 Players out per Team per Week.
+- **`sim:calibrate` gates against `511bcb7`** (no carry), seed pairs 2→1, 4→3, 6→5: failed gates 2, 2, 7 became 16, 13, 14. Team gates barely move (the small-count FG 0-19 and overtime metrics, as before). The Player gates fall: the average within-gate rate goes from 77% to 54%. The biggest drops are QB passYards and passCompletions (−46), RB rushAttempts (−43), QB passAttempts (−36), and RB rushYards (−35). Expected: the gate compares two seeds Player by Player, and carried injuries make who plays differ between seeds (for example, Tyler Huntley 509 passing yards to 0).
+- `sim:sweep --seeds 10`: 2720 Games, 0 failures.
+
+Pending: the operator accepts or rejects the reported metrics.
