@@ -50,7 +50,7 @@ A Player's specific football position. Each Player has exactly one Detailed Posi
 An ongoing assignment a Player can have in addition to their Player Position, such as kick returner (KR) or punt returner (PR). A Player can have both return roles, which do not change their Player Unit.
 
 **Player Attributes**:
-The properties of a Player, including identity, age, Position, injury status, and Base Ratings.
+The properties of a Player, including identity, age, Position, and Base Ratings. Every Player starts the Season healthy.
 
 **Base Ratings**:
 The Player Attributes describing a Player's characteristics and abilities, such as height, speed, and tackling.
@@ -62,7 +62,7 @@ The number of on-field Players assigned to positions or position groups for a un
 The specific Players participating in a Play as determined by their teams' Formations.
 
 **Depth Chart**:
-A Team's order of preference among its available Players at each Player Position and Player Role for one Game, from which its Players on Field are chosen. Injured Players are not on it. A Player injured during the Game leaves it for the rest of the Game, unless no healthy Player is left at his position.
+A Team's order of preference among its available Players at each Player Position and Player Role for one Game, from which its Players on Field are chosen. Injured Players are not on it, including a Player injured during the Game, who leaves it for the rest of the Game. When no healthy Player is left to snap, play quarterback, or kick, the injured Player closest to returning stays on it for that role.
 
 **Depth Position**:
 A slot a Depth Chart ranks Players for: a group of Detailed Positions, such as OL for the linemen and the long snapper, or a Player Role such as kick returner (KR).
@@ -255,7 +255,7 @@ A Play Type recording an opponent catching a forward pass and the resulting retu
 A Play Type recording a lost fumble and its resulting possession change or touchback. A lost fumble during a return starts a continuation Play; an own-Team recovery alone does not create a Fumble Play.
 
 **Injury**:
-A Player getting hurt during a Play, recorded as an Event at the end of that Play with its injury type, such as Knee or Ankle. The injured Player leaves the Game and misses a number of later Games. The Rulebook ignores injuries.
+A Player getting hurt during a Play, recorded as an Event at the end of that Play with its injury type, such as Knee or Ankle. The injured Player leaves the Game and misses a number of later Weeks, which a bye Week counts toward, unless his Team has no healthy Player left for his role. The Rulebook ignores injuries.
 
 **Recorded Event**:
 An Event whose result counts toward statistics, score, and effective possession. A cancelled Event remains in the action history but its result does not count, and cancellation alone does not undo elapsed time.
