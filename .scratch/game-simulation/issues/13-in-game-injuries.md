@@ -99,3 +99,4 @@ Re-pinned tests: the overtime seed 17→2 and the kneel-out seed 1→2. The knee
 
 Verified: `npm run check` passes (458 tests), and `sim:sweep --seeds 10` gives 2720 Games with 0 failures.
 
+**2026-12-09, operator.** Calibration gate result accepted, not met.

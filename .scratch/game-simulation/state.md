@@ -17,4 +17,4 @@ At P10, `npm run check` passed (452 tests) and `sim:season` SIM1 seed 1, `db:reb
 None. The spec is resolved.
 
 ## Next action
-Operator: accept or reject ticket 13's calibration gate result (see its comment). A later ticket stores injuries and carries them across Games.
+None. Ticket 13's calibration gate result was accepted, not met. A later ticket stores injuries and carries them across Games.
