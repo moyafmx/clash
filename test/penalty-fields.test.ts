@@ -208,7 +208,6 @@ dbTest('DuckDB distinguishes unnamed Team fouls from named Player fouls', async 
         teamId,
         playerName: playerId,
         age: 25,
-        injuryStatus: 'healthy',
         position: 'QB',
         detailedPosition: 'QB',
         playerUnit: 'offense',

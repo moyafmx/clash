@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.61        | Draft  | 2026/12/09   |
+| 0.62        | Draft  | 2026/12/09   |
 
 This model defines Teams, Games, Players, Plays, Game States, Events, Player Game Stats, and Team Game Stats, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). The [Play Type design](./PLAY-TYPES.md) defines the confirmed sequence, participant, and Yard Gain rules; completed-batch validation and stored-database auditing enforce those rules. Remaining details of Teams and Players are deferred. Drive is an optional grouping property of Play, not an entity.
 
@@ -25,7 +25,7 @@ Prefer modest denormalization when it makes a row easier to read and avoids rout
 |---|---|---|
 | Team | `dim_teams` | Keep the existing columns and keys, including primary key `team_id`. |
 | Season | `dim_seasons` | Primary key `season_id`, using the existing Season identifier format. |
-| Player | `dim_players` | Add required `season_id` referencing Season. Use primary key `(season_id, player_id)`. Keep `team_id`, starting `injury_status`, Base Ratings, and the other Player attributes on the row. |
+| Player | `dim_players` | Add required `season_id` referencing Season. Use primary key `(season_id, player_id)`. Keep `team_id`, Base Ratings, and the other Player attributes on the row. |
 | Scheduled Game | `dim_scheduled_games` | Store `season_id`, `scheduled_game_id`, `week`, `home_team_id`, and `away_team_id`. Primary key `(season_id, scheduled_game_id)`. Both Team references must be distinct. Enforce at most one appearance per Team and Week in the Season, counting home and away together. |
 | League | `dim_leagues` | Primary key `league_id` and required `season_id` referencing the League’s fixed Season. |
 | Game | `dim_games` | Primary key `(league_id, game_id)`: a Game ID is unique within its League, and each League may reuse the same Game IDs. Store `league_id`, `season_id`, `scheduled_game_id`, `week`, `home_team_id`, and `away_team_id`. The Season must agree with the League. The Season, Week, and Teams must agree with the Scheduled Game. Require unique `(league_id, scheduled_game_id)`. |
@@ -42,7 +42,7 @@ Each table below stores required `league_id` and `season_id` alongside `game_id`
 | Player Game Stats | `fact_player_game_stats` | `(league_id, game_id, player_id)` | Match the Player and Team to the Season roster and require the existing Week to match the Game. |
 | Team Game Stats | `fact_team_game_stats` | `(league_id, game_id, team_id)` | Require the Team, opponent, and existing Week to match the Game. |
 
-Tracking League-specific Player status across Weeks is deferred. The approved Player table stores the Season’s starting injury status.
+The Player table has no injury status: every Player starts the Season healthy.
 
 A Game is created when simulation starts. A retry resolves the same League and Scheduled Game pair to the existing Game identity. A League can display unplayed matchups directly from the Season schedule. A custom Season may supply a single Scheduled Game for a retained test Game.
 
@@ -178,7 +178,6 @@ interface PlayerFields {
   playerName: string;
   teamId: TeamId;
   age: PlayerAge;
-  injuryStatus: "healthy" | "injured";
   baseRatings: BaseRatings;
 }
 
@@ -531,7 +530,6 @@ CREATE TABLE dim_players (
     position varchar(2) NOT NULL,
     detailed_position varchar(2) NOT NULL,
     player_unit varchar(7) NOT NULL,
-    injury_status varchar(7) NOT NULL CHECK (injury_status IN ('healthy', 'injured')),
     hgt integer NOT NULL CHECK (hgt BETWEEN 0 AND 100),
     stre integer NOT NULL CHECK (stre BETWEEN 0 AND 100),
     spd integer NOT NULL CHECK (spd BETWEEN 0 AND 100),
@@ -806,7 +804,6 @@ The 21 ratings are top-level SQL columns and JSON fields. The application groups
   "position": "OL",
   "detailed_position": "LS",
   "player_unit": "kicking",
-  "injury_status": "healthy",
   "hgt": 50,
   "stre": 50,
   "spd": 50,
@@ -1944,6 +1941,7 @@ The standalone Player and Team SELECT queries embed query-local WITH components:
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.62 | 2026/12/09 | Drop `injury_status` from `dim_players`: every Player starts the Season healthy. |
 | 0.61 | 2026/12/09 | Add the `injury` Event and its Event Details check. |
 | 0.60 | 2026/12/07 | Name the NFL fouls each Foul Name represents, not legacy names; offsetting always has its two flags. |
 | 0.59 | 2026/12/06 | Key Games and their records by League and Game ID, so each League may reuse Game IDs. |

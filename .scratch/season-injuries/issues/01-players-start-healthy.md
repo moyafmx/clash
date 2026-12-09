@@ -4,11 +4,13 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] The Player seed data, schema, LDM, and Player type no longer have an injury status.
-- [ ] Depth Charts include every Player on the Team Roster.
-- [ ] `db:rebuild` and `db:validate` pass.
-- [ ] `npm run check:fast` passes.
+- [x] The Player seed data, schema, LDM, and Player type no longer have an injury status.
+- [x] Depth Charts include every Player on the Team Roster.
+- [x] `db:rebuild` and `db:validate` pass.
+- [x] `npm run check:fast` passes.
 
 ## Comments
+
+**2026-12-09, implementation.** Dropped the injury status from `data/players.json` (1664 Players), `dim_players`, the LDM and conceptual model, `Player`, and the row mapping. Depth Charts rank the whole Team Roster. Test fixtures lose the field; the schema hash in the statistics contract is updated. Verified: `npm run check:fast` (458 tests, 0 failures), `db:rebuild` and `db:validate` pass.

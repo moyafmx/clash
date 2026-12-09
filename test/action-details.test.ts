@@ -45,7 +45,6 @@ const players = [
     teamId,
     playerName: playerId,
     age: 25,
-    injuryStatus: 'healthy',
     position: 'QB',
     detailedPosition: 'QB',
     playerUnit: 'offense',

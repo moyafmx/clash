@@ -37,7 +37,7 @@ test('every Formation fills for all 32 Teams with distinct healthy Players and a
             const players = [...lineup.values()].flat().map(rated => rated.player);
             assert.equal(players.length, 11, `${side} ${kind}`);
             assert.equal(new Set(players.map(p => p.playerId)).size, 11, `${side} ${kind} repeats a Player`);
-            assert.ok(players.every(p => p.teamId === side && p.injuryStatus === 'healthy'));
+            assert.ok(players.every(p => p.teamId === side));
             for (const [position, count] of Object.entries(counts))
               assert.equal(lineup.get(position as never)?.length, count);
             if (lineup.has('OL'))
@@ -50,11 +50,14 @@ test('every Formation fills for all 32 Teams with distinct healthy Players and a
   }
 });
 
-test('Depth Charts leave injured Players out and rank each position by its rating', () => {
+test('Depth Charts rank every Player at each position by its rating, own position first', () => {
   const { personnel } = prepare('LAR', 'DET');
   const chart = personnel.depthCharts.get('LAR' as TeamId);
   const linemen = chart?.get('DL') ?? [];
-  assert.ok(!linemen.some(rated => rated.player.playerName === 'Aaron Donald'));
+  assert.ok(
+    linemen.some(rated => rated.player.playerName === 'Aaron Donald'),
+    'every Player starts healthy',
+  );
   const own = linemen.filter(rated => rated.position === 'DL');
   assert.deepEqual(linemen.slice(0, own.length), own, 'own position first');
   assert.ok(own.every((rated, i) => i === 0 || (own[i - 1]?.positionRatings.DL ?? 0) >= rated.positionRatings.DL));

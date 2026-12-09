@@ -70,7 +70,6 @@ CREATE TABLE dim_players (
     position varchar(2) NOT NULL,
     detailed_position varchar(2) NOT NULL,
     player_unit varchar(7) NOT NULL,
-    injury_status varchar(7) NOT NULL CHECK (injury_status IN ('healthy', 'injured')),
     hgt integer NOT NULL CHECK (hgt BETWEEN 0 AND 100),
     stre integer NOT NULL CHECK (stre BETWEEN 0 AND 100),
     spd integer NOT NULL CHECK (spd BETWEEN 0 AND 100),

@@ -19,7 +19,7 @@ test('completed-Game summaries include the full Team Rosters and final and Perio
   const fixture = buildClosingGameFixture();
   const template = fixture.players[0];
   fixture.players.push(
-    parsePlayer({ ...template, playerId: 'pl9998', injuryStatus: 'injured' }),
+    parsePlayer({ ...template, playerId: 'pl9998' }),
     parsePlayer({ ...template, playerId: 'pl9999', teamId: 'KC' }),
   );
   const result = calculateGameStats(fixture);

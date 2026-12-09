@@ -38,7 +38,6 @@ test('maps every player rating and rejects missing or invalid row values', () =>
     position: 'OL',
     detailed_position: 'LS',
     player_unit: 'kicking',
-    injury_status: 'healthy',
     ...ratings,
   };
   assert.deepEqual(playerToRow(parsePlayerRow(row)), row);

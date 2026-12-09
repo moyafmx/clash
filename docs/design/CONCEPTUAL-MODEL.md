@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.37        | Draft  | 2026/12/09   |
+| 0.38        | Draft  | 2026/12/09   |
 
 This initial model describes the record of a football game. It uses the language in the [Clash glossary](../../GLOSSARY.md). Play Type scripts and Rulebook behavior are outside this model.
 
@@ -27,7 +27,7 @@ Each Team, Season, League, Player, Scheduled Game, Game, Play, Event, Game State
 | **Team** | `teamId`; `teamCode`; `teamName`; `region`. |
 | **Season** | `seasonId`. |
 | **League** | `leagueId`; `seasonId` of its Season. |
-| **Player** | `playerId` within its Season; `playerName`; `teamId` of the current Team; Detailed Position, which determines Player Position and Player Unit; age; injury status; Base Ratings. |
+| **Player** | `playerId` within its Season; `playerName`; `teamId` of the current Team; Detailed Position, which determines Player Position and Player Unit; age; Base Ratings. Every Player starts the Season healthy. |
 | **Scheduled Game** | `scheduledGameId` within its Season; Week and two participating Teams. |
 | **Game** | `gameId`; a League and a Scheduled Game in that League’s Season. |
 | **Play** | Composite identity `(gameId, playId)`; optional `driveNumber` grouping and `playOrder` within the group; `playType`; `playDurationSeconds`; `clockRunStopAfterPlay` (running, stopped, or expired); Possession Team; optional Main Player, Related Player and its Team, and Yard Gain. |
@@ -124,6 +124,7 @@ One Clock Play records one Clock transition, with ordered Events and its own Ini
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.38 | 2026/12/09 | Drop the Season-start injury status: every Player starts the Season healthy. |
 | 0.37 | 2026/12/09 | An injury Event follows the last outcome and names the injured Player. |
 | 0.36 | 2026/12/07 | Offsetting always has its two flags. |
 | 0.35 | 2026/12/06 | Say Conversion instead of Try. |

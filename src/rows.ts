@@ -59,7 +59,6 @@ type PlayerRow = BaseRatings & {
   position: PlayerPosition['position'];
   detailed_position: PlayerPosition['detailedPosition'];
   player_unit: PlayerPosition['playerUnit'];
-  injury_status: Player['injuryStatus'];
 };
 
 function isRow(value: unknown): value is Record<string, unknown> {
@@ -100,7 +99,6 @@ export function parsePlayerRow(value: unknown): Player {
     position: data.position,
     detailedPosition: data.detailed_position,
     playerUnit: data.player_unit,
-    injuryStatus: data.injury_status,
     baseRatings: Object.fromEntries(ratingKeys.map(key => [key, data[key]])),
   });
 }
@@ -130,7 +128,6 @@ export function playerToRow(player: Player): PlayerRow {
     position: player.position,
     detailed_position: player.detailedPosition,
     player_unit: player.playerUnit,
-    injury_status: player.injuryStatus,
     hgt: player.baseRatings.hgt,
     stre: player.baseRatings.stre,
     spd: player.baseRatings.spd,

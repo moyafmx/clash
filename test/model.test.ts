@@ -127,7 +127,6 @@ test('accepts long snapper and rejects invalid position and ratings', () => {
     playerName: 'Example Player',
     teamId: 'CLE',
     age: 25,
-    injuryStatus: 'healthy',
     position: 'OL',
     detailedPosition: 'LS',
     playerUnit: 'kicking',
@@ -153,7 +152,6 @@ test('checks documented primitive boundaries and all position combinations', () 
     playerName: 'Player',
     teamId: 'NE',
     age: 0,
-    injuryStatus: 'healthy',
     position: 'QB',
     detailedPosition: 'QB',
     playerUnit: 'offense',
@@ -181,13 +179,9 @@ test('checks documented primitive boundaries and all position combinations', () 
     { age: -1 },
     { age: 1.5 },
     { age: 2147483648 },
-    { injuryStatus: 'unknown' },
   ])
     assert.throws(() => parsePlayer({ ...player, ...invalid }));
-  assert.equal(
-    parsePlayer({ ...player, playerId: 'pl9999', age: 2147483647, injuryStatus: 'injured' }).playerId,
-    'pl9999',
-  );
+  assert.equal(parsePlayer({ ...player, playerId: 'pl9999', age: 2147483647 }).playerId, 'pl9999');
   for (const key of ratingKeys) {
     assert.throws(() => parsePlayer({ ...player, baseRatings: { ...baseRatings, [key]: -1 } }));
     assert.throws(() => parsePlayer({ ...player, baseRatings: { ...baseRatings, [key]: 101 } }));

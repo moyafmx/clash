@@ -50,7 +50,6 @@ dbTest('Team, Scheduled Game, Game, and Player survive a JSON and DuckDB round t
     playerName: 'Example Player',
     teamId: home.teamId,
     age: 25,
-    injuryStatus: 'healthy',
     position: 'OL',
     detailedPosition: 'LS',
     playerUnit: 'kicking',

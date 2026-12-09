@@ -56,15 +56,14 @@ export function ratePlayer(player: Player, factor: number): RatedPlayer {
 }
 
 /**
- * Each Depth Position lists the Team's healthy Players: those who play it first, then everyone else as fallbacks,
+ * Each Depth Position lists the Team's Players: those who play it first, then everyone else as fallbacks,
  * each group by position rating. Return roles have no own players, so every Player is ranked on rating alone.
  */
 export function depthChart(roster: readonly RatedPlayer[]): DepthChart {
-  const healthy = roster.filter(rated => rated.player.injuryStatus === 'healthy');
   return new Map(
     depthPositions.map(slot => {
       const own = (rated: RatedPlayer) => (rated.position === slot ? 0 : 1);
-      const ordered = [...healthy].sort(
+      const ordered = [...roster].sort(
         (a, b) =>
           own(a) - own(b) ||
           b.positionRatings[slot] - a.positionRatings[slot] ||

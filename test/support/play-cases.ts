@@ -34,7 +34,6 @@ export const casePlayers = [home, away].flatMap(team =>
       detailedPosition: role === 'punter' ? 'P' : role === 'center' ? 'C' : role === 'snapper' ? 'LS' : position,
       playerUnit: ['kicker', 'punter', 'snapper'].includes(role) ? 'kicking' : 'offense',
       age: 25,
-      injuryStatus: 'healthy',
       baseRatings: Object.fromEntries(ratingKeys.map(key => [key, 50])),
     });
   }),

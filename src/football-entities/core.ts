@@ -78,7 +78,6 @@ export interface PlayerFields {
   playerName: string;
   teamId: TeamId;
   age: PlayerAge;
-  injuryStatus: 'healthy' | 'injured';
   baseRatings: BaseRatings;
 }
 export type Player = PlayerFields & PlayerPosition;
@@ -189,7 +188,6 @@ export function parsePlayer(value: unknown): Player {
     [...value.playerName].length > 60 ||
     !isTeamId(value.teamId) ||
     !isAge(value.age) ||
-    (value.injuryStatus !== 'healthy' && value.injuryStatus !== 'injured') ||
     !isRatings(value.baseRatings) ||
     !isPosition(value)
   )
@@ -231,7 +229,6 @@ export function parsePlayer(value: unknown): Player {
     playerName: value.playerName,
     teamId: value.teamId,
     age: value.age,
-    injuryStatus: value.injuryStatus,
     baseRatings,
   };
 }

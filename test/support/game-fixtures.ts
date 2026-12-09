@@ -366,7 +366,6 @@ export function buildKickoffTouchbackFixture() {
     playerName: 'Example Kicker',
     teamId: game.awayTeamId,
     age: 25,
-    injuryStatus: 'healthy',
     position: 'K',
     detailedPosition: 'K',
     playerUnit: 'kicking',
