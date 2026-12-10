@@ -19,7 +19,7 @@ export const fatigue = (energy: number) => Math.min(1, energy + 0.05);
 const isSpecialist = (rated: RatedPlayer) => ['K', 'P'].includes(rated.player.detailedPosition);
 /**
  * Depth Positions whose Player must have a given Detailed Position: the quarterback takes the snap, a K or P kicks.
- * With no healthy Player for one, an injured Player fills it. The center is handled with the line.
+ * With no healthy Player for one, an injured Player fills it. Any lineman may snap, so the line takes no injured Player.
  */
 const ELIGIBLE: Partial<Record<DepthPosition, (rated: RatedPlayer) => boolean>> = {
   QB: rated => rated.player.detailedPosition === 'QB',
@@ -147,10 +147,9 @@ export class FieldPersonnel {
         players.push(rated);
         used.add(rated.player.playerId);
       };
-      // Clash requires a C to snap on scrimmage Plays, so every line starts with the top healthy center, else the
-      // injured one returning first.
+      // Every line starts with the top healthy center to snap. With none healthy, the top healthy lineman snaps.
       const healthy = depth.filter(rated => !this.#injured.has(rated.player.playerId));
-      const center = position === 'OL' && this.#ranked(depth, rated => rated.player.detailedPosition === 'C')[0];
+      const center = position === 'OL' && healthy.find(rated => rated.player.detailedPosition === 'C');
       if (center && count > 0) take(center);
       // The lower WR odds let the lower receivers play; without them only the top three would.
       const odds = position === 'WR' ? 1 - this.#receiverRestShare : 1;
@@ -160,8 +159,8 @@ export class FieldPersonnel {
           if (used.has(rated.player.playerId)) continue;
           if (random.next() < odds * fatigue(this.energy(rated.player.playerId))) take(rated);
         }
-      // An injured Player plays only to snap, play quarterback, or kick, when no healthy Player with the Detailed
-      // Position the Rulebook requires there is left.
+      // An injured Player plays only to play quarterback or kick, when no healthy Player with the Detailed Position
+      // the Rulebook requires there is left.
       const eligible = ELIGIBLE[position];
       const ranked = eligible ? [...this.#ranked(depth, eligible), ...healthy] : healthy;
       for (const rated of ranked) {

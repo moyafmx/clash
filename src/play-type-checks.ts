@@ -201,7 +201,7 @@ export function checkPlayType({
       if (!isPlayer(shared.kickerId, isSpecialist)) fail('Expected K or P specialist');
     } else {
       if (!isPlayer(shared.quarterback, player => player.detailedPosition === 'QB')) fail('Expected QB Player');
-      if (!isPlayer(shared.snapperId, player => player.detailedPosition === 'C')) fail('Expected C Player');
+      if (!isPlayer(shared.snapperId, player => player.position === 'OL')) fail('Expected OL Player');
     }
   } else if (actions.length) {
     const first = actions[0]?.eventName;
@@ -222,7 +222,7 @@ export function checkPlayType({
     const { quarterback, center, kick } = shared;
     if (quarterback !== null && !isPlayer(quarterback, player => player.detailedPosition === 'QB'))
       fail('Expected QB Player');
-    if (center !== null && !isPlayer(center, player => player.detailedPosition === 'C')) fail('Expected C Player');
+    if (center !== null && !isPlayer(center, player => player.position === 'OL')) fail('Expected OL Player');
     if (kick && !isPlayer(kick.kickerId, isSpecialist)) fail('Expected K or P specialist');
     if (kick?.snapperId && !isPlayer(kick.snapperId, player => player.position === 'OL')) fail('Expected OL Player');
   }

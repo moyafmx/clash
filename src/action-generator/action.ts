@@ -11,6 +11,10 @@ import {
 import type { Random } from '../random.ts';
 import type { ActionEvent } from '../rulebook/types.ts';
 
+/** Inside the 20 the field compresses: the mean gain of a run or pass scales by this factor. */
+const RED_ZONE_YARDS = 0.7;
+export const redZoneFactor = (yardsToGoal: number) => (yardsToGoal <= 20 ? RED_ZONE_YARDS : 1);
+
 export interface Side {
   team: TeamId;
   lineup: Lineup;

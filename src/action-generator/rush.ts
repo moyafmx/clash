@@ -1,7 +1,7 @@
 // Runs and kneels.
 import { at, longSnapper, type RatedPlayer } from '../personnel.ts';
 import type { GameStateValues } from '../rulebook/types.ts';
-import { type ActionContext, ActionLog, type GeneratedAction, pick } from './action.ts';
+import { type ActionContext, ActionLog, type GeneratedAction, pick, redZoneFactor } from './action.ts';
 import { fumble, fumbleChance } from './fumble.ts';
 import { endCarry, safety } from './tackle.ts';
 
@@ -38,14 +38,15 @@ export function generateRush(
     log.add({ eventName: 'handoff', possessionTeamId: team, main: runner, related: quarterback });
 
   const scrambleModifier = options.scramble ? 3 : 1;
-  const meanYards = Math.min(
-    15,
-    Math.max(
-      -5,
-      (scrambleModifier * 3.5 * 0.5 * (runner.composites.rushing + context.onFieldRatings.runBlocking)) /
-        context.onFieldRatings.runStopping,
-    ),
-  );
+  const meanYards =
+    Math.min(
+      15,
+      Math.max(
+        -5,
+        (scrambleModifier * 3.0 * 0.5 * (runner.composites.rushing + context.onFieldRatings.runBlocking)) /
+          context.onFieldRatings.runStopping,
+      ),
+    ) * redZoneFactor(state.yardsToGoal);
   let raw = Math.round(random.truncGauss(meanYards, 6, -5, 15));
   if (random.next() < 0.01) raw += random.int(0, 109);
   // Fewer tackles for loss.

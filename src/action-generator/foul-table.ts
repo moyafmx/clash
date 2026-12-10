@@ -296,7 +296,13 @@ const PHASE_PLAYS: Record<FoulPhase, number> = {
   beforeSnap: 2000 + 2000 + 17500 + 13000,
 };
 
+/** Scales each side's Season totals; accepted fouls run below the table once declines and offsets are taken out. */
+const SIDE_SCALE: Record<FoulEntry['side'], number> = { offense: 1.15, defense: 1.2 };
+
 /** Each foul's chance on one Play of a phase it can happen in. */
 export const chancePerPlay = new Map(
-  FOULS.map(entry => [entry, entry.perSeason / entry.phases.reduce((sum, phase) => sum + PHASE_PLAYS[phase], 0)]),
+  FOULS.map(entry => [
+    entry,
+    (SIDE_SCALE[entry.side] * entry.perSeason) / entry.phases.reduce((sum, phase) => sum + PHASE_PLAYS[phase], 0),
+  ]),
 );

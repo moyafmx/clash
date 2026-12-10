@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.79        | Draft  | 2026/12/09   |
+| 0.80        | Draft  | 2026/12/10   |
 
 This design follows the [glossary](../../GLOSSARY.md), [conceptual model](./CONCEPTUAL-MODEL.md), and [data-first approach](./01-A-data-first-approach-to-domain-modeling.md). It defines the confirmed Event sequences, participant assignments, Yard Gain conventions, and Drive grouping for each Play Type. Generation algorithms and probabilities remain deferred.
 
@@ -28,7 +28,7 @@ A zero-clock Conversion immediately follows its Team's touchdown that consumed t
 
 The Rulebook decides whether the Game ends after the touchdown or a Conversion is required. It omits a final Conversion whenever the Conversion cannot affect the outcome, including an already-determined win or a deficit of at least three. Record validation does not infer complete overtime outcomes from scores alone. A Game has at most one OT Period: once OT starts, subsequent Game States remain in OT and its Clock cannot reset. A final OT Game State may retain positive Clock time with stopped status, matching the last Play’s ending Clock. Other Periods retain zero/expired final Clocks.
 
-For Punt, Extra Point, and Field Goal snaps, any Player with Position OL may snap: LT, LG, C, RG, RT, or LS. The snapper must belong to the kicking Team, but may belong to either the offense or kicking/punting Player Unit. This eligibility does not change the Player’s Detailed Position or Player Unit. The snapper remains the Related Player; the punter or holder remains the Main Player on the snap.
+For Rush, Pass, and Two Point Conversion snaps, the Center is any same-Team Player with Position OL; the Play Sheet prefers a healthy C and uses another lineman only when none is left ([ADR-0010](../adr/0010-any-lineman-may-snap.md)). For Punt, Extra Point, and Field Goal snaps, any Player with Position OL may snap: LT, LG, C, RG, RT, or LS. The snapper must belong to the kicking Team, but may belong to either the offense or kicking/punting Player Unit. This eligibility does not change the Player’s Detailed Position or Player Unit. The snapper remains the Related Player; the punter or holder remains the Main Player on the snap.
 
 The Play Sheet selects the starting action. The recorded type changes to Interception or Fumble for an effective interception or lost fumble, retaining the opening Events. A QB scramble is Rush; sacks and own-recovered dropback fumbles remain Pass. A returner losing a later fumble starts a separate Fumble Play at the fumble Event. Two Point Conversion retains its scoring context, records an interception as a failed attempt, and excludes fumbles.
 
@@ -633,6 +633,7 @@ A Clock Play records one transition. All Events are recorded and retain actual p
 
 | Version | Date | Summary of changes |
 | --- | --- | --- |
+| 0.80 | 2026/12/10 | Any same-Team OL may snap Rush, Pass, and Two Point Conversion Plays, not only a C. |
 | 0.79 | 2026/12/09 | Record an `injury` Event as the last Event of a snapped or kicked Play. |
 | 0.78 | 2026/12/07 | Offsetting always follows its two flags; drop the flagless legacy case. |
 | 0.77 | 2026/12/06 | List lost fumbles after QB keepers and scrambles in the Fumble branch table, matching the Rush openings the Rulebook accepts. |

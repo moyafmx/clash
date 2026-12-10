@@ -73,11 +73,12 @@ test('the same seed reproduces the Game and another seed changes it', () => {
 });
 
 test('a Game tied after regulation plays overtime to its end', () => {
-  // Seed 2 is the first seed that ties gm0003. If a simulation change ends it in regulation, pick the new first seed.
+  // Seed 2 is the first seed that ties gm0003. If a simulation change ends it in regulation, find the new first seed
+  // with `npm run sim:ot-seed`: see ../scripts/find-overtime-seed.ts.
   const tied = simulate('gm0003', 2).records;
   assert.ok(
     tied.states.some(state => state.period === 'OT'),
-    'gm0003 with seed 2 no longer reaches overtime: pick a new seed',
+    'gm0003 with seed 2 no longer reaches overtime: run `npm run sim:ot-seed` and use its first seed',
   );
   assert.equal(tied.events?.at(-1)?.eventName, 'endOfGame');
   checkGameRecords(tied);
@@ -179,7 +180,7 @@ test('the NFL Clock between Plays runs on after out-of-bounds endings, so Games 
   assert.ok(nfl < stopping * 0.95, `NFL ${nfl} against stopWhenOutbounds ${stopping} snaps`);
 });
 
-test('simulateGame returns each injury, recorded as the last Event of its Play, and the Player leaves the Game', () => {
+test('simulateGame returns each injury, recorded as the last Event of its Play, and the Player leaves the Game unless he must play quarterback or kick', () => {
   const batch = games(4);
   assert.ok(
     batch.some(game => game.injuries.length > 0),
@@ -200,6 +201,9 @@ test('simulateGame returns each injury, recorded as the last Event of its Play, 
       assert.ok(Number.isInteger(injury.totalInjuryWeeks) && injury.totalInjuryWeeks >= 0);
       assert.equal(injury.injuryWeekEnd, injury.injuryWeekStart + injury.totalInjuryWeeks);
       assert.equal(injury.teamId, data.players.find(player => player.playerId === injury.playerId)?.teamId);
+      // With no healthy Player left to play quarterback or kick, the injured one stays in for that role.
+      const position = data.players.find(player => player.playerId === injury.playerId)?.detailedPosition ?? '';
+      if (['QB', 'K', 'P'].includes(position)) continue;
       const later = records.events.filter(
         event =>
           event.playId > injury.playId &&
@@ -210,7 +214,7 @@ test('simulateGame returns each injury, recorded as the last Event of its Play, 
   }
 });
 
-test('a Season carries injuries: a Player out in a Week plays only to snap, play quarterback, or kick', () => {
+test('a Season carries injuries: a Player out in a Week plays only to play quarterback or kick', () => {
   const season = simulateSeason({
     data: { ...data, scheduledGames: data.scheduledGames.filter(game => game.week <= 4) },
     seed: 1,
@@ -229,7 +233,7 @@ test('a Season carries injuries: a Player out in a Week plays only to snap, play
       if (!playing.has(injury.playerId)) missed++;
       else
         assert.ok(
-          ['C', 'QB', 'K', 'P'].includes(position.get(injury.playerId) ?? ''),
+          ['QB', 'K', 'P'].includes(position.get(injury.playerId) ?? ''),
           `${injury.playerId} plays in Week ${week} while out`,
         );
     }

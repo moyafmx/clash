@@ -33,7 +33,8 @@
     "sim:game": "node scripts/simulate-game.ts",
     "sim:season": "node scripts/simulate-season.ts",
     "sim:sweep": "node scripts/simulate-sweep.ts",
-    "sim:calibrate": "node scripts/calibration-report.ts"
+    "sim:calibrate": "node scripts/calibration-report.ts",
+    "sim:ot-seed": "node scripts/find-overtime-seed.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",

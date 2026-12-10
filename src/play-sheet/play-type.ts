@@ -45,6 +45,8 @@ function neverPunt(situation: Situation): boolean {
   return secondsAfterKneels(situation, DOWNS - 1, timeoutsOf(situation, situation.team)) < 30;
 }
 
+const GOAL_LINE_POWER = 0.5;
+
 /** Pass odds from both Teams' pre-game ratings, with desperation passing and runs near the goal line. */
 function passChance(situation: Situation): number {
   const { quarter, pointsDown, state } = situation;
@@ -77,11 +79,11 @@ function passChance(situation: Situation): number {
   const defRushing = bound((defense.runStopping - 0.4) * (0.5 / 0.2) + 0.25, 0, 1);
   const passingTendency = 1.075 * bound(scaledPassing - 0.25 * defPassing, 0, 1);
   const rushingTendency = 0.925 * bound(offRushing - 0.25 * defRushing, 0, 1);
-  let odds = 0.57;
+  let odds = 0.6;
   if (passingTendency > 0 || rushingTendency > 0)
-    odds = bound((1.5 * passingTendency) / (1.5 * passingTendency + rushingTendency), 0.45, 0.65);
-  // Inside the 5, run more the closer the goal line: one fifth the pass odds at the 1.
-  if (state.yardsToGoal <= 5) odds /= 6 - state.yardsToGoal;
+    odds = bound((1.7 * passingTendency) / (1.7 * passingTendency + rushingTendency), 0.48, 0.68);
+  // Inside the 5, run more the closer the goal line: the pass odds shrink by (6 − yards to goal)^GOAL_LINE_POWER.
+  if (state.yardsToGoal <= 5) odds /= (6 - state.yardsToGoal) ** GOAL_LINE_POWER;
   return odds;
 }
 
@@ -93,11 +95,11 @@ function goForItChance(situation: Situation, makeChance: number): number {
   if (100 - state.yardsToGoal < 40) return 0;
   const toGo = state.yardsToDown ?? 10;
   const table: readonly (readonly [number, number])[] = [
-    [1, 0.75],
-    [2, 0.5],
-    [3, 0.35],
-    [4, 0.2],
-    [5, 0.05],
+    [1, 0.9],
+    [2, 0.7],
+    [3, 0.55],
+    [4, 0.4],
+    [5, 0.1],
     [7, 0.01],
     [10, 0.001],
   ];
@@ -155,7 +157,7 @@ const scrimmageRules: readonly (readonly [string, Rule])[] = [
         return 'fieldGoal';
       if (random.next() <= Math.min(0.99, goForItChance(situation, makeChance))) return undefined;
       if (makeChance >= 0.7) return 'fieldGoal';
-      if (random.next() < bound((makeChance - 0.3) / 0.5, 0, 1)) return 'fieldGoal';
+      if (random.next() < bound((makeChance - 0.2) / 0.5, 0, 1)) return 'fieldGoal';
       return neverPunt(situation) ? undefined : 'punt';
     },
   ],

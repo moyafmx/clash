@@ -150,6 +150,24 @@ test('Punt validates all normal and blocked branches with no Play Yard Gain', ()
   }
 });
 
+test('Rush, Pass, and Two Point Conversion snaps accept any same-Team OL, not only a C', () => {
+  for (const type of ['rush', 'pass', 'twoPointConversion'] satisfies Array<'rush' | 'pass' | 'twoPointConversion'>) {
+    const fixture = makePlayCase(type, documentedBranches(type)[0]);
+    const snap = fixture.events[0];
+    assert.equal(snap.eventName, 'snap');
+    const snapper = fixture.players.find(player => player.playerId === snap.relatedPlayerId);
+    assert.ok(snapper);
+    for (const detailedPosition of ['LT', 'LG', 'C', 'RG', 'RT']) {
+      const lineman = parsePlayer({ ...snapper, position: 'OL', detailedPosition, playerUnit: 'offense' });
+      const players = fixture.players.map(player => (player.playerId === snapper.playerId ? lineman : player));
+      assert.doesNotThrow(() => checkEvents({ ...fixture, players }), `${type}: ${detailedPosition}`);
+    }
+    const nonLineman = parsePlayer({ ...snapper, position: 'TE', detailedPosition: 'TE', playerUnit: 'offense' });
+    const players = fixture.players.map(player => (player.playerId === snapper.playerId ? nonLineman : player));
+    assert.throws(() => checkEvents({ ...fixture, players }), /Expected OL Player/, type);
+  }
+});
+
 test('Punt, Extra Point, and Field Goal snaps accept any same-Team OL regardless of Player Unit', () => {
   for (const type of ['punt', 'extraPoint', 'fieldGoal'] satisfies Array<'punt' | 'extraPoint' | 'fieldGoal'>) {
     const fixture = makePlayCase(type, documentedBranches(type)[0]);

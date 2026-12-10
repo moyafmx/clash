@@ -217,7 +217,7 @@ dbTest('a stored League rejects a Player who plays in a Week his injury keeps hi
         settings: { leagueId: league },
       });
       for (const injury of week1.injuries) {
-        if (['C', 'QB', 'K', 'P'].includes(position.get(injury.playerId) ?? '')) continue;
+        if (['QB', 'K', 'P'].includes(position.get(injury.playerId) ?? '')) continue;
         const second = data.scheduledGames.find(
           game => game.week === 2 && [game.homeTeamId, game.awayTeamId].includes(injury.teamId),
         );

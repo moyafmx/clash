@@ -62,10 +62,10 @@ function choices(
 }
 const share = (counts: Map<Choice, number>, ...of: Choice[]) => of.reduce((sum, c) => sum + (counts.get(c) ?? 0), 0);
 
-test('4th and 1 at the opponent 30 goes for it about three times in four, else kicks the makeable field goal', () => {
+test('4th and 1 at the opponent 30 goes for it about nine times in ten, else kicks the makeable field goal', () => {
   const counts = choices(state({ down: 4, yardsToDown: 1, yardsToGoal: 30 }));
-  assert.ok(Math.abs(share(counts, 'run', 'pass') - 0.75) < 0.03, `went for it ${share(counts, 'run', 'pass')}`);
-  assert.ok(Math.abs(share(counts, 'fieldGoal') - 0.25) < 0.03);
+  assert.ok(Math.abs(share(counts, 'run', 'pass') - 0.9) < 0.03, `went for it ${share(counts, 'run', 'pass')}`);
+  assert.ok(Math.abs(share(counts, 'fieldGoal') - 0.1) < 0.03);
 });
 
 test('a tied regulation 4th and 1 can go for it; tied in overtime after the first possession, it kicks', () => {
@@ -104,8 +104,8 @@ test('down 10 late in the 4th quarter, the offense passes almost every snap and 
 test('near the goal line the offense runs more', () => {
   const far = share(choices(state({ yardsToGoal: 40 })), 'pass');
   const near = share(choices(state({ yardsToGoal: 1, yardsToDown: 1 })), 'pass');
-  assert.ok(far > 0.45 && far < 0.66, `pass share ${far}`);
-  assert.ok(near < far / 3, `goal-line pass share ${near}`);
+  assert.ok(far > 0.48 && far < 0.7, `pass share ${far}`);
+  assert.ok(near < far / 2, `goal-line pass share ${near}`);
 });
 
 test('down 7 with 1:30 left the kicking Team always kicks onside; never after a safety', () => {

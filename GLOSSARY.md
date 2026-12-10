@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.33        | Draft  | 2026/12/09   |
+| 0.34        | Draft  | 2026/12/10   |
 
 Clash is an American football simulation engine that generates game events through weighted random rolls.
 
@@ -68,7 +68,7 @@ The number of on-field Players assigned to positions or position groups for a un
 The specific Players participating in a Play as determined by their teams' Formations.
 
 **Depth Chart**:
-A Team's order of preference among its available Players at each Player Position and Player Role for one Game, from which its Players on Field are chosen. Injured Players are not on it, including a Player injured during the Game, who leaves it for the rest of the Game. When no healthy Player is left to snap, play quarterback, or kick, the injured Player closest to returning stays on it for that role.
+A Team's order of preference among its available Players at each Player Position and Player Role for one Game, from which its Players on Field are chosen. Injured Players are not on it, including a Player injured during the Game, who leaves it for the rest of the Game. When no healthy Player is left to play quarterback or kick, the injured Player closest to returning stays on it for that role. Any lineman may snap, so an injured lineman never stays on it.
 
 **Depth Position**:
 A slot a Depth Chart ranks Players for: a group of Detailed Positions, such as OL for the linemen and the long snapper, or a Player Role such as kick returner (KR).

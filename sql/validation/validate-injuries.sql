@@ -9,7 +9,7 @@ WHERE NOT EXISTS (
       AND COALESCE(e.main_player_id, e.related_player_id) = i.player_id
 )
 UNION ALL
--- A Player out in a Week plays in that Week's Games only to snap, play quarterback, or kick: as a C, QB, K, or P.
+-- A Player out in a Week plays in that Week's Games only to play quarterback or kick: as a QB, K, or P.
 SELECT DISTINCT g.league_id, g.game_id, e.play_id, i.player_id, 'out_player_plays' AS violation
 FROM fact_injury_players AS i
 JOIN dim_games AS g
@@ -18,4 +18,4 @@ JOIN dim_games AS g
 JOIN fact_events AS e
   ON e.league_id = g.league_id AND e.game_id = g.game_id AND i.player_id IN (e.main_player_id, e.related_player_id)
 JOIN dim_players AS p ON p.season_id = i.season_id AND p.player_id = i.player_id
-WHERE p.detailed_position NOT IN ('C', 'QB', 'K', 'P');
+WHERE p.detailed_position NOT IN ('QB', 'K', 'P');

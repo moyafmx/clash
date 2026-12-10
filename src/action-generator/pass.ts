@@ -2,7 +2,7 @@
 import { at, longSnapper, type RatedPlayer } from '../personnel.ts';
 import { bound } from '../random.ts';
 import type { GameStateValues } from '../rulebook/types.ts';
-import { type ActionContext, ActionLog, type GeneratedAction, pick } from './action.ts';
+import { type ActionContext, ActionLog, type GeneratedAction, pick, redZoneFactor } from './action.ts';
 import { fumble, fumbleChance } from './fumble.ts';
 import { finishCarry, generateRush } from './rush.ts';
 import { endReturn } from './tackle.ts';
@@ -20,7 +20,7 @@ function sackChance(context: ActionContext, quarterback: RatedPlayer): number {
 function interceptionChance(context: ActionContext, quarterback: RatedPlayer, defender: RatedPlayer): number {
   const { onFieldRatings } = context;
   return (
-    (((0.004 * onFieldRatings.passCoverage + 0.022 * defender.composites.passCoverage) /
+    (((0.0035 * onFieldRatings.passCoverage + 0.019 * defender.composites.passCoverage) /
       (0.5 * (quarterback.composites.passingVision + quarterback.composites.passingAccuracy))) *
       onFieldRatings.passRushing) /
     onFieldRatings.passBlocking
@@ -44,7 +44,7 @@ function completionChance(
         q.passingVision)) /
       (0.5 * (defender.composites.passCoverage + onFieldRatings.passCoverage))) *
     Math.sqrt(onFieldRatings.passBlocking / onFieldRatings.passRushing);
-  return bound(0.19 + 0.4 * factor ** 1.25, 0, 0.95);
+  return bound(0.22 + 0.4 * factor ** 1.25, 0, 0.95);
 }
 
 /** A QB who would rate well as a running back scrambles more. */
@@ -101,7 +101,8 @@ export function generatePass(context: ActionContext, state: GameStateValues): Ge
   const isBack = offense.lineup.get('RB')?.includes(target) ?? false;
   const backFactor = isBack && random.next() < 0.75 ? target.composites.gettingOpen : 1;
   const mean = bound(
-    (backFactor * 8.6 * context.onFieldRatings.passBlocking) / context.onFieldRatings.passRushing,
+    (redZoneFactor(state.yardsToGoal) * backFactor * 8.6 * context.onFieldRatings.passBlocking) /
+      context.onFieldRatings.passRushing,
     -5,
     100,
   );

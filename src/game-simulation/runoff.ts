@@ -31,7 +31,7 @@ function hurryUp(recorder: GameRecorder): boolean {
 }
 
 /**
- * Runs the Clock between Plays. A running Clock loses 37 to 62 seconds, the normal pace, or 5 to 13 seconds in a
+ * Runs the Clock between Plays. A running Clock loses 34 to 59 seconds, the normal pace, or 5 to 13 seconds in a
  * hurry-up, cut to 0 to 4 when that would run out the Period, which leaves time for a field goal. After a kneel it
  * loses `KNEEL_SECONDS.untilSnap` in either mode, never a hurry-up: the kneeling Team runs the play clock down. With
  * `stopWhenOutbounds`, it loses nothing after an out-of-bounds ending. Reaching 2:00 in Q2, Q4, or OT stops at the
@@ -42,7 +42,7 @@ export function runBetweenPlays(recorder: GameRecorder, random: Random, clock: C
   const remaining = next.clockSecondsRemaining;
   if (next.clockRunStopStatus !== 'running' || remaining === 0) return;
   if (stopsOutOfBounds(recorder, clock)) return;
-  let runoff = random.int(37, 62);
+  let runoff = random.int(34, 59);
   if (recorder.events.at(-1)?.eventName === 'kneel') runoff = random.int(...KNEEL_SECONDS.untilSnap);
   else if (hurryUp(recorder)) {
     runoff = random.int(5, 13);
