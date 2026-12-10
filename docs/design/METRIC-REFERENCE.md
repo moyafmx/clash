@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.17 | Draft | 2026/12/09 |
+| 0.18 | Draft | 2026/12/09 |
 
 This reference owns calculation formulas for Player Game Stats, Team Game Stats, and Rank Metrics. Entity identity and relationships belong to the [conceptual model](CONCEPTUAL-MODEL.md); property names, storage, and constraints belong to the [logical model](LOGICAL-DATA-MODEL.md). Terms follow the [glossary](../../GLOSSARY.md).
 
@@ -316,6 +316,7 @@ A Rank Metric ranks a League's Teams each Week on one tracked metric, summed ove
 | `points` | `points` | most | fewest |
 | `total_yards` | `total_yards` | most | fewest |
 | `pass_yards` | `pass_yards`: gross; sack yards are not subtracted, unlike `net_pass_yards` | most | fewest |
+| `sacked_yards` | `sacked_yards`: yards the Team's passers lost to sacks | fewest | most |
 | `rush_yards` | `rush_yards` | most | fewest |
 | `pass_attempts` | `pass_attempts` | most | fewest |
 | `rush_attempts` | `rush_attempts` | most | fewest |
@@ -336,6 +337,7 @@ A Rank Metric ranks a League's Teams each Week on one tracked metric, summed ove
 | `field_goals_made` | `fg_made_*`, summed over the five distance groups | most | fewest |
 
 - `defense_touchdowns` also counts the special-teams return touchdowns (kick, punt, and field goal). The NFL calls this total "non-offensive touchdowns"; the operator chose the shorter name.
+- Net passing yards have no Rank Metric: they are `pass_yards` minus `sacked_yards`, for totals and per-Game averages alike.
 - Attempts rank by volume, most first.
 - Ratios (completion percentage, third-down percentage, yards per play) are not ranked: a cumulative total does not fit a ratio.
 
@@ -347,6 +349,7 @@ The TypeScript entry point is `calculateGameStats`. The [Player SQL query](../..
 
 | Version | Date | Summary of Changes |
 | --- | --- | --- |
+| 0.18 | 2026/12/09 | Add the `sacked_yards` Rank Metric; net passing yards stay derived. |
 | 0.17 | 2026/12/09 | Add Rank Metrics: the 21 tracked metrics, their sources, and their rank directions, own and Allowed. |
 | 0.16 | 2026/12/04 | Rename foul category and foul type to Foul Name, the glossary term. |
 | 0.15 | 2026/12/03 | Credit the named opponent on `playerOutbounds` with a tackle, replacing `tackleOutbounds`; safeties follow only `tackleInbounds`. |

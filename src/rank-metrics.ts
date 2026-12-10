@@ -24,6 +24,8 @@ export const RANK_METRICS: readonly RankMetric[] = [
   same('total_yards', 'most'),
   // Gross passing yards: sack yards are not subtracted, unlike net_pass_yards.
   same('pass_yards', 'most'),
+  // Yards the Team's passers lost to sacks. Net passing yards get no columns: pass_yards minus sacked_yards.
+  same('sacked_yards', 'fewest'),
   same('rush_yards', 'most'),
   // Attempts rank by volume.
   same('pass_attempts', 'most'),

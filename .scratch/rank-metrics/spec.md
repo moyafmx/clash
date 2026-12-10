@@ -10,7 +10,7 @@ Team Game Stats describe one Game. There is no way to see where a Team stands am
 
 ## Solution
 
-Two derived tables rank every Team, every Week, on 21 tracked metrics: `fact_team_rank_metrics` (the Team's own values) and `fact_team_rank_metrics_allowed` (its opponents' values in the same Games). They are built from `fact_team_game_stats` for every League, DEFAULT included.
+Two derived tables rank every Team, every Week, on 22 tracked metrics: `fact_team_rank_metrics` (the Team's own values) and `fact_team_rank_metrics_allowed` (its opponents' values in the same Games). They are built from `fact_team_game_stats` for every League, DEFAULT included.
 
 ## Data model
 
@@ -38,6 +38,7 @@ Both tables have the same columns. They are wide (ADR 0001): one row per Team pe
 | `points` | `points` | most | fewest |
 | `total_yards` | `total_yards` | most | fewest |
 | `pass_yards` | `pass_yards` (gross: sack yards not subtracted) | most | fewest |
+| `sacked_yards` | `sacked_yards` (yards the Team's passers lost to sacks; added by ticket 04, 2026-12-09) | fewest | most |
 | `rush_yards` | `rush_yards` | most | fewest |
 | `pass_attempts` | `pass_attempts` | most | fewest |
 | `rush_attempts` | `rush_attempts` | most | fewest |
@@ -60,6 +61,7 @@ Both tables have the same columns. They are wide (ADR 0001): one row per Team pe
 Notes:
 
 - `defense_touchdowns` also counts special-teams return touchdowns (kick, punt, field goal); the NFL calls the same total "non-offensive touchdowns". Operator's name choice.
+- Net passing yards get no columns: they are `pass_yards` minus `sacked_yards` (operator decision, 2026-12-09).
 - The attempt metrics (`pass_attempts`, `rush_attempts`, `field_goals_attempted`) rank by volume: most = 1.
 - Rates (completion %, third-down %, yards per play) are out of scope: a cumulative total does not fit a ratio.
 
@@ -75,7 +77,7 @@ Notes:
 
 ## Documentation
 
-- `docs/design/METRIC-REFERENCE.md`: the 21 metrics, how each is built, which way it ranks, and the `defense_touchdowns` naming note.
+- `docs/design/METRIC-REFERENCE.md`: the 22 metrics, how each is built, which way it ranks, and the `defense_touchdowns` naming note.
 - `docs/design/LOGICAL-DATA-MODEL.md`: the two tables.
 - `docs/design/CONCEPTUAL-MODEL.md`: Rank Metric.
 - No ADR: the wide shape follows ADR 0001.

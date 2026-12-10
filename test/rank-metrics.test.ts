@@ -240,12 +240,13 @@ dbTest('Rank Metrics rank points through each complete Week, carrying a bye and 
   });
 });
 
-dbTest('Rank Metric tables track the 21 metrics of the spec, each total, average, and both ranks', async () => {
+dbTest('Rank Metric tables track the 22 metrics of the spec, each total, average, and both ranks', async () => {
   await withTestDatabase(async db => {
     const metrics = [
       'points',
       'total_yards',
       'pass_yards',
+      'sacked_yards',
       'rush_yards',
       'pass_attempts',
       'rush_attempts',
@@ -302,6 +303,7 @@ dbTest('Rank Metrics sum composite sources, use gross passing yards, and rank tu
           fg_attempts_50_plus: 2,
           fg_made_20_29: 1,
           pass_yards: 250,
+          sacked_yards: 20,
           net_pass_yards: 230,
           interceptions_thrown: 2,
           two_point_made: 1,
@@ -330,6 +332,19 @@ dbTest('Rank Metrics sum composite sources, use gross passing yards, and rank tu
         two_point_conversions_made_total: 1,
       },
     );
+    // Sack yards: fewest lost is best; Allowed, the most taken from opposing passers is best.
+    assert.deepEqual(await week1('fact_team_rank_metrics', 'sacked_yards_total, sacked_yards_total_rank'), [
+      { week: 1, team_id: 'BUF', sacked_yards_total: 0, sacked_yards_total_rank: 1 },
+      { week: 1, team_id: 'CLE', sacked_yards_total: 20, sacked_yards_total_rank: 4 },
+      { week: 1, team_id: 'MIA', sacked_yards_total: 0, sacked_yards_total_rank: 1 },
+      { week: 1, team_id: 'NE', sacked_yards_total: 0, sacked_yards_total_rank: 1 },
+    ]);
+    assert.deepEqual(await week1('fact_team_rank_metrics_allowed', 'sacked_yards_total, sacked_yards_total_rank'), [
+      { week: 1, team_id: 'BUF', sacked_yards_total: 0, sacked_yards_total_rank: 2 },
+      { week: 1, team_id: 'CLE', sacked_yards_total: 0, sacked_yards_total_rank: 2 },
+      { week: 1, team_id: 'MIA', sacked_yards_total: 0, sacked_yards_total_rank: 2 },
+      { week: 1, team_id: 'NE', sacked_yards_total: 20, sacked_yards_total_rank: 1 },
+    ]);
     // Own interceptions thrown: fewest is best. Allowed: the most forced is best.
     assert.deepEqual(await week1('fact_team_rank_metrics', 'interceptions_thrown_total_rank'), [
       { week: 1, team_id: 'BUF', interceptions_thrown_total_rank: 1 },
