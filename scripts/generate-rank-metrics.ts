@@ -29,7 +29,7 @@ function table(side: RankSide): string {
     team_id varchar(3) NOT NULL REFERENCES dim_teams (team_id),
     games_played integer NOT NULL CHECK (games_played >= 0),
 ${columns.join('\n')}
-    PRIMARY KEY (league_id, week, team_id),
+    PRIMARY KEY (league_id, season_id, week, team_id),
     FOREIGN KEY (league_id, season_id) REFERENCES dim_leagues (league_id, season_id)
 );
 `;

@@ -130,7 +130,7 @@ league_week AS (
 complete_week AS (
     SELECT league_id, season_id, week
     FROM (
-        SELECT *, bool_and(complete) OVER (PARTITION BY league_id ORDER BY week) AS complete_so_far
+        SELECT *, bool_and(complete) OVER (PARTITION BY league_id, season_id ORDER BY week) AS complete_so_far
         FROM league_week
     )
     WHERE complete_so_far
@@ -152,8 +152,8 @@ ${averages}
 SELECT league_id, season_id, week, team_id, games_played,
 ${ranks}
 FROM average
-WINDOW week_teams AS (PARTITION BY league_id, week)
-ORDER BY league_id, week, team_id;
+WINDOW week_teams AS (PARTITION BY league_id, season_id, week)
+ORDER BY league_id, season_id, week, team_id;
 `;
 }
 

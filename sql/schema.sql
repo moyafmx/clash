@@ -556,7 +556,7 @@ CREATE TABLE fact_team_rank_metrics (
     field_goals_made_per_game double CHECK ((field_goals_made_per_game IS NULL) = (games_played = 0)),
     field_goals_made_total_rank integer NOT NULL CHECK (field_goals_made_total_rank >= 1),
     field_goals_made_per_game_rank integer CHECK ((field_goals_made_per_game_rank IS NULL) = (games_played = 0) AND field_goals_made_per_game_rank >= 1),
-    PRIMARY KEY (league_id, week, team_id),
+    PRIMARY KEY (league_id, season_id, week, team_id),
     FOREIGN KEY (league_id, season_id) REFERENCES dim_leagues (league_id, season_id)
 );
 
@@ -650,7 +650,7 @@ CREATE TABLE fact_team_rank_metrics_allowed (
     field_goals_made_per_game double CHECK ((field_goals_made_per_game IS NULL) = (games_played = 0)),
     field_goals_made_total_rank integer NOT NULL CHECK (field_goals_made_total_rank >= 1),
     field_goals_made_per_game_rank integer CHECK ((field_goals_made_per_game_rank IS NULL) = (games_played = 0) AND field_goals_made_per_game_rank >= 1),
-    PRIMARY KEY (league_id, week, team_id),
+    PRIMARY KEY (league_id, season_id, week, team_id),
     FOREIGN KEY (league_id, season_id) REFERENCES dim_leagues (league_id, season_id)
 );
 -- END rank-metric-tables

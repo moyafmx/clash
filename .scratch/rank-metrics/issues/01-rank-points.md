@@ -17,6 +17,8 @@
 
 **2026-12-09, implementation.** `RANK_METRICS` in `src/rank-metrics.ts` defines the tracked metrics (here `points`); `scripts/generate-rank-metrics.ts` (`npm run stats:generate:rank-metrics`, checked by `check:stats-generated`) generates the two standalone queries in `sql/stats/` and both tables at the end of `sql/schema.sql`. `insertGameFiles` rebuilds a League's rows after its Game Stats; `replaceLeagueGames` deletes them with the League's other rows. LDM 0.64, conceptual model 0.39, schema contract and hash updated.
 
-Assumptions: a Week has rows only when it and every earlier Week are complete; a League's Teams are the Teams of its Season's schedule; key is (`league_id`, `week`, `team_id`).
+Assumptions: a Week has rows only when it and every earlier Week are complete; a League's Teams are the Teams of its Season's schedule; key is (`league_id`, `week`, `team_id`) (changed below).
 
 Verified: `test/rank-metrics.test.ts` and `test/league-games.test.ts` pass; `npm run check:fast` passes (463 tests, 0 failures). `db:rebuild` and `db:validate` run on a scratch copy (not the local database): DEFAULT gets 576 rows per table.
+
+**2026-12-09, operator follow-up.** Key is now (`league_id`, `season_id`, `week`, `team_id`), as the spec says; window partitions include the Season. ADR 0001 now states its naming rule covers tables that match one TypeScript type, so the Rank Metric table names conform. LDM 0.66.
