@@ -15,8 +15,8 @@ import {
   type TeamId,
   withoutInjuries,
 } from './football-entities.ts';
-import type { PlayOutcome, PlaySituation } from './play-types.ts';
-import { checkActionDetails, checkPenaltyGroups, checkPlayType, isContinuationFumble } from './play-types.ts';
+import type { PlayOutcome, PlaySituation } from './play-type-checks.ts';
+import { checkActionDetails, checkPenaltyGroups, checkPlayType, isContinuationFumble } from './play-type-checks.ts';
 import { OVERTIME_TIMEOUTS } from './rulebook/overtime.ts';
 
 /** Facts supplied by the Game State boundary and the Rulebook, without generating either here. */

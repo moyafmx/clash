@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { checkStoredDatabase, checkStoredEvents, checkStoredPlayStates } from '../src/db-validation.ts';
 import { parseEvent, parseGame, parsePlay, parsePlayer, ratingKeys } from '../src/football-entities.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
-import { checkActionDetails } from '../src/play-types.ts';
+import { checkActionDetails } from '../src/play-type-checks.ts';
 import { checkEvents, checkGameStates, checkPlays } from '../src/record-checks.ts';
 import {
   eventToRow,
