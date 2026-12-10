@@ -15,7 +15,45 @@ export interface RankMetric {
   best: 'most' | 'fewest';
 }
 
-export const RANK_METRICS: readonly RankMetric[] = [{ name: 'points', sources: ['points'], best: 'most' }];
+const RETURN_KINDS = ['kick', 'punt', 'interception', 'fumble', 'field_goal'];
+const FIELD_GOAL_DISTANCES = ['0_19', '20_29', '30_39', '40_49', '50_plus'];
+const same = (name: string, best: RankMetric['best']): RankMetric => ({ name, sources: [name], best });
+
+export const RANK_METRICS: readonly RankMetric[] = [
+  same('points', 'most'),
+  same('total_yards', 'most'),
+  // Gross passing yards: sack yards are not subtracted, unlike net_pass_yards.
+  same('pass_yards', 'most'),
+  same('rush_yards', 'most'),
+  // Attempts rank by volume.
+  same('pass_attempts', 'most'),
+  same('rush_attempts', 'most'),
+  same('pass_touchdowns', 'most'),
+  same('rush_touchdowns', 'most'),
+  same('first_downs', 'most'),
+  same('third_down_conversions', 'most'),
+  same('interceptions_thrown', 'fewest'),
+  same('fumbles_lost', 'fewest'),
+  // Sacks made by the Team's defense.
+  same('sacks', 'most'),
+  same('penalties', 'fewest'),
+  same('penalty_yards', 'fewest'),
+  same('time_of_possession', 'most'),
+  { name: 'return_yards', sources: ['kick_return_yards', 'punt_return_yards'], best: 'most' },
+  // Every return touchdown, special teams included: the NFL's "non-offensive touchdowns".
+  {
+    name: 'defense_touchdowns',
+    sources: RETURN_KINDS.map(kind => `${kind}_return_touchdowns`),
+    best: 'most',
+  },
+  { name: 'two_point_conversions_made', sources: ['two_point_made'], best: 'most' },
+  {
+    name: 'field_goals_attempted',
+    sources: FIELD_GOAL_DISTANCES.map(distance => `fg_attempts_${distance}`),
+    best: 'most',
+  },
+  { name: 'field_goals_made', sources: FIELD_GOAL_DISTANCES.map(distance => `fg_made_${distance}`), best: 'most' },
+];
 
 export type RankSide = 'own' | 'allowed';
 

@@ -2,9 +2,9 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.16 | Draft | 2026/12/04 |
+| 0.17 | Draft | 2026/12/09 |
 
-This reference owns calculation formulas for Player Game Stats and Team Game Stats. Entity identity and relationships belong to the [conceptual model](CONCEPTUAL-MODEL.md); property names, storage, and constraints belong to the [logical model](LOGICAL-DATA-MODEL.md). Terms follow the [glossary](../../GLOSSARY.md).
+This reference owns calculation formulas for Player Game Stats, Team Game Stats, and Rank Metrics. Entity identity and relationships belong to the [conceptual model](CONCEPTUAL-MODEL.md); property names, storage, and constraints belong to the [logical model](LOGICAL-DATA-MODEL.md). Terms follow the [glossary](../../GLOSSARY.md).
 
 ## Implemented coverage
 
@@ -307,6 +307,38 @@ A Period's ending boundary is the first recorded state in the next observed Peri
 
 Exception for valid closing-sequence examples: existing fixture builders can represent only the end of a Game with an initial score already accumulated. Final points include that baseline; Period differences report only changes visible in the supplied sequence. Do not invent scoring in absent Periods or require the Period sum to equal final points for those examples. For a full Game starting at 0–0, the Period sums reconcile with final points.
 
+## Rank Metrics
+
+A Rank Metric ranks a League's Teams each Week on one tracked metric, summed over each Team's Games through that Week. Its Allowed twin sums the same metric from the opponents' Team Game Stats in those Games. Each has a cumulative total and a per-Game average (total ÷ Games played, unrounded), each ranked separately. Rank 1 is the best Team; tied Teams share a rank and the next rank is skipped (1, 2, 2, 4). A Team on bye keeps its previous values and is still ranked. A Week is ranked once it and every earlier Week have all their Scheduled Games stored. The [Rank Metrics spec](../../.scratch/rank-metrics/spec.md) records the decisions; `RANK_METRICS` in `src/rank-metrics.ts` is the implemented list.
+
+| Rank Metric | Team Game Stats source | Own: rank 1 | Allowed: rank 1 |
+| --- | --- | --- | --- |
+| `points` | `points` | most | fewest |
+| `total_yards` | `total_yards` | most | fewest |
+| `pass_yards` | `pass_yards`: gross; sack yards are not subtracted, unlike `net_pass_yards` | most | fewest |
+| `rush_yards` | `rush_yards` | most | fewest |
+| `pass_attempts` | `pass_attempts` | most | fewest |
+| `rush_attempts` | `rush_attempts` | most | fewest |
+| `pass_touchdowns` | `pass_touchdowns` | most | fewest |
+| `rush_touchdowns` | `rush_touchdowns` | most | fewest |
+| `first_downs` | `first_downs` | most | fewest |
+| `third_down_conversions` | `third_down_conversions` | most | fewest |
+| `interceptions_thrown` | `interceptions_thrown` | fewest | most |
+| `fumbles_lost` | `fumbles_lost` | fewest | most |
+| `sacks` | `sacks`, made by the Team's defense | most | fewest |
+| `penalties` | `penalties` | fewest | most |
+| `penalty_yards` | `penalty_yards` | fewest | most |
+| `time_of_possession` | `time_of_possession`, in seconds | most | fewest |
+| `return_yards` | `kick_return_yards + punt_return_yards` | most | fewest |
+| `defense_touchdowns` | Kick, punt, interception, fumble, and field-goal return touchdowns | most | fewest |
+| `two_point_conversions_made` | `two_point_made` | most | fewest |
+| `field_goals_attempted` | `fg_attempts_*`, summed over the five distance groups | most | fewest |
+| `field_goals_made` | `fg_made_*`, summed over the five distance groups | most | fewest |
+
+- `defense_touchdowns` also counts the special-teams return touchdowns (kick, punt, and field goal). The NFL calls this total "non-offensive touchdowns"; the operator chose the shorter name.
+- Attempts rank by volume, most first.
+- Ratios (completion percentage, third-down percentage, yards per play) are not ranked: a cumulative total does not fit a ratio.
+
 ## Execution and verification
 
 The TypeScript entry point is `calculateGameStats`. The [Player SQL query](../../sql/stats/calculate-player-game-stats.sql) and [Team SQL query](../../sql/stats/calculate-team-game-stats.sql) are complete standalone SELECTs that calculate rows from source tables, independently of stored summary rows. They embed their required intermediate calculations in WITH clauses and require no helper views or other installed calculation objects. They do not call TypeScript or automatically materialize statistics. The [SQL usage guide](../../sql/README.md) links eight smaller runnable examples for offense, returns, kicking, accepted penalties, defense, scoring, advancement, and possession time, and explains execution and regeneration. The [completed-Game tests](../../test/game-stats.test.ts), [offensive tests](../../test/offensive-game-stats.test.ts), [return tests](../../test/return-game-stats.test.ts), [kicking tests](../../test/kicking-game-stats.test.ts), [penalty tests](../../test/penalty-game-stats.test.ts), [defense tests](../../test/defense-game-stats.test.ts), [advancement tests](../../test/advancement-game-stats.test.ts), and [possession tests](../../test/possession-game-stats.test.ts) compare expected results, execute SQL against in-memory DuckDB, and verify JSON and stored-row round trips. The [standalone SQL tests](../../test/standalone-sql-schema.test.ts) check the actual application schema and verify repeated query/example execution leaves source rows and database objects unchanged. The [generated inventory](GAME-STATS-INVENTORY.md) indexes every metric and its verification family; generation checks require a reference entry for each catalog metric. Structural stored-summary validation is independent of calculation. The comprehensive database audit selects a calculator explicitly and compares formulas through the same completed-Game result contract. Representation generation and calculation generation run separately, and the representation remains usable with the current calculator unavailable. The stored-database audit permits Games without materialized summaries; if any summary exists for a Game, it requires both complete result sets to match their source Game and roster records.
@@ -315,6 +347,7 @@ The TypeScript entry point is `calculateGameStats`. The [Player SQL query](../..
 
 | Version | Date | Summary of Changes |
 | --- | --- | --- |
+| 0.17 | 2026/12/09 | Add Rank Metrics: the 21 tracked metrics, their sources, and their rank directions, own and Allowed. |
 | 0.16 | 2026/12/04 | Rename foul category and foul type to Foul Name, the glossary term. |
 | 0.15 | 2026/12/03 | Credit the named opponent on `playerOutbounds` with a tackle, replacing `tackleOutbounds`; safeties follow only `tackleInbounds`. |
 | 0.14 | 2026/12/03 | Make penalties Team-only metrics; remove Player penalty properties, unassigned Team properties, and reachability evidence. A Player named on an accepted foul still counts as playing. |

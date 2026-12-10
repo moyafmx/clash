@@ -8,7 +8,7 @@ See [spec](spec.md). Operator asked for all three tickets implemented without qu
 Branch `main`. Untracked `docs/design/RANDOM-DRAWS.md` predates this work: leave it out of commits.
 
 ## Progress
-- 01 resolved. 02 next, then 03.
+- 01, 02 resolved. 03 next.
 
 ## Verification
 `npm run check:fast` passes after 01. DB tests for the touched files pass. `db:rebuild` checked only on a scratch copy; the local database is not rebuilt.

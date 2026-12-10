@@ -239,3 +239,109 @@ dbTest('Rank Metrics rank points through each complete Week, carrying a bye and 
     ]);
   });
 });
+
+dbTest('Rank Metric tables track the 21 metrics of the spec, each total, average, and both ranks', async () => {
+  await withTestDatabase(async db => {
+    const metrics = [
+      'points',
+      'total_yards',
+      'pass_yards',
+      'rush_yards',
+      'pass_attempts',
+      'rush_attempts',
+      'pass_touchdowns',
+      'rush_touchdowns',
+      'first_downs',
+      'third_down_conversions',
+      'interceptions_thrown',
+      'fumbles_lost',
+      'sacks',
+      'penalties',
+      'penalty_yards',
+      'time_of_possession',
+      'return_yards',
+      'defense_touchdowns',
+      'two_point_conversions_made',
+      'field_goals_attempted',
+      'field_goals_made',
+    ];
+    const expected = [
+      'league_id',
+      'season_id',
+      'week',
+      'team_id',
+      'games_played',
+      ...metrics.flatMap(m => [`${m}_total`, `${m}_per_game`, `${m}_total_rank`, `${m}_per_game_rank`]),
+    ];
+    for (const table of ['fact_team_rank_metrics', 'fact_team_rank_metrics_allowed']) {
+      const columns = (
+        await db.runAndReadAll(
+          `SELECT column_name FROM information_schema.columns WHERE table_name = '${table}' ORDER BY ordinal_position`,
+        )
+      ).getRows();
+      assert.deepEqual(
+        columns.map(([column]) => column),
+        expected,
+        table,
+      );
+    }
+  });
+});
+
+dbTest('Rank Metrics sum composite sources, use gross passing yards, and rank turnovers fewest first', async () => {
+  await withTestDatabase(async db => {
+    await storeLeague(db, {
+      gm0001: [
+        {
+          kick_return_yards: 20,
+          punt_return_yards: 5,
+          interception_return_yards: 40,
+          kick_return_touchdowns: 1,
+          interception_return_touchdowns: 1,
+          fg_attempts_0_19: 1,
+          fg_attempts_50_plus: 2,
+          fg_made_20_29: 1,
+          pass_yards: 250,
+          net_pass_yards: 230,
+          interceptions_thrown: 2,
+          two_point_made: 1,
+        },
+        { interceptions_thrown: 1 },
+      ],
+    });
+    await rebuildRankMetrics(db, ['A']);
+    const week1 = async (table: string, columns: string) =>
+      (await rows(db, table, columns)).filter(row => row.week === 1);
+    assert.deepEqual(
+      (
+        await week1(
+          'fact_team_rank_metrics',
+          'return_yards_total, defense_touchdowns_total, field_goals_attempted_total, field_goals_made_total, pass_yards_total, two_point_conversions_made_total',
+        )
+      ).find(row => row.team_id === 'CLE'),
+      {
+        week: 1,
+        team_id: 'CLE',
+        return_yards_total: 25,
+        defense_touchdowns_total: 2,
+        field_goals_attempted_total: 3,
+        field_goals_made_total: 1,
+        pass_yards_total: 250,
+        two_point_conversions_made_total: 1,
+      },
+    );
+    // Own interceptions thrown: fewest is best. Allowed: the most forced is best.
+    assert.deepEqual(await week1('fact_team_rank_metrics', 'interceptions_thrown_total_rank'), [
+      { week: 1, team_id: 'BUF', interceptions_thrown_total_rank: 1 },
+      { week: 1, team_id: 'CLE', interceptions_thrown_total_rank: 4 },
+      { week: 1, team_id: 'MIA', interceptions_thrown_total_rank: 1 },
+      { week: 1, team_id: 'NE', interceptions_thrown_total_rank: 3 },
+    ]);
+    assert.deepEqual(await week1('fact_team_rank_metrics_allowed', 'interceptions_thrown_total_rank'), [
+      { week: 1, team_id: 'BUF', interceptions_thrown_total_rank: 3 },
+      { week: 1, team_id: 'CLE', interceptions_thrown_total_rank: 2 },
+      { week: 1, team_id: 'MIA', interceptions_thrown_total_rank: 3 },
+      { week: 1, team_id: 'NE', interceptions_thrown_total_rank: 1 },
+    ]);
+  });
+});
