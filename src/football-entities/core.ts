@@ -24,6 +24,12 @@ export const CONFERENCES = ['AFC', 'NFC'] as const;
 export const DIVISIONS = ['NORTH', 'SOUTH', 'EAST', 'WEST'] as const;
 export type Conference = (typeof CONFERENCES)[number];
 export type Division = (typeof DIVISIONS)[number];
+function isConference(value: unknown): value is Conference {
+  return CONFERENCES.some(conference => conference === value);
+}
+function isDivision(value: unknown): value is Division {
+  return DIVISIONS.some(division => division === value);
+}
 export interface Team {
   teamId: TeamId;
   teamCode: TeamCode;
@@ -140,8 +146,8 @@ export function parseTeam(value: unknown): Team {
     !isTeamCode(value.teamCode) ||
     typeof value.teamName !== 'string' ||
     typeof value.region !== 'string' ||
-    !CONFERENCES.some(conference => conference === value.conference) ||
-    !DIVISIONS.some(division => division === value.division)
+    !isConference(value.conference) ||
+    !isDivision(value.division)
   )
     throw new TypeError('Invalid Team');
   const teamName = value.teamName.trim();
@@ -152,8 +158,8 @@ export function parseTeam(value: unknown): Team {
     teamCode: value.teamCode,
     teamName,
     region,
-    conference: value.conference as Conference,
-    division: value.division as Division,
+    conference: value.conference,
+    division: value.division,
   };
 }
 export function parseScheduledGame(value: unknown): ScheduledGame {

@@ -54,7 +54,7 @@ Both ranks order Teams by these steps, each deciding only the Teams the previous
 2. Point differential per Game, `(points scored - points allowed) / games_played`, highest first.
 3. Points scored per Game, highest first.
 4. Head-to-head: the win percentage in Games through the Week between Teams still tied after steps 1–3, in the same ranking group. A Team that has not played any of them counts as .500. One comparison only; there is no restart.
-5. A fixed draw: `md5(league_id || season_id || week || team_id)`, lowest first. MD5 is a fixed algorithm, so `db:validate` recalculates the same draw on any DuckDB version. Not DuckDB's `hash()`, which may change between versions.
+5. A fixed draw: `md5(league_id || '|' || season_id || '|' || week || '|' || team_id)`, lowest first; the separators keep different IDs from running together. MD5 is a fixed algorithm, so `db:validate` recalculates the same draw on any DuckDB version. Not DuckDB's `hash()`, which may change between versions.
 
 - **Division Rank** ranks the four Teams of each Division.
 - **Conference Rank** is in seeding order. The four Division leaders (Division Rank 1) take places 1–4, ordered among themselves; the other twelve take places 5–16, ordered among themselves.

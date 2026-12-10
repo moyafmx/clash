@@ -8,7 +8,7 @@ See [spec](spec.md). Operator asked for all tickets without questions; assumptio
 Branch `main`.
 
 ## Progress
-- 01, 02, 03 resolved; spec resolved. Remaining: code review, real database rebuild, report.
+- 01, 02, 03 resolved; spec resolved; review follow-ups done. Local database rebuilt with DEFAULT and SIM1 (seed 1).
 
 ## Verification
-`npm run check:fast` passes after 01. Real database to be rebuilt (DEFAULT + SIM1 seed 1) and validated after 03.
+`npm run check:fast` and `npm run test:full` (471) pass. Local database validated.

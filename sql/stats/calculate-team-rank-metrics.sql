@@ -64,8 +64,7 @@ total AS (
         CAST(count(*) FILTER (WHERE game.points_for > game.points_against) AS INTEGER) AS games_won,
         CAST(count(*) FILTER (WHERE game.points_for < game.points_against) AS INTEGER) AS games_lost,
         CAST(count(*) FILTER (WHERE game.points_for = game.points_against) AS INTEGER) AS games_tied,
-        coalesce(sum(game.points_for), 0) AS standing_scored,
-        coalesce(sum(game.points_against), 0) AS standing_allowed,
+        CAST(coalesce(sum(game.points_against), 0) AS INTEGER) AS points_allowed,
         CAST(coalesce(sum(game.points), 0) AS INTEGER) AS points_total,
         CAST(coalesce(sum(game.total_yards), 0) AS INTEGER) AS total_yards_total,
         CAST(coalesce(sum(game.pass_yards), 0) AS INTEGER) AS pass_yards_total,
@@ -122,9 +121,9 @@ average AS (
 standing AS (
     SELECT average.*, team.conference, team.division,
         (games_won + games_tied / 2) / nullif(games_played, 0) AS win_percentage,
-        (standing_scored - standing_allowed) / nullif(games_played, 0) AS differential_per_game,
-        standing_scored / nullif(games_played, 0) AS scored_per_game,
-        md5(league_id || '|' || season_id || '|' || week || '|' || team_id) AS draw
+        (points_total - points_allowed) / nullif(games_played, 0) AS differential_per_game,
+        points_per_game AS scored_per_game,
+        md5(league_id || '|' || season_id || '|' || week || '|' || team_id) AS fixed_draw
     FROM average
     JOIN dim_teams AS team USING (team_id)
 ),
@@ -147,7 +146,7 @@ division_standing AS (
     SELECT *,
         CAST(row_number() OVER (
             PARTITION BY league_id, season_id, week, conference, division
-            ORDER BY win_percentage DESC NULLS LAST, differential_per_game DESC NULLS LAST, scored_per_game DESC NULLS LAST, head_to_head DESC, draw
+            ORDER BY win_percentage DESC NULLS LAST, differential_per_game DESC NULLS LAST, scored_per_game DESC NULLS LAST, head_to_head DESC, fixed_draw
         ) AS INTEGER) AS division_rank
     FROM division_tie
 ),
@@ -174,7 +173,7 @@ ranked AS (
     SELECT *,
         CAST(row_number() OVER (
             PARTITION BY league_id, season_id, week, conference
-            ORDER BY division_leader DESC, win_percentage DESC NULLS LAST, differential_per_game DESC NULLS LAST, scored_per_game DESC NULLS LAST, head_to_head DESC, draw
+            ORDER BY division_leader DESC, win_percentage DESC NULLS LAST, differential_per_game DESC NULLS LAST, scored_per_game DESC NULLS LAST, head_to_head DESC, fixed_draw
         ) AS INTEGER) AS conference_rank
     FROM conference_tie
 )
