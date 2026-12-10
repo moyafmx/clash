@@ -114,6 +114,6 @@ Each Play's Recorded Events supply shared movement facts, including own-Team rec
 
 ## Checking statistics changes
 
-Run `npm run check:stats-representation` to check the generated types, parsers, row mappings, schema, and representation examples. Run `npm run check:stats-calculations` to check the standalone SQL and calculation examples. `npm run check` runs both checks and the behavioral tests.
+Run `npm run check:stats-representation` to check the generated schema columns and the logical data model's metric property table and examples. Run `npm run check:stats-calculations` to check the standalone SQL and calculation examples. `npm run check:static`, part of both `npm run check:fast` and `npm run check`, runs both.
 
 The shared round trip compares the TypeScript and SQL results, checks JSON conversion, and audits both sets of stored summaries. Dedicated tests check incomplete-Game filtering, independent expected values for the SQL examples, and repeated execution without database changes. The isolation proof exercises structural validation and SQL formula auditing with the TypeScript calculator absent.

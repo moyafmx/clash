@@ -4,13 +4,10 @@ How the engineering skills should consume this repo's domain documentation when 
 
 ## Before exploring, read these
 
-- **`GLOSSARY.md`** at the repo root, or
-- **`GLOSSARY-MAP.md`** at the repo root if it exists: it points at one `GLOSSARY.md` per context. Read each one relevant to the topic.
+- **`GLOSSARY.md`** at the repo root.
 - **`docs/design/CONCEPTUAL-MODEL.md`** and **`docs/design/LOGICAL-DATA-MODEL.md`** when the work touches entities, attributes, or storage (see Domain document stack below).
 - **[A data-first approach to domain modeling](../design/01-A-data-first-approach-to-domain-modeling.md)** when designing or changing a data model. It defines the approach to storage, representation, and deferred generation rules.
-- **`docs/adr/`**: read ADRs that touch the area you're about to work in. In multi-context repos, also check `src/<context>/docs/adr/` for context-scoped decisions.
-
-If any of these files don't exist, **proceed silently**. Don't flag their absence; don't suggest creating them upfront. The `/domain-modeling` skill (reached via `/grill-with-docs` and `/improve-codebase-architecture`) creates them lazily when terms or decisions actually get resolved.
+- **`docs/adr/`**: read ADRs that touch the area you're about to work in.
 
 ## Domain document stack
 
@@ -52,34 +49,6 @@ Exceptional or optional stored properties need a valid situation, the applicable
 
 For data-model or storage changes, report where the example was verified: documentation, an in-memory database, or the persistent local database. Link the exact test when citing test evidence. When reporting a rebuild, distinguish seed loading from insertion of generated Plays, Events, or Game States. Report persistent example rows only after querying those records in that database.
 
-## File structure
-
-Single-context repo (most repos):
-
-```
-/
-├── GLOSSARY.md
-├── docs/adr/
-│   ├── 0001-event-sourced-orders.md
-│   └── 0002-postgres-for-write-model.md
-└── src/
-```
-
-Multi-context repo (presence of `GLOSSARY-MAP.md` at the root):
-
-```
-/
-├── GLOSSARY-MAP.md
-├── docs/adr/                          ← system-wide decisions
-└── src/
-    ├── ordering/
-    │   ├── GLOSSARY.md
-    │   └── docs/adr/                  ← context-specific decisions
-    └── billing/
-        ├── GLOSSARY.md
-        └── docs/adr/
-```
-
 ## Use the glossary's vocabulary
 
 When your output names a domain concept (in an issue title, a refactor proposal, a hypothesis, a test name), use the term as defined in `GLOSSARY.md`. Don't drift to synonyms the glossary explicitly avoids.
@@ -90,4 +59,4 @@ If the concept you need isn't in the glossary yet, that's a signal: either you'r
 
 If your output contradicts an existing ADR, surface it explicitly rather than silently overriding:
 
-> _Contradicts ADR-0007 (event-sourced orders), but worth reopening because…_
+> _Contradicts ADR-0002 (natural key for Teams), but worth reopening because…_

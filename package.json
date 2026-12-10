@@ -7,8 +7,9 @@
     "node": ">=24"
   },
   "scripts": {
-    "check": "npm run -s check:sources && npm run -s check:tests && npm run -s check:stats-generated && npm run -s check:validation-sql && npm run -s lint && npm run -s typecheck && npm run -s check:docs && npm run -s test:full",
-    "check:fast": "npm run -s check:sources && npm run -s check:tests && npm run -s check:stats-generated && npm run -s check:validation-sql && npm run -s lint && npm run -s typecheck && npm run -s check:docs && npm test",
+    "check": "npm run -s check:static && npm run -s test:full",
+    "check:fast": "npm run -s check:static && npm test",
+    "check:static": "npm run -s check:sources && npm run -s check:tests && npm run -s check:stats-generated && npm run -s check:validation-sql && npm run -s lint && npm run -s typecheck && npm run -s check:docs",
     "test": "node scripts/run-tests.ts",
     "test:full": "node scripts/run-tests.ts --full",
     "typecheck": "tsc --noEmit",
