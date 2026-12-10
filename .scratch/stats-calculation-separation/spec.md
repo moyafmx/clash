@@ -1,6 +1,6 @@
 # Separate statistics representation from calculation
 
-Status: ready-for-agent
+Status: resolved
 
 ## Problem Statement
 
@@ -102,3 +102,7 @@ The reference baseline is commit `5332677a3e3c622af8033debb92ffbb549051228`. At 
 Relevant prior art includes `src/game-stats.ts`, `src/model.ts`, `src/rows.ts`, `src/db-validation.ts`, `scripts/generate-game-stat-metrics.ts`, and `test/support/game-stats-db.ts`. The duplicated isolation scenarios are in `test/standalone-team-sql.test.ts` and `test/game-stats-integration.test.ts`. Existing requirements remain in `.scratch/game-stats/spec.md` and `.scratch/game-stats-standalone-sql/issues/`. The safeguard scope is recorded in `.scratch/agent-guardrails/state.md`.
 
 The primary acceptance criterion is replaceability with an unchanged data representation. Fewer repeated decisions and clearer ownership matter more than moving code into additional files. The implementation must finish with a working representation module, the existing calculations, and a verified replacement path; temporary compatibility scaffolding is not a deliverable.
+
+## Comments
+
+**2026-12-09.** Resolved. Tickets 01 to 06 are all resolved and their work landed in `11884e5` (refactor(stats): separate representation from calculation); the spec's status was not updated then. No further work.
