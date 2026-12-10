@@ -3,192 +3,256 @@
     "team_id": "NE",
     "team_code": "tm01",
     "team_name": "Patriots",
-    "region": "New England"
+    "region": "New England",
+    "conference": "AFC",
+    "division": "EAST"
   },
   {
     "team_id": "NYJ",
     "team_code": "tm02",
     "team_name": "Jets",
-    "region": "New York"
+    "region": "New York",
+    "conference": "AFC",
+    "division": "EAST"
   },
   {
     "team_id": "BUF",
     "team_code": "tm03",
     "team_name": "Bills",
-    "region": "Buffalo"
+    "region": "Buffalo",
+    "conference": "AFC",
+    "division": "EAST"
   },
   {
     "team_id": "MIA",
     "team_code": "tm04",
     "team_name": "Dolphins",
-    "region": "Miami"
+    "region": "Miami",
+    "conference": "AFC",
+    "division": "EAST"
   },
   {
     "team_id": "BAL",
     "team_code": "tm05",
     "team_name": "Ravens",
-    "region": "Baltimore"
+    "region": "Baltimore",
+    "conference": "AFC",
+    "division": "NORTH"
   },
   {
     "team_id": "CIN",
     "team_code": "tm06",
     "team_name": "Bengals",
-    "region": "Cincinnati"
+    "region": "Cincinnati",
+    "conference": "AFC",
+    "division": "NORTH"
   },
   {
     "team_id": "CLE",
     "team_code": "tm07",
     "team_name": "Browns",
-    "region": "Cleveland"
+    "region": "Cleveland",
+    "conference": "AFC",
+    "division": "NORTH"
   },
   {
     "team_id": "PIT",
     "team_code": "tm08",
     "team_name": "Steelers",
-    "region": "Pittsburgh"
+    "region": "Pittsburgh",
+    "conference": "AFC",
+    "division": "NORTH"
   },
   {
     "team_id": "HOU",
     "team_code": "tm09",
     "team_name": "Texans",
-    "region": "Houston"
+    "region": "Houston",
+    "conference": "AFC",
+    "division": "SOUTH"
   },
   {
     "team_id": "IND",
     "team_code": "tm10",
     "team_name": "Colts",
-    "region": "Indianapolis"
+    "region": "Indianapolis",
+    "conference": "AFC",
+    "division": "SOUTH"
   },
   {
     "team_id": "JAX",
     "team_code": "tm11",
     "team_name": "Jaguars",
-    "region": "Jacksonville"
+    "region": "Jacksonville",
+    "conference": "AFC",
+    "division": "SOUTH"
   },
   {
     "team_id": "TEN",
     "team_code": "tm12",
     "team_name": "Titans",
-    "region": "Tennessee"
+    "region": "Tennessee",
+    "conference": "AFC",
+    "division": "SOUTH"
   },
   {
     "team_id": "DEN",
     "team_code": "tm13",
     "team_name": "Broncos",
-    "region": "Denver"
+    "region": "Denver",
+    "conference": "AFC",
+    "division": "WEST"
   },
   {
     "team_id": "KC",
     "team_code": "tm14",
     "team_name": "Chiefs",
-    "region": "Kansas City"
+    "region": "Kansas City",
+    "conference": "AFC",
+    "division": "WEST"
   },
   {
     "team_id": "LAC",
     "team_code": "tm15",
     "team_name": "Chargers",
-    "region": "Los Angeles"
+    "region": "Los Angeles",
+    "conference": "AFC",
+    "division": "WEST"
   },
   {
     "team_id": "LV",
     "team_code": "tm16",
     "team_name": "Raiders",
-    "region": "Las Vegas"
+    "region": "Las Vegas",
+    "conference": "AFC",
+    "division": "WEST"
   },
   {
     "team_id": "DAL",
     "team_code": "tm17",
     "team_name": "Cowboys",
-    "region": "Dallas"
+    "region": "Dallas",
+    "conference": "NFC",
+    "division": "EAST"
   },
   {
     "team_id": "NYG",
     "team_code": "tm18",
     "team_name": "Giants",
-    "region": "New York"
+    "region": "New York",
+    "conference": "NFC",
+    "division": "EAST"
   },
   {
     "team_id": "PHI",
     "team_code": "tm19",
     "team_name": "Eagles",
-    "region": "Philadelphia"
+    "region": "Philadelphia",
+    "conference": "NFC",
+    "division": "EAST"
   },
   {
     "team_id": "WSH",
     "team_code": "tm20",
     "team_name": "Commanders",
-    "region": "Washington"
+    "region": "Washington",
+    "conference": "NFC",
+    "division": "EAST"
   },
   {
     "team_id": "CHI",
     "team_code": "tm21",
     "team_name": "Bears",
-    "region": "Chicago"
+    "region": "Chicago",
+    "conference": "NFC",
+    "division": "NORTH"
   },
   {
     "team_id": "DET",
     "team_code": "tm22",
     "team_name": "Lions",
-    "region": "Detroit"
+    "region": "Detroit",
+    "conference": "NFC",
+    "division": "NORTH"
   },
   {
     "team_id": "GB",
     "team_code": "tm23",
     "team_name": "Packers",
-    "region": "Green Bay"
+    "region": "Green Bay",
+    "conference": "NFC",
+    "division": "NORTH"
   },
   {
     "team_id": "MIN",
     "team_code": "tm24",
     "team_name": "Vikings",
-    "region": "Minnesota"
+    "region": "Minnesota",
+    "conference": "NFC",
+    "division": "NORTH"
   },
   {
     "team_id": "ATL",
     "team_code": "tm25",
     "team_name": "Falcons",
-    "region": "Atlanta"
+    "region": "Atlanta",
+    "conference": "NFC",
+    "division": "SOUTH"
   },
   {
     "team_id": "CAR",
     "team_code": "tm26",
     "team_name": "Panthers",
-    "region": "Carolina"
+    "region": "Carolina",
+    "conference": "NFC",
+    "division": "SOUTH"
   },
   {
     "team_id": "NO",
     "team_code": "tm27",
     "team_name": "Saints",
-    "region": "New Orleans"
+    "region": "New Orleans",
+    "conference": "NFC",
+    "division": "SOUTH"
   },
   {
     "team_id": "TB",
     "team_code": "tm28",
     "team_name": "Buccaneers",
-    "region": "Tampa Bay"
+    "region": "Tampa Bay",
+    "conference": "NFC",
+    "division": "SOUTH"
   },
   {
     "team_id": "LAR",
     "team_code": "tm29",
     "team_name": "Rams",
-    "region": "Los Angeles"
+    "region": "Los Angeles",
+    "conference": "NFC",
+    "division": "WEST"
   },
   {
     "team_id": "ARZ",
     "team_code": "tm30",
     "team_name": "Cardinals",
-    "region": "Arizona"
+    "region": "Arizona",
+    "conference": "NFC",
+    "division": "WEST"
   },
   {
     "team_id": "SEA",
     "team_code": "tm31",
     "team_name": "Seahawks",
-    "region": "Seattle"
+    "region": "Seattle",
+    "conference": "NFC",
+    "division": "WEST"
   },
   {
     "team_id": "SF",
     "team_code": "tm32",
     "team_name": "49ers",
-    "region": "San Francisco"
+    "region": "San Francisco",
+    "conference": "NFC",
+    "division": "WEST"
   }
 ]

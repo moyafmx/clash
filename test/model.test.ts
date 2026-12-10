@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   checkOneGamePerTeamPerWeek,
@@ -8,25 +9,74 @@ import {
   parseTeam,
   ratingKeys,
 } from '../src/football-entities.ts';
+import { parseTeamRow } from '../src/rows.ts';
+
+const KC = { teamCode: 'tm01', teamName: 'Chiefs', region: 'Kansas City', conference: 'AFC', division: 'WEST' };
 
 test('team names and regions are required and trimmed', () => {
-  assert.deepEqual(parseTeam({ teamId: 'KC', teamCode: 'tm01', teamName: '  Chiefs  ', region: '\tKansas City\n' }), {
-    teamId: 'KC',
-    teamCode: 'tm01',
-    teamName: 'Chiefs',
-    region: 'Kansas City',
-  });
-  assert.throws(() => parseTeam({ teamId: 'KC', teamCode: 'tm01', teamName: ' ', region: 'KC' }), /Invalid Team/);
-  assert.throws(() => parseTeam({ teamId: 'KC', teamCode: 'tm01', teamName: 'Chiefs', region: ' ' }), /Invalid Team/);
+  assert.deepEqual(
+    parseTeam({
+      teamId: 'KC',
+      teamCode: 'tm01',
+      teamName: '  Chiefs  ',
+      region: '\tKansas City\n',
+      conference: 'AFC',
+      division: 'WEST',
+    }),
+    { teamId: 'KC', teamCode: 'tm01', teamName: 'Chiefs', region: 'Kansas City', conference: 'AFC', division: 'WEST' },
+  );
+  assert.throws(
+    () =>
+      parseTeam({ teamId: 'KC', teamCode: 'tm01', teamName: ' ', region: 'KC', conference: 'AFC', division: 'WEST' }),
+    /Invalid Team/,
+  );
+  assert.throws(
+    () =>
+      parseTeam({
+        teamId: 'KC',
+        teamCode: 'tm01',
+        teamName: 'Chiefs',
+        region: ' ',
+        conference: 'AFC',
+        division: 'WEST',
+      }),
+    /Invalid Team/,
+  );
   assert.equal(
-    parseTeam({ teamId: 'KC', teamCode: 'tm01', teamName: 'A'.repeat(100), region: '\u00a0Kansas City\u2029' }).region,
+    parseTeam({
+      teamId: 'KC',
+      teamCode: 'tm01',
+      teamName: 'A'.repeat(100),
+      region: '\u00a0Kansas City\u2029',
+      conference: 'AFC',
+      division: 'WEST',
+    }).region,
     'Kansas City',
   );
 });
 
 test('validates team and game identities and distinct participants', () => {
-  assert.equal(parseTeam({ teamId: 'CLE', teamCode: 'tm01', teamName: 'Browns', region: 'Cleveland' }).teamId, 'CLE');
-  assert.throws(() => parseTeam({ teamId: 'CLE', teamCode: 'tm00', teamName: 'Browns', region: 'Cleveland' }));
+  assert.equal(
+    parseTeam({
+      teamId: 'CLE',
+      teamCode: 'tm01',
+      teamName: 'Browns',
+      region: 'Cleveland',
+      conference: 'AFC',
+      division: 'NORTH',
+    }).teamId,
+    'CLE',
+  );
+  assert.throws(() =>
+    parseTeam({
+      teamId: 'CLE',
+      teamCode: 'tm00',
+      teamName: 'Browns',
+      region: 'Cleveland',
+      conference: 'AFC',
+      division: 'NORTH',
+    }),
+  );
   assert.throws(
     () =>
       parseGame({
@@ -43,14 +93,50 @@ test('validates team and game identities and distinct participants', () => {
 });
 
 test('team ID is a legible abbreviation and team code is the former ID', () => {
-  const team = { teamId: 'NE', teamCode: 'tm01', teamName: 'Patriots', region: 'New England' };
+  const team = {
+    teamId: 'NE',
+    teamCode: 'tm01',
+    teamName: 'Patriots',
+    region: 'New England',
+    conference: 'AFC',
+    division: 'EAST',
+  };
   for (const teamId of ['NE', 'CLE']) assert.equal(parseTeam({ ...team, teamId }).teamId, teamId);
   for (const teamId of ['tm01', 'nE', 'N', 'NYYY', 'NE\n']) assert.throws(() => parseTeam({ ...team, teamId }));
   for (const teamCode of ['tm01', 'tm32']) assert.equal(parseTeam({ ...team, teamCode }).teamCode, teamCode);
   for (const teamCode of ['CLE', 'tm00', 'tm33', 'tm1', 'tm01\n'])
     assert.throws(() => parseTeam({ ...team, teamCode }));
-  assert.throws(() => parseTeam({ teamId: 'NE', teamName: 'Patriots', region: 'New England' }));
+  assert.throws(() => parseTeam({ ...team, teamCode: undefined }));
   assert.equal('shortName' in parseTeam({ ...team, shortName: 'NE' }), false);
+});
+
+test('a Team belongs to an uppercase NFL Conference and Division', () => {
+  const team = { ...KC, teamId: 'KC' };
+  for (const conference of ['AFC', 'NFC']) assert.equal(parseTeam({ ...team, conference }).conference, conference);
+  for (const division of ['NORTH', 'SOUTH', 'EAST', 'WEST'])
+    assert.equal(parseTeam({ ...team, division }).division, division);
+  for (const conference of ['afc', 'AFL', undefined]) assert.throws(() => parseTeam({ ...team, conference }));
+  for (const division of ['West', 'CENTRAL', undefined]) assert.throws(() => parseTeam({ ...team, division }));
+});
+
+test('the seed Teams follow the NFL alignment, four Teams in each Conference and Division', () => {
+  const alignment: Record<string, string> = {
+    'AFC EAST': 'BUF MIA NE NYJ',
+    'AFC NORTH': 'BAL CIN CLE PIT',
+    'AFC SOUTH': 'HOU IND JAX TEN',
+    'AFC WEST': 'DEN KC LAC LV',
+    'NFC EAST': 'DAL NYG PHI WSH',
+    'NFC NORTH': 'CHI DET GB MIN',
+    'NFC SOUTH': 'ATL CAR NO TB',
+    'NFC WEST': 'ARZ LAR SEA SF',
+  };
+  const seeded: Record<string, string[]> = {};
+  for (const row of JSON.parse(readFileSync('data/teams.json', 'utf8')) as unknown[]) {
+    const team = parseTeamRow(row);
+    const key = `${team.conference} ${team.division}`;
+    seeded[key] = [...(seeded[key] ?? []), team.teamId].sort();
+  }
+  assert.deepEqual(Object.fromEntries(Object.entries(seeded).map(([key, ids]) => [key, ids.join(' ')])), alignment);
 });
 
 test('game IDs use the gm prefix and reference team IDs', () => {

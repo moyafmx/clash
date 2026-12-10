@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.66        | Draft  | 2026/12/09   |
+| 0.67        | Draft  | 2026/12/09   |
 
 This model defines Teams, Games, Players, Plays, Game States, Events, Player Game Stats, and Team Game Stats, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). The [Play Type design](./PLAY-TYPES.md) defines the confirmed sequence, participant, and Yard Gain rules; completed-batch validation and stored-database auditing enforce those rules. Remaining details of Teams and Players are deferred. Drive is an optional grouping property of Play, not an entity.
 
@@ -23,7 +23,7 @@ Prefer modest denormalization when it makes a row easier to read and avoids rout
 
 | Entity | Table | Approved columns and constraints |
 |---|---|---|
-| Team | `dim_teams` | Keep the existing columns and keys, including primary key `team_id`. |
+| Team | `dim_teams` | Keep the existing columns and keys, including primary key `team_id`. `conference` is `AFC` or `NFC` and `division` is `NORTH`, `SOUTH`, `EAST`, or `WEST`, from the NFL's 2026 alignment; the seed data has four Teams in each Conference and Division, and the alignment is the same for every Season. |
 | Season | `dim_seasons` | Primary key `season_id`, using the existing Season identifier format. |
 | Player | `dim_players` | Add required `season_id` referencing Season. Use primary key `(season_id, player_id)`. Keep `team_id`, Base Ratings, and the other Player attributes on the row. |
 | Scheduled Game | `dim_scheduled_games` | Store `season_id`, `scheduled_game_id`, `week`, `home_team_id`, and `away_team_id`. Primary key `(season_id, scheduled_game_id)`. Both Team references must be distinct. Enforce at most one appearance per Team and Week in the Season, counting home and away together. |
@@ -100,6 +100,8 @@ interface Team {
   teamCode: TeamCode;
   teamName: string;
   region: string;
+  conference: 'AFC' | 'NFC';
+  division: 'NORTH' | 'SOUTH' | 'EAST' | 'WEST';
 }
 
 interface ScheduledGame {
@@ -819,13 +821,13 @@ Example Team rows:
 <!-- model-example: Team -->
 
 ```json
-{"team_id": "CLE", "team_code": "tm01", "team_name": "Browns", "region": "Cleveland"}
+{"team_id": "CLE", "team_code": "tm01", "team_name": "Browns", "region": "Cleveland", "conference": "AFC", "division": "NORTH"}
 ```
 
 <!-- model-example: Team -->
 
 ```json
-{"team_id": "NE", "team_code": "tm02", "team_name": "Patriots", "region": "New England"}
+{"team_id": "NE", "team_code": "tm02", "team_name": "Patriots", "region": "New England", "conference": "AFC", "division": "EAST"}
 ```
 
 Example Game row referring to those Teams:
@@ -1991,6 +1993,7 @@ The standalone Player and Team SELECT queries embed query-local WITH components:
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.67 | 2026/12/09 | Add `conference` and `division` to `dim_teams`. |
 | 0.66 | 2026/12/09 | Key both Rank Metric tables by League, Season, Week, and Team. |
 | 0.65 | 2026/12/09 | The stored-database audit recalculates Rank Metrics for every League. |
 | 0.64 | 2026/12/09 | Add `fact_team_rank_metrics` and `fact_team_rank_metrics_allowed`: each Team's Week-by-Week Rank Metrics, own and Allowed. |

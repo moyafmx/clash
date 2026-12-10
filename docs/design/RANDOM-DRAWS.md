@@ -1,0 +1,118 @@
+# Random Draws
+
+Every place the simulation draws a random outcome, with its probability or range and what it decides. Line references are as of commit `cc8dafb`.
+
+## How draws work
+
+All randomness comes from one seeded `Random` per Game (`src/random.ts`), so the same seed and inputs reproduce the same Game. Its methods:
+
+| Method | Draw |
+|---|---|
+| `next()` | Uniform in [0, 1). Most gates are `random.next() < p`. |
+| `chance(p)` | True with probability `p`. |
+| `int(min, max)` | Uniform integer, both ends inclusive. |
+| `truncGauss(mean, sd, min, max)` | Normal draw, redrawn until it falls in [min, max]. |
+| `choice(items, weight?)` | One item, uniformly or in proportion to the weights. |
+
+Base rates, coefficients and tables are literals in the code. Many probabilities are formulas over Player composites and on-field Team ratings, so they vary by matchup. The only setting a caller can change is `receiverRestShare`.
+
+## Play calling (`src/play-sheet/`)
+
+| Name | Probability / range | Use |
+|---|---|---|
+| `passChance()` `play-type.ts:49` | 0.98 when desperate; else 0.57 or a ratings formula bounded to [0.45, 0.65]; divided by `6 − yardsToGoal` inside the 5 | Pass or run on a normal scrimmage down (`play-type.ts:162`). |
+| `goForItChance()` `play-type.ts:89` | By yards to go: 1→0.75, 2→0.5, 3→0.35, 4→0.2, 5→0.05, 7→0.01, 10→0.001; 0 inside own 40 | On 4th down, whether the offense goes for it (`play-type.ts:156`, capped at 0.99). |
+| Field goal or punt `play-type.ts:158` | `bound((makeChance − 0.3) / 0.5, 0, 1)` | On 4th down with a 30–70% field goal, kicks a field goal, else punts. |
+| Field goal cutoffs `play-type.ts:128, 138, 150, 157` | `makeChance` ≥ 0.02 / 0.9 / 0.5 / 0.7 | Fixed thresholds, not draws: late-half, winning-overtime, late 4th-quarter and sure 4th-down field goals. |
+| No room to kneel `play-type.ts:119` | 0.9 | A team protecting a lead without room to kneel runs. |
+| `onsideChance()` `onside.ts:4` | 0.001 before Q4; in Q4: 1 under 120s, 0.9, 0.8 or `scoresDown / 20` by time and score; 0 in overtime and after a safety | Whether a kickoff is onside (`play-sheet.ts:126`). |
+| `goForTwo()` `conversion-chart.ts:35, 40` | 0.7 when down 2; else 0.05, unless the `CHART` lookup decides from Q3 on | Two-point conversion or extra point. |
+| `RANDOM_OFFENSE` / `RANDOM_DEFENSE` `timeout.ts:7-8` | 0.01 / 0.003 | A random timeout after any Play, before the late-half Clock rules. |
+| Penalty tie `penalty-choice.ts:111` | Uniform `choice` | Picks among accept/decline options that score equally. |
+
+## Pass (`src/action-generator/pass.ts`)
+
+| Name | Probability / range | Use |
+|---|---|---|
+| Dropback fumble `:73` | `0.75 × fumbleChance` | Fumble before the throw, with at least 2 yards of room; loss `int(2, room)`. |
+| `sackChance()` `:13` | `0.06 × passRushing / (0.5 × (QB avoidingSacks + passBlocking))` | Whether the QB is sacked; loss `int(−12, −1)`. |
+| `scrambleChance()` `:51` | `0.01 + 0.35 × (QB's RB rating − 30) / 100` | Whether the QB scrambles, which becomes a run. |
+| Target rating `:96` | 0.2 | Picks the target by `catching`, else by `gettingOpen`. |
+| Back factor `:102` | 0.75 | For an RB or TE target, scales the yardage spread by `gettingOpen`. |
+| Deep-ball bonus `:109` | `QB passingDeep × 0.05` | Adds `int(0, 109)` yards. |
+| Receiver speed bonus `:111` | `target speed × 0.025` | Adds `int(0, 109)` yards. |
+| `completionChance()` `:30` | `bound(0.19 + 0.4 × factor^1.25, 0, 0.95)`, factor from QB, target, defender and line ratings | Whether the pass is complete. |
+| `interceptionChance()` `:20` | `(0.004 × team coverage + 0.022 × defender coverage) / (0.5 × (QB vision + accuracy)) × passRushing / passBlocking` | Whether the pass is intercepted; beats a completion. |
+| Interception-return breakaway `:164` | 0.075 | Adds `int(0, 109)` yards to the return. |
+| `COMPLETION_CLOCK_RUNNING` `:11` | 0.75 | Share of completions that keep the Clock running. |
+
+## Run, fumble and tackle
+
+| Name | Probability / range | Use |
+|---|---|---|
+| Runner pool `rush.ts:25` | 0.5 RB or QB, 0.07 RB or WR, 0.43 RB only | Which positions can carry on a designed run. |
+| Run breakaway `rush.ts:50` | 0.01 | Adds `int(0, 109)` yards. |
+| `RUN_CLOCK_RUNNING` `rush.ts:9` | 0.85 | Share of runs that keep the Clock running (`rush.ts:113`). |
+| `fumbleChance()` `fumble.ts:9` | `0.0125 × (1.5 − ballSecurity) × (tackling / 0.56)²`; 0 on two-point conversions | Whether the carrier fumbles (`rush.ts:106`). |
+| Fumble lost `fumble.ts:36` | 0.5 | Whether the defense recovers. |
+| Fumble-return breakaway `fumble.ts:40` | 0.01 if lost, 0.0001 if the offense recovers | Adds `int(0, 109)` yards. |
+| Recovery out of bounds `fumble.ts:61` | 0.05 | Whether the offense's own recovery stops the Clock. |
+| `tacklerPositions()` `tackle.ts:8` | Cutoffs 0.2–0.95 by yards past the line | Which positions (DL, LB, S, CB) can make the tackle. |
+| Credited tackle `tackle.ts:28` | 0.9 | When the Clock stops, 10% of carries go out of bounds unforced. |
+| Assisted tackle `tackle.ts:31` | 0.25 | Draws a second tackler for a `tackleAssist`. |
+| Safety credit `tackle.ts:51` | 0.5 | Credits a pass rusher or a run stopper. |
+| Two-point play `conversion.ts:14` | 0.5 | Two-point conversion by pass or run. |
+
+## Kicks
+
+| Name | Probability / range | Use |
+|---|---|---|
+| `makeChance()` + `MAKE_RATES` `field-goal.ts:49, 10` | Table by distance, 0.99 under 20 yards down to 0.000001 under 80; leg power shifts the distance; accuracy adds a boost | Whether a field goal or extra point is good; play calling uses it too. |
+| Kickoff touchback `kickoff.ts:21` | 0.8 when landing 1–9 yards deep; certain at 10+ | Whether a kickoff into the end zone is a touchback. |
+| Kickoff-return breakaway `kickoff.ts:41` | `speed³ × 0.025` | Adds `int(0, 109)` yards. |
+| Onside recovery `kickoff.ts:67` | 0.1 | Whether the kicking Team recovers. |
+| Onside-return touchdown `kickoff.ts:76` | 0.003 | Whether the recovered onside kick goes all the way. |
+| Coffin corner `punt.ts:18` | `puntingAccuracy^1.5 × 0.95` | Whether a punt reaching the end zone is downed short of it. |
+| Punt-return breakaway `punt.ts:32` | `speed³ × 0.06` | Adds `int(0, 109)` yards. |
+
+## Injuries (`src/action-generator/injury.ts`)
+
+| Name | Probability / range | Use |
+|---|---|---|
+| `INJURY_RATE` × `AGE_FACTOR` `:15, 17, 38` | `0.00116 × 1.03^(min(age, 50) − 26)` per Player on the field | Whether each Player is hurt on a Play with a snap or a kick. |
+| `HALF_RATE_POSITIONS` `:19, 38` | 0.5 | Discards half the hits on QB, K and P. |
+| Hurt Player `:41` | Uniform `choice` | When several Players are hit, only one is hurt. |
+| `injuryTypes` `injuries.ts` | Weighted `choice` by NFL time-loss counts (Knee 1400 … Other 2) | The injury type. |
+| Weeks out `:45` | `round(2 × next() × meanGames)` | Weeks missed; keeps the type's mean and can round to 0. |
+
+## Fouls, personnel and Game setup
+
+| Name | Probability / range | Use |
+|---|---|---|
+| `chancePerPlay` `foul-table.ts:300` | `perSeason / Σ PHASE_PLAYS[phase]` (holding: 709 per Season) | Each foul's chance on one Play of a phase, drawn separately (`fouls.ts:31`). |
+| Foul subset `fouls.ts:33` | `int(0, n − 1)` | With more than 2 fouls drawn, keeps a random 2. |
+| `FoulEntry.positions` `fouls.ts:43` | Weighted `choice`, e.g. holding OL 0.83, TE 0.1, WR 0.05, RB 0.02 | Which position commits the foul; then a uniform Player. |
+| `pick()` `action.ts:52` | Weighted `choice` by `(composite × fatigue)^power` | The Player who makes the play: runner, target, tackler and so on. |
+| `fatigue()` + `receiverRestShare` `players-on-field.ts:17, 156, 161` | `odds × min(1, energy + 0.05)`; WR odds `1 − receiverRestShare` | Whether a depth-chart Player takes the field this Play. `receiverRestShare` defaults to 0.25 (`game-loop.ts:72`). |
+| Formation `players-on-field.ts:107` | Uniform `choice` | The Formation for the Play. |
+| Coin toss `game-loop.ts:78` | `chance(0.5)` | Home or away for the toss. |
+
+## Yardage and time
+
+Ranges drawn, not yes/no gates.
+
+| Where | Draw |
+|---|---|
+| Run yards `rush.ts:49, 52` | `truncGauss(meanYards, 6, −5, 15)`; `+int(0, 5)` when negative |
+| Pass yards `pass.ts:108, 112` | `truncGauss(mean, backFactor × 7, −5, 100)`; `+int(0, 5)` when negative |
+| Kickoff landing `kickoff.ts:20` | `int(−5, 15)`, or `int(15, 35)` after a safety |
+| Onside kick spot `kickoff.ts:60` | `int(40, 55)` |
+| Kickoff return `kickoff.ts:40` | `truncGauss(15 + 10 × rushing, 5, −10, 109)` |
+| Punt distance `punt.ts:17` | `truncGauss(50 + (puntingPower − 0.7) × 20, 8, 25, 90)` |
+| Punt return `punt.ts:31` | `truncGauss(4 + 10 × rushing, 10, −10, 109)` |
+| Interception return `pass.ts:163` | `truncGauss(4, 6, −5, 15)` |
+| Fumble movement `fumble.ts:39` | `truncGauss(2, 6, −5, 15)` |
+| Kneel loss `rush.ts:87` | `int(1, 2)` |
+| Foul spots `fouls.ts:214, 232` | `int` within the return or the gain |
+| Clock between Plays `runoff.ts:45-49` | `int(37, 62)`; after a kneel `KNEEL_SECONDS.untilSnap`; else `int(5, 13)` or `int(0, 4)` |
+| Play durations | Dropback `int(2, 6)`, sack `int(3, 8)`, run `int(2, 4)`, kneel `KNEEL_SECONDS.action`, punt `int(5, 9)`, onside kick `int(2, 5)`, field goal `int(4, 6)` |

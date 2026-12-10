@@ -4,7 +4,14 @@ import { ratingKeys } from '../src/football-entities.ts';
 import { gameToRow, parseGameRow, parsePlayerRow, parseTeamRow, playerToRow, teamToRow } from '../src/rows.ts';
 
 test('maps team and game rows both ways and rejects bad values', () => {
-  const team = { team_id: 'CLE', team_code: 'tm01', team_name: 'Browns', region: 'Cleveland' };
+  const team = {
+    team_id: 'CLE',
+    team_code: 'tm01',
+    team_name: 'Browns',
+    region: 'Cleveland',
+    conference: 'AFC',
+    division: 'NORTH',
+  };
   const game = {
     game_id: 'gm0001',
     league_id: 'DEFAULT',
@@ -19,7 +26,7 @@ test('maps team and game rows both ways and rejects bad values', () => {
   assert.deepEqual(gameToRow(parseGameRow(game)), game);
   assert.throws(() => parseTeamRow({ ...team, team_id: 1 }));
   assert.throws(() => parseTeamRow({ ...team, team_id: 'tm01', team_code: 'CLE' }));
-  assert.throws(() => parseTeamRow({ team_id: 'CLE', short_name: 'CLE', team_name: 'Browns', region: 'Cleveland' }));
+  assert.throws(() => parseTeamRow({ ...team, team_code: undefined, short_name: 'CLE' }));
   assert.throws(() => parseTeamRow({ ...team, team_name: '\t' }));
   assert.throws(() => parseGameRow({ ...game, away_team_id: 'CLE' }));
   assert.throws(() => parseGameRow({ ...game, game_id: undefined, sim_game_id: 'gm0001' }));

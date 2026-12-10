@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.39        | Draft  | 2026/12/09   |
+| 0.40        | Draft  | 2026/12/09   |
 
 This initial model describes the record of a football game. It uses the language in the [Clash glossary](../../GLOSSARY.md). Play Type scripts and Rulebook behavior are outside this model.
 
@@ -24,7 +24,7 @@ Each Team, Season, League, Player, Scheduled Game, Game, Play, Event, Game State
 
 | Entity | Attributes and references |
 |---|---|
-| **Team** | `teamId`; `teamCode`; `teamName`; `region`. |
+| **Team** | `teamId`; `teamCode`; `teamName`; `region`; its Conference and Division, following the NFL's alignment for every Season. |
 | **Season** | `seasonId`. |
 | **League** | `leagueId`; `seasonId` of its Season. |
 | **Player** | `playerId` within its Season; `playerName`; `teamId` of the current Team; Detailed Position, which determines Player Position and Player Unit; age; Base Ratings. Every Player starts the Season healthy. |
@@ -127,6 +127,7 @@ One Clock Play records one Clock transition, with ordered Events and its own Ini
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.40 | 2026/12/09 | A Team belongs to a Conference and a Division. |
 | 0.39 | 2026/12/09 | Add Rank Metric: a Team's Week-by-Week standing in a tracked Team Game Stats metric, own and Allowed. |
 | 0.38 | 2026/12/09 | Drop the Season-start injury status: every Player starts the Season healthy. Add Player Injury. |
 | 0.37 | 2026/12/09 | An injury Event follows the last outcome and names the injured Player. |

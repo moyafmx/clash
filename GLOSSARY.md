@@ -27,6 +27,12 @@ All NFL Players belonging to an NFL Team.
 A team in the simulation that belongs to one NFL Franchise and is named and modeled after an NFL Team. It has a name that excludes its geographic region, and an associated geographic region.
 _Avoid_: Simulated Team, SimTeam
 
+**Conference**:
+One of the two halves of the League's Teams, AFC and NFC, following the NFL's alignment. Each has four Divisions.
+
+**Division**:
+A group of four Teams in one Conference, named East, North, South, or West, following the NFL's alignment.
+
 **Team Roster**:
 All Players belonging to a Team; its size is not fixed.
 _Avoid_: Simulated Team Roster
@@ -271,6 +277,15 @@ A Player's statistical summary for one completed Game. Every Player in either Te
 **Team Game Stats**:
 A Team's statistical summary for one completed Game: the sum of its Players' contributions plus Team-only metrics. Penalties are Team-only: every accepted Foul committed by the Team counts, whether or not its Flag names a Player.
 _Avoid_: Unassigned Team Credit, unassigned, Unassigned
+
+**Team Record**:
+A Team's Games won, lost, and tied through a Week. A Game is won by the Team with more points and tied when both have the same. For win percentage a tie counts as half a win and half a loss.
+
+**Division Rank**:
+A Team's place, 1 to 4, among its Division's Teams after a Week. Teams are ordered by win percentage, then point differential per Game, then points scored per Game, then win percentage in Games between the Teams still tied, and finally a fixed draw, so no two Teams share a place. The Team ranked 1 is the Division leader.
+
+**Conference Rank**:
+A Team's place, 1 to 16, among its Conference's Teams after a Week, in seeding order: the four Division leaders take places 1 to 4 and the other Teams places 5 to 16, each group ordered as for Division Rank.
 
 **Rank Metric**:
 A Team's standing among all Teams in a League for one tracked Team Game Stats metric, as of the end of a Week. It covers the Team's Games through that Week, as a cumulative total and a per-Game average, each ranked separately. A Team on bye keeps its previous values and is still ranked. Every Rank Metric has an Allowed twin, built from the same metric of the Team's opponents.

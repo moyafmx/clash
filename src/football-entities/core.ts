@@ -20,11 +20,17 @@ export type PlayerId = string & { readonly __brand: 'PlayerId' };
 export type BaseRating = number & { readonly __brand: 'BaseRating' };
 export type PlayerAge = number & { readonly __brand: 'PlayerAge' };
 
+export const CONFERENCES = ['AFC', 'NFC'] as const;
+export const DIVISIONS = ['NORTH', 'SOUTH', 'EAST', 'WEST'] as const;
+export type Conference = (typeof CONFERENCES)[number];
+export type Division = (typeof DIVISIONS)[number];
 export interface Team {
   teamId: TeamId;
   teamCode: TeamCode;
   teamName: string;
   region: string;
+  conference: Conference;
+  division: Division;
 }
 export interface ScheduledGame {
   scheduledGameId: ScheduledGameId;
@@ -133,13 +139,22 @@ export function parseTeam(value: unknown): Team {
     !isTeamId(value.teamId) ||
     !isTeamCode(value.teamCode) ||
     typeof value.teamName !== 'string' ||
-    typeof value.region !== 'string'
+    typeof value.region !== 'string' ||
+    !CONFERENCES.some(conference => conference === value.conference) ||
+    !DIVISIONS.some(division => division === value.division)
   )
     throw new TypeError('Invalid Team');
   const teamName = value.teamName.trim();
   const region = value.region.trim();
   if (!teamName || !region) throw new TypeError('Invalid Team');
-  return { teamId: value.teamId, teamCode: value.teamCode, teamName, region };
+  return {
+    teamId: value.teamId,
+    teamCode: value.teamCode,
+    teamName,
+    region,
+    conference: value.conference as Conference,
+    division: value.division as Division,
+  };
 }
 export function parseScheduledGame(value: unknown): ScheduledGame {
   if (

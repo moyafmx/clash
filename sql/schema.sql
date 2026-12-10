@@ -3,6 +3,8 @@ CREATE TABLE dim_teams (
     team_code varchar(4) NOT NULL UNIQUE,
     team_name varchar NOT NULL,
     region varchar NOT NULL,
+    conference varchar(3) NOT NULL CHECK (conference IN ('AFC', 'NFC')),
+    division varchar(5) NOT NULL CHECK (division IN ('NORTH', 'SOUTH', 'EAST', 'WEST')),
     CONSTRAINT dim_teams_team_name_normalized CHECK (CHAR_LENGTH(team_name) > 0 AND SUBSTRING(team_name FROM 1 FOR 1) NOT SIMILAR TO '[[:space:]                 　﻿]' AND SUBSTRING(team_name FROM CHAR_LENGTH(team_name) FOR 1) NOT SIMILAR TO '[[:space:]                 　﻿]'),
     CONSTRAINT dim_teams_region_normalized CHECK (CHAR_LENGTH(region) > 0 AND SUBSTRING(region FROM 1 FOR 1) NOT SIMILAR TO '[[:space:]                 　﻿]' AND SUBSTRING(region FROM CHAR_LENGTH(region) FOR 1) NOT SIMILAR TO '[[:space:]                 　﻿]'),
     CONSTRAINT dim_teams_team_id_format

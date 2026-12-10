@@ -33,8 +33,22 @@ async function throughDuckDb(tables: [table: string, rows: object[]][]): Promise
 }
 
 dbTest('Team, Scheduled Game, Game, and Player survive a JSON and DuckDB round trip', async () => {
-  const home = parseTeam({ teamId: 'CLE', teamCode: 'tm01', teamName: ' Browns ', region: ' Cleveland ' });
-  const away = parseTeam({ teamId: 'NE', teamCode: 'tm02', teamName: 'Patriots', region: 'New England' });
+  const home = parseTeam({
+    teamId: 'CLE',
+    teamCode: 'tm01',
+    teamName: ' Browns ',
+    region: ' Cleveland ',
+    conference: 'AFC',
+    division: 'NORTH',
+  });
+  const away = parseTeam({
+    teamId: 'NE',
+    teamCode: 'tm02',
+    teamName: 'Patriots',
+    region: 'New England',
+    conference: 'AFC',
+    division: 'EAST',
+  });
   const game = parseGame({
     leagueId: 'TEST',
     scheduledGameId: 'gm0001',
@@ -77,6 +91,8 @@ dbTest('the database rejects invalid Seasons and duplicate home or away Schedule
     team_code: `tm0${index + 1}`,
     team_name: `Team ${teamId}`,
     region: `Region ${teamId}`,
+    conference: 'AFC',
+    division: 'NORTH',
   }));
   const game = { scheduled_game_id: 'gm0001', season_id: '2026', week: 1, home_team_id: 'CLE', away_team_id: 'NE' };
   const load = (games: object[]) =>
