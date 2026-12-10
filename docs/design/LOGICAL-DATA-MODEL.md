@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.67        | Draft  | 2026/12/09   |
+| 0.68        | Draft  | 2026/12/09   |
 
 This model defines Teams, Games, Players, Plays, Game States, Events, Player Game Stats, and Team Game Stats, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). The [Play Type design](./PLAY-TYPES.md) defines the confirmed sequence, participant, and Yard Gain rules; completed-batch validation and stored-database auditing enforce those rules. Remaining details of Teams and Players are deferred. Drive is an optional grouping property of Play, not an entity.
 
@@ -792,7 +792,7 @@ CREATE TABLE fact_injury_players (
 
 ### Team Rank Metrics
 
-Two wide tables hold Rank Metrics, one row per League, Season, Week, and Team, keyed by all four: `fact_team_rank_metrics` from the Team's own Team Game Stats, and `fact_team_rank_metrics_allowed` from its opponents' rows in the same Games. Both have the same columns. `games_played` counts the Team's Games through the Week; each tracked metric *m* then has `{m}_total`, `{m}_per_game` (unrounded; null only when `games_played` is 0), `{m}_total_rank`, and `{m}_per_game_rank`. Rank 1 is the best Team; tied Teams share a rank and the next is skipped. A Week has rows for every Team of the Season's schedule once that Week and every earlier Week have all their Scheduled Games stored with Team Game Stats; a Team on bye keeps its previous totals.
+Two wide tables hold Rank Metrics, one row per League, Season, Week, and Team, keyed by all four: `fact_team_rank_metrics` from the Team's own Team Game Stats, and `fact_team_rank_metrics_allowed` from its opponents' rows in the same Games. `games_played` counts the Team's Games through the Week. Only `fact_team_rank_metrics` has the Team Record: `games_won`, `games_lost`, and `games_tied`, which a check makes add up to `games_played`. In both tables, each tracked metric *m* then has `{m}_total`, `{m}_per_game` (unrounded; null only when `games_played` is 0), `{m}_total_rank`, and `{m}_per_game_rank`. Rank 1 is the best Team; tied Teams share a rank and the next is skipped. A Week has rows for every Team of the Season's schedule once that Week and every earlier Week have all their Scheduled Games stored with Team Game Stats; a Team on bye keeps its previous totals.
 
 `RANK_METRICS` in `src/rank-metrics.ts` lists the tracked metrics, their Team Game Stats sources, and their rank direction; [Metric Reference](METRIC-REFERENCE.md) describes them. `npm run stats:generate:rank-metrics` generates both tables at the end of `sql/schema.sql` and their standalone calculations in `sql/stats/`. Storing a League's Games rebuilds that League's rows. The stored-database audit (`db:validate`) recalculates both tables for every League and rejects a changed, missing, or extra row, or a rank above the League's Team count. Unlike Game Stats, Rank Metrics cannot be left unmaterialized: once a Week is complete, its rows must exist. The shape for one metric:
 
@@ -1993,6 +1993,7 @@ The standalone Player and Team SELECT queries embed query-local WITH components:
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.68 | 2026/12/09 | Add the Team Record columns to `fact_team_rank_metrics`. |
 | 0.67 | 2026/12/09 | Add `conference` and `division` to `dim_teams`. |
 | 0.66 | 2026/12/09 | Key both Rank Metric tables by League, Season, Week, and Team. |
 | 0.65 | 2026/12/09 | The stored-database audit recalculates Rank Metrics for every League. |

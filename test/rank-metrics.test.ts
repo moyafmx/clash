@@ -266,26 +266,30 @@ dbTest('Rank Metric tables track the 22 metrics of the spec, each total, average
       'field_goals_attempted',
       'field_goals_made',
     ];
-    const expected = [
-      'league_id',
-      'season_id',
-      'week',
-      'team_id',
-      'games_played',
-      ...metrics.flatMap(m => [`${m}_total`, `${m}_per_game`, `${m}_total_rank`, `${m}_per_game_rank`]),
-    ];
-    for (const table of ['fact_team_rank_metrics', 'fact_team_rank_metrics_allowed']) {
-      const columns = (
+    const identity = ['league_id', 'season_id', 'week', 'team_id', 'games_played'];
+    const metricColumns = metrics.flatMap(m => [
+      `${m}_total`,
+      `${m}_per_game`,
+      `${m}_total_rank`,
+      `${m}_per_game_rank`,
+    ]);
+    const columnsOf = async (table: string) =>
+      (
         await db.runAndReadAll(
           `SELECT column_name FROM information_schema.columns WHERE table_name = '${table}' ORDER BY ordinal_position`,
         )
-      ).getRows();
-      assert.deepEqual(
-        columns.map(([column]) => column),
-        expected,
-        table,
-      );
-    }
+      )
+        .getRows()
+        .map(([column]) => column);
+    // The Team Record belongs to the Team's own table only.
+    assert.deepEqual(await columnsOf('fact_team_rank_metrics'), [
+      ...identity,
+      'games_won',
+      'games_lost',
+      'games_tied',
+      ...metricColumns,
+    ]);
+    assert.deepEqual(await columnsOf('fact_team_rank_metrics_allowed'), [...identity, ...metricColumns]);
   });
 });
 
@@ -408,5 +412,23 @@ dbTest('the stored-database check recalculates Rank Metrics and rejects tampered
     } finally {
       await db.run('ROLLBACK');
     }
+  });
+});
+
+dbTest('the Team Record counts wins, losses, and tied Games through each Week, carrying a bye', async () => {
+  await withTestDatabase(async db => {
+    // BUF and MIA tie 10–10 in Week 1.
+    await storeLeague(db, { gm0002: [{ points: 10 }, { points: 10 }] });
+    await rebuildRankMetrics(db, ['A']);
+    assert.deepEqual(await rows(db, 'fact_team_rank_metrics', 'games_played, games_won, games_lost, games_tied'), [
+      { week: 1, team_id: 'BUF', games_played: 1, games_won: 0, games_lost: 0, games_tied: 1 },
+      { week: 1, team_id: 'CLE', games_played: 1, games_won: 1, games_lost: 0, games_tied: 0 },
+      { week: 1, team_id: 'MIA', games_played: 1, games_won: 0, games_lost: 0, games_tied: 1 },
+      { week: 1, team_id: 'NE', games_played: 1, games_won: 0, games_lost: 1, games_tied: 0 },
+      { week: 2, team_id: 'BUF', games_played: 2, games_won: 1, games_lost: 0, games_tied: 1 },
+      { week: 2, team_id: 'CLE', games_played: 2, games_won: 1, games_lost: 1, games_tied: 0 },
+      { week: 2, team_id: 'MIA', games_played: 1, games_won: 0, games_lost: 0, games_tied: 1 },
+      { week: 2, team_id: 'NE', games_played: 1, games_won: 0, games_lost: 1, games_tied: 0 },
+    ]);
   });
 });

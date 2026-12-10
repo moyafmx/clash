@@ -2,7 +2,8 @@
 -- Allowed Rank Metrics: the values of each Team's opponents, totalled over its Games through each Week and ranked
 -- among the League's Teams. A Week has rows once it and every earlier Week have all their Scheduled Games stored.
 WITH game AS (
-    SELECT own.league_id, own.week, own.team_id,
+    SELECT own.league_id, own.week, own.team_id, own.opponent_team_id,
+        own.points AS points_for, opponent.points AS points_against,
         opponent.points AS points,
         opponent.total_yards AS total_yards,
         opponent.pass_yards AS pass_yards,

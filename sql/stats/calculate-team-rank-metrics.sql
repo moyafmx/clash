@@ -2,7 +2,8 @@
 -- Rank Metrics: each Team's own values, totalled over its Games through each Week and ranked
 -- among the League's Teams. A Week has rows once it and every earlier Week have all their Scheduled Games stored.
 WITH game AS (
-    SELECT own.league_id, own.week, own.team_id,
+    SELECT own.league_id, own.week, own.team_id, own.opponent_team_id,
+        own.points AS points_for, opponent.points AS points_against,
         own.points AS points,
         own.total_yards AS total_yards,
         own.pass_yards AS pass_yards,
@@ -26,6 +27,8 @@ WITH game AS (
         own.fg_attempts_0_19 + own.fg_attempts_20_29 + own.fg_attempts_30_39 + own.fg_attempts_40_49 + own.fg_attempts_50_plus AS field_goals_attempted,
         own.fg_made_0_19 + own.fg_made_20_29 + own.fg_made_30_39 + own.fg_made_40_49 + own.fg_made_50_plus AS field_goals_made
     FROM fact_team_game_stats AS own
+    JOIN fact_team_game_stats AS opponent
+        ON opponent.league_id = own.league_id AND opponent.game_id = own.game_id AND opponent.team_id = own.opponent_team_id
 ),
 league_team AS (
     SELECT league.league_id, league.season_id, team.team_id
@@ -58,6 +61,9 @@ complete_week AS (
 total AS (
     SELECT week.league_id, week.season_id, week.week, team.team_id,
         CAST(count(game.team_id) AS INTEGER) AS games_played,
+        CAST(count_if(game.points_for > game.points_against) AS INTEGER) AS games_won,
+        CAST(count_if(game.points_for < game.points_against) AS INTEGER) AS games_lost,
+        CAST(count_if(game.points_for = game.points_against) AS INTEGER) AS games_tied,
         CAST(coalesce(sum(game.points), 0) AS INTEGER) AS points_total,
         CAST(coalesce(sum(game.total_yards), 0) AS INTEGER) AS total_yards_total,
         CAST(coalesce(sum(game.pass_yards), 0) AS INTEGER) AS pass_yards_total,
@@ -111,7 +117,7 @@ average AS (
         field_goals_made_total / nullif(games_played, 0) AS field_goals_made_per_game
     FROM total
 )
-SELECT league_id, season_id, week, team_id, games_played,
+SELECT league_id, season_id, week, team_id, games_played, games_won, games_lost, games_tied,
     points_total,
     points_per_game,
     CAST(rank() OVER (week_teams ORDER BY points_total DESC) AS INTEGER) AS points_total_rank,

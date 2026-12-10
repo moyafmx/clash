@@ -15,6 +15,13 @@ function generated(file: string, content: string) {
   } else writeFileSync(file, content);
 }
 
+/** The Team Record, in the Team's own table only. */
+const RECORD = `
+    games_won integer NOT NULL CHECK (games_won >= 0),
+    games_lost integer NOT NULL CHECK (games_lost >= 0),
+    games_tied integer NOT NULL CHECK (games_tied >= 0),
+    CHECK (games_won + games_lost + games_tied = games_played),`;
+
 function table(side: RankSide): string {
   const columns = RANK_METRICS.flatMap(({ name }) => [
     `    ${name}_total integer NOT NULL,`,
@@ -27,7 +34,7 @@ function table(side: RankSide): string {
     season_id varchar(20) NOT NULL,
     week integer NOT NULL CHECK (week BETWEEN 1 AND 18),
     team_id varchar(3) NOT NULL REFERENCES dim_teams (team_id),
-    games_played integer NOT NULL CHECK (games_played >= 0),
+    games_played integer NOT NULL CHECK (games_played >= 0),${side === 'own' ? RECORD : ''}
 ${columns.join('\n')}
     PRIMARY KEY (league_id, season_id, week, team_id),
     FOREIGN KEY (league_id, season_id) REFERENCES dim_leagues (league_id, season_id)

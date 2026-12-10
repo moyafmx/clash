@@ -8,7 +8,7 @@ See [spec](spec.md). Operator asked for all tickets without questions; assumptio
 Branch `main`.
 
 ## Progress
-- 01 resolved. 02 next, then 03.
+- 01, 02 resolved. 03 next.
 
 ## Verification
 `npm run check:fast` passes after 01. Real database to be rebuilt (DEFAULT + SIM1 seed 1) and validated after 03.

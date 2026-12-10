@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.18 | Draft | 2026/12/09 |
+| 0.19 | Draft | 2026/12/09 |
 
 This reference owns calculation formulas for Player Game Stats, Team Game Stats, and Rank Metrics. Entity identity and relationships belong to the [conceptual model](CONCEPTUAL-MODEL.md); property names, storage, and constraints belong to the [logical model](LOGICAL-DATA-MODEL.md). Terms follow the [glossary](../../GLOSSARY.md).
 
@@ -341,6 +341,10 @@ A Rank Metric ranks a League's Teams each Week on one tracked metric, summed ove
 - Attempts rank by volume, most first.
 - Ratios (completion percentage, third-down percentage, yards per play) are not ranked: a cumulative total does not fit a ratio.
 
+### Team Record
+
+`fact_team_rank_metrics` also holds the Team Record through each Week: `games_won`, `games_lost`, and `games_tied`, which add up to `games_played`. A Game is won by the Team with more points (NFL Rulebook 11-1-1) and tied when both Teams have the same. A Team on bye keeps its record. The Allowed table has no record.
+
 ## Execution and verification
 
 The TypeScript entry point is `calculateGameStats`. The [Player SQL query](../../sql/stats/calculate-player-game-stats.sql) and [Team SQL query](../../sql/stats/calculate-team-game-stats.sql) are complete standalone SELECTs that calculate rows from source tables, independently of stored summary rows. They embed their required intermediate calculations in WITH clauses and require no helper views or other installed calculation objects. They do not call TypeScript or automatically materialize statistics. The [SQL usage guide](../../sql/README.md) links eight smaller runnable examples for offense, returns, kicking, accepted penalties, defense, scoring, advancement, and possession time, and explains execution and regeneration. The [completed-Game tests](../../test/game-stats.test.ts), [offensive tests](../../test/offensive-game-stats.test.ts), [return tests](../../test/return-game-stats.test.ts), [kicking tests](../../test/kicking-game-stats.test.ts), [penalty tests](../../test/penalty-game-stats.test.ts), [defense tests](../../test/defense-game-stats.test.ts), [advancement tests](../../test/advancement-game-stats.test.ts), and [possession tests](../../test/possession-game-stats.test.ts) compare expected results, execute SQL against in-memory DuckDB, and verify JSON and stored-row round trips. The [standalone SQL tests](../../test/standalone-sql-schema.test.ts) check the actual application schema and verify repeated query/example execution leaves source rows and database objects unchanged. The [generated inventory](GAME-STATS-INVENTORY.md) indexes every metric and its verification family; generation checks require a reference entry for each catalog metric. Structural stored-summary validation is independent of calculation. The comprehensive database audit selects a calculator explicitly and compares formulas through the same completed-Game result contract. Representation generation and calculation generation run separately, and the representation remains usable with the current calculator unavailable. The stored-database audit permits Games without materialized summaries; if any summary exists for a Game, it requires both complete result sets to match their source Game and roster records.
@@ -349,6 +353,7 @@ The TypeScript entry point is `calculateGameStats`. The [Player SQL query](../..
 
 | Version | Date | Summary of Changes |
 | --- | --- | --- |
+| 0.19 | 2026/12/09 | Add the Team Record to `fact_team_rank_metrics`. |
 | 0.18 | 2026/12/09 | Add the `sacked_yards` Rank Metric; net passing yards stay derived. |
 | 0.17 | 2026/12/09 | Add Rank Metrics: the 21 tracked metrics, their sources, and their rank directions, own and Allowed. |
 | 0.16 | 2026/12/04 | Rename foul category and foul type to Foul Name, the glossary term. |
