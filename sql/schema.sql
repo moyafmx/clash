@@ -478,6 +478,8 @@ CREATE TABLE fact_team_rank_metrics (
     games_lost integer NOT NULL CHECK (games_lost >= 0),
     games_tied integer NOT NULL CHECK (games_tied >= 0),
     CHECK (games_won + games_lost + games_tied = games_played),
+    division_rank integer NOT NULL CHECK (division_rank BETWEEN 1 AND 4),
+    conference_rank integer NOT NULL CHECK (conference_rank BETWEEN 1 AND 16),
     points_total integer NOT NULL,
     points_per_game double CHECK ((points_per_game IS NULL) = (games_played = 0)),
     points_total_rank integer NOT NULL CHECK (points_total_rank >= 1),

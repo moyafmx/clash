@@ -15,12 +15,14 @@ function generated(file: string, content: string) {
   } else writeFileSync(file, content);
 }
 
-/** The Team Record, in the Team's own table only. */
+/** The Team Record and standings, in the Team's own table only. */
 const RECORD = `
     games_won integer NOT NULL CHECK (games_won >= 0),
     games_lost integer NOT NULL CHECK (games_lost >= 0),
     games_tied integer NOT NULL CHECK (games_tied >= 0),
-    CHECK (games_won + games_lost + games_tied = games_played),`;
+    CHECK (games_won + games_lost + games_tied = games_played),
+    division_rank integer NOT NULL CHECK (division_rank BETWEEN 1 AND 4),
+    conference_rank integer NOT NULL CHECK (conference_rank BETWEEN 1 AND 16),`;
 
 function table(side: RankSide): string {
   const columns = RANK_METRICS.flatMap(({ name }) => [

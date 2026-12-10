@@ -61,9 +61,11 @@ complete_week AS (
 total AS (
     SELECT week.league_id, week.season_id, week.week, team.team_id,
         CAST(count(game.team_id) AS INTEGER) AS games_played,
-        CAST(count_if(game.points_for > game.points_against) AS INTEGER) AS games_won,
-        CAST(count_if(game.points_for < game.points_against) AS INTEGER) AS games_lost,
-        CAST(count_if(game.points_for = game.points_against) AS INTEGER) AS games_tied,
+        CAST(count(*) FILTER (WHERE game.points_for > game.points_against) AS INTEGER) AS games_won,
+        CAST(count(*) FILTER (WHERE game.points_for < game.points_against) AS INTEGER) AS games_lost,
+        CAST(count(*) FILTER (WHERE game.points_for = game.points_against) AS INTEGER) AS games_tied,
+        coalesce(sum(game.points_for), 0) AS standing_scored,
+        coalesce(sum(game.points_against), 0) AS standing_allowed,
         CAST(coalesce(sum(game.points), 0) AS INTEGER) AS points_total,
         CAST(coalesce(sum(game.total_yards), 0) AS INTEGER) AS total_yards_total,
         CAST(coalesce(sum(game.pass_yards), 0) AS INTEGER) AS pass_yards_total,
@@ -116,8 +118,67 @@ average AS (
         field_goals_attempted_total / nullif(games_played, 0) AS field_goals_attempted_per_game,
         field_goals_made_total / nullif(games_played, 0) AS field_goals_made_per_game
     FROM total
+),
+standing AS (
+    SELECT average.*, team.conference, team.division,
+        (games_won + games_tied / 2) / nullif(games_played, 0) AS win_percentage,
+        (standing_scored - standing_allowed) / nullif(games_played, 0) AS differential_per_game,
+        standing_scored / nullif(games_played, 0) AS scored_per_game,
+        md5(league_id || '|' || season_id || '|' || week || '|' || team_id) AS draw
+    FROM average
+    JOIN dim_teams AS team USING (team_id)
+),
+division_tie AS (
+    SELECT team.*,
+        coalesce(avg(CASE
+            WHEN game.team_id IS NULL THEN NULL
+            WHEN game.points_for > game.points_against THEN 1.0
+            WHEN game.points_for = game.points_against THEN 0.5
+            ELSE 0.0
+        END), 0.5) AS head_to_head
+    FROM standing AS team
+    LEFT JOIN standing AS rival ON rival.league_id = team.league_id AND rival.season_id = team.season_id AND rival.week = team.week AND rival.conference = team.conference AND rival.division = team.division AND rival.win_percentage IS NOT DISTINCT FROM team.win_percentage AND rival.differential_per_game IS NOT DISTINCT FROM team.differential_per_game AND rival.scored_per_game IS NOT DISTINCT FROM team.scored_per_game AND rival.team_id <> team.team_id
+    LEFT JOIN game
+        ON game.league_id = team.league_id AND game.team_id = team.team_id
+        AND game.opponent_team_id = rival.team_id AND game.week <= team.week
+    GROUP BY ALL
+),
+division_standing AS (
+    SELECT *,
+        CAST(row_number() OVER (
+            PARTITION BY league_id, season_id, week, conference, division
+            ORDER BY win_percentage DESC NULLS LAST, differential_per_game DESC NULLS LAST, scored_per_game DESC NULLS LAST, head_to_head DESC, draw
+        ) AS INTEGER) AS division_rank
+    FROM division_tie
+),
+seeding AS (
+    SELECT * EXCLUDE (head_to_head), division_rank = 1 AS division_leader
+    FROM division_standing
+),
+conference_tie AS (
+    SELECT team.*,
+        coalesce(avg(CASE
+            WHEN game.team_id IS NULL THEN NULL
+            WHEN game.points_for > game.points_against THEN 1.0
+            WHEN game.points_for = game.points_against THEN 0.5
+            ELSE 0.0
+        END), 0.5) AS head_to_head
+    FROM seeding AS team
+    LEFT JOIN seeding AS rival ON rival.league_id = team.league_id AND rival.season_id = team.season_id AND rival.week = team.week AND rival.conference = team.conference AND rival.division_leader = team.division_leader AND rival.win_percentage IS NOT DISTINCT FROM team.win_percentage AND rival.differential_per_game IS NOT DISTINCT FROM team.differential_per_game AND rival.scored_per_game IS NOT DISTINCT FROM team.scored_per_game AND rival.team_id <> team.team_id
+    LEFT JOIN game
+        ON game.league_id = team.league_id AND game.team_id = team.team_id
+        AND game.opponent_team_id = rival.team_id AND game.week <= team.week
+    GROUP BY ALL
+),
+ranked AS (
+    SELECT *,
+        CAST(row_number() OVER (
+            PARTITION BY league_id, season_id, week, conference
+            ORDER BY division_leader DESC, win_percentage DESC NULLS LAST, differential_per_game DESC NULLS LAST, scored_per_game DESC NULLS LAST, head_to_head DESC, draw
+        ) AS INTEGER) AS conference_rank
+    FROM conference_tie
 )
-SELECT league_id, season_id, week, team_id, games_played, games_won, games_lost, games_tied,
+SELECT league_id, season_id, week, team_id, games_played, games_won, games_lost, games_tied, division_rank, conference_rank,
     points_total,
     points_per_game,
     CAST(rank() OVER (week_teams ORDER BY points_total DESC) AS INTEGER) AS points_total_rank,
@@ -206,6 +267,6 @@ SELECT league_id, season_id, week, team_id, games_played, games_won, games_lost,
     field_goals_made_per_game,
     CAST(rank() OVER (week_teams ORDER BY field_goals_made_total DESC) AS INTEGER) AS field_goals_made_total_rank,
     CASE WHEN games_played > 0 THEN CAST(rank() OVER (week_teams ORDER BY field_goals_made_per_game DESC NULLS LAST) AS INTEGER) END AS field_goals_made_per_game_rank
-FROM average
+FROM ranked
 WINDOW week_teams AS (PARTITION BY league_id, season_id, week)
 ORDER BY league_id, season_id, week, team_id;

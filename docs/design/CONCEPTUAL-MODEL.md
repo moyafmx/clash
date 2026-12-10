@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.40        | Draft  | 2026/12/09   |
+| 0.41        | Draft  | 2026/12/09   |
 
 This initial model describes the record of a football game. It uses the language in the [Clash glossary](../../GLOSSARY.md). Play Type scripts and Rulebook behavior are outside this model.
 
@@ -37,7 +37,7 @@ Each Team, Season, League, Player, Scheduled Game, Game, Play, Event, Game State
 
 Player Game Stats identifies one Player's summary in one completed Game by that Game and Player. Team Game Stats identifies one Team's summary in one completed Game by that Game and Team. Statistical formulas belong to the separate [Metric Reference](METRIC-REFERENCE.md); the [logical model](LOGICAL-DATA-MODEL.md) defines the currently implemented properties.
 
-A Rank Metric identifies one Team's standing in one tracked metric by its League, Week, and Team, with an Allowed twin for the same metric of the Team's opponents. It holds the Team's Games played through that Week, the metric's cumulative total and per-Game average, and the Team's rank among the League's Teams by each. It is derived from Team Game Stats and exists only for a Week whose Scheduled Games, and every earlier Week's, are all stored. A Team on bye that Week keeps its previous values and is still ranked.
+A Rank Metric identifies one Team's standing in one tracked metric by its League, Week, and Team, with an Allowed twin for the same metric of the Team's opponents. It holds the Team's Games played through that Week, the metric's cumulative total and per-Game average, and the Team's rank among the League's Teams by each. It is derived from Team Game Stats and exists only for a Week whose Scheduled Games, and every earlier Week's, are all stored. A Team on bye that Week keeps its previous values and is still ranked. The Team's own row also holds its Team Record and its Division Rank and Conference Rank, with no two Teams sharing a place.
 
 Game State repeats its Game's home and away Team references to be self-contained. Its identity is `(gameId, playId)`; ordinary Play numbers are 1–998, and 999 identifies the final state without an associated Play. Its separate sequence matches the Play number, including the final marker.
 
@@ -127,6 +127,7 @@ One Clock Play records one Clock transition, with ordered Events and its own Ini
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.41 | 2026/12/09 | Rank Metric holds the Team Record, Division Rank, and Conference Rank. |
 | 0.40 | 2026/12/09 | A Team belongs to a Conference and a Division. |
 | 0.39 | 2026/12/09 | Add Rank Metric: a Team's Week-by-Week standing in a tracked Team Game Stats metric, own and Allowed. |
 | 0.38 | 2026/12/09 | Drop the Season-start injury status: every Player starts the Season healthy. Add Player Injury. |

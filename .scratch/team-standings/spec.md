@@ -1,6 +1,6 @@
 # Team Records and Standings
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 Requested by the operator on 2026-12-09 and settled in a grilling session the same day. Extends [Rank Metrics](../rank-metrics/spec.md). See **Conference**, **Division**, **Team Record**, **Division Rank**, and **Conference Rank** in `GLOSSARY.md`.
 
