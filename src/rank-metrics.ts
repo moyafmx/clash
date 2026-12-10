@@ -2,7 +2,7 @@
 // metrics, for its own values and for those it allowed, plus each Team's Record and Division and Conference ranks.
 // See .scratch/rank-metrics/spec.md and .scratch/team-standings/spec.md.
 //
-// RANK_METRICS is the one definition. scripts/generate-rank-metrics.ts turns it into the standalone SQL in
+// RANK_METRICS and RANK_TABLES are the one definition. scripts/generate-rank-metrics.ts writes the standalone SQL in
 // sql/stats/ and the two tables in sql/schema.sql; the database reads that SQL.
 import { readFileSync } from 'node:fs';
 import { type DuckDBConnection, listValue } from '@duckdb/node-api';
@@ -58,18 +58,6 @@ export const RANK_METRICS: readonly RankMetric[] = [
   { name: 'field_goals_made', sources: FIELD_GOAL_DISTANCES.map(distance => `fg_made_${distance}`), best: 'most' },
 ];
 
-export type RankSide = 'own' | 'allowed';
-
-export const RANK_TABLES: Record<RankSide, string> = {
-  own: 'fact_team_rank_metrics',
-  allowed: 'fact_team_rank_metrics_allowed',
-};
-
-export const RANK_QUERIES: Record<RankSide, string> = {
-  own: 'sql/stats/calculate-team-rank-metrics.sql',
-  allowed: 'sql/stats/calculate-team-rank-metrics-allowed.sql',
-};
-
 /** A League's Teams: every Team in its Season's schedule. */
 const LEAGUE_TEAMS = `    SELECT league.league_id, league.season_id, team.team_id
     FROM dim_leagues AS league
@@ -80,8 +68,8 @@ const LEAGUE_TEAMS = `    SELECT league.league_id, league.season_id, team.team_i
     ) AS team ON team.season_id = league.season_id`;
 
 /** The rank order that puts the best Team first. */
-function order(metric: RankMetric, side: RankSide): 'DESC' | 'ASC' {
-  return (metric.best === 'most') === (side === 'own') ? 'DESC' : 'ASC';
+function order(metric: RankMetric, table: RankTable): 'DESC' | 'ASC' {
+  return (metric.best === 'most') !== table.reversed ? 'DESC' : 'ASC';
 }
 
 /** Standings steps 1–3, each best first; Teams with no Games played rank last. */
@@ -114,8 +102,8 @@ function headToHead(name: string, from: string, group: readonly string[]): strin
 )`;
 }
 
-/** The own table's standings CTEs: Division Rank, then Conference Rank in seeding order. */
-const STANDINGS = `standing AS (
+/** Division Rank, then Conference Rank in seeding order. */
+const STANDING_CTES = `standing AS (
     SELECT average.*, team.conference, team.division,
         (games_won + games_tied / 2) / nullif(games_played, 0) AS win_percentage,
         (points_total - points_allowed) / nullif(games_played, 0) AS differential_per_game,
@@ -147,11 +135,75 @@ ranked AS (
     FROM conference_tie
 )`;
 
+/** What the Team's own table adds to the Rank Metrics: its Team Record, Division Rank, and Conference Rank. */
+interface Standings {
+  /** Aggregates added to each Team-Week's totals. */
+  totals: string;
+  /** CTEs that rank the Teams, ending in \`ranked\`. */
+  ctes: string;
+  /** Output columns, after \`games_played\`. */
+  columns: string;
+  /** Column definitions, after \`games_played\`. */
+  ddl: string;
+  /** db:validate checks of the table beyond its recalculation. */
+  check: (connection: DuckDBConnection, table: string) => Promise<void>;
+}
+
+/** One Rank Metric table: where it lives and how it differs from its twin. */
+export interface RankTable {
+  name: string;
+  /** The generated standalone query that calculates it. */
+  query: string;
+  /** The first line of the query's header comment. */
+  description: string;
+  /** Whose Team Game Stats row supplies each Game's metric values. */
+  valuesFrom: 'own' | 'opponent';
+  /** Allowed metrics rank the other way: the fewest allowed is best when the most is best for the Team. */
+  reversed: boolean;
+  standings: Standings | null;
+}
+
+const STANDINGS: Standings = {
+  totals: `
+        CAST(count(*) FILTER (WHERE game.points_for > game.points_against) AS INTEGER) AS games_won,
+        CAST(count(*) FILTER (WHERE game.points_for < game.points_against) AS INTEGER) AS games_lost,
+        CAST(count(*) FILTER (WHERE game.points_for = game.points_against) AS INTEGER) AS games_tied,
+        CAST(coalesce(sum(game.points_against), 0) AS INTEGER) AS points_allowed,`,
+  ctes: STANDING_CTES,
+  columns: ' games_won, games_lost, games_tied, division_rank, conference_rank,',
+  ddl: `
+    games_won integer NOT NULL CHECK (games_won >= 0),
+    games_lost integer NOT NULL CHECK (games_lost >= 0),
+    games_tied integer NOT NULL CHECK (games_tied >= 0),
+    CHECK (games_won + games_lost + games_tied = games_played),
+    division_rank integer NOT NULL CHECK (division_rank BETWEEN 1 AND 4),
+    conference_rank integer NOT NULL CHECK (conference_rank BETWEEN 1 AND 16),`,
+  check: checkStandingRanks,
+};
+
+export const RANK_TABLES: readonly RankTable[] = [
+  {
+    name: 'fact_team_rank_metrics',
+    query: 'sql/stats/calculate-team-rank-metrics.sql',
+    description: "Rank Metrics: each Team's own values",
+    valuesFrom: 'own',
+    reversed: false,
+    standings: STANDINGS,
+  },
+  {
+    name: 'fact_team_rank_metrics_allowed',
+    query: 'sql/stats/calculate-team-rank-metrics-allowed.sql',
+    description: "Allowed Rank Metrics: the values of each Team's opponents",
+    valuesFrom: 'opponent',
+    reversed: true,
+    standings: null,
+  },
+];
+
 /** The standalone SQL that calculates one Rank Metric table for every League from its Team Game Stats. */
-export function rankMetricsQuery(side: RankSide): string {
-  const valuesOf = side === 'own' ? 'own' : 'opponent';
+export function rankMetricsQuery(table: RankTable): string {
   const gameValues = RANK_METRICS.map(
-    metric => `        ${metric.sources.map(source => `${valuesOf}.${source}`).join(' + ')} AS ${metric.name}`,
+    metric => `        ${metric.sources.map(source => `${table.valuesFrom}.${source}`).join(' + ')} AS ${metric.name}`,
   ).join(',\n');
   const totals = RANK_METRICS.map(
     metric => `        CAST(coalesce(sum(game.${metric.name}), 0) AS INTEGER) AS ${metric.name}_total`,
@@ -162,19 +214,12 @@ export function rankMetricsQuery(side: RankSide): string {
   const ranks = RANK_METRICS.flatMap(metric => [
     `    ${metric.name}_total`,
     `    ${metric.name}_per_game`,
-    `    CAST(rank() OVER (week_teams ORDER BY ${metric.name}_total ${order(metric, side)}) AS INTEGER) AS ${metric.name}_total_rank`,
-    `    CASE WHEN games_played > 0 THEN CAST(rank() OVER (week_teams ORDER BY ${metric.name}_per_game ${order(metric, side)} NULLS LAST) AS INTEGER) END AS ${metric.name}_per_game_rank`,
+    `    CAST(rank() OVER (week_teams ORDER BY ${metric.name}_total ${order(metric, table)}) AS INTEGER) AS ${metric.name}_total_rank`,
+    `    CASE WHEN games_played > 0 THEN CAST(rank() OVER (week_teams ORDER BY ${metric.name}_per_game ${order(metric, table)} NULLS LAST) AS INTEGER) END AS ${metric.name}_per_game_rank`,
   ]).join(',\n');
-  const own = side === 'own';
-  const record = own
-    ? `
-        CAST(count(*) FILTER (WHERE game.points_for > game.points_against) AS INTEGER) AS games_won,
-        CAST(count(*) FILTER (WHERE game.points_for < game.points_against) AS INTEGER) AS games_lost,
-        CAST(count(*) FILTER (WHERE game.points_for = game.points_against) AS INTEGER) AS games_tied,
-        CAST(coalesce(sum(game.points_against), 0) AS INTEGER) AS points_allowed,`
-    : '';
+  const { standings } = table;
   return `-- Generated by scripts/generate-rank-metrics.ts from src/rank-metrics.ts. Do not edit.
--- ${side === 'own' ? "Rank Metrics: each Team's own values" : "Allowed Rank Metrics: the values of each Team's opponents"}, totalled over its Games through each Week and ranked
+-- ${table.description}, totalled over its Games through each Week and ranked
 -- among the League's Teams. A Week has rows once it and every earlier Week have all their Scheduled Games stored.
 WITH game AS (
     SELECT own.league_id, own.week, own.team_id, own.opponent_team_id,
@@ -208,7 +253,7 @@ complete_week AS (
 ),
 total AS (
     SELECT week.league_id, week.season_id, week.week, team.team_id,
-        CAST(count(game.team_id) AS INTEGER) AS games_played,${record}
+        CAST(count(game.team_id) AS INTEGER) AS games_played,${standings?.totals ?? ''}
 ${totals}
     FROM complete_week AS week
     JOIN league_team AS team ON team.league_id = week.league_id
@@ -219,17 +264,38 @@ average AS (
     SELECT *,
 ${averages}
     FROM total
-)${own ? `,\n${STANDINGS}` : ''}
-SELECT league_id, season_id, week, team_id, games_played,${own ? ' games_won, games_lost, games_tied, division_rank, conference_rank,' : ''}
+)${standings ? `,\n${standings.ctes}` : ''}
+SELECT league_id, season_id, week, team_id, games_played,${standings?.columns ?? ''}
 ${ranks}
-FROM ${own ? 'ranked' : 'average'}
+FROM ${standings ? 'ranked' : 'average'}
 WINDOW week_teams AS (PARTITION BY league_id, season_id, week)
 ORDER BY league_id, season_id, week, team_id;
 `;
 }
 
-function readQuery(side: RankSide): string {
-  return readFileSync(new URL(`../${RANK_QUERIES[side]}`, import.meta.url), 'utf8')
+/** The CREATE TABLE statement for one Rank Metric table. */
+export function rankMetricsTable(table: RankTable): string {
+  const columns = RANK_METRICS.flatMap(({ name }) => [
+    `    ${name}_total integer NOT NULL,`,
+    `    ${name}_per_game double CHECK ((${name}_per_game IS NULL) = (games_played = 0)),`,
+    `    ${name}_total_rank integer NOT NULL CHECK (${name}_total_rank >= 1),`,
+    `    ${name}_per_game_rank integer CHECK ((${name}_per_game_rank IS NULL) = (games_played = 0) AND ${name}_per_game_rank >= 1),`,
+  ]);
+  return `CREATE TABLE ${table.name} (
+    league_id varchar(20) NOT NULL,
+    season_id varchar(20) NOT NULL,
+    week integer NOT NULL CHECK (week BETWEEN 1 AND 18),
+    team_id varchar(3) NOT NULL REFERENCES dim_teams (team_id),
+    games_played integer NOT NULL CHECK (games_played >= 0),${table.standings?.ddl ?? ''}
+${columns.join('\n')}
+    PRIMARY KEY (league_id, season_id, week, team_id),
+    FOREIGN KEY (league_id, season_id) REFERENCES dim_leagues (league_id, season_id)
+);
+`;
+}
+
+function readQuery(table: RankTable): string {
+  return readFileSync(new URL(`../${table.query}`, import.meta.url), 'utf8')
     .trim()
     .replace(/;$/, '');
 }
@@ -237,18 +303,17 @@ function readQuery(side: RankSide): string {
 /** Replaces both Rank Metric tables' rows for `leagueIds` with ones calculated from their Team Game Stats. */
 export async function rebuildRankMetrics(connection: DuckDBConnection, leagueIds: Iterable<string>): Promise<void> {
   const leagues = listValue([...leagueIds]);
-  for (const side of ['own', 'allowed'] as const) {
-    const table = RANK_TABLES[side];
-    await connection.run(`DELETE FROM ${table} WHERE league_id IN (SELECT unnest(?::VARCHAR[]))`, [leagues]);
+  for (const table of RANK_TABLES) {
+    await connection.run(`DELETE FROM ${table.name} WHERE league_id IN (SELECT unnest(?::VARCHAR[]))`, [leagues]);
     await connection.run(
-      `INSERT INTO ${table} BY NAME SELECT * FROM (${readQuery(side)}) WHERE league_id IN (SELECT unnest(?::VARCHAR[]))`,
+      `INSERT INTO ${table.name} BY NAME SELECT * FROM (${readQuery(table)}) WHERE league_id IN (SELECT unnest(?::VARCHAR[]))`,
       [leagues],
     );
   }
 }
 
 /** Each Division's and Conference's ranks in a Week must be exactly 1 to its Team count in the League. */
-async function checkStandingRanks(connection: DuckDBConnection): Promise<void> {
+async function checkStandingRanks(connection: DuckDBConnection, table: string): Promise<void> {
   for (const [rank, group, label] of [
     ['division_rank', ['conference', 'division'], "Division ranks are not 1 to the Division's Team count"],
     ['conference_rank', ['conference'], "Conference ranks are not 1 to the Conference's Team count"],
@@ -256,7 +321,7 @@ async function checkStandingRanks(connection: DuckDBConnection): Promise<void> {
     const invalid = (
       await connection.runAndReadAll(
         `SELECT ranked.league_id, ranked.season_id, ranked.week, ${group.map(column => `team.${column}`).join(', ')}
-         FROM ${RANK_TABLES.own} AS ranked
+         FROM ${table} AS ranked
          JOIN dim_teams AS team USING (team_id)
          GROUP BY ALL
          HAVING min(${rank}) <> 1 OR max(${rank}) <> count(*) OR count(DISTINCT ${rank}) <> count(*)
@@ -278,8 +343,8 @@ async function checkStandingRanks(connection: DuckDBConnection): Promise<void> {
 export async function checkStoredRankMetrics(connection: DuckDBConnection): Promise<void> {
   const ranks = RANK_METRICS.flatMap(({ name }) => [`${name}_total_rank`, `${name}_per_game_rank`]);
   const where = (row: unknown[]) => `${row[0]} Week ${row[1]} ${row[2]}`;
-  for (const side of ['own', 'allowed'] as const) {
-    const table = RANK_TABLES[side];
+  for (const rankTable of RANK_TABLES) {
+    const table = rankTable.name;
     const aboveTeams = (
       await connection.runAndReadAll(
         `WITH league_teams AS (SELECT league_id, count(*) AS teams FROM (${LEAGUE_TEAMS}) GROUP BY league_id)
@@ -294,8 +359,8 @@ export async function checkStoredRankMetrics(connection: DuckDBConnection): Prom
       throw new RangeError(
         `${table}: rank above the League's ${aboveTeams[0][3]} Teams: ${aboveTeams.map(where).join(', ')}`,
       );
-    if (side === 'own') await checkStandingRanks(connection);
-    const expected = readQuery(side);
+    await rankTable.standings?.check(connection, table);
+    const expected = readQuery(rankTable);
     const differences = (
       await connection.runAndReadAll(
         `SELECT league_id, week, team_id FROM ((${expected}) EXCEPT (SELECT * FROM ${table}))
