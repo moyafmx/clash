@@ -1,6 +1,7 @@
 // Compose calculation artifacts; stored representation is generated separately.
 import { mkdirSync, readFileSync } from 'node:fs';
-import { derived, fields, generated, shared, situational, teamOnly } from './generate-stat-representation.ts';
+import { derived, fields, shared, situational, teamOnly } from '../src/game-stat-metrics.ts';
+import { generated } from './generate-stat-representation.ts';
 
 /** A query-scoped name and the other components its SQL reads. */
 interface SqlComponent {

@@ -109,7 +109,7 @@ dbTest('representation generation, imports, and typechecking work with calculati
     for (const file of readdirSync('test').filter(file => file.endsWith('.test.ts')))
       cpSync(`test/${file}`, join(directory, 'test', file));
     run(['scripts/generate-stat-calculations.ts', '--check']);
-    const representationFiles = ['src/game-stat-metrics.ts', 'sql/schema.sql', 'docs/design/LOGICAL-DATA-MODEL.md'];
+    const representationFiles = ['sql/schema.sql', 'docs/design/LOGICAL-DATA-MODEL.md'];
     const representation = representationFiles.map(file => readFileSync(join(directory, file), 'utf8'));
     const queryPath = join(directory, 'sql/stats/calculate-player-game-stats.sql');
     const originalQuery = readFileSync(queryPath, 'utf8');

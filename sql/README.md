@@ -96,7 +96,7 @@ Application database initialization installs only the six existing source tables
 
 Player Game Stats and Team Game Stats types, parsers, JSON properties, row mappings, and stored columns belong to the representation contract. Calculators consume that contract. Longest aggregation, credit allocation, and derived formulas belong to calculation implementations.
 
-The stored field catalog lists Player and shared fields, Team-only fields, and derived Team fields. Representation generation runs independently with `npm run stats:generate:representation`; `npm run check:stats-representation` verifies its outputs. A neutral zero-valued record constructor supplies the existing metric shape without interpreting Game records.
+The stored field catalog in `src/game-stat-metrics.ts` lists Player and shared fields, Team-only fields, and derived Team fields; the types, parsers, and row mappings are built from it at runtime. To add a metric, add its catalog entry and run `npm run stats:generate:representation`, which writes the schema columns and the logical data model's property table; `npm run check:stats-representation` verifies them. A neutral zero-valued record constructor supplies the existing metric shape without interpreting Game records.
 
 ## Structural validation and formula auditing
 

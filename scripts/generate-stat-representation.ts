@@ -1,110 +1,7 @@
-// Generate stored statistics definitions independently of calculation implementations.
-import { spawnSync } from 'node:child_process';
+// Write the stored statistics catalog in src/game-stat-metrics.ts into the schema's metric columns and the logical
+// data model, independently of calculation implementations.
 import { readFileSync, writeFileSync } from 'node:fs';
-
-// Stored statistics fields. Calculation policies and reachability evidence do not select this shape.
-export const fields = [
-  ['passAttempts', 'pass_attempts', 'count', true],
-  ['passCompletions', 'pass_completions', 'count', true],
-  ['passYards', 'pass_yards', 'yards', true],
-  ['passTouchdowns', 'pass_touchdowns', 'count', true],
-  ['interceptionsThrown', 'interceptions_thrown', 'count', true],
-  ['passLong', 'pass_long', 'long', true],
-  ['sacked', 'sacked', 'count', true],
-  ['sackedYards', 'sacked_yards', 'count', true],
-  ['targets', 'targets', 'count', false],
-  ['receptions', 'receptions', 'count', false],
-  ['receivingYards', 'receiving_yards', 'yards', false],
-  ['receivingTouchdowns', 'receiving_touchdowns', 'count', false],
-  ['receivingLong', 'receiving_long', 'long', false],
-  ['rushAttempts', 'rush_attempts', 'count', true],
-  ['rushYards', 'rush_yards', 'yards', true],
-  ['rushTouchdowns', 'rush_touchdowns', 'count', true],
-  ['rushLong', 'rush_long', 'long', true],
-  ['fumbles', 'fumbles', 'count', true],
-  ['fumblesLost', 'fumbles_lost', 'count', true],
-  ['kickReturns', 'kick_returns', 'count', true],
-  ['kickReturnYards', 'kick_return_yards', 'yards', true],
-  ['kickReturnTouchdowns', 'kick_return_touchdowns', 'count', true],
-  ['kickReturnLong', 'kick_return_long', 'long', true],
-  ['puntReturns', 'punt_returns', 'count', true],
-  ['puntReturnYards', 'punt_return_yards', 'yards', true],
-  ['puntReturnTouchdowns', 'punt_return_touchdowns', 'count', true],
-  ['puntReturnLong', 'punt_return_long', 'long', true],
-  ['interceptionReturnYards', 'interception_return_yards', 'yards', true],
-  ['interceptionReturnTouchdowns', 'interception_return_touchdowns', 'count', true],
-  ['interceptionReturnLong', 'interception_return_long', 'long', true],
-  ['fumbleReturns', 'fumble_returns', 'count', true],
-  ['fumbleReturnYards', 'fumble_return_yards', 'yards', true],
-  ['fumbleReturnTouchdowns', 'fumble_return_touchdowns', 'count', true],
-  ['fumbleReturnLong', 'fumble_return_long', 'long', true],
-  ['fieldGoalReturns', 'field_goal_returns', 'count', true],
-  ['fieldGoalReturnYards', 'field_goal_return_yards', 'yards', true],
-  ['fieldGoalReturnTouchdowns', 'field_goal_return_touchdowns', 'count', true],
-  ['fieldGoalReturnLong', 'field_goal_return_long', 'long', true],
-  ['fgAttempts0To19', 'fg_attempts_0_19', 'count', true],
-  ['fgMade0To19', 'fg_made_0_19', 'count', true],
-  ['fgAttempts20To29', 'fg_attempts_20_29', 'count', true],
-  ['fgMade20To29', 'fg_made_20_29', 'count', true],
-  ['fgAttempts30To39', 'fg_attempts_30_39', 'count', true],
-  ['fgMade30To39', 'fg_made_30_39', 'count', true],
-  ['fgAttempts40To49', 'fg_attempts_40_49', 'count', true],
-  ['fgMade40To49', 'fg_made_40_49', 'count', true],
-  ['fgAttempts50Plus', 'fg_attempts_50_plus', 'count', true],
-  ['fgMade50Plus', 'fg_made_50_plus', 'count', true],
-  ['fgBlocked', 'fg_blocked', 'count', true],
-  ['fgLong', 'fg_long', 'long', true],
-  ['xpAttempts', 'xp_attempts', 'count', true],
-  ['xpMade', 'xp_made', 'count', true],
-  ['kickoffs', 'kickoffs', 'count', true],
-  ['kickoffYards', 'kickoff_yards', 'yards', true],
-  ['kickoffTouchbacks', 'kickoff_touchbacks', 'count', true],
-  ['onsideKicks', 'onside_kicks', 'count', true],
-  ['onsideKicksRecovered', 'onside_kicks_recovered', 'count', true],
-  ['punts', 'punts', 'count', true],
-  ['puntYards', 'punt_yards', 'yards', true],
-  ['puntLong', 'punt_long', 'long', true],
-  ['puntsInside20', 'punts_inside_20', 'count', true],
-  ['puntTouchbacks', 'punt_touchbacks', 'count', true],
-  ['puntsBlocked', 'punts_blocked', 'count', true],
-  ['fairCatches', 'fair_catches', 'count', true],
-  ['tacklesSolo', 'tackles_solo', 'count', true],
-  ['tacklesAssisted', 'tackles_assisted', 'count', true],
-  ['tacklesForLoss', 'tackles_for_loss', 'count', true],
-  ['sacks', 'sacks', 'count', true],
-  ['interceptions', 'interceptions', 'count', true],
-  ['forcedFumbles', 'forced_fumbles', 'count', true],
-  ['fumbleRecoveries', 'fumble_recoveries', 'count', true],
-  ['safeties', 'safeties', 'count', true],
-] satisfies [string, string, 'count' | 'yards' | 'long', boolean][];
-export const shared = fields.filter(([, , , team]) => team);
-/** Team-only metrics: every accepted foul against a Team, as the NFL counts penalties. */
-export const teamOnly = [
-  ['penalties', 'penalties', 'count', true],
-  ['penaltyYards', 'penalty_yards', 'count', true],
-] satisfies typeof fields;
-export const situational = [
-  ['firstDowns', 'first_downs', 'count', true],
-  ['firstDownsRush', 'first_downs_rush', 'count', true],
-  ['firstDownsPass', 'first_downs_pass', 'count', true],
-  ['firstDownsPenalty', 'first_downs_penalty', 'count', true],
-  ['thirdDownAttempts', 'third_down_attempts', 'count', true],
-  ['thirdDownConversions', 'third_down_conversions', 'count', true],
-  ['fourthDownAttempts', 'fourth_down_attempts', 'count', true],
-  ['fourthDownConversions', 'fourth_down_conversions', 'count', true],
-  ['twoPointAttempts', 'two_point_attempts', 'count', true],
-  ['twoPointMade', 'two_point_made', 'count', true],
-  ['drives', 'drives', 'count', true],
-  ['driveStartYards', 'drive_start_yards', 'count', true],
-  ['timeOfPossession', 'time_of_possession', 'count', true],
-] satisfies typeof fields;
-export const derived = [
-  ['netPassYards', 'net_pass_yards', 'yards', true],
-  ['totalYards', 'total_yards', 'yards', true],
-  ['turnovers', 'turnovers', 'count', true],
-  ...situational,
-] satisfies typeof fields;
-export const teamFields = [...shared, ...teamOnly, ...derived];
+import { derived, fields, teamFields, teamOnly } from '../src/game-stat-metrics.ts';
 
 export function generated(file: string, content: string) {
   if (process.argv.includes('--check')) {
@@ -113,46 +10,6 @@ export function generated(file: string, content: string) {
 }
 
 if (import.meta.main) {
-  const typeFields = (list: typeof fields) => list.map(([key]) => `  ${key}: number;`).join('\n');
-  const rowFields = (list: typeof fields) => list.map(([, column]) => `  ${column}: number;`).join('\n');
-  const validation = (list: typeof fields) =>
-    list
-      .map(
-        ([key, , kind]) => `  const ${key} = data.${key};
-    if (!integer(${key}, ${kind === 'count' ? 0 : -2147483648})) throw new TypeError('Invalid game metric: ${key}');`,
-      )
-      .join('\n');
-  const substitutions: Record<string, string> = {
-    PLAYER_FIELDS: typeFields(fields),
-    SHARED_TEAM_FIELDS: typeFields(shared),
-    TEAM_FIELDS: typeFields([...teamOnly, ...derived]),
-    PLAYER_COLUMNS: rowFields(fields),
-    TEAM_COLUMNS: rowFields(teamFields),
-    ZERO_FIELDS: fields.map(([key]) => `    ${key}: 0,`).join('\n'),
-    SHARED_TEAM_PROJECTION: shared.map(([key]) => `    ${key}: totals.${key},`).join('\n'),
-    PLAYER_TO_ROW: fields.map(([key, column]) => `    ${column}: stats.${key},`).join('\n'),
-    TEAM_TO_ROW: teamFields.map(([key, column]) => `    ${column}: stats.${key},`).join('\n'),
-    PLAYER_FROM_ROW: fields.map(([key, column]) => `    ${key}: data.${column},`).join('\n'),
-    TEAM_FROM_ROW: teamFields.map(([key, column]) => `    ${key}: data.${column},`).join('\n'),
-    PLAYER_VALIDATION: validation(fields),
-    TEAM_VALIDATION: validation(teamFields),
-    PLAYER_RESULT: fields.map(([key]) => `    ${key},`).join('\n'),
-    TEAM_RESULT: teamFields.map(([key]) => `    ${key},`).join('\n'),
-  };
-  const body = readFileSync('scripts/templates/game-stat-representation.ts.template', 'utf8').replace(
-    /\{\{([A-Z_]+)\}\}/g,
-    (_, name: string) => {
-      const value = substitutions[name];
-      if (value === undefined) throw new Error(`Unknown representation substitution: ${name}`);
-      return value;
-    },
-  );
-  const formatted = spawnSync('node_modules/.bin/biome', ['format', '--stdin-file-path=src/game-stat-metrics.ts'], {
-    input: body,
-    encoding: 'utf8',
-  });
-  if (formatted.status !== 0) throw new Error(formatted.stderr);
-  generated('src/game-stat-metrics.ts', formatted.stdout);
   function block(text: string, name: string, content: string, before: string): string {
     const start = `    -- BEGIN ${name}\n`;
     const end = `    -- END ${name}\n`;
@@ -167,7 +24,7 @@ if (import.meta.main) {
   for (const [name, list, key] of [
     ['player-game-metrics', fields, '    PRIMARY KEY (game_id, player_id),'],
     ['team-game-metrics', teamFields, '    PRIMARY KEY (game_id, team_id),'],
-  ] satisfies [string, typeof fields, string][]) {
+  ] as const) {
     const columns = list
       .map(
         ([, column, kind]) => `    ${column} integer NOT NULL${kind === 'count' ? ` CHECK (${column} >= 0)` : ''},\n`,
