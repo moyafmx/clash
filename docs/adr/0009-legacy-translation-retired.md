@@ -1,6 +1,6 @@
 # The legacy translation is retired, and League DEFAULT keeps its own Game Files
 
-The legacy translation turned the 272 legacy Games into Clash records. Those Games supported the first tests and benchmarked the first simulation. That work is done, so the translator, its tests, and the code that read its output are removed. The tag `legacy-translation-final` marks the last commit that has them. [ADR-0006](0006-standalone-clock-plays.md) and the resolved `.scratch/legacy-translation-*` specs keep their references to the translator as history.
+The legacy translation turned the 272 legacy Games into Clash records. Those Games supported the first tests and benchmarked the first simulation. That work is done, so the translator, its tests, and the code that read its output are removed. The tag `legacy-translation-final` marks the last commit that has them. [ADR-0006](0006-standalone-clock-plays.md) and the resolved `.scratch/done/legacy-translation-*` specs keep their references to the translator as history.
 
 League `DEFAULT` keeps the 272 Games. They were exported once as Game Files to `data/leagues/DEFAULT/`, next to the seed files but ignored by Git, and `db:rebuild` loads them from there. The export was a one-off script, not part of the codebase. If a later model change breaks these files, they are fixed or exported again by hand.
 

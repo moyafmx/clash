@@ -1,6 +1,6 @@
 // Rank Metrics: each Team's standing among its League's Teams, Week by Week, on the tracked Team Game Stats
 // metrics, for its own values and for those it allowed, plus each Team's Record and Division and Conference ranks.
-// See .scratch/rank-metrics/spec.md and .scratch/team-standings/spec.md.
+// See .scratch/done/rank-metrics/spec.md and .scratch/done/team-standings/spec.md.
 //
 // RANK_METRICS and RANK_TABLES are the one definition. scripts/generate-rank-metrics.ts writes the standalone SQL in
 // sql/stats/ and the two tables in sql/schema.sql; the database reads that SQL.

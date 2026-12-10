@@ -8,7 +8,7 @@ This reference owns calculation formulas for Player Game Stats, Team Game Stats,
 
 ## Implemented coverage
 
-Tickets 01–08 implement roster coverage, identity, provisional participation, Team scores, offensive production, ball security, returns, kicking, punting, fair catches, accepted penalties, defense, advancement, Drives, and possession time. These formulas follow the available Event model and the agreed simplifications in the [feature specification](../../.scratch/game-stats/spec.md). NFL conventions guide the metric families but do not supply missing Events or override these formulas.
+Tickets 01–08 implement roster coverage, identity, provisional participation, Team scores, offensive production, ball security, returns, kicking, punting, fair catches, accepted penalties, defense, advancement, Drives, and possession time. These formulas follow the available Event model and the agreed simplifications in the [feature specification](../../.scratch/done/game-stats/spec.md). NFL conventions guide the metric families but do not supply missing Events or override these formulas.
 
 ## Inputs and row coverage
 
@@ -309,7 +309,7 @@ Exception for valid closing-sequence examples: existing fixture builders can rep
 
 ## Rank Metrics
 
-A Rank Metric ranks a League's Teams each Week on one tracked metric, summed over each Team's Games through that Week. Its Allowed twin sums the same metric from the opponents' Team Game Stats in those Games. Each has a cumulative total and a per-Game average (total ÷ Games played, unrounded), each ranked separately. Rank 1 is the best Team; tied Teams share a rank and the next rank is skipped (1, 2, 2, 4). A Team on bye keeps its previous values and is still ranked. A Week is ranked once it and every earlier Week have all their Scheduled Games stored. The [Rank Metrics spec](../../.scratch/rank-metrics/spec.md) records the decisions; `RANK_METRICS` in `src/rank-metrics.ts` is the implemented list.
+A Rank Metric ranks a League's Teams each Week on one tracked metric, summed over each Team's Games through that Week. Its Allowed twin sums the same metric from the opponents' Team Game Stats in those Games. Each has a cumulative total and a per-Game average (total ÷ Games played, unrounded), each ranked separately. Rank 1 is the best Team; tied Teams share a rank and the next rank is skipped (1, 2, 2, 4). A Team on bye keeps its previous values and is still ranked. A Week is ranked once it and every earlier Week have all their Scheduled Games stored. The [Rank Metrics spec](../../.scratch/done/rank-metrics/spec.md) records the decisions; `RANK_METRICS` in `src/rank-metrics.ts` is the implemented list.
 
 | Rank Metric | Team Game Stats source | Own: rank 1 | Allowed: rank 1 |
 | --- | --- | --- | --- |
@@ -355,7 +355,7 @@ A Rank Metric ranks a League's Teams each Week on one tracked metric, summed ove
 4. Head-to-head: win percentage in Games through the Week against the Teams still tied with it in the same group; a Team that has met none of them counts as .500. One comparison, no restart.
 5. A fixed draw: the MD5 of `league_id|season_id|week|team_id`, lowest first. MD5 is a fixed algorithm, so recalculation reproduces it on any DuckDB version.
 
-`conference_rank` is in seeding order: the four Division leaders (`division_rank` 1) take places 1–4, ordered among themselves, and the other Teams take places 5–16, ordered among themselves. This simplifies the NFL tie-breaking procedures on purpose (operator decision, 2026-12-09): there are no common-games, strength-of-victory, or strength-of-schedule steps, and no league-wide 1–32 rank. The [Team standings spec](../../.scratch/team-standings/spec.md) records the decisions.
+`conference_rank` is in seeding order: the four Division leaders (`division_rank` 1) take places 1–4, ordered among themselves, and the other Teams take places 5–16, ordered among themselves. This simplifies the NFL tie-breaking procedures on purpose (operator decision, 2026-12-09): there are no common-games, strength-of-victory, or strength-of-schedule steps, and no league-wide 1–32 rank. The [Team standings spec](../../.scratch/done/team-standings/spec.md) records the decisions.
 
 ## Execution and verification
 

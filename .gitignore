@@ -5,4 +5,4 @@ data/leagues/
 node_modules/
 .hidden
 docs/nfl/
-.scratch/*/git-commands.log
+.scratch/**/git-commands.log

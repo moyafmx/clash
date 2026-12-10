@@ -10,6 +10,7 @@ function withDocs(run: (cwd: string) => void) {
   try {
     for (const name of ['src', 'test', 'scripts', 'sql', 'GLOSSARY.md']) symlinkSync(resolve(name), join(cwd, name));
     cpSync('docs', join(cwd, 'docs'), { recursive: true });
+    cpSync('.scratch', join(cwd, '.scratch'), { recursive: true });
     run(cwd);
   } finally {
     rmSync(cwd, { recursive: true, force: true });
@@ -18,6 +19,28 @@ function withDocs(run: (cwd: string) => void) {
 function checkDocs(cwd: string) {
   return spawnSync(process.execPath, [resolve('scripts/check-docs.ts')], { cwd, encoding: 'utf8' });
 }
+
+test('documentation checking requires finished features in .scratch/done/', () => {
+  withDocs(cwd => {
+    mkdirSync(join(cwd, '.scratch/active/issues'), { recursive: true });
+    writeFileSync(join(cwd, '.scratch/active/spec.md'), '# Active\n\n**Status:** resolved\n');
+    writeFileSync(join(cwd, '.scratch/active/issues/01-open.md'), '# Open\n\nStatus: ready-for-agent\n');
+    assert.equal(checkDocs(cwd).status, 0, 'a feature with an open ticket stays at the top level');
+    writeFileSync(join(cwd, '.scratch/active/issues/01-open.md'), '# Open\n\nStatus: resolved\n');
+    const result = checkDocs(cwd);
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stderr, /\.scratch\/active: every spec and ticket is resolved/);
+  });
+});
+
+test('documentation checking rejects links to missing .scratch files', () => {
+  withDocs(cwd => {
+    rmSync(join(cwd, '.scratch/done/event/spec.md'));
+    const result = checkDocs(cwd);
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stderr, /development-process\.md: links missing \.scratch\/done\/event\/spec\.md/);
+  });
+});
 
 test('documentation checking rejects version drift under the actual sentence-case history heading', () => {
   withDocs(cwd => {

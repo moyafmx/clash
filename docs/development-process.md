@@ -46,7 +46,7 @@ Each artifact has a defined responsibility:
 - The [conceptual model](design/CONCEPTUAL-MODEL.md) records entities, identities, relationships, and cardinalities.
 - The [logical model](design/LOGICAL-DATA-MODEL.md) defines fields, types, keys, constraints, and representations.
 - [Architecture decision records](adr/) preserve consequential choices and the alternatives considered.
-- Specs record requirements, exclusions, implementation decisions, and verification plans. [The Event spec](../.scratch/event/spec.md) illustrates the structure.
+- Specs record requirements, exclusions, implementation decisions, and verification plans. [The Event spec](../.scratch/done/event/spec.md) illustrates the structure.
 - Tickets declare acceptance criteria, dependencies, status, and completion evidence. The [local tracker rules](agents/issue-tracker.md) define their lifecycle.
 - Code, tests, shared example data, and check scripts make the accepted rules executable.
 

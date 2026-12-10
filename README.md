@@ -51,7 +51,7 @@ The exports come from the validated test database before rejection tests deliber
 | `docs/design/` | Modeling approach and conceptual and logical models. |
 | `docs/adr/` | Architectural decision records. |
 | `docs/agents/` | Domain documentation, issue tracking, and triage conventions. |
-| `.scratch/` | Local specifications and implementation tickets. |
+| `.scratch/` | Specifications and tickets for work in progress; finished features in `.scratch/done/`. |
 
 ## Documentation
 

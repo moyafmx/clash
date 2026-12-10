@@ -28,6 +28,8 @@ Before committing the work that completes a ticket:
 
 A spec is resolved when every ticket under its `issues/` is resolved. Set the spec's `Status:` line to `resolved` in the commit that resolves its last ticket. A spec with no tickets is resolved like a ticket.
 
+In that same commit, move the finished feature folder to `.scratch/done/<feature-slug>/` and update any links to it. `npm run check:docs` fails while a folder whose spec and tickets are all `resolved` or `wontfix` stays at the top level, or while a link points to a missing `.scratch/` file. Open work is everything at the top level of `.scratch/`; `.scratch/done/` is history.
+
 ## Wayfinding operations
 
 Used by `/wayfinder`. The **map** is a file with one **child** file per ticket.

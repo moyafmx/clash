@@ -1,7 +1,7 @@
 // Mechanical checks for the domain document stack (see docs/agents/domain.md).
 // 1. No term listed under `_Avoid_` in GLOSSARY.md appears in code or current docs.
 // 2. Each design doc's `Doc Version` header matches the top row of its Revision History.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkLogicalModelExamples } from './model-examples.ts';
 
@@ -66,6 +66,31 @@ for (const file of files('docs/design')) {
     );
 }
 
+// Finished features move to .scratch/done/, so the top level holds only work in progress.
+const status = (file: string) => /^(?:\*\*)?Status:(?:\*\*)?\s*(\w[\w-]*)/m.exec(readFileSync(file, 'utf8'))?.[1];
+for (const feature of existsSync('.scratch') ? readdirSync('.scratch') : []) {
+  const folder = join('.scratch', feature);
+  if (feature === 'done' || !statSync(folder).isDirectory()) continue;
+  const issues = join(folder, 'issues');
+  const records = [join(folder, 'spec.md'), ...(existsSync(issues) ? files(issues) : [])].filter(existsSync);
+  if (records.length && records.every(file => ['resolved', 'wontfix'].includes(status(file) ?? '')))
+    failures.push(`${folder}: every spec and ticket is resolved; move the folder to .scratch/done/`);
+}
+
+// Tests hold fixture paths, not links.
+const linking = [
+  ...SCANNED.filter(path => path !== 'test'),
+  'docs/agents',
+  'docs/development-process.md',
+  'README.md',
+  'AGENTS.md',
+];
+for (const file of linking.filter(existsSync).flatMap(files)) {
+  if (!SOURCE_OR_DOC.test(file)) continue;
+  for (const [path] of readFileSync(file, 'utf8').matchAll(/\.scratch\/[\w./-]+\.md/g))
+    if (!existsSync(path)) failures.push(`${file}: links missing ${path}`);
+}
+
 let exampleCount = 0;
 try {
   exampleCount = checkLogicalModelExamples(readFileSync('docs/design/LOGICAL-DATA-MODEL.md', 'utf8'));
@@ -78,5 +103,5 @@ if (failures.length) {
   process.exit(1);
 }
 console.log(
-  `docs ok: ${avoided.length} avoided terms checked, design doc versions match their history, ${exampleCount} JSON examples validated`,
+  `docs ok: ${avoided.length} avoided terms checked, design doc versions match their history, finished features archived, .scratch links resolve, ${exampleCount} JSON examples validated`,
 );

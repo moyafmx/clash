@@ -10,7 +10,7 @@ This design follows the [glossary](../../GLOSSARY.md), [conceptual model](./CONC
 
 The Play Types are Kickoff, Rush, Pass, Punt, Extra Point, Field Goal, Two Point Conversion, Onside Kick, Interception, Fumble, Penalty, and Clock.
 
-The sequences define stored actions and outcomes, including penalties and split turnover continuations. See the [Rulebook design](./RULEBOOK.md) for adjudication. Generation remains deferred. The [penalties specification](../../.scratch/penalties/spec.md) records the accepted scope.
+The sequences define stored actions and outcomes, including penalties and split turnover continuations. See the [Rulebook design](./RULEBOOK.md) for adjudication. Generation remains deferred. The [penalties specification](../../.scratch/done/penalties/spec.md) records the accepted scope.
 
 `tmp/week-1-play-progressions.md` provides examples and inspiration. Its progressions are incomplete, and its Event names and shapes do not prescribe Clash's model.
 
