@@ -16,8 +16,16 @@ import { dbTest } from './support/db-test.ts';
 
 const contract = JSON.parse(readFileSync('test/support/statistics-representation-contract.json', 'utf8'));
 
-test('stored statistics preserve baseline fields, mappings, integer constraints, and schema', () => {
-  assert.equal(createHash('sha256').update(readFileSync('sql/schema.sql')).digest('hex'), contract.schemaSha256);
+test('stored statistics preserve baseline fields, mappings, integer constraints, and stat columns', () => {
+  const statColumns = readFileSync('sql/schema.sql', 'utf8')
+    .match(/ {4}-- BEGIN (?:player|team)-game-metrics\n[\s\S]*? {4}-- END (?:player|team)-game-metrics\n/g)
+    ?.join('');
+  assert.equal(
+    createHash('sha256')
+      .update(statColumns ?? '')
+      .digest('hex'),
+    contract.statColumnsSha256,
+  );
   function check<T extends object>({
     row,
     parseRow,

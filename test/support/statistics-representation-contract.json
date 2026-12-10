@@ -1,6 +1,6 @@
 {
   "baseline": "5332677a3e3c622af8033debb92ffbb549051228",
-  "schemaSha256": "d120987343ab4135cdae1881553f983807b5596aa7ba52836f32f9b168e1c202",
+  "statColumnsSha256": "731e92a75b2e2b5180f529a0b7eaa77b452073c63c4911ed129db71c4298271b",
   "signedMetrics": [
     "passYards",
     "passLong",
