@@ -11,6 +11,7 @@ function withDocs(run: (cwd: string) => void) {
     for (const name of ['src', 'test', 'scripts', 'sql', 'GLOSSARY.md']) symlinkSync(resolve(name), join(cwd, name));
     cpSync('docs', join(cwd, 'docs'), { recursive: true });
     cpSync('.scratch', join(cwd, '.scratch'), { recursive: true });
+    cpSync('AGENTS.md', join(cwd, 'AGENTS.md'));
     run(cwd);
   } finally {
     rmSync(cwd, { recursive: true, force: true });
@@ -39,6 +40,21 @@ test('documentation checking rejects links to missing .scratch files', () => {
     const result = checkDocs(cwd);
     assert.equal(result.status, 1, result.stdout + result.stderr);
     assert.match(result.stderr, /development-process\.md: links missing \.scratch\/done\/event\/spec\.md/);
+  });
+});
+
+test('documentation checking requires every src module in the AGENTS.md map', () => {
+  withDocs(cwd => {
+    const file = join(cwd, 'AGENTS.md');
+    const original = readFileSync(file, 'utf8');
+    writeFileSync(file, original.replace(/^\| `src\/random\.ts` .*\n/m, ''));
+    let result = checkDocs(cwd);
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stderr, /missing src\/random\.ts/);
+    writeFileSync(file, original.replace('`src/random.ts`', '`src/chance.ts`'));
+    result = checkDocs(cwd);
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stderr, /names missing src\/chance\.ts/);
   });
 });
 

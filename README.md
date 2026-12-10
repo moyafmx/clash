@@ -42,7 +42,7 @@ The exports come from the validated test database before rejection tests deliber
 
 | Path | Contents |
 | --- | --- |
-| `src/` | Domain types, parsers, row mappings, and database validation support. |
+| `src/` | Simulation, rules, records, statistics, and storage. [AGENTS.md](AGENTS.md#where-things-live) maps each module. |
 | `sql/` | SQL schema, schema contract, validation queries, and statistics queries. See [sql/README.md](sql/README.md). |
 | `local-only/` | Gitignored local data: the DuckDB database, its rebuild backup, and other uncommitted files. |
 | `data/` | Team and Player seed rows and the 2026 schedule in JSON. |

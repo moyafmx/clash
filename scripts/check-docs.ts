@@ -91,6 +91,17 @@ for (const file of linking.filter(existsSync).flatMap(files)) {
     if (!existsSync(path)) failures.push(`${file}: links missing ${path}`);
 }
 
+// AGENTS.md maps every src/ module; a folder is covered by its same-named entry point.
+const agents = readFileSync('AGENTS.md', 'utf8');
+const map = agents.split(/^## Where things live$/m)[1]?.split(/^## /m)[0] ?? '';
+const mapped = new Set([...map.matchAll(/`(src\/[\w./-]+)`/g)].map(([, path]) => path));
+for (const entry of readdirSync('src')) {
+  const module = entry.endsWith('.ts') ? `src/${entry}` : `src/${entry}.ts`;
+  if (!mapped.has(module) && !mapped.has(`src/${entry}/`))
+    failures.push(`AGENTS.md: "Where things live" is missing ${module}`);
+}
+for (const path of mapped) if (!existsSync(path)) failures.push(`AGENTS.md: "Where things live" names missing ${path}`);
+
 let exampleCount = 0;
 try {
   exampleCount = checkLogicalModelExamples(readFileSync('docs/design/LOGICAL-DATA-MODEL.md', 'utf8'));
@@ -103,5 +114,5 @@ if (failures.length) {
   process.exit(1);
 }
 console.log(
-  `docs ok: ${avoided.length} avoided terms checked, design doc versions match their history, finished features archived, .scratch links resolve, ${exampleCount} JSON examples validated`,
+  `docs ok: ${avoided.length} avoided terms checked, design doc versions match their history, finished features archived, .scratch links resolve, src modules mapped, ${exampleCount} JSON examples validated`,
 );
