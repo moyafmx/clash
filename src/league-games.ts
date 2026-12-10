@@ -6,6 +6,7 @@ import { checkStoredDatabase } from './db-validation.ts';
 import type { LeagueId } from './football-entities.ts';
 import { listGameFiles, readGameFile } from './game-files.ts';
 import type { GameStatsCalculator } from './game-records.ts';
+import { rebuildRankMetrics } from './rank-metrics.ts';
 import {
   type EventRow,
   eventToRow,
@@ -120,8 +121,8 @@ export async function insertGameTables(connection: DuckDBConnection, tables: Gam
 }
 
 /**
- * Inserts parsed Game File rows, calculates Player and Team Game Stats for their Leagues only, and checks the whole
- * stored database with `calculate`, all in one transaction. A failed check rolls the rows back.
+ * Inserts parsed Game File rows, calculates Player and Team Game Stats and rebuilds Rank Metrics for their Leagues
+ * only, and checks the whole stored database with `calculate`, all in one transaction. A failed check rolls the rows back.
  */
 async function insertGameFiles(
   connection: DuckDBConnection,
@@ -142,6 +143,7 @@ async function insertGameFiles(
         [listValue([...leagues])],
       );
     }
+    await rebuildRankMetrics(connection, leagues);
     await checkStoredDatabase(connection, calculate);
     await connection.run('COMMIT');
     return games;
@@ -166,6 +168,8 @@ export async function loadGameFiles(
 }
 
 const LEAGUE_TABLES = [
+  'fact_team_rank_metrics',
+  'fact_team_rank_metrics_allowed',
   'fact_injury_players',
   'fact_player_game_stats',
   'fact_team_game_stats',

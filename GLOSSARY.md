@@ -271,3 +271,6 @@ A Player's statistical summary for one completed Game. Every Player in either Te
 **Team Game Stats**:
 A Team's statistical summary for one completed Game: the sum of its Players' contributions plus Team-only metrics. Penalties are Team-only: every accepted Foul committed by the Team counts, whether or not its Flag names a Player.
 _Avoid_: Unassigned Team Credit, unassigned, Unassigned
+
+**Rank Metric**:
+A Team's standing among all Teams in a League for one tracked Team Game Stats metric, as of the end of a Week. It covers the Team's Games through that Week, as a cumulative total and a per-Game average, each ranked separately. A Team on bye keeps its previous values and is still ranked. Every Rank Metric has an Allowed twin, built from the same metric of the Team's opponents.

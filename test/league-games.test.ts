@@ -96,6 +96,9 @@ dbTest('Game Files in subfolders load with their Game Stats and pass the databas
       assert.equal(await count('fact_game_states'), fixture.states.length);
       assert.equal(await count('fact_team_game_stats'), 2);
       assert.ok((await count('fact_player_game_stats')) > 0);
+      // The one-Game Season's Week is complete, so both Teams are ranked.
+      assert.equal(await count('fact_team_rank_metrics'), 2);
+      assert.equal(await count('fact_team_rank_metrics_allowed'), 2);
     });
   } finally {
     rmSync(directory, { recursive: true, force: true });

@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.63        | Draft  | 2026/12/09   |
+| 0.64        | Draft  | 2026/12/09   |
 
 This model defines Teams, Games, Players, Plays, Game States, Events, Player Game Stats, and Team Game Stats, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). The [Play Type design](./PLAY-TYPES.md) defines the confirmed sequence, participant, and Yard Gain rules; completed-batch validation and stored-database auditing enforce those rules. Remaining details of Teams and Players are deferred. Drive is an optional grouping property of Play, not an entity.
 
@@ -78,6 +78,7 @@ Tables use star-schema naming: each table name is `dim_` or `fact_` plus the sna
 | Event | `Event` | `fact_events` | Generated rows; flat JSON representation |
 | Player Game Stats | `PlayerGameStats` | `fact_player_game_stats` | Calculated rows; flat JSON representation |
 | Team Game Stats | `TeamGameStats` | `fact_team_game_stats` | Calculated rows; flat JSON representation |
+| Rank Metric | — | `fact_team_rank_metrics`, `fact_team_rank_metrics_allowed` | Derived rows; rebuilt per League whenever its Games are stored |
 
 The rebuild loads Teams, the 2026 Season, the default League, Players, and Scheduled Games. A new Game is created through the League’s schedule. The current schedule file retains its original identifiers and the rebuild uses them as Scheduled Game identifiers.
 
@@ -784,6 +785,28 @@ CREATE TABLE fact_injury_players (
     FOREIGN KEY (game_id, play_id, league_id, season_id) REFERENCES fact_plays (game_id, play_id, league_id, season_id),
     FOREIGN KEY (game_id, league_id, season_id, injury_week_start) REFERENCES dim_games (game_id, league_id, season_id, week),
     FOREIGN KEY (season_id, player_id, team_id) REFERENCES dim_players (season_id, player_id, team_id)
+);
+```
+
+### Team Rank Metrics
+
+Two wide tables hold Rank Metrics, one row per League, Week, and Team: `fact_team_rank_metrics` from the Team's own Team Game Stats, and `fact_team_rank_metrics_allowed` from its opponents' rows in the same Games. Both have the same columns. `games_played` counts the Team's Games through the Week; each tracked metric *m* then has `{m}_total`, `{m}_per_game` (unrounded; null only when `games_played` is 0), `{m}_total_rank`, and `{m}_per_game_rank`. Rank 1 is the best Team; tied Teams share a rank and the next is skipped. A Week has rows for every Team of the Season's schedule once that Week and every earlier Week have all their Scheduled Games stored with Team Game Stats; a Team on bye keeps its previous totals.
+
+`RANK_METRICS` in `src/rank-metrics.ts` lists the tracked metrics, their Team Game Stats sources, and their rank direction; [Metric Reference](METRIC-REFERENCE.md) describes them. `npm run stats:generate:rank-metrics` generates both tables at the end of `sql/schema.sql` and their standalone calculations in `sql/stats/`. Storing a League's Games rebuilds that League's rows, and the stored-database audit recalculates them. The shape for one metric:
+
+```sql
+CREATE TABLE fact_team_rank_metrics (
+    league_id varchar(20) NOT NULL,
+    season_id varchar(20) NOT NULL,
+    week integer NOT NULL CHECK (week BETWEEN 1 AND 18),
+    team_id varchar(3) NOT NULL REFERENCES dim_teams (team_id),
+    games_played integer NOT NULL CHECK (games_played >= 0),
+    points_total integer NOT NULL,
+    points_per_game double CHECK ((points_per_game IS NULL) = (games_played = 0)),
+    points_total_rank integer NOT NULL CHECK (points_total_rank >= 1),
+    points_per_game_rank integer CHECK ((points_per_game_rank IS NULL) = (games_played = 0) AND points_per_game_rank >= 1),
+    PRIMARY KEY (league_id, week, team_id),
+    FOREIGN KEY (league_id, season_id) REFERENCES dim_leagues (league_id, season_id)
 );
 ```
 
@@ -1968,6 +1991,7 @@ The standalone Player and Team SELECT queries embed query-local WITH components:
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.64 | 2026/12/09 | Add `fact_team_rank_metrics` and `fact_team_rank_metrics_allowed`: each Team's Week-by-Week Rank Metrics, own and Allowed. |
 | 0.63 | 2026/12/09 | Add `fact_injury_players`: one row per simulated injury Event, with its Weeks out. |
 | 0.62 | 2026/12/09 | Drop `injury_status` from `dim_players`: every Player starts the Season healthy. |
 | 0.61 | 2026/12/09 | Add the `injury` Event and its Event Details check. |
