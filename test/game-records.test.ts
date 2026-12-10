@@ -6,6 +6,7 @@ import { parseEvent, parseGameState, parsePlay } from '../src/football-entities.
 import { checkGameRecords } from '../src/game-records.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
 import { injuryTypes } from '../src/injuries.ts';
+import { foulNames } from '../src/penalties.ts';
 import { eventToRow, gameStateToRow, playerToRow, playToRow } from '../src/rows.ts';
 import { dbTest } from './support/db-test.ts';
 import {
@@ -274,6 +275,27 @@ test('an injury Event must end its Play and name one Player on his own side', ()
       }),
     TypeError,
   );
+});
+
+test('the schema allows exactly the fouls, and names no Player for the Team fouls', () => {
+  const schema = readFileSync('sql/schema.sql', 'utf8');
+  for (const [pattern, fouls] of [
+    [
+      /WHEN event_name = 'flag' THEN\s+event_details IS NOT NULL AND event_details IN \(([^)]*)\)/,
+      Object.keys(foulNames),
+    ],
+    [
+      /WHEN event_name <> 'flag' THEN TRUE\s+WHEN event_details IN \(([^)]*)\) THEN\s+main_player_id IS NULL/,
+      Object.entries(foulNames).flatMap(([foul, side]) => (side === 'player' ? [] : [foul])),
+    ],
+  ] as const) {
+    const list = pattern.exec(schema)?.[1];
+    assert.ok(list, String(pattern));
+    assert.deepEqual(
+      [...list.matchAll(/'([^']*)'/g)].map(match => match[1]),
+      fouls,
+    );
+  }
 });
 
 dbTest('a stored injury Event passes the schema, validation SQL, and stats SQL', async () => {

@@ -1,4 +1,5 @@
 import type { TeamId } from '../football-entities.ts';
+import type { FoulName } from '../penalties.ts';
 import type { EventFacts } from './shape.ts';
 
 export const penaltyEventNames: ReadonlySet<string> = new Set([
@@ -228,19 +229,18 @@ export function spotFoulYardsToGoal({
  * NFLRB 14-1-2-Item 5: a Team B foul gives Team A first-and-10, except these, which keep the Down unless the distance
  * reaches the line to gain. Illegal formation by the defense is an exception only during a scrimmage kick (Item 5(10)).
  */
+const DOWN_KEEPING_FOULS: ReadonlySet<string> = new Set<FoulName>([
+  'offsides',
+  'neutralZoneInfraction',
+  'delayOfGame',
+  'defensiveDelayOfGame',
+  'illegalSubstitution',
+  'tooManyMenOnField',
+  'defensiveTooManyMenOnField',
+]);
+
 export function keepsDownForDefense(foulName: string, { scrimmageKick }: { scrimmageKick: boolean }): boolean {
-  return (
-    [
-      'offsides',
-      'neutralZoneInfraction',
-      'delayOfGame',
-      'defensiveDelayOfGame',
-      'illegalSubstitution',
-      'tooManyMenOnField',
-      'defensiveTooManyMenOnField',
-    ].includes(foulName) ||
-    (scrimmageKick && foulName === 'illegalFormation')
-  );
+  return DOWN_KEEPING_FOULS.has(foulName) || (scrimmageKick && foulName === 'illegalFormation');
 }
 
 /**
