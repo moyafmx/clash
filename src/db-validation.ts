@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
-import { type DuckDBConnection, listValue } from '@duckdb/node-api';
+import { type DuckDBConnection, type DuckDBListValue, listValue } from '@duckdb/node-api';
 import type { GameIdentity } from './football-entities/shared.ts';
 import { checkOneGamePerTeamPerWeek } from './football-entities.ts';
 import {
@@ -42,13 +42,21 @@ interface StoredGameStats {
   stats: GameStatsResult;
 }
 
+/** A SQL condition, with its one parameter, that keeps only the rows of `games` in a table keyed by League and Game. */
+export function storedGamesFilter(games: readonly GameIdentity[]): { where: string; games: DuckDBListValue } {
+  return {
+    where: "league_id || '/' || game_id IN (SELECT unnest(?::VARCHAR[]))",
+    games: listValue(games.map(game => `${game.leagueId}/${game.gameId}`)),
+  };
+}
+
 /**
  * Validate source records and summary structure without calculating any metrics. The SQL relationship checks cover the
- * whole database; with `leagueIds`, the per-Game checks cover only those Leagues' Games.
+ * whole database; with `games`, the per-Game checks cover only those Games.
  */
 export async function checkStoredDatabaseStructure(
   connection: DuckDBConnection,
-  leagueIds?: Iterable<string>,
+  games?: readonly GameIdentity[],
 ): Promise<StoredGameStats[]> {
   await checkStoredPlayStates(connection);
   await checkStoredEvents(connection);
@@ -57,20 +65,20 @@ export async function checkStoredDatabaseStructure(
   async function rows<T>(table: string, parse: (value: unknown) => T): Promise<T[]> {
     return (await connection.runAndReadAll(`SELECT * FROM ${table}`)).getRowObjectsJson().map(parse);
   }
-  const leagues = leagueIds && listValue([...leagueIds]);
-  async function leagueRows<T>(table: string, parse: (value: unknown) => T): Promise<T[]> {
-    if (!leagues) return rows(table, parse);
-    const sql = `SELECT * FROM ${table} WHERE league_id IN (SELECT unnest(?::VARCHAR[]))`;
-    return (await connection.runAndReadAll(sql, [leagues])).getRowObjectsJson().map(parse);
+  const scope = games && storedGamesFilter(games);
+  async function gameRows<T>(table: string, parse: (value: unknown) => T): Promise<T[]> {
+    if (!scope) return rows(table, parse);
+    const sql = `SELECT * FROM ${table} WHERE ${scope.where}`;
+    return (await connection.runAndReadAll(sql, [scope.games])).getRowObjectsJson().map(parse);
   }
-  const games = await leagueRows('dim_games', parseGameRow);
+  const storedGames = await gameRows('dim_games', parseGameRow);
   checkOneGamePerTeamPerWeek(await rows('dim_scheduled_games', parseScheduledGameRow));
   const players = await rows('dim_players', parsePlayerRow);
-  const plays = await leagueRows('fact_plays', parsePlayRow);
-  const events = await leagueRows('fact_events', parseEventRow);
-  const states = await leagueRows('fact_game_states', parseGameStateRow);
-  const playerStats = await leagueRows('fact_player_game_stats', parsePlayerGameStatsRow);
-  const teamStats = await leagueRows('fact_team_game_stats', parseTeamGameStatsRow);
+  const plays = await gameRows('fact_plays', parsePlayRow);
+  const events = await gameRows('fact_events', parseEventRow);
+  const states = await gameRows('fact_game_states', parseGameStateRow);
+  const playerStats = await gameRows('fact_player_game_stats', parsePlayerGameStatsRow);
+  const teamStats = await gameRows('fact_team_game_stats', parseTeamGameStatsRow);
   const byGame = <T extends GameIdentity>(rows: readonly T[]) => {
     const groups = new Map<string, T[]>();
     for (const row of rows) {
@@ -87,7 +95,7 @@ export async function checkStoredDatabaseStructure(
   const playerStatsOf = byGame(playerStats);
   const teamStatsOf = byGame(teamStats);
   const summaries: StoredGameStats[] = [];
-  for (const game of games) {
+  for (const game of storedGames) {
     const records = gameRecords({
       game,
       plays: playsOf(game),
@@ -142,13 +150,13 @@ export async function checkStoredDatabaseStructure(
 }
 
 /** Formula auditing is explicit: callers select the calculation implementation. Rank Metrics are recalculated from
- * the stored Team Game Stats. With `leagueIds`, only those Leagues' Games are recalculated. */
+ * the stored Team Game Stats. With `games`, only those Games are recalculated. */
 export async function checkStoredDatabase(
   connection: DuckDBConnection,
   calculate: GameStatsCalculator,
-  leagueIds?: Iterable<string>,
+  games?: readonly GameIdentity[],
 ): Promise<void> {
-  const summaries = await checkStoredDatabaseStructure(connection, leagueIds);
+  const summaries = await checkStoredDatabaseStructure(connection, games);
   for (const { records, stats } of summaries) {
     const expected = await calculate(records);
     const players = [...expected.players].sort((a, b) => a.playerId.localeCompare(b.playerId));

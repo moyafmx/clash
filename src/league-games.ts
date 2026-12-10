@@ -1,8 +1,8 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { type DuckDBConnection, listValue } from '@duckdb/node-api';
-import { checkStoredDatabase } from './db-validation.ts';
+import type { DuckDBConnection } from '@duckdb/node-api';
+import { checkStoredDatabase, storedGamesFilter } from './db-validation.ts';
 import type { LeagueId } from './football-entities.ts';
 import { listGameFiles, readGameFile } from './game-files.ts';
 import type { GameStatsCalculator } from './game-records.ts';
@@ -16,6 +16,7 @@ import {
   gameToRow,
   type PlayerInjuryRow,
   type PlayRow,
+  parseGameRow,
   parseScheduledGameRow,
   playerInjuryToRow,
   playToRow,
@@ -120,9 +121,12 @@ export async function insertGameTables(connection: DuckDBConnection, tables: Gam
   }
 }
 
+/** The tables holding Games that the stats SQL reads. */
+const GAME_STATS_SOURCES = ['dim_games', 'fact_plays', 'fact_events', 'fact_game_states'] as const;
+
 /**
- * Inserts parsed Game File rows, calculates Player and Team Game Stats and rebuilds Rank Metrics for their Leagues
- * only, and checks them with `calculate`, all in one transaction. Other Leagues' Games are left to
+ * Inserts parsed Game File rows, calculates their Player and Team Game Stats, rebuilds Rank Metrics for their Leagues,
+ * and checks the inserted Games with `calculate`, all in one transaction. Games already stored are left to
  * `npm run db:validate`. A failed check rolls the rows back.
  */
 async function insertGameFiles(
@@ -134,18 +138,23 @@ async function insertGameFiles(
   await connection.run('BEGIN TRANSACTION');
   try {
     await insertGameTables(connection, tables);
+    const inserted = tables.dim_games.map(parseGameRow);
+    const filter = storedGamesFilter(inserted);
+    // The stats SQL reads these tables by name; CTEs of the same names limit it to the inserted Games, so it never
+    // calculates stats for the Games already stored.
+    const scope = GAME_STATS_SOURCES.map(source => `${source} AS (SELECT * FROM main.${source} WHERE ${filter.where})`);
     for (const [table, sql] of [
       ['fact_player_game_stats', 'calculate-player-game-stats.sql'],
       ['fact_team_game_stats', 'calculate-team-game-stats.sql'],
     ]) {
       const query = readFileSync(join('sql/stats', sql), 'utf8').trim().replace(/;$/, '');
       await connection.run(
-        `INSERT INTO ${table} BY NAME SELECT * FROM (${query}) WHERE league_id IN (SELECT unnest(?::VARCHAR[]))`,
-        [listValue([...leagues])],
+        `INSERT INTO ${table} BY NAME WITH ${scope.join(', ')} SELECT * FROM (${query})`,
+        GAME_STATS_SOURCES.map(() => filter.games),
       );
     }
     await rebuildRankMetrics(connection, leagues);
-    await checkStoredDatabase(connection, calculate, leagues);
+    await checkStoredDatabase(connection, calculate, inserted);
     await connection.run('COMMIT');
     return games;
   } catch (error) {
@@ -157,7 +166,7 @@ async function insertGameFiles(
 /**
  * Loads every Game File under `directory` into a database that already holds their Season, Leagues, Scheduled Games,
  * and Players, then calculates their Player and Team Game Stats with the standalone SQL. Stats are added only for the
- * Leagues loaded, so Games already stored keep theirs. The loaded Leagues' Games are then checked against `calculate`, and
+ * Leagues loaded, so Games already stored keep theirs. The loaded Games are then checked against `calculate`, and
  * nothing is stored if the check fails. Returns the number of Games loaded.
  */
 export async function loadGameFiles(
@@ -182,7 +191,7 @@ const LEAGUE_TABLES = [
 
 /**
  * Replaces one League's stored Games with the Game Files under `directory`. Every file is parsed first, so a malformed
- * file leaves the stored League untouched. The League's Games are then checked against `calculate`; a failed check
+ * file leaves the stored League untouched. The loaded Games are then checked against `calculate`; a failed check
  * rolls back the new rows, but the League's old rows are already deleted. Returns the number of Games loaded.
  */
 export async function replaceLeagueGames(

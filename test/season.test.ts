@@ -168,6 +168,36 @@ dbTest('replacing a League with a malformed or foreign Game File keeps its store
         ),
         'an injury starts in the Week of its Game',
       );
+
+      const teamStats = async (leagueId: string) =>
+        (
+          await db.runAndReadAll(
+            'SELECT * EXCLUDE (league_id) FROM fact_team_game_stats WHERE league_id = ? ORDER BY team_id',
+            [leagueId],
+          )
+        ).getRowsJson();
+      await replaceLeagueGames(db, { leagueId: league, seasonId: data.seasonId, directory: good }, calculateGameStats);
+      const first = await teamStats(league);
+      const second = 'SIM2' as LeagueId;
+      const [again] = simulateSeason({
+        data: { ...data, scheduledGames: [scheduledGame] },
+        seed: 1,
+        settings: { leagueId: second },
+      });
+      assert.ok(again);
+      const secondDirectory = join(root, 'second');
+      writeGameFile(secondDirectory, toGameFile(again.records, again.injuries));
+      assert.equal(
+        await replaceLeagueGames(
+          db,
+          { leagueId: second, seasonId: data.seasonId, directory: secondDirectory },
+          calculateGameStats,
+        ),
+        1,
+      );
+      assert.equal(first.length, 2);
+      assert.deepEqual(await teamStats(second), first, 'the same Game gets the same stats in another League');
+      assert.deepEqual(await teamStats(league), first, "storing a League leaves another League's stats as they were");
     });
   } finally {
     rmSync(root, { recursive: true, force: true });
