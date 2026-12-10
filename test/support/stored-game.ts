@@ -5,6 +5,7 @@ import { checkStoredDatabaseStructure } from '../../src/db-validation.ts';
 import type { Event, Game, GameState, Play, Player } from '../../src/football-entities.ts';
 import type { GameRecords, GameStatsCalculator, GameStatsResult } from '../../src/game-records.ts';
 import { insertGameTables } from '../../src/league-games.ts';
+import { rebuildRankMetrics } from '../../src/rank-metrics.ts';
 import {
   eventToRow,
   gameStateToRow,
@@ -160,6 +161,24 @@ export function withStoredGame(records: StorableGame, run: (db: DuckDBConnection
   });
 }
 
+/** Unchecked: materialize Game Stats as a Game File load does, writing both summaries and then rebuilding their
+ * Leagues' Rank Metrics, which the stored-database check requires once Team Game Stats exist. */
+export async function insertGameStats(db: DuckDBConnection, stats: GameStatsResult) {
+  await insertRows(
+    db,
+    'INSERT',
+    'fact_player_game_stats',
+    stats.players.map(row => ({ ...playerGameStatsToRow(row) })),
+  );
+  await insertRows(
+    db,
+    'INSERT',
+    'fact_team_game_stats',
+    stats.teams.map(row => ({ ...teamGameStatsToRow(row) })),
+  );
+  await rebuildRankMetrics(db, new Set(stats.teams.map(team => team.leagueId)));
+}
+
 /** Calculate the stored Games' Player and Team Game Stats with the standalone SQL. */
 export async function calculateStoredGameStats(db: DuckDBConnection): Promise<GameStatsResult> {
   const run = async (file: string) =>
@@ -225,18 +244,7 @@ export async function checkStatsRoundTrips(fixtures: readonly (GameRecords & Sto
         calculated.teams,
         expected.flatMap(e => e.teams),
       );
-      await insertRows(
-        db,
-        'INSERT',
-        'fact_player_game_stats',
-        calculated.players.map(r => ({ ...playerGameStatsToRow(r) })),
-      );
-      await insertRows(
-        db,
-        'INSERT',
-        'fact_team_game_stats',
-        calculated.teams.map(r => ({ ...teamGameStatsToRow(r) })),
-      );
+      await insertGameStats(db, calculated);
       const storedPlayers = (
         await db.runAndReadAll('SELECT * FROM fact_player_game_stats ORDER BY game_id, player_id')
       ).getRowObjectsJson();

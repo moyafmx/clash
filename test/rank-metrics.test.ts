@@ -372,6 +372,11 @@ dbTest('the stored-database check recalculates Rank Metrics and rejects tampered
       "DELETE FROM fact_team_rank_metrics WHERE week = 2 AND team_id = 'NE'",
       /fact_team_rank_metrics disagrees with its recalculation: A Week 2 NE/,
     );
+    // Complete Weeks must be ranked: unranked Team Game Stats fail too.
+    await rejects(
+      'DELETE FROM fact_team_rank_metrics; DELETE FROM fact_team_rank_metrics_allowed',
+      /fact_team_rank_metrics disagrees with its recalculation: A Week 1 BUF/,
+    );
     // A League ranked in one table must be ranked in the other.
     await rejects('DELETE FROM fact_team_rank_metrics_allowed', /fact_team_rank_metrics_allowed disagrees/);
     // Week 3 is incomplete, so a row for it is extra.

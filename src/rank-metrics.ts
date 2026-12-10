@@ -67,6 +67,15 @@ export const RANK_QUERIES: Record<RankSide, string> = {
   allowed: 'sql/stats/calculate-team-rank-metrics-allowed.sql',
 };
 
+/** A League's Teams: every Team in its Season's schedule. */
+const LEAGUE_TEAMS = `    SELECT league.league_id, league.season_id, team.team_id
+    FROM dim_leagues AS league
+    JOIN (
+        SELECT season_id, home_team_id AS team_id FROM dim_scheduled_games
+        UNION
+        SELECT season_id, away_team_id AS team_id FROM dim_scheduled_games
+    ) AS team ON team.season_id = league.season_id`;
+
 /** The rank order that puts the best Team first. */
 function order(metric: RankMetric, side: RankSide): 'DESC' | 'ASC' {
   return (metric.best === 'most') === (side === 'own') ? 'DESC' : 'ASC';
@@ -105,13 +114,7 @@ ${gameValues}
     FROM fact_team_game_stats AS own${opponentJoin}
 ),
 league_team AS (
-    SELECT league.league_id, league.season_id, team.team_id
-    FROM dim_leagues AS league
-    JOIN (
-        SELECT season_id, home_team_id AS team_id FROM dim_scheduled_games
-        UNION
-        SELECT season_id, away_team_id AS team_id FROM dim_scheduled_games
-    ) AS team ON team.season_id = league.season_id
+${LEAGUE_TEAMS}
 ),
 league_week AS (
     SELECT league.league_id, league.season_id, scheduled.week,
@@ -176,7 +179,7 @@ export async function rebuildRankMetrics(connection: DuckDBConnection, leagueIds
 /**
  * Checks both Rank Metric tables: no rank above the League's Team count, and every row equal to its recalculation
  * from the stored Team Game Stats, so a changed, missing, or extra row (such as one for an incomplete Week) fails.
- * Like Game Stats, Rank Metrics may be unmaterialized: a League with no row in either table is not recalculated.
+ * Every League is recalculated, so a League whose complete Weeks have no rows fails.
  */
 export async function checkStoredRankMetrics(connection: DuckDBConnection): Promise<void> {
   const ranks = RANK_METRICS.flatMap(({ name }) => [`${name}_total_rank`, `${name}_per_game_rank`]);
@@ -185,16 +188,7 @@ export async function checkStoredRankMetrics(connection: DuckDBConnection): Prom
     const table = RANK_TABLES[side];
     const aboveTeams = (
       await connection.runAndReadAll(
-        `WITH league_teams AS (
-           SELECT league.league_id, count(DISTINCT team.team_id) AS teams
-           FROM dim_leagues AS league
-           JOIN (
-             SELECT season_id, home_team_id AS team_id FROM dim_scheduled_games
-             UNION
-             SELECT season_id, away_team_id FROM dim_scheduled_games
-           ) AS team ON team.season_id = league.season_id
-           GROUP BY league.league_id
-         )
+        `WITH league_teams AS (SELECT league_id, count(*) AS teams FROM (${LEAGUE_TEAMS}) GROUP BY league_id)
          SELECT ranked.league_id, ranked.week, ranked.team_id, league_teams.teams
          FROM ${table} AS ranked
          LEFT JOIN league_teams ON league_teams.league_id = ranked.league_id
@@ -206,13 +200,10 @@ export async function checkStoredRankMetrics(connection: DuckDBConnection): Prom
       throw new RangeError(
         `${table}: rank above the League's ${aboveTeams[0][3]} Teams: ${aboveTeams.map(where).join(', ')}`,
       );
-    const expected = `SELECT * FROM (${readQuery(side)}) WHERE league_id IN (SELECT league_id FROM ranked_leagues)`;
+    const expected = readQuery(side);
     const differences = (
       await connection.runAndReadAll(
-        `WITH ranked_leagues AS (${Object.values(RANK_TABLES)
-          .map(ranked => `SELECT league_id FROM ${ranked}`)
-          .join(' UNION ')})
-         SELECT league_id, week, team_id FROM ((${expected}) EXCEPT (SELECT * FROM ${table}))
+        `SELECT league_id, week, team_id FROM ((${expected}) EXCEPT (SELECT * FROM ${table}))
          UNION
          SELECT league_id, week, team_id FROM ((SELECT * FROM ${table}) EXCEPT (${expected}))
          ORDER BY ALL`,

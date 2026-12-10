@@ -4,13 +4,14 @@
 
 | Path | Contents | Edited by |
 | --- | --- | --- |
-| `schema.sql` | Application tables; metric columns are generated | Hand and `npm run stats:generate:representation` |
+| `schema.sql` | Application tables; metric columns and the Rank Metric tables are generated | Hand, `npm run stats:generate:representation`, and `npm run stats:generate:rank-metrics` |
 | `contracts/schema.json` | Approved tables, views, and functions | Hand, for approved design changes |
 | `validation/` | Standalone queries used by `npm run db:validate` | Hand or generator, as marked in each file |
 | `validation/templates/` | Shared copied-continuation rule and query templates | Hand |
 | `stats/credits/` | Statistics SQL source components | Hand |
 | `stats/templates/` | Aggregation and projection templates | Hand |
-| `stats/calculate-*.sql`, `stats/examples/` | Complete queries and runnable examples | `npm run stats:generate:calculations` only |
+| `stats/calculate-*-game-stats.sql`, `stats/examples/` | Complete queries and runnable examples | `npm run stats:generate:calculations` only |
+| `stats/calculate-team-rank-metrics*.sql` | Complete Rank Metric queries, own and Allowed | `npm run stats:generate:rank-metrics` only |
 
 Local data never lives here. The DuckDB database, its rebuild backup, and other uncommitted files belong in the gitignored `local-only/` folder at the repository root.
 
@@ -49,6 +50,10 @@ It embeds the same authoritative credit components as the Player calculation plu
 Penalties and penalty yards are Team-only: they count every accepted foul against the Team, whether or not its flag names a Player. The query preserves the current Event-based attribution and intentional simplifications from the Metric Reference.
 
 The Team SELECT returns rows without inserting them into `fact_team_game_stats`. Materialization is a separate explicit application action. Both complete queries select completed Games using final Game State marker 999, and both return no summary for an incomplete Game.
+
+## Rank Metric calculation
+
+[calculate-team-rank-metrics.sql](stats/calculate-team-rank-metrics.sql) and [calculate-team-rank-metrics-allowed.sql](stats/calculate-team-rank-metrics-allowed.sql) are complete generated SELECTs over `fact_team_game_stats`, so they need materialized Team Game Stats. Each returns one row per League, complete Week, and Team with Games played and, for every tracked metric, its cumulative total, per-Game average, and both ranks. `RANK_METRICS` in `src/rank-metrics.ts` defines the metrics; edit it, then run `npm run stats:generate:rank-metrics`, which also regenerates both tables at the end of `schema.sql`. Storing a League's Games materializes the rows into `fact_team_rank_metrics` and `fact_team_rank_metrics_allowed`.
 
 ## Smaller runnable examples
 

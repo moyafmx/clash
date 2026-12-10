@@ -9,8 +9,8 @@ import { dbTest } from './support/db-test.ts';
 import { buildClosingGameFixture, buildOvertimeFinishFixture } from './support/game-fixtures.ts';
 import {
   checkStatsRoundTrips,
+  insertGameStats,
   insertUncheckedRow,
-  insertUncheckedRows,
   type RoundTripCase,
   withStoredGame,
 } from './support/stored-game.ts';
@@ -130,16 +130,7 @@ dbTest('stored summaries require complete, matching Games and full result covera
   const fixture = buildClosingGameFixture();
   await withStoredGame(fixture, async db => {
     const stats = calculateGameStats(fixture);
-    await insertUncheckedRows(
-      db,
-      'fact_player_game_stats',
-      stats.players.map(p => ({ ...playerGameStatsToRow(p) })),
-    );
-    await insertUncheckedRows(
-      db,
-      'fact_team_game_stats',
-      stats.teams.map(t => ({ ...teamGameStatsToRow(t) })),
-    );
+    await insertGameStats(db, stats);
     await checkStoredDatabase(db, calculateGameStats);
     await assert.rejects(db.run('UPDATE fact_team_game_stats SET week = 18'), /Constraint/);
     await db.run('UPDATE fact_team_game_stats SET points_q4 = 9');

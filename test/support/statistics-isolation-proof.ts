@@ -10,7 +10,7 @@ import {
   teamGameStatsToRow,
 } from '../../src/rows.ts';
 import { buildClosingGameFixture, buildTurnoverSplitFixture } from './game-fixtures.ts';
-import { insertUncheckedRows, withStoredGame } from './stored-game.ts';
+import { insertGameStats, withStoredGame } from './stored-game.ts';
 
 const contract = JSON.parse(readFileSync('test/support/statistics-representation-contract.json', 'utf8'));
 assert.deepEqual(playerGameStatsToRow(parsePlayerGameStatsRow(contract.player)), contract.player);
@@ -48,20 +48,11 @@ for (const [index, fixture] of [
       const row = playerGameStatsToRow(player);
       assert.deepEqual(parsePlayerGameStatsRow(JSON.parse(JSON.stringify(row))), player);
     }
-    await insertUncheckedRows(
-      db,
-      'fact_player_game_stats',
-      result.players.map(player => ({ ...playerGameStatsToRow(player) })),
-    );
     for (const team of result.teams) {
       const row = teamGameStatsToRow(team);
       assert.deepEqual(parseTeamGameStatsRow(JSON.parse(JSON.stringify(row))), team);
     }
-    await insertUncheckedRows(
-      db,
-      'fact_team_game_stats',
-      result.teams.map(team => ({ ...teamGameStatsToRow(team) })),
-    );
+    await insertGameStats(db, result);
     const [summary] = await checkStoredDatabaseStructure(db);
     assert.deepEqual(summary.stats.players, result.players);
     assert.deepEqual(

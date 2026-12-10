@@ -8,13 +8,13 @@ import { type LeagueId, parseGame } from '../src/football-entities.ts';
 import { toGameFile, writeGameFile } from '../src/game-files.ts';
 import { loadSeasonData, simulateGame } from '../src/game-simulation.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
-import { playerGameStatsToRow, playerToRow, playToRow, teamGameStatsToRow } from '../src/rows.ts';
+import { playerToRow, playToRow, teamGameStatsToRow } from '../src/rows.ts';
 import { dbTest } from './support/db-test.ts';
 import { buildPlayTypeGameFixture } from './support/game-fixtures.ts';
 import { caseGame, casePlayers } from './support/play-cases.ts';
 import {
+  insertGameStats,
   insertUncheckedRow,
-  insertUncheckedRows,
   storeGame,
   withDatabase,
   withTestDatabase,
@@ -125,16 +125,7 @@ dbTest('two Leagues record the same Scheduled Game independently', async () => {
       );
       const teamStats = teamGameStatsToRow(stats.teams[0]);
       await assert.rejects(insertUncheckedRow(db, 'fact_team_game_stats', { ...teamStats, week: 2 }), /foreign key/i);
-      await insertUncheckedRows(
-        db,
-        'fact_player_game_stats',
-        stats.players.map(row => ({ ...playerGameStatsToRow(row) })),
-      );
-      await insertUncheckedRows(
-        db,
-        'fact_team_game_stats',
-        stats.teams.map(row => ({ ...teamGameStatsToRow(row) })),
-      );
+      await insertGameStats(db, stats);
     }
 
     for (const table of [
