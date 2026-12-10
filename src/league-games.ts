@@ -122,7 +122,8 @@ export async function insertGameTables(connection: DuckDBConnection, tables: Gam
 
 /**
  * Inserts parsed Game File rows, calculates Player and Team Game Stats and rebuilds Rank Metrics for their Leagues
- * only, and checks the whole stored database with `calculate`, all in one transaction. A failed check rolls the rows back.
+ * only, and checks them with `calculate`, all in one transaction. Other Leagues' Games are left to
+ * `npm run db:validate`. A failed check rolls the rows back.
  */
 async function insertGameFiles(
   connection: DuckDBConnection,
@@ -144,7 +145,7 @@ async function insertGameFiles(
       );
     }
     await rebuildRankMetrics(connection, leagues);
-    await checkStoredDatabase(connection, calculate);
+    await checkStoredDatabase(connection, calculate, leagues);
     await connection.run('COMMIT');
     return games;
   } catch (error) {
@@ -156,7 +157,7 @@ async function insertGameFiles(
 /**
  * Loads every Game File under `directory` into a database that already holds their Season, Leagues, Scheduled Games,
  * and Players, then calculates their Player and Team Game Stats with the standalone SQL. Stats are added only for the
- * Leagues loaded, so Games already stored keep theirs. The stored database is then checked against `calculate`, and
+ * Leagues loaded, so Games already stored keep theirs. The loaded Leagues' Games are then checked against `calculate`, and
  * nothing is stored if the check fails. Returns the number of Games loaded.
  */
 export async function loadGameFiles(
@@ -181,7 +182,7 @@ const LEAGUE_TABLES = [
 
 /**
  * Replaces one League's stored Games with the Game Files under `directory`. Every file is parsed first, so a malformed
- * file leaves the stored League untouched. The stored database is then checked against `calculate`; a failed check
+ * file leaves the stored League untouched. The League's Games are then checked against `calculate`; a failed check
  * rolls back the new rows, but the League's old rows are already deleted. Returns the number of Games loaded.
  */
 export async function replaceLeagueGames(

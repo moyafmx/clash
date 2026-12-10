@@ -149,5 +149,10 @@ dbTest('two Leagues record the same Scheduled Game independently', async () => {
       );
     }
     await checkStoredDatabase(db, calculateGameStats);
+
+    await db.run("UPDATE fact_team_game_stats SET points_q4 = 9 WHERE league_id = 'FIRST'");
+    await assert.rejects(checkStoredDatabase(db, calculateGameStats), /Game Stats/);
+    await assert.rejects(checkStoredDatabase(db, calculateGameStats, ['FIRST']), /Game Stats/);
+    await checkStoredDatabase(db, calculateGameStats, ['SECOND']);
   });
 });
