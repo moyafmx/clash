@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import type { DuckDBConnection, DuckDBValue } from '@duckdb/node-api';
-import { rebuildRankMetrics } from '../src/rank-metrics.ts';
+import { checkStoredRankMetrics, rebuildRankMetrics } from '../src/rank-metrics.ts';
 import { dbTest } from './support/db-test.ts';
 import { insertUncheckedRows, withTestDatabase } from './support/stored-game.ts';
 
@@ -343,5 +343,50 @@ dbTest('Rank Metrics sum composite sources, use gross passing yards, and rank tu
       { week: 1, team_id: 'MIA', interceptions_thrown_total_rank: 3 },
       { week: 1, team_id: 'NE', interceptions_thrown_total_rank: 1 },
     ]);
+  });
+});
+
+dbTest('the stored-database check recalculates Rank Metrics and rejects tampered or extra rows', async () => {
+  await withTestDatabase(async db => {
+    await storeLeague(db);
+    await rebuildRankMetrics(db, ['A']);
+    await checkStoredRankMetrics(db);
+    const rejects = async (change: string, error: RegExp) => {
+      await db.run('BEGIN TRANSACTION');
+      try {
+        await db.run(change);
+        await assert.rejects(checkStoredRankMetrics(db), error, change);
+      } finally {
+        await db.run('ROLLBACK');
+      }
+    };
+    await rejects(
+      "UPDATE fact_team_rank_metrics SET points_total_rank = 5 WHERE week = 1 AND team_id = 'MIA'",
+      /fact_team_rank_metrics: rank above the League's 4 Teams: A Week 1 MIA/,
+    );
+    await rejects(
+      "UPDATE fact_team_rank_metrics_allowed SET rush_yards_total = 1 WHERE week = 2 AND team_id = 'CLE'",
+      /fact_team_rank_metrics_allowed disagrees with its recalculation: A Week 2 CLE/,
+    );
+    await rejects(
+      "DELETE FROM fact_team_rank_metrics WHERE week = 2 AND team_id = 'NE'",
+      /fact_team_rank_metrics disagrees with its recalculation: A Week 2 NE/,
+    );
+    // A League ranked in one table must be ranked in the other.
+    await rejects('DELETE FROM fact_team_rank_metrics_allowed', /fact_team_rank_metrics_allowed disagrees/);
+    // Week 3 is incomplete, so a row for it is extra.
+    const [week2] = (
+      await db.runAndReadAll("SELECT * FROM fact_team_rank_metrics WHERE week = 2 AND team_id = 'BUF'")
+    ).getRowObjectsJson();
+    await db.run('BEGIN TRANSACTION');
+    try {
+      await insertUncheckedRows(db, 'fact_team_rank_metrics', [{ ...(week2 as Record<string, DuckDBValue>), week: 3 }]);
+      await assert.rejects(
+        checkStoredRankMetrics(db),
+        /fact_team_rank_metrics disagrees with its recalculation: A Week 3 BUF/,
+      );
+    } finally {
+      await db.run('ROLLBACK');
+    }
   });
 });

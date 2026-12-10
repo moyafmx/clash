@@ -10,7 +10,7 @@ const connection = await instance.connect();
 try {
   await checkStoredDatabase(connection, calculateGameStats);
   console.log(
-    'Database records valid: relationships, Play Types, Drives, Clock continuity, and statistics formula agreement',
+    'Database records valid: relationships, Play Types, Drives, Clock continuity, statistics formula agreement, and Rank Metrics',
   );
 } finally {
   connection.closeSync();

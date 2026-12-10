@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.64        | Draft  | 2026/12/09   |
+| 0.65        | Draft  | 2026/12/09   |
 
 This model defines Teams, Games, Players, Plays, Game States, Events, Player Game Stats, and Team Game Stats, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). The [Play Type design](./PLAY-TYPES.md) defines the confirmed sequence, participant, and Yard Gain rules; completed-batch validation and stored-database auditing enforce those rules. Remaining details of Teams and Players are deferred. Drive is an optional grouping property of Play, not an entity.
 
@@ -792,7 +792,7 @@ CREATE TABLE fact_injury_players (
 
 Two wide tables hold Rank Metrics, one row per League, Week, and Team: `fact_team_rank_metrics` from the Team's own Team Game Stats, and `fact_team_rank_metrics_allowed` from its opponents' rows in the same Games. Both have the same columns. `games_played` counts the Team's Games through the Week; each tracked metric *m* then has `{m}_total`, `{m}_per_game` (unrounded; null only when `games_played` is 0), `{m}_total_rank`, and `{m}_per_game_rank`. Rank 1 is the best Team; tied Teams share a rank and the next is skipped. A Week has rows for every Team of the Season's schedule once that Week and every earlier Week have all their Scheduled Games stored with Team Game Stats; a Team on bye keeps its previous totals.
 
-`RANK_METRICS` in `src/rank-metrics.ts` lists the tracked metrics, their Team Game Stats sources, and their rank direction; [Metric Reference](METRIC-REFERENCE.md) describes them. `npm run stats:generate:rank-metrics` generates both tables at the end of `sql/schema.sql` and their standalone calculations in `sql/stats/`. Storing a League's Games rebuilds that League's rows, and the stored-database audit recalculates them. The shape for one metric:
+`RANK_METRICS` in `src/rank-metrics.ts` lists the tracked metrics, their Team Game Stats sources, and their rank direction; [Metric Reference](METRIC-REFERENCE.md) describes them. `npm run stats:generate:rank-metrics` generates both tables at the end of `sql/schema.sql` and their standalone calculations in `sql/stats/`. Storing a League's Games rebuilds that League's rows. The stored-database audit (`db:validate`) recalculates every League that holds rows in either table and rejects a changed, missing, or extra row, or a rank above the League's Team count; like Game Stats, a League with no rows is unmaterialized, not invalid. The shape for one metric:
 
 ```sql
 CREATE TABLE fact_team_rank_metrics (
@@ -1991,6 +1991,7 @@ The standalone Player and Team SELECT queries embed query-local WITH components:
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.65 | 2026/12/09 | The stored-database audit recalculates Rank Metrics for every League that holds them. |
 | 0.64 | 2026/12/09 | Add `fact_team_rank_metrics` and `fact_team_rank_metrics_allowed`: each Team's Week-by-Week Rank Metrics, own and Allowed. |
 | 0.63 | 2026/12/09 | Add `fact_injury_players`: one row per simulated injury Event, with its Weeks out. |
 | 0.62 | 2026/12/09 | Drop `injury_status` from `dim_players`: every Player starts the Season healthy. |

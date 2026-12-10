@@ -172,3 +172,53 @@ export async function rebuildRankMetrics(connection: DuckDBConnection, leagueIds
     );
   }
 }
+
+/**
+ * Checks both Rank Metric tables: no rank above the League's Team count, and every row equal to its recalculation
+ * from the stored Team Game Stats, so a changed, missing, or extra row (such as one for an incomplete Week) fails.
+ * Like Game Stats, Rank Metrics may be unmaterialized: a League with no row in either table is not recalculated.
+ */
+export async function checkStoredRankMetrics(connection: DuckDBConnection): Promise<void> {
+  const ranks = RANK_METRICS.flatMap(({ name }) => [`${name}_total_rank`, `${name}_per_game_rank`]);
+  const where = (row: unknown[]) => `${row[0]} Week ${row[1]} ${row[2]}`;
+  for (const side of ['own', 'allowed'] as const) {
+    const table = RANK_TABLES[side];
+    const aboveTeams = (
+      await connection.runAndReadAll(
+        `WITH league_teams AS (
+           SELECT league.league_id, count(DISTINCT team.team_id) AS teams
+           FROM dim_leagues AS league
+           JOIN (
+             SELECT season_id, home_team_id AS team_id FROM dim_scheduled_games
+             UNION
+             SELECT season_id, away_team_id FROM dim_scheduled_games
+           ) AS team ON team.season_id = league.season_id
+           GROUP BY league.league_id
+         )
+         SELECT ranked.league_id, ranked.week, ranked.team_id, league_teams.teams
+         FROM ${table} AS ranked
+         LEFT JOIN league_teams ON league_teams.league_id = ranked.league_id
+         WHERE greatest(${ranks.map(rank => `coalesce(${rank}, 0)`).join(', ')}) > coalesce(league_teams.teams, 0)
+         ORDER BY ALL`,
+      )
+    ).getRows();
+    if (aboveTeams.length)
+      throw new RangeError(
+        `${table}: rank above the League's ${aboveTeams[0][3]} Teams: ${aboveTeams.map(where).join(', ')}`,
+      );
+    const expected = `SELECT * FROM (${readQuery(side)}) WHERE league_id IN (SELECT league_id FROM ranked_leagues)`;
+    const differences = (
+      await connection.runAndReadAll(
+        `WITH ranked_leagues AS (${Object.values(RANK_TABLES)
+          .map(ranked => `SELECT league_id FROM ${ranked}`)
+          .join(' UNION ')})
+         SELECT league_id, week, team_id FROM ((${expected}) EXCEPT (SELECT * FROM ${table}))
+         UNION
+         SELECT league_id, week, team_id FROM ((SELECT * FROM ${table}) EXCEPT (${expected}))
+         ORDER BY ALL`,
+      )
+    ).getRows();
+    if (differences.length)
+      throw new RangeError(`${table} disagrees with its recalculation: ${differences.map(where).join(', ')}`);
+  }
+}

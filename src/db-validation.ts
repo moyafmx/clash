@@ -10,6 +10,7 @@ import {
   type GameStatsResult,
   gameRecords,
 } from './game-records.ts';
+import { checkStoredRankMetrics } from './rank-metrics.ts';
 import {
   parseEventRow,
   parseGameRow,
@@ -128,7 +129,8 @@ export async function checkStoredDatabaseStructure(connection: DuckDBConnection)
   return summaries;
 }
 
-/** Formula auditing is explicit: callers select the calculation implementation. */
+/** Formula auditing is explicit: callers select the calculation implementation. Rank Metrics are recalculated from
+ * the stored Team Game Stats. */
 export async function checkStoredDatabase(connection: DuckDBConnection, calculate: GameStatsCalculator): Promise<void> {
   const summaries = await checkStoredDatabaseStructure(connection);
   for (const { records, stats } of summaries) {
@@ -138,4 +140,5 @@ export async function checkStoredDatabase(connection: DuckDBConnection, calculat
     if (!isDeepStrictEqual(stats.players, players) || !isDeepStrictEqual(stats.teams, teams))
       throw new RangeError(`Game Stats disagree with completed Game ${records.game.gameId}`);
   }
+  await checkStoredRankMetrics(connection);
 }

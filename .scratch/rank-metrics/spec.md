@@ -1,6 +1,6 @@
 # Rank Metrics
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 Requested by the operator on 2026-12-09, settled in a grilling session the same day. See **Rank Metric** in `GLOSSARY.md`.
 
