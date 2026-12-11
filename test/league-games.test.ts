@@ -4,7 +4,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { calculateGameStats } from '../src/game-stats.ts';
 import { loadGameFiles, loadScheduledGames } from '../src/league-games.ts';
-import { eventToRow, gameStateToRow, gameToRow, playerToRow, playToRow, scheduledGameToRow } from '../src/rows.ts';
+import {
+  eventToRow,
+  gameStateToRow,
+  gameToRow,
+  playerSnapCountToRow,
+  playerToRow,
+  playToRow,
+  scheduledGameToRow,
+} from '../src/rows.ts';
 import { dbTest } from './support/db-test.ts';
 import { buildPlayTypeGameFixture } from './support/game-fixtures.ts';
 import { caseGame, casePlayers } from './support/play-cases.ts';
@@ -75,6 +83,7 @@ dbTest('Game Files in subfolders load with their Game Stats and pass the databas
         plays: fixture.plays.map(playToRow),
         events: fixture.events.map(eventToRow),
         gameStates: fixture.states.map(gameStateToRow),
+        snaps: fixture.snaps.map(playerSnapCountToRow),
       }),
     );
     await withTestDatabase(async db => {
