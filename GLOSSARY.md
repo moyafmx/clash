@@ -240,6 +240,10 @@ One allowed ordered sequence of Events for a Play Type, which can grow larger wh
 **Snap**:
 The action that starts a scrimmage attempt. A stored continuation or Penalty Play can begin after the snap and therefore has no Snap Event.
 
+**Snap Count**:
+The number of actions played out in a Game, kickoffs and onside kicks included, on which a Player was among the Players on Field. An action stopped by a foul before the snap does not count.
+_Avoid_: Player Snap
+
 
 **Foul**:
 An infraction of the football rules by a Player or Team.
@@ -264,7 +268,7 @@ A Play Type recording a lost fumble and its resulting possession change or touch
 A Player getting hurt during a Play, recorded as an Event at the end of that Play with its injury type, such as Knee or Ankle. The injured Player leaves the Game and misses a number of later Weeks, which a bye Week counts toward, unless his Team has no healthy Player left for his role. The Rulebook ignores injuries.
 
 **Player Injury**:
-The record of one Injury in a League: the Player, his Team, the injury type, the Week of the Game, and the last Week he is out. A Player is out in the Weeks after the Game through that last Week, which may pass the end of the Season. Every Injury in a simulated Game has one; League DEFAULT's Games have none.
+The record of one Injury in a League: the Player, his Team, the injury type, the Week of the Game, and the last Week he is out. A Player is out in the Weeks after the Game through that last Week, which may pass the end of the Season. Every Injury in a simulated Game has one.
 
 **Recorded Event**:
 An Event whose result counts toward statistics, score, and effective possession. A cancelled Event remains in the action history but its result does not count, and cancellation alone does not undo elapsed time.

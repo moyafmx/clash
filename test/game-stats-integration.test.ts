@@ -74,11 +74,9 @@ dbTest('mixed scoring, kicking, returns and defense produce independently expect
   );
   assert.equal(stats.teams.length, 2);
   for (const player of stats.players) {
-    assert.equal(player.snaps, null);
-    assert.equal(
-      player.gamesPlayed,
-      ['pl1001', 'pl1100', 'pl1101', 'pl1003', 'pl1103', 'pl1006', 'pl1106'].includes(player.playerId) ? 1 : 0,
-    );
+    assert.equal(player.snaps, 0);
+    // The fixture records no Snap Counts, so no Player played the Game.
+    assert.equal(player.gamesPlayed, 0);
   }
   assert.deepEqual(
     calculateGameStats({

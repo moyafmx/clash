@@ -1,5 +1,6 @@
 // Simulate a whole Season for one League and store it: one Game File per Game under local-only/simulated/<league>/,
-// then the League's Games and stats in local-only/nonstop.duckdb, loaded from those files. Running it again with the
+// or data/leagues/DEFAULT/ for League DEFAULT, which npm run db:rebuild reloads, then the League's Games and stats in
+// local-only/nonstop.duckdb, loaded from those files. Running it again with the
 // same seed replaces the League with identical Games.
 // Usage: npm run sim:season -- --league SIM1 [--seed N]
 import { rmSync } from 'node:fs';
@@ -15,15 +16,15 @@ import { DATABASE } from './database-backup.ts';
 
 const { values } = parseArgs({ options: { league: { type: 'string' }, seed: { type: 'string', default: '1' } } });
 const leagueId = values.league;
-// The schema's League ID pattern; DEFAULT is rebuilt from its own Game Files, so a Season may not replace it.
-if (!isLeagueId(leagueId) || leagueId === 'DEFAULT') {
-  console.error('Expected --league with a new League ID such as SIM1');
+// The schema's League ID pattern.
+if (!isLeagueId(leagueId)) {
+  console.error('Expected --league with a League ID such as SIM1 or DEFAULT');
   process.exit(1);
 }
 const seed = Number(values.seed);
 const started = performance.now();
 const data = loadSeasonData();
-const directory = join('local-only/simulated', leagueId);
+const directory = leagueId === 'DEFAULT' ? 'data/leagues/DEFAULT' : join('local-only/simulated', leagueId);
 const instance = await DuckDBInstance.create(DATABASE);
 const connection = await instance.connect();
 try {

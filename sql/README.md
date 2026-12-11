@@ -21,7 +21,7 @@ The Play State and Game Clock queries share the [copied-continuation rule](valid
 
 ## Statistics SQL
 
-The SQL in `stats/` calculates statistics from validated Games, current Player records, Plays, Events, and Game States. It is independent of the TypeScript calculator. The [Metric Reference](../docs/design/METRIC-REFERENCE.md) owns the football formulas and intentional simplifications.
+The SQL in `stats/` calculates statistics from validated Games, current Player records, Plays, Events, Game States, and Snap Counts. It is independent of the TypeScript calculator. The [Metric Reference](../docs/design/METRIC-REFERENCE.md) owns the football formulas and intentional simplifications.
 
 ## Complete Player calculation
 
@@ -33,7 +33,7 @@ duckdb local-only/nonstop.duckdb < sql/stats/calculate-player-game-stats.sql
 
 No generator invocation is needed before executing the committed query. It uses query-local WITH clauses and does not require helper views or populated statistics tables. It returns one row for every Player in either participating Team Roster for each completed Game, including zero-stat Players. Results are ordered by Game and Player. A completed Game has final Game State marker 999; incomplete Games return no summary rows.
 
-The SELECT returns rows; it does not insert them into `fact_player_game_stats`. Applications may explicitly materialize the returned rows after validation. Player statistics retain the current contribution-based games-played proxy and null snaps.
+The SELECT returns rows; it does not insert them into `fact_player_game_stats`. Applications may explicitly materialize the returned rows after validation. Player statistics take `snaps` from `fact_player_snaps`, 0 without a row, and `games_played` is 1 when it is above 0.
 
 The seed-only local rebuild loads shared Teams, a Season, the default League, Players, and Scheduled Games. Game tables start empty. It therefore produces no Player statistics until validated completed-Game records have been inserted. Tests execute the SQL against real in-memory DuckDB databases containing validated shared fixtures.
 
@@ -90,7 +90,7 @@ npm run check:stats-generated
 
 The same check is part of `npm run check` and fails if any generated query or example is stale. Commit SQL source changes together with their generated outputs, documentation, and tests.
 
-Application database initialization installs only the six existing source tables and the two statistics fact tables, `fact_player_game_stats` and `fact_team_game_stats`. No statistics helper views, macros, functions, or replacement tables are installed. Intermediate names such as `game_stat_values` exist only inside each SELECT’s WITH clauses and disappear when that query finishes. Both complete queries and all eight examples leave source rows and the database object catalog unchanged. Rebuild an older local database with the project’s existing `npm run db:rebuild` workflow to obtain the revised schema; that rebuild is seed-only.
+Application database initialization installs only the seven source tables, `fact_player_snaps` included, and the two statistics fact tables, `fact_player_game_stats` and `fact_team_game_stats`. No statistics helper views, macros, functions, or replacement tables are installed. Intermediate names such as `game_stat_values` exist only inside each SELECT’s WITH clauses and disappear when that query finishes. Both complete queries and all eight examples leave source rows and the database object catalog unchanged. Rebuild an older local database with the project’s existing `npm run db:rebuild` workflow to obtain the revised schema; that rebuild is seed-only.
 
 ## Representation ownership
 

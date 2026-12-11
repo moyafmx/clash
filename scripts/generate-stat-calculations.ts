@@ -92,10 +92,6 @@ const playerColumns = fields
     ([, column]) =>
       `           CAST(COALESCE(SUM(CASE WHEN metric = '${column}' THEN value END), 0) AS INTEGER) AS ${column}`,
   )
-  .concat(
-    // A Player named on an accepted foul played in the Game, though penalties are Team-only metrics.
-    "           CAST(COALESCE(SUM(CASE WHEN metric = 'penalties' THEN value END), 0) AS INTEGER) AS fouls",
-  )
   .join(',\n');
 const teamColumns = [...shared, ...teamOnly]
   .map(
@@ -110,9 +106,6 @@ generated(
     dependencies: ['game_stat_values'],
     query: sqlTemplate('calculate-player-game-stats.sql.template', {
       PLAYER_AGGREGATES: playerColumns,
-      PLAYER_PARTICIPATION: [...fields.map(([, column]) => column), 'fouls']
-        .map(column => `COALESCE(m.${column}, 0) <> 0`)
-        .join(' OR '),
       PLAYER_PROJECTION: fields.map(([, column]) => `       COALESCE(m.${column}, 0) AS ${column}`).join(',\n'),
     }),
   }),

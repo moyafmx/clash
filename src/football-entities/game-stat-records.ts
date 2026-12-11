@@ -9,8 +9,10 @@ export interface GameStatsIdentity extends GameIdentity {
 }
 export interface PlayerGameStats extends GameStatsIdentity, PlayerMetrics {
   playerId: PlayerId;
+  /** 1 when the Player's Snap Count is above 0, the NFL's rule for a Game played. */
   gamesPlayed: 0 | 1;
-  snaps: null;
+  /** The Player's Snap Count, 0 when he took no snap. */
+  snaps: number;
 }
 export interface TeamGameStats extends GameStatsIdentity, TeamMetrics {
   points: number;
@@ -37,15 +39,15 @@ export function parsePlayerGameStats(value: unknown): PlayerGameStats {
   if (
     !isRecord(value) ||
     !isPlayerId(value.playerId) ||
-    (value.gamesPlayed !== 0 && value.gamesPlayed !== 1) ||
-    value.snaps !== null
+    !isInteger(value.snaps, 0) ||
+    value.gamesPlayed !== (value.snaps > 0 ? 1 : 0)
   )
     throw new TypeError('Invalid Player Game Stats');
   return {
     ...identity,
     ...parsePlayerMetrics(value),
     playerId: value.playerId,
-    gamesPlayed: value.gamesPlayed,
+    gamesPlayed: value.snaps > 0 ? 1 : 0,
     snaps: value.snaps,
   };
 }

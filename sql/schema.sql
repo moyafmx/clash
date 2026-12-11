@@ -272,6 +272,19 @@ CREATE TABLE fact_injury_players (
     FOREIGN KEY (season_id, player_id, team_id) REFERENCES dim_players (season_id, player_id, team_id)
 );
 
+-- A Player's Snap Count in one Game, for Players with at least one snap.
+CREATE TABLE fact_player_snaps (
+    game_id varchar(6) NOT NULL,
+    league_id varchar(20) NOT NULL,
+    season_id varchar(20) NOT NULL,
+    player_id varchar(6) NOT NULL,
+    team_id varchar(3) NOT NULL,
+    snaps integer NOT NULL CHECK (snaps >= 1),
+    PRIMARY KEY (game_id, league_id, season_id, player_id),
+    FOREIGN KEY (game_id, league_id, season_id) REFERENCES dim_games (game_id, league_id, season_id),
+    FOREIGN KEY (season_id, player_id, team_id) REFERENCES dim_players (season_id, player_id, team_id)
+);
+
 CREATE TABLE fact_player_game_stats (
     game_id varchar(6) NOT NULL,
     league_id varchar(20) NOT NULL,
@@ -280,8 +293,8 @@ CREATE TABLE fact_player_game_stats (
     week integer NOT NULL CHECK (week BETWEEN 1 AND 18),
     team_id varchar(3) NOT NULL REFERENCES dim_teams (team_id),
     opponent_team_id varchar(3) NOT NULL REFERENCES dim_teams (team_id),
-    games_played integer NOT NULL CHECK (games_played IN (0, 1)),
-    snaps integer CHECK (snaps IS NULL),
+    games_played integer NOT NULL CHECK (games_played = CASE WHEN snaps > 0 THEN 1 ELSE 0 END),
+    snaps integer NOT NULL DEFAULT 0 CHECK (snaps >= 0),
     -- BEGIN player-game-metrics
     pass_attempts integer NOT NULL CHECK (pass_attempts >= 0),
     pass_completions integer NOT NULL CHECK (pass_completions >= 0),

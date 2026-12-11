@@ -60,11 +60,13 @@ export function calculateGameStats(input: GameRecords): GameStatsResult {
       pointsOt: points[4],
     };
   });
+  const snaps = new Map(input.snaps.map(count => [count.playerId, count.snaps]));
   const players = seasonPlayers
     .filter(player => player.teamId === game.homeTeamId || player.teamId === game.awayTeamId)
     .sort((a, b) => a.playerId.localeCompare(b.playerId))
     .map(player => {
-      const stats = {
+      const played = snaps.get(player.playerId) ?? 0;
+      return {
         gameId: game.gameId,
         leagueId: game.leagueId,
         seasonId: game.seasonId,
@@ -73,16 +75,10 @@ export function calculateGameStats(input: GameRecords): GameStatsResult {
         teamId: player.teamId,
         opponentTeamId: opposingTeamOf(game, player.teamId),
         ...metrics.player(player.playerId),
-        snaps: null,
-      };
-      const gamesPlayed =
-        metrics.fouled(player.playerId) ||
-        Object.entries(stats).some(
-          ([key, value]) => key !== 'week' && key !== 'snaps' && typeof value === 'number' && value !== 0,
-        )
-          ? 1
-          : 0;
-      return { ...stats, gamesPlayed } satisfies PlayerGameStats;
+        // The NFL's rule: a Player with a snap played the Game.
+        gamesPlayed: played > 0 ? 1 : 0,
+        snaps: played,
+      } satisfies PlayerGameStats;
     });
   return { players, teams };
 }
@@ -366,10 +362,6 @@ function calculateMetrics(input: GameRecords, chronology: GameStatChronology) {
   return {
     player(playerId: PlayerId) {
       return summarize(credits.filter(c => c.playerId === playerId));
-    },
-    /** A Player named on an accepted foul played in the Game, though penalties are Team-only metrics. */
-    fouled(playerId: PlayerId) {
-      return fouls.some(foul => foul.playerId === playerId);
     },
     team(teamId: TeamId) {
       const teamFouls = fouls.filter(foul => foul.teamId === teamId);

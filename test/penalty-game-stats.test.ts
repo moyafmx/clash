@@ -11,11 +11,11 @@ import {
 import { buildDeclinedPenaltyFixture, buildPenaltyAttributionFixture } from './support/penalty-stat-fixtures.ts';
 import { checkStatsRoundTrips } from './support/stored-game.ts';
 
-/** The fouler's only recorded involvement is the accepted foul. */
-function assertFoulOnlyParticipation(stats: ReturnType<typeof calculateGameStats>, playerId: string) {
+/** The fouler's only recorded involvement is the accepted foul, which neither credits him nor makes a Game played. */
+function assertFoulOnlyInvolvement(stats: ReturnType<typeof calculateGameStats>, playerId: string) {
   const player = stats.players.find(p => p.playerId === playerId);
   assert.ok(player);
-  assert.equal(player.gamesPlayed, 1);
+  assert.equal(player.gamesPlayed, 0, 'only a Snap Count makes a Game played');
   assert.ok(!('penalties' in player) && !('penaltyYards' in player), 'Players carry no penalty metrics');
   assert.deepEqual(
     Object.entries(player).filter(
@@ -25,12 +25,12 @@ function assertFoulOnlyParticipation(stats: ReturnType<typeof calculateGameStats
   );
 }
 
-dbTest('accepted named penalties count for the fouler Team and mark the fouler as playing', async () => {
+dbTest('accepted named penalties count for the fouler Team, not the fouler', async () => {
   const fixture = buildPenaltyGameFixture();
   const stats = calculateGameStats(fixture);
   assert.partialDeepStrictEqual(stats.teams[0], { teamId: 'CLE', penalties: 1, penaltyYards: 10 });
   assert.partialDeepStrictEqual(stats.teams[1], { penalties: 0, penaltyYards: 0 });
-  assertFoulOnlyParticipation(stats, 'pl1002');
+  assertFoulOnlyInvolvement(stats, 'pl1002');
   await checkStatsRoundTrips([fixture]);
 });
 
@@ -53,7 +53,7 @@ dbTest('Related Player defensive penalties count for the defending Team', async 
     stats.teams.find(team => team.teamId === 'NE'),
     { penalties: 1, penaltyYards: 10 },
   );
-  assertFoulOnlyParticipation(stats, 'pl1106');
+  assertFoulOnlyInvolvement(stats, 'pl1106');
   await checkStatsRoundTrips([fixture]);
 });
 
@@ -77,7 +77,7 @@ dbTest('separate enforcement counts the foul from the preceding action', async (
     stats.teams.find(team => team.teamId === 'NE'),
     { penalties: 1, penaltyYards: 5 },
   );
-  assertFoulOnlyParticipation(stats, 'pl1102');
+  assertFoulOnlyInvolvement(stats, 'pl1102');
   await checkStatsRoundTrips([fixture]);
 });
 

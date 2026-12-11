@@ -41,7 +41,8 @@ test('stored statistics preserve baseline fields, mappings, integer constraints,
     assert.deepEqual(toRow(stats), row);
     assert.deepEqual(parseRow(JSON.parse(JSON.stringify(row))), stats);
     for (const [key, value] of Object.entries(stats)) {
-      if (typeof value !== 'number' || ['week', 'gamesPlayed'].includes(key)) continue;
+      // Snaps and Games played are tied together; their own test covers them.
+      if (typeof value !== 'number' || ['week', 'gamesPlayed', 'snaps'].includes(key)) continue;
       const minimum = contract.signedMetrics.includes(key) ? -2147483648 : 0;
       assert.deepEqual(parse({ ...stats, [key]: minimum }), { ...stats, [key]: minimum });
       assert.deepEqual(parse({ ...stats, [key]: 2147483647 }), { ...stats, [key]: 2147483647 });

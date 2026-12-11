@@ -1,6 +1,6 @@
 // Football entities: branded IDs, record types and single-record parsers. Internals live in ./football-entities/:
 // core (Team, Game, Player), play, game-state, event, game-stat-records (Player and Team Game Stats) and shared
-// (identity guards and integer checks). Cross-record batch checks live in ./record-checks.ts.
+// (identity guards and integer checks), injury (Player Injuries) and snap (Snap Counts). Cross-record batch checks live in ./record-checks.ts.
 export {
   type BaseRating,
   type BaseRatings,
@@ -53,3 +53,4 @@ export {
   parsePlay,
 } from './football-entities/play.ts';
 export { isInteger, isLeagueId, sameGame } from './football-entities/shared.ts';
+export { type PlayerSnapCount, parsePlayerSnapCount, SNAP_START_EVENTS } from './football-entities/snap.ts';

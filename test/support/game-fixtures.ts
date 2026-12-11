@@ -1,5 +1,14 @@
 import assert from 'node:assert/strict';
-import type { ActionDetails, Event, Game, GameState, Play, Player, PlayType } from '../../src/football-entities.ts';
+import type {
+  ActionDetails,
+  Event,
+  Game,
+  GameState,
+  Play,
+  Player,
+  PlayerSnapCount,
+  PlayType,
+} from '../../src/football-entities.ts';
 import {
   parseEvent,
   parseGame,
@@ -19,6 +28,7 @@ type ClosingGameFixture = Omit<Parameters<typeof checkGameStates>[0], 'plays' | 
   states: GameState[];
   outcomes: PlayOutcome[];
   events: Event[];
+  snaps: PlayerSnapCount[];
   players: Player[];
 };
 
@@ -133,6 +143,7 @@ export function buildClosingGameFixture({
     }),
   );
   const fixture: ClosingGameFixture = {
+    snaps: [],
     game,
     plays,
     states,
@@ -284,6 +295,7 @@ export function buildPlayTypeGameFixture({
   const final = states.at(-1);
   assert.ok(final);
   const fixture: ClosingGameFixture = {
+    snaps: [],
     game,
     plays,
     events,
@@ -618,6 +630,7 @@ export function buildTurnoverSplitFixture({
     }),
   ];
   const fixture: ClosingGameFixture = {
+    snaps: [],
     game,
     plays,
     states,

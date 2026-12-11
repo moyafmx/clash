@@ -34,7 +34,7 @@
     "team_id": "CLE",
     "opponent_team_id": "NE",
     "games_played": 0,
-    "snaps": null,
+    "snaps": 0,
     "pass_attempts": 0,
     "pass_completions": 0,
     "pass_yards": 0,

@@ -17,6 +17,7 @@ import {
   parseGameStateRow,
   parsePlayerGameStatsRow,
   parsePlayerRow,
+  parsePlayerSnapCountRow,
   parsePlayRow,
   parseScheduledGameRow,
   parseTeamGameStatsRow,
@@ -77,6 +78,7 @@ export async function checkStoredDatabaseStructure(
   const plays = await gameRows('fact_plays', parsePlayRow);
   const events = await gameRows('fact_events', parseEventRow);
   const states = await gameRows('fact_game_states', parseGameStateRow);
+  const snaps = await gameRows('fact_player_snaps', parsePlayerSnapCountRow);
   const playerStats = await gameRows('fact_player_game_stats', parsePlayerGameStatsRow);
   const teamStats = await gameRows('fact_team_game_stats', parseTeamGameStatsRow);
   const byGame = <T extends GameIdentity>(rows: readonly T[]) => {
@@ -92,6 +94,7 @@ export async function checkStoredDatabaseStructure(
   const playsOf = byGame(plays);
   const statesOf = byGame(states);
   const eventsOf = byGame(events);
+  const snapsOf = byGame(snaps);
   const playerStatsOf = byGame(playerStats);
   const teamStatsOf = byGame(teamStats);
   const summaries: StoredGameStats[] = [];
@@ -101,6 +104,7 @@ export async function checkStoredDatabaseStructure(
       plays: playsOf(game),
       states: statesOf(game),
       events: eventsOf(game),
+      snaps: snapsOf(game),
       players: players.filter(player => player.seasonId === game.seasonId),
       periodSeconds: null,
     });

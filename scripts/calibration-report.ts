@@ -2,6 +2,7 @@
 // Team metrics are league totals over a set; Player metrics are each offensive Player's totals against his own.
 // A value passes within 30%. A position's metric passes when at least 80% of its judged Players pass; a Player is
 // judged on a metric only when his baseline total reaches the metric's volume floor.
+// The NFL section reports the simulated set against NFL ranges without gating.
 // Usage: npm run sim:calibrate -- --baseline-seed M [--seed N]
 import { parseArgs } from 'node:util';
 import type { GameState, LeagueId, Player } from '../src/football-entities.ts';
@@ -57,6 +58,25 @@ const teamMetrics: Record<string, (gameSet: GameSet) => number> = {
     gameSet.games.reduce((sum, game) => sum + game.records.events.filter(e => e.eventName === 'timeout').length, 0),
   overtimeGames: gameSet =>
     gameSet.games.filter(game => game.records.states.some((state: GameState) => state.period === 'OT')).length,
+};
+
+/** NFL ranges reported for the simulated set, not gated. */
+const nflRanges: Record<string, { value: (gameSet: GameSet) => number; range: [number, number] }> = {
+  // Plays the Team with the ball starts with a Snap, kicks excluded: its offensive snaps, an NFL average of about 62-65.
+  offensiveSnapsPerTeamGame: {
+    value: gameSet =>
+      gameSet.games.reduce((sum, { records }) => {
+        const first = new Map(
+          records.events.filter(event => event.eventOrder === 1).map(event => [event.playId, event.eventName]),
+        );
+        const kicks = new Set(['punt', 'fieldGoal', 'extraPoint']);
+        return (
+          sum + records.plays.filter(play => first.get(play.playId) === 'snap' && !kicks.has(play.playType)).length
+        );
+      }, 0) /
+      (2 * gameSet.games.length),
+    range: [60, 70],
+  },
 };
 
 function sumTeams(gameSet: GameSet, metric: (team: TeamStats) => number): number {
@@ -193,6 +213,21 @@ for (const [position, metrics] of Object.entries(playerMetrics) as [Group, (type
       `| ${position} | ${name} | ${floor ?? `${REPORT_ONLY_FLOOR}, not gated`} | ${judged.length} | ${(share * 100).toFixed(0)}% | ${gate} | ${misses} |`,
     );
   }
+}
+lines.push(
+  '',
+  '## NFL ranges',
+  '',
+  'Reported for the simulated set, not gated.',
+  '',
+  '| Metric | Simulated | NFL range | Within |',
+  '| --- | ---: | --- | --- |',
+);
+for (const [name, { value, range }] of Object.entries(nflRanges)) {
+  const s = value(simulated);
+  lines.push(
+    `| ${name} | ${s.toFixed(1)} | ${range[0]}-${range[1]} | ${s >= range[0] && s <= range[1] ? 'yes' : 'NO'} |`,
+  );
 }
 lines.push('', `${failed} gates failed.`);
 console.log(lines.join('\n'));

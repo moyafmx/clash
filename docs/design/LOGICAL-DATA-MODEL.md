@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.70        | Draft  | 2026/12/10   |
+| 0.71        | Draft  | 2026/12/11   |
 
 This model defines Teams, Games, Players, Plays, Game States, Events, Player Game Stats, and Team Game Stats, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). The [Play Type design](./PLAY-TYPES.md) defines the confirmed sequence, participant, and Yard Gain rules; completed-batch validation and stored-database auditing enforce those rules. Remaining details of Teams and Players are deferred. Drive is an optional grouping property of Play, not an entity.
 
@@ -42,6 +42,7 @@ Each table below stores required `league_id` and `season_id` alongside `game_id`
 | Player Game Stats | `fact_player_game_stats` | `(league_id, game_id, player_id)` | Match the Player and Team to the Season roster and require the existing Week to match the Game. |
 | Team Game Stats | `fact_team_game_stats` | `(league_id, game_id, team_id)` | Require the Team, opponent, and existing Week to match the Game. |
 | Player injury | `fact_injury_players` | `(league_id, game_id, play_id)` | One row per `injury` Event of a simulated Game. Match the Player and Team to the Season roster and `injury_week_start` to the Game's Week. |
+| Snap Count | `fact_player_snaps` | `(game_id, league_id, season_id, player_id)` | One row per Player with at least one snap in a simulated Game. Match the Player and Team to the Season roster. |
 
 The Player table has no injury status: every Player starts the Season healthy. A League's Player state across Weeks is its Player injuries. A Player is out in Week *w* when any of his rows in the League has `injury_week_start < w <= injury_week_end`; overlapping rows are not merged.
 
@@ -375,7 +376,7 @@ Clock Events are recorded and retain actual possession. Player fields and Event 
 
 An `injury` Event's Event Details holds one injury type from [`src/injuries.ts`](../../src/injuries.ts), such as `Knee` or `Hip & groin`. It names exactly one Player: the Main Player on the Event Possession Team, or the Related Player on the opponent with its Team. Event Yards is null, it is recorded, and it is always its Play's Play End, never its Play Start. See [Injury](./PLAY-TYPES.md#injury).
 
-A simulated Game also stores each injury's length as a [Player injury](#player-injuries) row. League DEFAULT's Games have injury Events only if their records hold them, and no Player injury rows.
+A simulated Game also stores each injury's length as a [Player injury](#player-injuries) row.
 
 ### Penalty Event Details
 
@@ -437,11 +438,11 @@ Continuation Fumble Plays, and Penalty Plays enforcing after a turnover, after a
 
 ## Completed-Game statistics
 
-Statistical definitions and formulas are owned by the [Metric Reference](METRIC-REFERENCE.md). The completed feature implements all specified metrics across TypeScript properties and parsers, SQL columns and queries, and JSON row representations, including provisional participation and nullable snaps. There is no fictional Player for Team-only credit.
+Statistical definitions and formulas are owned by the [Metric Reference](METRIC-REFERENCE.md). The completed feature implements all specified metrics across TypeScript properties and parsers, SQL columns and queries, and JSON row representations, including snaps and games played from [Snap Counts](#snap-counts). There is no fictional Player for Team-only credit.
 
 | Entity | Key | Properties in addition to its key |
 | --- | --- | --- |
-| PlayerGameStats | Game and Player | Week, Team, opponent Team, provisional games played, pending snaps, offensive production, ball-security, return, kicking, punting, fair-catch, and defensive metrics |
+| PlayerGameStats | Game and Player | Week, Team, opponent Team, games played, snaps, offensive production, ball-security, return, kicking, punting, fair-catch, and defensive metrics |
 | TeamGameStats | Game and Team | Week, opponent Team, final points, Q1–Q4 and OT points, shared production metrics, Team-only penalties and penalty yards, net passing yards, total yards, turnovers |
 
 ```ts
@@ -452,8 +453,8 @@ interface GameStatsIdentity extends GameIdentity {
 }
 interface PlayerGameStats extends GameStatsIdentity, PlayerMetrics {
   playerId: PlayerId;
-  gamesPlayed: 0 | 1;
-  snaps: null;
+  gamesPlayed: 0 | 1; // 1 when snaps > 0
+  snaps: number;
 }
 interface TeamGameStats extends GameStatsIdentity, TeamMetrics {
   points: number;
@@ -465,7 +466,7 @@ interface TeamGameStats extends GameStatsIdentity, TeamMetrics {
 }
 ```
 
-SQL and JSON use snake_case. Summary tables enforce their composite primary keys, Game/Team references, Player membership, distinct Team/opponent values, Week range, nonnegative integer scores, binary games played, and null snaps. The Game foreign keys enforce source Game Week. The stored-database audit checks opponent membership, completed-Game status, full roster coverage, exactly two Team rows, and equality with recalculated values whenever either summary set has been materialized. Games with no materialized summaries remain valid.
+SQL and JSON use snake_case. Summary tables enforce their composite primary keys, Game/Team references, Player membership, distinct Team/opponent values, Week range, nonnegative integer scores, nonnegative snaps defaulting to 0, and games played equal to 1 exactly when snaps are above 0. The Game foreign keys enforce source Game Week. The stored-database audit checks opponent membership, completed-Game status, full roster coverage, exactly two Team rows, and equality with recalculated values whenever either summary set has been materialized. Games with no materialized summaries remain valid.
 
 The completed-Game calculator reuses whole-Game validation, requires the final Game State, and rejects duplicate roster identities. SQL calculations select completed Games from validated stored records and do not depend on materialized summary tables. The contribution proxy includes every implemented Player metric, including negative values. A Player named on an accepted foul also counts as playing. Scores are Team-only.
 
@@ -768,7 +769,7 @@ Run this validation alongside the existing database batch checks, including acti
 
 ### Player injuries
 
-One row per `injury` Event of a simulated Game, holding the Weeks the Player is out. `injury_week_start` is the Week of the Game; `injury_week_end` is the last Week out and may pass Week 18; `total_injury_weeks` is their difference, and 0 means the Player can play next Week. A bye Week counts toward recovery. Rows travel in a simulated Game File's `injuries` array. Every row must have its `injury` Event with the same Player and an `event_details` equal to `injury_type`; an Event without a row is allowed, since League DEFAULT holds no injury data.
+One row per `injury` Event of a simulated Game, holding the Weeks the Player is out. `injury_week_start` is the Week of the Game; `injury_week_end` is the last Week out and may pass Week 18; `total_injury_weeks` is their difference, and 0 means the Player can play next Week. A bye Week counts toward recovery. Rows travel in a simulated Game File's `injuries` array. Every row must have its `injury` Event with the same Player and an `event_details` equal to `injury_type`; an Event without a row is allowed, for a Game File written without injury data.
 
 ```sql
 CREATE TABLE fact_injury_players (
@@ -786,6 +787,24 @@ CREATE TABLE fact_injury_players (
     PRIMARY KEY (league_id, game_id, play_id),
     FOREIGN KEY (game_id, play_id, league_id, season_id) REFERENCES fact_plays (game_id, play_id, league_id, season_id),
     FOREIGN KEY (game_id, league_id, season_id, injury_week_start) REFERENCES dim_games (game_id, league_id, season_id, week),
+    FOREIGN KEY (season_id, player_id, team_id) REFERENCES dim_players (season_id, player_id, team_id)
+);
+```
+
+### Snap Counts
+
+One row per Player with at least one snap in a Game: his Snap Count, the actions played out on which he was among the Players on Field, kickoffs and onside kicks included. An action counts once, however many Plays it records; an action stopped by a foul before the snap does not count. A Player with no row has 0 snaps. Rows travel in a Game File's `snaps` array. The Game check requires each Team's Snap Counts to add up to 11 for every Play that starts with a `snap`, `kickoff`, or `onsideKick` Event, no count above that number of Plays, each Player once, on his own Team. Records built by hand, like test fixtures, may carry no Snap Counts.
+
+```sql
+CREATE TABLE fact_player_snaps (
+    game_id varchar(6) NOT NULL,
+    league_id varchar(20) NOT NULL,
+    season_id varchar(20) NOT NULL,
+    player_id varchar(6) NOT NULL,
+    team_id varchar(3) NOT NULL,
+    snaps integer NOT NULL CHECK (snaps >= 1),
+    PRIMARY KEY (game_id, league_id, season_id, player_id),
+    FOREIGN KEY (game_id, league_id, season_id) REFERENCES dim_games (game_id, league_id, season_id),
     FOREIGN KEY (season_id, player_id, team_id) REFERENCES dim_players (season_id, player_id, team_id)
 );
 ```
@@ -1793,7 +1812,7 @@ This independent example assumes a CLE QB `pl1000`, CLE lineman `pl1001`, and NE
 | timeOfPossession | time_of_possession | Nonnegative integer | Derived Team total only |
 <!-- END metric-property-table -->
 
-The standalone Player and Team SELECT queries embed query-local WITH components: `offensive_stat_credits`, `return_stat_credits`, `kicking_stat_credits`, `penalty_stat_credits`, and `defense_stat_credits` for independently authored attribution, `game_stat_credits` for their combined contributions, `game_stat_values` for aggregation and per-action longest, and `game_score_stats` for scoring. These names are not installed database objects. The schema contains the six existing source tables and the two statistics fact tables; it creates no statistics helper views or replacement calculation objects. A return action is identified by its initiating return Event, and own-Team recovery movement retains that action until opponent possession. The source Event grammar retains its existing exclusions, including onside-kick fumbles. Kicking credit uses the kicker's Team, including the opponent of kickoff Event possession. Inside-20 evaluates the first awarded Game State after linked return continuations and enforcement, excluding an independent following foul. Field-goal longest directly maximizes recorded made distance; punt longest derives from signed punt movement. The executable Player and Team queries project these results alongside roster and scoring properties; they do not read stored summary rows. TypeScript uses its own ordered-action calculation. Return yards are excluded from offensive total yards; return touchdowns never also receive offensive touchdown credit. There is no separate interception-return count property: the specified interception count is a defensive metric implemented in defensive credit. `accepted_fouls` resolves accepted enforcement once for penalty attribution and advancement. `team_advancement_stats` and `team_possession_stats` calculate Team-only properties from ordered source records. Representation generation maintains property declarations, parsers, row mappings, SQL columns, and complete JSON examples without loading a calculator. Separate calculation generation composes standalone queries and eight smaller runnable examples from authoritative SQL sources and readable templates; `check:stats-generated` verifies that regeneration produces no changes. The [SQL usage guide](../../sql/README.md) explains direct execution, output shapes, regeneration, and explicit optional materialization. Both complete calculations return rows without inserting them into the fact tables. In-memory DuckDB tests verify actual schema objects and unchanged source records after repeated execution. Formulas are independently authored rather than generated from the TypeScript calculator.
+The standalone Player and Team SELECT queries embed query-local WITH components: `offensive_stat_credits`, `return_stat_credits`, `kicking_stat_credits`, `penalty_stat_credits`, and `defense_stat_credits` for independently authored attribution, `game_stat_credits` for their combined contributions, `game_stat_values` for aggregation and per-action longest, and `game_score_stats` for scoring. These names are not installed database objects. The schema contains the seven source tables, Snap Counts included, and the two statistics fact tables; it creates no statistics helper views or replacement calculation objects. A return action is identified by its initiating return Event, and own-Team recovery movement retains that action until opponent possession. The source Event grammar retains its existing exclusions, including onside-kick fumbles. Kicking credit uses the kicker's Team, including the opponent of kickoff Event possession. Inside-20 evaluates the first awarded Game State after linked return continuations and enforcement, excluding an independent following foul. Field-goal longest directly maximizes recorded made distance; punt longest derives from signed punt movement. The executable Player and Team queries project these results alongside roster and scoring properties; they do not read stored summary rows. TypeScript uses its own ordered-action calculation. Return yards are excluded from offensive total yards; return touchdowns never also receive offensive touchdown credit. There is no separate interception-return count property: the specified interception count is a defensive metric implemented in defensive credit. `accepted_fouls` resolves accepted enforcement once for penalty attribution and advancement. `team_advancement_stats` and `team_possession_stats` calculate Team-only properties from ordered source records. Representation generation maintains property declarations, parsers, row mappings, SQL columns, and complete JSON examples without loading a calculator. Separate calculation generation composes standalone queries and eight smaller runnable examples from authoritative SQL sources and readable templates; `check:stats-generated` verifies that regeneration produces no changes. The [SQL usage guide](../../sql/README.md) explains direct execution, output shapes, regeneration, and explicit optional materialization. Both complete calculations return rows without inserting them into the fact tables. In-memory DuckDB tests verify actual schema objects and unchanged source records after repeated execution. Formulas are independently authored rather than generated from the TypeScript calculator.
 
 ### Player Game Stats JSON row
 
@@ -1808,7 +1827,7 @@ The standalone Player and Team SELECT queries embed query-local WITH components:
   "team_id": "CLE",
   "opponent_team_id": "NE",
   "games_played": 0,
-  "snaps": null,
+  "snaps": 0,
   "pass_attempts": 0,
   "pass_completions": 0,
   "pass_yards": 0,
@@ -1993,6 +2012,7 @@ The standalone Player and Team SELECT queries embed query-local WITH components:
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.71 | 2026/12/11 | Add `fact_player_snaps`; `snaps` is a Player's Snap Count and `games_played` is 1 when it is above 0. |
 | 0.70 | 2026/12/10 | Accept any same-Team OL as the snapper on Rush, Pass, and Two Point Conversion Plays. |
 | 0.69 | 2026/12/09 | Add `division_rank` and `conference_rank` to `fact_team_rank_metrics`. |
 | 0.68 | 2026/12/09 | Add the Team Record columns to `fact_team_rank_metrics`. |

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { KNEEL_SECONDS } from '../src/action-generator.ts';
-import { isOut, type LeagueId } from '../src/football-entities.ts';
+import { isOut, type LeagueId, SNAP_START_EVENTS } from '../src/football-entities.ts';
 import { checkGameRecords } from '../src/game-records.ts';
 import { runBetweenPlays, runsBetweenPlays } from '../src/game-simulation/runoff.ts';
 import {
@@ -252,5 +252,67 @@ test('a Season carries injuries: a Player out in a Week plays only to play quart
     again.flatMap(game => game.injuries),
     injuries.filter(injury => injury.injuryWeekStart <= 2),
     'the same seed reproduces the Season',
+  );
+});
+
+test('each Snap Count is the actions played out with the Player on Field; Games played follow the NFL rule', () => {
+  for (const { records, stats } of games(3)) {
+    const actions = records.plays.filter(play =>
+      SNAP_START_EVENTS.has(
+        records.events.find(event => event.playId === play.playId && event.eventOrder === 1)?.eventName ?? '',
+      ),
+    ).length;
+    assert.ok(
+      records.plays.some(
+        play => records.events.find(e => e.playId === play.playId && e.eventOrder === 1)?.eventName === 'flag',
+      ),
+      'a foul before the snap starts a Play with no snap',
+    );
+    for (const teamId of [records.game.homeTeamId, records.game.awayTeamId]) {
+      const counts = records.snaps.filter(count => count.teamId === teamId);
+      assert.equal(
+        counts.reduce((sum, count) => sum + count.snaps, 0),
+        11 * actions,
+      );
+      assert.ok(counts.every(count => count.snaps >= 1 && count.snaps <= actions));
+    }
+    const snapsOf = new Map(records.snaps.map(count => [count.playerId, count.snaps]));
+    for (const player of stats.players) {
+      assert.equal(player.snaps, snapsOf.get(player.playerId) ?? 0, player.playerId);
+      assert.equal(player.gamesPlayed, player.snaps > 0 ? 1 : 0);
+    }
+    assert.ok(
+      stats.players.some(player => player.gamesPlayed === 0),
+      'some rostered Players never take the field',
+    );
+  }
+});
+
+test('the Game check rejects Snap Counts that do not fit the Game', () => {
+  const [first] = games(1);
+  assert.ok(first);
+  const { records } = first;
+  const [a, b] = records.snaps.filter(count => count.teamId === records.game.homeTeamId);
+  assert.ok(a && b);
+  const opponent = records.game.awayTeamId;
+  const change = (edit: (count: (typeof records.snaps)[number]) => (typeof records.snaps)[number] | undefined) =>
+    checkGameRecords({ ...records, snaps: records.snaps.flatMap(count => edit(count) ?? []) });
+  assert.throws(
+    () => change(count => (count === a ? { ...count, snaps: count.snaps + 1 } : count)),
+    /not 11 per action/,
+  );
+  assert.throws(() => change(count => (count === a ? undefined : count)), /not 11 per action/);
+  assert.throws(() => change(count => (count === a ? { ...count, teamId: opponent } : count)), /not on his Team/);
+  assert.throws(() => change(count => (count === b ? { ...count, playerId: a.playerId } : count)), /two Snap Counts/);
+  assert.throws(
+    () =>
+      change(count =>
+        count === a
+          ? { ...count, snaps: 10_000 }
+          : count === b
+            ? { ...count, snaps: count.snaps + a.snaps - 10_000 }
+            : count,
+      ),
+    /more than the/,
   );
 });

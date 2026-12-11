@@ -15,10 +15,12 @@ import {
   gameStateToRow,
   gameToRow,
   type PlayerInjuryRow,
+  type PlayerSnapCountRow,
   type PlayRow,
   parseGameRow,
   parseScheduledGameRow,
   playerInjuryToRow,
+  playerSnapCountToRow,
   playToRow,
   scheduledGameToRow,
 } from './rows.ts';
@@ -75,6 +77,7 @@ type GameTables = {
   fact_events: EventRow[];
   fact_game_states: GameStateRow[];
   fact_injury_players: PlayerInjuryRow[];
+  fact_player_snaps: PlayerSnapCountRow[];
 };
 
 interface GameFileRows {
@@ -86,7 +89,14 @@ interface GameFileRows {
 /** Parses every Game File under `directory` into rows, so a malformed file fails before anything is stored. */
 function readGameFiles(directory: string): GameFileRows {
   const rows: GameFileRows = {
-    tables: { dim_games: [], fact_plays: [], fact_events: [], fact_game_states: [], fact_injury_players: [] },
+    tables: {
+      dim_games: [],
+      fact_plays: [],
+      fact_events: [],
+      fact_game_states: [],
+      fact_injury_players: [],
+      fact_player_snaps: [],
+    },
     leagues: new Set(),
     games: 0,
   };
@@ -98,6 +108,7 @@ function readGameFiles(directory: string): GameFileRows {
     rows.tables.fact_events.push(...records.events.map(eventToRow));
     rows.tables.fact_game_states.push(...records.gameStates.map(gameStateToRow));
     rows.tables.fact_injury_players.push(...(records.injuries ?? []).map(playerInjuryToRow));
+    rows.tables.fact_player_snaps.push(...records.snaps.map(playerSnapCountToRow));
     rows.games++;
   }
   return rows;
@@ -122,7 +133,7 @@ export async function insertGameTables(connection: DuckDBConnection, tables: Gam
 }
 
 /** The tables holding Games that the stats SQL reads. */
-const GAME_STATS_SOURCES = ['dim_games', 'fact_plays', 'fact_events', 'fact_game_states'] as const;
+const GAME_STATS_SOURCES = ['dim_games', 'fact_plays', 'fact_events', 'fact_game_states', 'fact_player_snaps'] as const;
 
 /**
  * Inserts parsed Game File rows, calculates their Player and Team Game Stats, rebuilds Rank Metrics for their Leagues,
@@ -181,6 +192,7 @@ const LEAGUE_TABLES = [
   'fact_team_rank_metrics',
   'fact_team_rank_metrics_allowed',
   'fact_injury_players',
+  'fact_player_snaps',
   'fact_player_game_stats',
   'fact_team_game_stats',
   'fact_events',

@@ -39,8 +39,6 @@ test('completed passing action credits the passer and receiver and reconciles Te
   assert.equal(receiver.receptions, 1);
   assert.equal(receiver.receivingYards, 8);
   assert.equal(receiver.receivingLong, 8);
-  assert.equal(passer.gamesPlayed, 1);
-  assert.equal(receiver.gamesPlayed, 1);
   assert.equal(stats.teams[0].passYards, 8);
   assert.equal(stats.teams[0].netPassYards, 8);
   assert.equal(stats.teams[0].totalYards, 8);
@@ -80,7 +78,7 @@ dbTest(
         playType: 'rush',
         branch: ['snap', 'kneel'],
         player: 'pl1000',
-        expected: { rushAttempts: 1, rushYards: -1, rushLong: -1, gamesPlayed: 1 },
+        expected: { rushAttempts: 1, rushYards: -1, rushLong: -1 },
         team: { rushLong: -1, totalYards: -1 },
       },
       {

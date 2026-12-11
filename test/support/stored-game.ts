@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { type DuckDBConnection, DuckDBInstance, type DuckDBValue } from '@duckdb/node-api';
 import { checkStoredDatabaseStructure } from '../../src/db-validation.ts';
-import type { Event, Game, GameState, Play, Player } from '../../src/football-entities.ts';
+import type { Event, Game, GameState, Play, Player, PlayerSnapCount } from '../../src/football-entities.ts';
 import type { GameRecords, GameStatsCalculator, GameStatsResult } from '../../src/game-records.ts';
 import { insertGameTables } from '../../src/league-games.ts';
 import { rebuildRankMetrics } from '../../src/rank-metrics.ts';
@@ -13,6 +13,7 @@ import {
   parsePlayerGameStatsRow,
   parseTeamGameStatsRow,
   playerGameStatsToRow,
+  playerSnapCountToRow,
   playerToRow,
   playToRow,
   scheduledGameToRow,
@@ -27,6 +28,7 @@ export interface StorableGame {
   plays: readonly Play[];
   events: readonly Event[];
   states: readonly GameState[];
+  snaps?: readonly PlayerSnapCount[];
 }
 
 /** Open a DuckDB database for a test, then close it after `run`. Tests open DuckDB only here (npm run check:tests):
@@ -150,6 +152,7 @@ async function insertGameRecords(db: DuckDBConnection, records: StorableGame) {
     fact_events: records.events.map(eventToRow),
     fact_game_states: records.states.map(gameStateToRow),
     fact_injury_players: [],
+    fact_player_snaps: (records.snaps ?? []).map(playerSnapCountToRow),
   });
 }
 

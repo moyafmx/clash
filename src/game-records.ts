@@ -4,6 +4,9 @@ import {
   type Play,
   type Player,
   type PlayerGameStats,
+  type PlayerSnapCount,
+  SNAP_START_EVENTS,
+  sameGame,
   type TeamGameStats,
   withoutInjuries,
 } from './football-entities.ts';
@@ -28,6 +31,8 @@ import { opposingTeamOf } from './rulebook/shared.ts';
 export type GameOutcome = Pick<Play, 'playId'> & Omit<PlayContext, 'initialState' | 'mayOmitRegulationTry'>;
 export type GameRecords = GameStateRecords & {
   events: readonly Event[];
+  /** Each Snap Count of the Game, for Players with at least one snap. */
+  snaps: readonly PlayerSnapCount[];
   players: readonly Player[];
   outcomes?: readonly GameOutcome[];
 };
@@ -85,6 +90,7 @@ export function checkGameRecords(input: GameRecords): GameTimeline {
     else eventsByPlay.set(event.playId, [event]);
   }
   for (const group of eventsByPlay.values()) group.sort((a, b) => a.eventOrder - b.eventOrder);
+  checkSnapCounts(input, eventsByPlay);
   const contexts = outcomes.map(outcome => {
     const link = stateByPlay.get(outcome.playId);
     const play = playById.get(outcome.playId);
@@ -359,4 +365,43 @@ function checkClockTransition(
   ) {
     throw new RangeError('Timeout balances must carry through the Clock Play');
   }
+}
+
+/** Players on Field per Team on every action counted in Snap Counts. */
+const PLAYERS_PER_SIDE = 11;
+
+/**
+ * The Snap Counts fit the Game: each Team's add up to 11 per action counted, the Plays that start with a Snap,
+ * kickoff, or onside kick; none passes that number; each Player appears once, on his own Team. Records built by hand,
+ * like test fixtures, may carry no Snap Counts at all; a simulated Game always has them.
+ */
+function checkSnapCounts(
+  input: Pick<GameRecords, 'game' | 'plays' | 'players' | 'snaps'>,
+  eventsByPlay: ReadonlyMap<number, readonly Event[]>,
+): void {
+  const { game, snaps } = input;
+  if (!snaps.length) return;
+  const actions = input.plays.filter(play =>
+    SNAP_START_EVENTS.has(eventsByPlay.get(play.playId)?.[0]?.eventName ?? ''),
+  ).length;
+  const teamOf = new Map(input.players.map(player => [player.playerId, player.teamId]));
+  const seen = new Set<string>();
+  const totals = new Map([
+    [game.homeTeamId, 0],
+    [game.awayTeamId, 0],
+  ]);
+  for (const count of snaps) {
+    if (!sameGame(count, game)) throw new RangeError('A Snap Count belongs to another Game');
+    const total = totals.get(count.teamId);
+    if (total === undefined || teamOf.get(count.playerId) !== count.teamId)
+      throw new RangeError(`Snap Count of ${count.playerId} is not on his Team in this Game`);
+    if (seen.has(count.playerId)) throw new RangeError(`${count.playerId} has two Snap Counts`);
+    seen.add(count.playerId);
+    if (count.snaps > actions)
+      throw new RangeError(`${count.playerId} has ${count.snaps} snaps, more than the ${actions} actions`);
+    totals.set(count.teamId, total + count.snaps);
+  }
+  for (const [teamId, total] of totals)
+    if (total !== PLAYERS_PER_SIDE * actions)
+      throw new RangeError(`${teamId}'s Snap Counts add up to ${total}, not 11 per action (${actions})`);
 }

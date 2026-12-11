@@ -36,7 +36,7 @@ A module with a same-named folder (such as rulebook.ts and rulebook/) is that fo
 | --- | --- |
 | `src/football-entities.ts` | Record types (Team, Player, Game, Play, Game State, Event, Game Stats), branded IDs, and single-record parsers |
 | `src/rows.ts` | Each record's snake_case database row and the mappings both ways |
-| `src/game-files.ts` | Game Files: one Game's records as JSON, for League DEFAULT and simulated Games |
+| `src/game-files.ts` | Game Files: one simulated Game's records as JSON, Snap Counts and injuries included |
 | `src/penalties.ts` | Foul names, their sides, and enforcement spots |
 | `src/injuries.ts` | Injury types and how often and how long each keeps a Player out |
 | `src/random.ts` | Seeded randomness: the same seed reproduces the same Game |

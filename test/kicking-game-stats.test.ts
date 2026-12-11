@@ -28,7 +28,7 @@ test('a made field goal uses recorded kick distance for its band and longest', (
   });
   assert.partialDeepStrictEqual(
     stats.players.find(p => p.playerId === 'pl1003'),
-    { fgAttempts40To49: 1, fgMade40To49: 1, fgLong: 47, gamesPlayed: 1 },
+    { fgAttempts40To49: 1, fgMade40To49: 1, fgLong: 47 },
   );
 });
 

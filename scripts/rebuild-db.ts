@@ -1,5 +1,6 @@
 // Rebuild local-only/nonstop.duckdb from sql/schema.sql and the seed files in data/, then reload League DEFAULT's
-// Games from its Game Files in data/leagues/DEFAULT, untracked, when that folder exists. Other Leagues are dropped.
+// Games from its Game Files in data/leagues/DEFAULT, untracked, when that folder exists; `npm run sim:season --
+// --league DEFAULT` writes them. Other Leagues are dropped.
 //
 // Usage: npm run db:rebuild
 //

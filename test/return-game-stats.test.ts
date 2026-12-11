@@ -24,7 +24,6 @@ test('a recorded kickoff return credits its Player and Team without offensive ya
   assert.equal(player.kickReturns, 1);
   assert.equal(player.kickReturnYards, 20);
   assert.equal(player.kickReturnLong, 20);
-  assert.equal(player.gamesPlayed, 1);
   assert.partialDeepStrictEqual(stats.teams[0], {
     kickReturns: 1,
     kickReturnYards: 20,
@@ -286,7 +285,7 @@ dbTest('zero and negative returns retain their attempts and signed longest value
     });
     assert.partialDeepStrictEqual(
       stats.players.find(p => p.playerId === 'pl1101'),
-      { puntReturns: 1, puntReturnYards: yards, puntReturnLong: yards, gamesPlayed: 1 },
+      { puntReturns: 1, puntReturnYards: yards, puntReturnLong: yards },
     );
     roundTrips.push(fixture);
   }

@@ -8,7 +8,7 @@ This reference owns calculation formulas for Player Game Stats, Team Game Stats,
 
 ## Implemented coverage
 
-Tickets 01–08 implement roster coverage, identity, provisional participation, Team scores, offensive production, ball security, returns, kicking, punting, fair catches, accepted penalties, defense, advancement, Drives, and possession time. These formulas follow the available Event model and the agreed simplifications in the [feature specification](../../.scratch/done/game-stats/spec.md). NFL conventions guide the metric families but do not supply missing Events or override these formulas.
+Tickets 01–08 implement roster coverage, identity, participation, Team scores, offensive production, ball security, returns, kicking, punting, fair catches, accepted penalties, defense, advancement, Drives, and possession time. These formulas follow the available Event model and the agreed simplifications in the [feature specification](../../.scratch/done/game-stats/spec.md). NFL conventions guide the metric families but do not supply missing Events or override these formulas.
 
 ## Inputs and row coverage
 
@@ -56,12 +56,10 @@ Use passing, rushing, receiving, and returns. Own-Team recovery continues the or
 
 | Metric | TypeScript property | Player formula | Team formula |
 | --- | --- | --- | --- |
-| `games_played` | `gamesPlayed` | 1 if any implemented counted numeric Player metric is nonzero, or the Player is the fouler on an accepted foul; otherwise 0. Exclude identity and Week, this proxy itself, and pending snaps | Not stored |
-| `snaps` | `snaps` | null pending Players on Field | Not stored |
+| `games_played` | `gamesPlayed` | 1 if `snaps` is above 0, otherwise 0: the NFL counts a Player with a snap as having played | Not stored |
+| `snaps` | `snaps` | The Player's Snap Count from `fact_player_snaps`, 0 without a row: offense, defense, and special teams together | Not stored |
 
-The contribution proxy includes all implemented Player metrics, including negative yardage and longest values. Numeric identity metadata never constitutes participation. A zero-net recovery contribution without any other statistic can still yield zero. The proxy remains provisional; later metric slices must include their new counted metrics in both implementations.
-
-Future TODO: once Players on Field exists, replace the contribution proxy with participation in at least one Play and calculate snaps from actual snap participation. Cancelled action and Plays consuming no Clock time can still establish participation. Implementing this mechanism is out of scope here.
+A Snap Count counts the actions played out on which the Player was among the Players on Field, kickoffs and onside kicks included, once per action however many Plays it records. An action stopped by a foul before the snap does not count. Only records built by hand, which carry no Snap Counts, can give a Player statistics without a Game played.
 
 ## Offensive production and ball security
 
@@ -146,7 +144,7 @@ Every return metric below is shared with the Team. Additive Team totals equal su
 - A 20-yard interception return followed by a teammate's 35-yard recovery touchdown gives Team 55 return yards and longest 35. The teammate receives the return touchdown; neither receives a rushing or receiving touchdown.
 - A returner losing a fumble starts a continuation Fumble Play. A subsequent opponent `fumbleReturn` credits the new Team and family. It does not extend the former interception, kick, punt, or field-goal return. Even if the original offense regains the ball, this movement remains returns.
 - A recovery followed by a playerless ending without a return Event earns no return count. Kickoff touchbacks and punt fair catches likewise add no return. A recorded zero-yard return still counts where a return-count property exists.
-- Interception returns have the three specified movement/scoring properties; there is no separate `interception_returns` column. The defensive `interceptions` count below supplies the interception count and establishes provisional participation even when return yardage is zero.
+- Interception returns have the three specified movement/scoring properties; there is no separate `interception_returns` column. The defensive `interceptions` count below supplies the interception count.
 - Onside-kick returns share kickoff-return properties. Their Event grammar excludes fumbles; this feature does not broaden that grammar. Own-Team recovery rules apply where the underlying Play Type supports them.
 - Fair catches and kicking totals have their own formulas below. Accepted conversion penalties count under the penalty formulas below. No return statistics come from Extra Point or Two Point Conversion action.
 - Blocked kicks have no returns. Missed field-goal returns use the field-goal-return properties, and kick-travel distance is never used as return yards.

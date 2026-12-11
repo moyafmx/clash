@@ -11,6 +11,7 @@
     "fact_game_states",
     "fact_injury_players",
     "fact_player_game_stats",
+    "fact_player_snaps",
     "fact_plays",
     "fact_team_game_stats",
     "fact_team_rank_metrics",

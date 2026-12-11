@@ -7,6 +7,7 @@ import {
   type PlayerId,
   type PlayerInjury,
   type ScheduledGame,
+  SNAP_START_EVENTS,
 } from '../football-entities.ts';
 import type { GameRecords, GameStatsResult } from '../game-records.ts';
 import { calculateGameStats } from '../game-stats.ts';
@@ -109,6 +110,11 @@ export function simulateGame(input: {
     if (!recorder.allowedPlayTypes.has(call.startingPlayType))
       throw new RangeError(`The Play Sheet chose ${call.startingPlayType}, which the Rulebook does not allow`);
     const result = recorder.playAction(call.startingPlayType, call);
+    // Each action played out adds a snap for its 22 Players on Field; one stopped by a foul before the snap adds none.
+    if (result.events.some(event => event.eventOrder === 1 && SNAP_START_EVENTS.has(event.eventName)))
+      recorder.snap(
+        [call.onField.offense, call.onField.defense].flatMap(lineup => [...lineup.values()].flat().map(r => r.player)),
+      );
     personnel.afterPlay(call.onField);
     if (call.injury) {
       const { playerId, teamId, injuryType, weeksOut } = call.injury;

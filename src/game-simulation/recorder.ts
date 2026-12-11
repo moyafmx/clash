@@ -1,4 +1,4 @@
-import type { Event, Game, GameState, Play, Player, TeamId } from '../football-entities.ts';
+import type { Event, Game, GameState, Play, Player, PlayerId, PlayerSnapCount, TeamId } from '../football-entities.ts';
 import { parseGameState } from '../football-entities.ts';
 import { type GameRecords, gameRecords } from '../game-records.ts';
 import type {
@@ -31,6 +31,7 @@ export class GameRecorder {
   readonly plays: Play[] = [];
   readonly events: Event[] = [];
   readonly states: GameState[] = [];
+  readonly #snaps = new Map<PlayerId, { teamId: TeamId; snaps: number }>();
   #latest: RulebookResult | undefined;
   #next: GameStateValues;
   private readonly game: Game;
@@ -104,6 +105,15 @@ export class GameRecorder {
     } as RulebookInput;
   }
 
+  /** Adds one snap to each Player's Snap Count; the caller, who knows the Players on Field, says when. */
+  snap(players: readonly Pick<Player, 'playerId' | 'teamId'>[]): void {
+    for (const { playerId, teamId } of players) {
+      const count = this.#snaps.get(playerId);
+      if (count) count.snaps++;
+      else this.#snaps.set(playerId, { teamId, snaps: 1 });
+    }
+  }
+
   /** The running Clock loses `seconds` between Plays without reaching a stop. */
   runClock(seconds: number): void {
     this.#next = { ...this.#next, clockSecondsRemaining: this.#next.clockSecondsRemaining - seconds };
@@ -136,6 +146,18 @@ export class GameRecorder {
       players: this.players,
       plays: this.plays,
       events: this.events,
+      snaps: [...this.#snaps]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(
+          ([playerId, { teamId, snaps }]): PlayerSnapCount => ({
+            gameId: this.game.gameId,
+            leagueId: this.game.leagueId,
+            seasonId: this.game.seasonId,
+            playerId,
+            teamId,
+            snaps,
+          }),
+        ),
       states: complete
         ? [...this.states, parseGameState({ ...this.next, playId: 999, gameStateSequence: 999 })]
         : this.states,

@@ -1,8 +1,8 @@
-// Game Files: one Game's records as JSON, in the same snake_case rows as the database tables. League DEFAULT's Games
-// and simulated Games share this format, so the JSON, TypeScript, and DuckDB representations stay one path.
+// Game Files: one simulated Game's records as JSON, in the same snake_case rows as the database tables, so the JSON,
+// TypeScript, and DuckDB representations stay one path.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import type { Event, Game, GameState, Play, Player, PlayerInjury } from './football-entities.ts';
+import type { Event, Game, GameState, Play, Player, PlayerInjury, PlayerSnapCount } from './football-entities.ts';
 import { type GameRecords, gameRecords } from './game-records.ts';
 import {
   eventToRow,
@@ -12,8 +12,10 @@ import {
   parseGameRow,
   parseGameStateRow,
   parsePlayerInjuryRow,
+  parsePlayerSnapCountRow,
   parsePlayRow,
   playerInjuryToRow,
+  playerSnapCountToRow,
   playToRow,
 } from './rows.ts';
 
@@ -24,7 +26,8 @@ interface GameFile {
   plays: readonly Play[];
   events: readonly Event[];
   gameStates: readonly GameState[];
-  /** A simulated Game's injuries, with their Weeks out. Absent from Game Files that hold no injury data, like DEFAULT's. */
+  snaps: readonly PlayerSnapCount[];
+  /** The Game's injuries, with their Weeks out. A Game File written without them holds no injury data. */
   injuries?: readonly PlayerInjury[];
 }
 
@@ -49,6 +52,7 @@ export function readGameFile(file: string): GameFile {
     plays: list(file, data.plays).map(parsePlayRow),
     events: list(file, data.events).map(parseEventRow),
     gameStates: list(file, data.gameStates).map(parseGameStateRow),
+    snaps: list(file, data.snaps).map(parsePlayerSnapCountRow),
     ...(data.injuries !== undefined && { injuries: list(file, data.injuries).map(parsePlayerInjuryRow) }),
   };
 }
@@ -63,6 +67,7 @@ export function writeGameFile(directory: string, records: GameFile, options: { s
     plays: records.plays.map(playToRow),
     events: records.events.map(eventToRow),
     gameStates: records.gameStates.map(gameStateToRow),
+    snaps: records.snaps.map(playerSnapCountToRow),
     ...(records.injuries && { injuries: records.injuries.map(playerInjuryToRow) }),
   };
   writeFileSync(file, `${JSON.stringify(rows, null, 2)}\n`);
@@ -76,17 +81,19 @@ export function toGameFile(records: GameRecords, injuries?: readonly PlayerInjur
     plays: records.plays,
     events: records.events,
     gameStates: records.states,
+    snaps: records.snaps,
     ...(injuries && { injuries }),
   };
 }
 
 /** A Game File's records for validation and stats. A file holds no Period lengths, so those checks are skipped. */
 export function gameFileRecords(file: GameFile, players: readonly Player[]): GameRecords {
-  const { game, plays, events, gameStates } = file;
+  const { game, plays, events, gameStates, snaps } = file;
   return gameRecords({
     game,
     plays,
     events,
+    snaps,
     states: gameStates,
     players: players.filter(
       player =>
