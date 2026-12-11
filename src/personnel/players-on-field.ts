@@ -27,6 +27,9 @@ const ELIGIBLE: Partial<Record<DepthPosition, (rated: RatedPlayer) => boolean>> 
   P: isSpecialist,
 };
 
+/** Every side of every Formation puts 11 distinct Players on the field. */
+const PLAYERS_PER_SIDE = 11;
+
 const FATIGUE_POSITIONS: ReadonlySet<DepthPosition> = new Set(['RB', 'WR', 'TE', 'DL', 'LB', 'CB', 'S']);
 
 /** The Player at `index` among those at a Depth Position, which the Formation guarantees. */
@@ -140,6 +143,15 @@ export class FieldPersonnel {
     if (!chart) throw new RangeError(`No Depth Chart for ${team}`);
     const used = new Set<PlayerId>();
     const lineup = new Map<DepthPosition, RatedPlayer[]>();
+    // Every line starts with the top healthy center to snap, reserved before any other position is filled so he never
+    // also fills another spot, such as TE. With none healthy, the top healthy lineman snaps.
+    const center =
+      (counts.OL ?? 0) > 0
+        ? chart
+            .get('OL')
+            ?.find(rated => rated.player.detailedPosition === 'C' && !this.#injured.has(rated.player.playerId))
+        : undefined;
+    if (center) used.add(center.player.playerId);
     for (const [position, count = 0] of Object.entries(counts) as [DepthPosition, number | undefined][]) {
       const depth = chart.get(position) ?? [];
       const players: RatedPlayer[] = [];
@@ -147,10 +159,8 @@ export class FieldPersonnel {
         players.push(rated);
         used.add(rated.player.playerId);
       };
-      // Every line starts with the top healthy center to snap. With none healthy, the top healthy lineman snaps.
       const healthy = depth.filter(rated => !this.#injured.has(rated.player.playerId));
-      const center = position === 'OL' && healthy.find(rated => rated.player.detailedPosition === 'C');
-      if (center && count > 0) take(center);
+      if (position === 'OL' && center) take(center);
       // The lower WR odds let the lower receivers play; without them only the top three would.
       const odds = position === 'WR' ? 1 - this.#receiverRestShare : 1;
       if (random && FATIGUE_POSITIONS.has(position))
@@ -170,6 +180,9 @@ export class FieldPersonnel {
       if (players.length < count) throw new RangeError(`${team} cannot fill ${count} ${position}`);
       lineup.set(position, players);
     }
+    const onField = [...lineup.values()].flat().map(rated => rated.player.playerId);
+    if (onField.length !== PLAYERS_PER_SIDE || new Set(onField).size !== PLAYERS_PER_SIDE)
+      throw new RangeError(`${team} fills ${new Set(onField).size} distinct Players, not ${PLAYERS_PER_SIDE}`);
     return lineup;
   }
 }

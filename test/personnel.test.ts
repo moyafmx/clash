@@ -155,3 +155,26 @@ test('Players out before the Game are off the Players on Field, unless one must 
   const kick = personnel.fill('fieldGoal', team, 'DET' as TeamId, random).offense.get('K')?.[0];
   assert.equal(kick?.player.playerId, kickers.at(-1));
 });
+
+test('the top healthy center is held for the line, so a TE shortage never puts him in two spots', () => {
+  const { personnel } = prepare('PIT', 'ATL');
+  const team = 'PIT' as TeamId;
+  const ends = personnel.depthCharts.get(team)?.get('TE') ?? [];
+  const firstCenter = ends.findIndex(rated => rated.player.detailedPosition === 'C');
+  assert.ok(firstCenter > 0, 'the TE Depth Chart ranks a center behind the ends');
+  const center = personnel.depthCharts
+    .get(team)
+    ?.get('OL')
+    ?.find(rated => rated.player.detailedPosition === 'C')?.player.playerId;
+  assert.equal(ends[firstCenter]?.player.playerId, center, "the TE chart's first center is the line's top center");
+  // Everyone ranked above the first center at TE is hurt, so that center is the top healthy TE.
+  for (const rated of ends.slice(0, firstCenter)) personnel.injure(rated.player.playerId, 9);
+  const random = createRandom(1);
+  for (let draw = 0; draw < 20; draw++) {
+    const offense = personnel.fill('normal', team, 'ATL' as TeamId, random).offense;
+    const players = [...offense.values()].flat().map(rated => rated.player.playerId);
+    assert.equal(new Set(players).size, 11, `draw ${draw} repeats a Player`);
+    assert.equal(offense.get('OL')?.[0]?.player.playerId, center, 'the center snaps');
+    assert.ok(!offense.get('TE')?.some(rated => rated.player.playerId === center), 'the center is not at TE');
+  }
+});
