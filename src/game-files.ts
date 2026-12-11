@@ -27,8 +27,8 @@ interface GameFile {
   events: readonly Event[];
   gameStates: readonly GameState[];
   snaps: readonly PlayerSnapCount[];
-  /** The Game's injuries, with their Weeks out. A Game File written without them holds no injury data. */
-  injuries?: readonly PlayerInjury[];
+  /** The Game's injuries, with their Weeks out; empty when no Player was hurt. */
+  injuries: readonly PlayerInjury[];
 }
 
 function list(file: string, value: unknown): unknown[] {
@@ -53,7 +53,7 @@ export function readGameFile(file: string): GameFile {
     events: list(file, data.events).map(parseEventRow),
     gameStates: list(file, data.gameStates).map(parseGameStateRow),
     snaps: list(file, data.snaps).map(parsePlayerSnapCountRow),
-    ...(data.injuries !== undefined && { injuries: list(file, data.injuries).map(parsePlayerInjuryRow) }),
+    injuries: list(file, data.injuries).map(parsePlayerInjuryRow),
   };
 }
 
@@ -68,25 +68,25 @@ export function writeGameFile(directory: string, records: GameFile, options: { s
     events: records.events.map(eventToRow),
     gameStates: records.gameStates.map(gameStateToRow),
     snaps: records.snaps.map(playerSnapCountToRow),
-    ...(records.injuries && { injuries: records.injuries.map(playerInjuryToRow) }),
+    injuries: records.injuries.map(playerInjuryToRow),
   };
   writeFileSync(file, `${JSON.stringify(rows, null, 2)}\n`);
   return file;
 }
 
 /** The Game File of a Game's records and, for a simulated Game, its injuries; the inverse of `gameFileRecords`. */
-export function toGameFile(records: GameRecords, injuries?: readonly PlayerInjury[]): GameFile {
+export function toGameFile(records: GameRecords, injuries: readonly PlayerInjury[]): GameFile {
   return {
     game: records.game,
     plays: records.plays,
     events: records.events,
     gameStates: records.states,
     snaps: records.snaps,
-    ...(injuries && { injuries }),
+    injuries,
   };
 }
 
-/** A Game File's records for validation and stats. A file holds no Period lengths, so those checks are skipped. */
+/** A Game File's records for validation and stats. */
 export function gameFileRecords(file: GameFile, players: readonly Player[]): GameRecords {
   const { game, plays, events, gameStates, snaps } = file;
   return gameRecords({
@@ -99,6 +99,5 @@ export function gameFileRecords(file: GameFile, players: readonly Player[]): Gam
       player =>
         player.seasonId === game.seasonId && (player.teamId === game.homeTeamId || player.teamId === game.awayTeamId),
     ),
-    periodSeconds: null,
   });
 }

@@ -18,7 +18,6 @@ interface GameRecorderOptions {
   rulebook: Rulebook;
   game: Game;
   players: readonly Player[];
-  periodSeconds: Readonly<Record<GameState['period'], number>>;
 }
 
 /**
@@ -36,13 +35,11 @@ export class GameRecorder {
   #next: GameStateValues;
   private readonly game: Game;
   private readonly players: readonly Player[];
-  private readonly periodSeconds: Readonly<Record<GameState['period'], number>>;
 
-  constructor({ rulebook, game, players, periodSeconds }: GameRecorderOptions) {
+  constructor({ rulebook, game, players }: GameRecorderOptions) {
     this.rulebook = rulebook;
     this.game = game;
     this.players = players;
-    this.periodSeconds = periodSeconds;
     this.#next = rulebook.openingSetup.initialState;
   }
 
@@ -161,7 +158,6 @@ export class GameRecorder {
       states: complete
         ? [...this.states, parseGameState({ ...this.next, playId: 999, gameStateSequence: 999 })]
         : this.states,
-      periodSeconds: this.periodSeconds,
     });
   }
 

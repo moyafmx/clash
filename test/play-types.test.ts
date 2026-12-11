@@ -13,6 +13,7 @@ const game = parseGame({
   week: 1,
   homeTeamId: 'CLE',
   awayTeamId: 'NE',
+  periodSeconds: 900,
 });
 const input = {
   leagueId: game.leagueId,
@@ -758,7 +759,7 @@ test('recovery advances retain excluded safety, third-fumble, and opponent-retur
 });
 
 test('Rulebook field-position awards need not equal recorded recovery movement', async () => {
-  const { buildPlayTypeGameFixture, checkClosingGameFixture } = await import('./support/game-fixtures.ts');
+  const { buildPlayTypeGameFixture, completeFixture } = await import('./support/game-fixtures.ts');
   const fixture = buildPlayTypeGameFixture({
     game,
     playType: 'pass',
@@ -768,7 +769,7 @@ test('Rulebook field-position awards need not equal recorded recovery movement',
   assert.equal(fixture.plays[0].yardGain, 1);
   // The provided final position differs from a one-yard gain. Adjudication owns this award.
   assert.equal(fixture.states.at(-1)?.yardsToGoal, 80);
-  checkClosingGameFixture(fixture);
+  completeFixture(fixture);
 });
 
 test('either specialist can perform every kicking action without changing snap roles', () => {

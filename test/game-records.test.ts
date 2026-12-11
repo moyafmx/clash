@@ -2,46 +2,26 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { checkStoredDatabase } from '../src/db-validation.ts';
-import { parseEvent, parseGameState, parsePlay } from '../src/football-entities.ts';
+import { parseEvent, parseGameState, parsePlay, parsePlayerInjury } from '../src/football-entities.ts';
 import { checkGameRecords } from '../src/game-records.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
 import { injuryTypes } from '../src/injuries.ts';
 import { foulNames } from '../src/penalties.ts';
-import { eventToRow, gameStateToRow, playerToRow, playToRow } from '../src/rows.ts';
+import { gameStateToRow } from '../src/rows.ts';
 import { dbTest } from './support/db-test.ts';
 import {
   buildClosingGameFixture,
   buildImplicitTurnoverFixture,
   buildOvertimeFinishFixture,
   buildTurnoverSplitFixture,
-  checkClosingGameFixture,
+  completeFixture,
 } from './support/game-fixtures.ts';
-import { insertUncheckedGame, insertUncheckedRows, withTestDatabase } from './support/stored-game.ts';
+import { insertUncheckedGameRecords, withTestDatabase } from './support/stored-game.ts';
 
 type Fixture = ReturnType<typeof buildClosingGameFixture>;
 async function checkPersisted(fixture: Fixture) {
   await withTestDatabase(async db => {
-    await insertUncheckedGame(db, fixture.game);
-    await insertUncheckedRows(
-      db,
-      'dim_players',
-      fixture.players.map(p => ({ ...playerToRow(p) })),
-    );
-    await insertUncheckedRows(
-      db,
-      'fact_plays',
-      fixture.plays.map(p => ({ ...playToRow(p) })),
-    );
-    await insertUncheckedRows(
-      db,
-      'fact_game_states',
-      fixture.states.map(s => ({ ...gameStateToRow(s) })),
-    );
-    await insertUncheckedRows(
-      db,
-      'fact_events',
-      fixture.events.map(e => ({ ...eventToRow(e) })),
-    );
+    await insertUncheckedGameRecords(db, fixture);
     await checkStoredDatabase(db, calculateGameStats);
     const stored = (await db.runAndReadAll('SELECT * FROM fact_game_states ORDER BY play_id')).getRowObjectsJson();
     assert.deepEqual(JSON.parse(JSON.stringify(stored)), fixture.states.map(gameStateToRow));
@@ -57,7 +37,7 @@ dbTest('fixtures and stored Games share the same complete-record acceptance cont
     buildImplicitTurnoverFixture({ missedFieldGoal: true }),
   ]) {
     checkGameRecords(fixture);
-    checkClosingGameFixture(fixture);
+    completeFixture(fixture);
     await checkPersisted(fixture);
   }
   const corruptions: Array<(fixture: Fixture) => void> = [
@@ -97,7 +77,7 @@ dbTest('fixtures and stored Games share the same complete-record acceptance cont
     const fixture = buildClosingGameFixture();
     corrupt(fixture);
     assert.throws(() => checkGameRecords(fixture));
-    assert.throws(() => checkClosingGameFixture(fixture));
+    assert.throws(() => completeFixture(fixture));
     await assert.rejects(checkPersisted(fixture));
   }
 });
@@ -233,6 +213,22 @@ function withInjury(players: { mainPlayerId: string | null; relatedPlayerId: str
     ...players,
   });
   const events = fixture.events.map(event => (event === end ? parseEvent({ ...event, isPlayEnd: false }) : event));
+  const hurt = fixture.players.find(player => player.playerId === (injury.mainPlayerId ?? injury.relatedPlayerId));
+  // Every injury Event has its Player injury: here out for the next two Weeks.
+  const injuries = hurt
+    ? [
+        parsePlayerInjury({
+          ...fixture.game,
+          playId: injury.playId,
+          teamId: hurt.teamId,
+          playerId: hurt.playerId,
+          injuryType: injury.eventDetails,
+          injuryWeekStart: fixture.game.week,
+          injuryWeekEnd: fixture.game.week + 2,
+          totalInjuryWeeks: 2,
+        }),
+      ]
+    : [];
   if (!last) {
     // The injury moves ahead of the tackle that ends the Play.
     const swapped = events.map(event =>
@@ -243,9 +239,10 @@ function withInjury(players: { mainPlayerId: string | null; relatedPlayerId: str
     return {
       ...fixture,
       events: [...swapped, parseEvent({ ...injury, eventOrder: own.length, eventId: own.length, isPlayEnd: false })],
+      injuries,
     };
   }
-  return { ...fixture, events: [...events, injury] };
+  return { ...fixture, events: [...events, injury], injuries };
 }
 
 test('an injury Event at the end of a Play passes validation and changes nothing else', () => {

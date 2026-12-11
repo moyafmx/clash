@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { parseEvent, parseGameState, parsePlay } from '../src/football-entities.ts';
 import { checkGameRecords } from '../src/game-records.ts';
 import { checkEvents } from '../src/record-checks.ts';
-import { buildPenaltyGameFixture, buildTurnoverSplitFixture } from './support/game-fixtures.ts';
+import { buildPenaltyGameFixture, buildTurnoverSplitFixture, fixtureSnapCounts } from './support/game-fixtures.ts';
 import { makePlayCase } from './support/play-cases.ts';
 
 test('split return fumble keeps its copied state, effective possession, net movement, and Clock', () => {
@@ -128,7 +128,16 @@ test('continuation return Plays do not allocate a Drive before the next offensiv
     parseGameState({ ...initial, playId: 2, gameStateSequence: 2 }),
     parseGameState({ ...initial, playId: 3, gameStateSequence: 3, yardsToGoal: 68 }),
   ];
-  const input = { ...f, plays, events, states, isComplete: false, outcomes: undefined, finalSituation: undefined };
+  const input = {
+    ...f,
+    plays,
+    events,
+    snaps: fixtureSnapCounts({ ...f, plays, events }),
+    states,
+    isComplete: false,
+    outcomes: undefined,
+    finalSituation: undefined,
+  };
   checkGameRecords(input);
   assert.throws(
     () =>

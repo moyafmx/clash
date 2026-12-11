@@ -3,14 +3,10 @@ import { test } from 'node:test';
 import { checkStoredDatabase } from '../src/db-validation.ts';
 import { parseGameState, parsePlay } from '../src/football-entities.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
-import { eventToRow, gameStateToRow, parseGameStateRow, playerToRow, playToRow } from '../src/rows.ts';
+import { eventToRow, parseGameStateRow, playToRow } from '../src/rows.ts';
 import { dbTest } from './support/db-test.ts';
-import {
-  buildClosingGameFixture,
-  buildUntimedConversionFixture,
-  checkClosingGameFixture,
-} from './support/game-fixtures.ts';
-import { insertUncheckedGame, insertUncheckedRows, withTestDatabase } from './support/stored-game.ts';
+import { buildClosingGameFixture, buildUntimedConversionFixture, completeFixture } from './support/game-fixtures.ts';
+import { insertUncheckedGameRecords, insertUncheckedRows, withTestDatabase } from './support/stored-game.ts';
 
 test('either conversion at zero follows its expiring touchdown in every Period', () => {
   for (const conversion of ['extraPoint', 'twoPointConversion'] as const) {
@@ -20,7 +16,7 @@ test('either conversion at zero follows its expiring touchdown in every Period',
       assert.equal(fixture.plays[1].clockRunStopAfterPlay, 'expired');
       assert.equal(fixture.states[1].clockSecondsRemaining, 0);
       assert.equal(fixture.states[1].clockRunStopStatus, 'expired');
-      checkClosingGameFixture(fixture);
+      completeFixture(fixture);
     }
   }
 });
@@ -30,15 +26,15 @@ test('conversions preserve positive stopped time and reject timed, running, or d
     const valid = buildClosingGameFixture({ conversion });
     assert.equal(valid.plays[2].playDurationSeconds, 0);
     assert.equal(valid.states[2].clockSecondsRemaining, 15);
-    checkClosingGameFixture(valid);
+    completeFixture(valid);
     for (const patch of [{ playDurationSeconds: 1 }, { clockRunStopAfterPlay: 'running' }]) {
       const fixture = buildClosingGameFixture({ conversion });
       fixture.plays[2] = parsePlay({ ...fixture.plays[2], ...patch });
-      assert.throws(() => checkClosingGameFixture(fixture));
+      assert.throws(() => completeFixture(fixture));
     }
     const running = buildClosingGameFixture({ conversion });
     running.states[2] = parseGameState({ ...running.states[2], clockRunStopStatus: 'running' });
-    assert.throws(() => checkClosingGameFixture(running));
+    assert.throws(() => completeFixture(running));
     const deferred = buildUntimedConversionFixture({ conversion });
     deferred.states[1] = parseGameState({
       ...deferred.states[1],
@@ -47,7 +43,7 @@ test('conversions preserve positive stopped time and reject timed, running, or d
       clockRunStopStatus: 'stopped',
     });
     deferred.plays[1] = parsePlay({ ...deferred.plays[1], clockRunStopAfterPlay: 'stopped' });
-    assert.throws(() => checkClosingGameFixture(deferred), /same Period/);
+    assert.throws(() => completeFixture(deferred), /same Period/);
   }
 });
 
@@ -62,7 +58,7 @@ test('zero-clock rows parse without weakening complete-record eligibility', () =
     assert.throws(() => parseGameState({ ...fixture.states[1], ...patch }));
   fixture.states[0] = parseGameState({ ...fixture.states[0], clockSecondsRemaining: 0, clockRunStopStatus: 'expired' });
   fixture.plays[0] = parsePlay({ ...fixture.plays[0], playDurationSeconds: 0 });
-  assert.throws(() => checkClosingGameFixture(fixture));
+  assert.throws(() => completeFixture(fixture));
 });
 
 test('a conversion at expiry precedes normal play in the next Period', () => {
@@ -76,7 +72,7 @@ test('a conversion at expiry precedes normal play in the next Period', () => {
       ...(s.playId === 3 ? { clockSecondsRemaining: 0, clockRunStopStatus: 'expired' } : {}),
     }),
   );
-  checkClosingGameFixture(fixture);
+  completeFixture(fixture);
 });
 
 test('Rulebook-decided completion can omit a final Conversion regardless of the score', () => {
@@ -88,7 +84,7 @@ test('Rulebook-decided completion can omit a final Conversion regardless of the 
     fixture.states = fixture.states
       .filter(s => s.playId !== 2)
       .map(s => parseGameState({ ...s, homeScore: s.playId === 999 ? 6 : 0, awayScore }));
-    checkClosingGameFixture(fixture);
+    completeFixture(fixture);
   }
 });
 
@@ -97,27 +93,7 @@ dbTest('DuckDB round trips zero-clock conversions and audits their eligibility i
     for (const period of ['Q1', 'Q2', 'Q3', 'Q4', 'OT'] as const) {
       const fixture = buildUntimedConversionFixture({ conversion, period });
       await withTestDatabase(async db => {
-        await insertUncheckedGame(db, fixture.game);
-        await insertUncheckedRows(
-          db,
-          'dim_players',
-          fixture.players.map(p => ({ ...playerToRow(p) })),
-        );
-        await insertUncheckedRows(
-          db,
-          'fact_plays',
-          fixture.plays.map(p => ({ ...playToRow(p) })),
-        );
-        await insertUncheckedRows(
-          db,
-          'fact_game_states',
-          fixture.states.map(s => ({ ...gameStateToRow(s) })),
-        );
-        await insertUncheckedRows(
-          db,
-          'fact_events',
-          fixture.events.map(e => ({ ...eventToRow(e) })),
-        );
+        await insertUncheckedGameRecords(db, fixture);
         await checkStoredDatabase(db, calculateGameStats);
         const rows = (await db.runAndReadAll('SELECT * FROM fact_game_states ORDER BY play_id')).getRowObjectsJson();
         const decoded: unknown[] = JSON.parse(JSON.stringify(rows));

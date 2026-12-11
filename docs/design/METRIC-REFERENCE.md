@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.20 | Draft | 2026/12/09 |
+| 0.21 | Draft | 2026/12/11 |
 
 This reference owns calculation formulas for Player Game Stats, Team Game Stats, and Rank Metrics. Entity identity and relationships belong to the [conceptual model](CONCEPTUAL-MODEL.md); property names, storage, and constraints belong to the [logical model](LOGICAL-DATA-MODEL.md). Terms follow the [glossary](../../GLOSSARY.md).
 
@@ -59,7 +59,7 @@ Use passing, rushing, receiving, and returns. Own-Team recovery continues the or
 | `games_played` | `gamesPlayed` | 1 if `snaps` is above 0, otherwise 0: the NFL counts a Player with a snap as having played | Not stored |
 | `snaps` | `snaps` | The Player's Snap Count from `fact_player_snaps`, 0 without a row: offense, defense, and special teams together | Not stored |
 
-A Snap Count counts the actions played out on which the Player was among the Players on Field, kickoffs and onside kicks included, once per action however many Plays it records. An action stopped by a foul before the snap does not count. Only records built by hand, which carry no Snap Counts, can give a Player statistics without a Game played.
+A Snap Count counts the actions played out on which the Player was among the Players on Field, kickoffs and onside kicks included, once per action however many Plays it records. An action stopped by a foul before the snap does not count.
 
 ## Offensive production and ball security
 
@@ -363,6 +363,7 @@ The TypeScript entry point is `calculateGameStats`. The [Player SQL query](../..
 
 | Version | Date | Summary of Changes |
 | --- | --- | --- |
+| 0.21 | 2026/12/11 | Snaps come from Snap Counts, which every Game carries; games played is 1 exactly when snaps are above 0. |
 | 0.20 | 2026/12/09 | Add Division and Conference ranks and their ranking order. |
 | 0.19 | 2026/12/09 | Add the Team Record to `fact_team_rank_metrics`. |
 | 0.18 | 2026/12/09 | Add the `sacked_yards` Rank Metric; net passing yards stay derived. |

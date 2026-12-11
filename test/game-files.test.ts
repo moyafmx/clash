@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -24,8 +24,11 @@ test("a simulated Game File carries the Game's injuries, and a Game File without
   try {
     const withInjuries = readGameFile(writeGameFile(directory, toGameFile(records, injuries)));
     assert.deepEqual(withInjuries.injuries, injuries);
-    const without = readGameFile(writeGameFile(directory, toGameFile(records)));
-    assert.equal(without.injuries, undefined);
+    // Every Game File lists its injuries, even when there are none.
+    const file = writeGameFile(directory, toGameFile(records, injuries));
+    const { injuries: _, ...withoutList } = JSON.parse(readFileSync(file, 'utf8'));
+    writeFileSync(file, JSON.stringify(withoutList));
+    assert.throws(() => readGameFile(file), /expected an array/);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -34,7 +37,7 @@ test("a simulated Game File carries the Game's injuries, and a Game File without
 test('a simulated Game written to a Game File reads back as the same records', () => {
   const scheduledGame = data.scheduledGames[0];
   assert.ok(scheduledGame);
-  const { records } = simulateGame({
+  const { records, injuries } = simulateGame({
     scheduledGame,
     players: data.players,
     seed: 1,
@@ -42,7 +45,7 @@ test('a simulated Game written to a Game File reads back as the same records', (
   });
   const directory = mkdtempSync(join(tmpdir(), 'clash-game-files-'));
   try {
-    const file = writeGameFile(directory, toGameFile(records), { source: 'simulated, seed 1' });
+    const file = writeGameFile(directory, toGameFile(records, injuries), { source: 'simulated, seed 1' });
     assert.equal(file, join(directory, 'gm0001.game.json'));
     assert.deepEqual(listGameFiles(directory), [file]);
     const read = readGameFile(file);

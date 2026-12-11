@@ -21,7 +21,7 @@ if (!scheduledGame) {
   process.exit(1);
 }
 const seed = Number(values.seed);
-const { records, stats } = simulateGame({
+const { records, stats, injuries } = simulateGame({
   scheduledGame,
   players: data.players,
   seed,
@@ -46,6 +46,6 @@ console.table(
   })),
 );
 if (values.out) {
-  const file = writeGameFile(values.out, toGameFile(records), { source: `simulated, seed ${seed}` });
+  const file = writeGameFile(values.out, toGameFile(records, injuries), { source: `simulated, seed ${seed}` });
   console.log(`wrote ${file}`);
 }

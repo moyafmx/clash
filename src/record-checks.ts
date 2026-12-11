@@ -17,7 +17,7 @@ import {
 } from './football-entities.ts';
 import type { PlayOutcome, PlaySituation } from './play-type-checks.ts';
 import { checkActionDetails, checkPenaltyGroups, checkPlayType, isContinuationFumble } from './play-type-checks.ts';
-import { OVERTIME_TIMEOUTS } from './rulebook/overtime.ts';
+import { OVERTIME_PERIOD_SECONDS, OVERTIME_TIMEOUTS } from './rulebook/overtime.ts';
 
 /** Facts supplied by the Game State boundary and the Rulebook, without generating either here. */
 export interface PlayContext {
@@ -242,12 +242,16 @@ export interface GameStateRecords {
   game: Game;
   plays: readonly Play[];
   states: readonly GameState[];
-  /** null explicitly means the caller has no Rulebook Period lengths; other checks still run. */
-  periodSeconds: Readonly<Record<GameState['period'], number>> | null;
   isComplete: boolean;
   kickoffReceivingTeamIds?: ReadonlyMap<number, TeamId>;
   finalSituation?: Pick<GameState, 'possessionTeamId' | 'yardsToGoal'>;
   events?: readonly Event[];
+}
+
+/** Each Period's length in a Game: its regulation Period length, and 10 minutes for overtime. */
+export function periodLengths(game: Pick<Game, 'periodSeconds'>): Readonly<Record<GameState['period'], number>> {
+  const regulation = game.periodSeconds;
+  return { Q1: regulation, Q2: regulation, Q3: regulation, Q4: regulation, OT: OVERTIME_PERIOD_SECONDS };
 }
 
 /** Context facts are supplied by callers; this function does not simulate a Game or run the Rulebook. */
@@ -255,7 +259,6 @@ export function checkGameStates({
   game,
   plays,
   states,
-  periodSeconds,
   isComplete,
   kickoffReceivingTeamIds = new Map(),
   finalSituation,
@@ -281,11 +284,8 @@ export function checkGameStates({
     seen.add(state.playId);
     if (state.homeTeamId !== game.homeTeamId || state.awayTeamId !== game.awayTeamId)
       throw new RangeError('Game State Teams disagree with Game');
-    if (periodSeconds !== null) {
-      const limit = periodSeconds[state.period];
-      if (!isInteger(limit, 1)) throw new RangeError('Invalid supplied Period length');
-      if (state.clockSecondsRemaining > limit) throw new RangeError('Game State Clock exceeds Period length');
-    }
+    if (state.clockSecondsRemaining > periodLengths(game)[state.period])
+      throw new RangeError('Game State Clock exceeds Period length');
     if (state.playId === 999) {
       if (!isComplete) throw new RangeError('Incomplete Game has a final state');
       if (

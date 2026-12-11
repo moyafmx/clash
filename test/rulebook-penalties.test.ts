@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { hasAttachedEnforcement } from '../src/event-interpretation.ts';
-import { type Event, type Play, parseEvent, parseGameState, parsePlayer } from '../src/football-entities.ts';
+import { type Event, type Play, parseEvent, parseGameState } from '../src/football-entities.ts';
 import { foulNames } from '../src/penalties.ts';
 import { checkEvents } from '../src/record-checks.ts';
 import { parsePlayRow } from '../src/rows.ts';
 import { createRulebook, type RulebookResult } from '../src/rulebook.ts';
 import { dbTest } from './support/db-test.ts';
-import { buildKickoffTouchbackFixture, buildUntimedConversionFixture } from './support/game-fixtures.ts';
+import {
+  buildKickoffTouchbackFixture,
+  buildUntimedConversionFixture,
+  fixtureSnapCounts,
+} from './support/game-fixtures.ts';
 import { caseGame, casePlayers, makePlayCase } from './support/play-cases.ts';
 import { checkStatsRoundTrips, type RoundTripCase, withStoredGame } from './support/stored-game.ts';
 
@@ -420,8 +424,7 @@ test('new and stored records reject enforcement yards that favor the fouling Tea
 
 dbTest('a run with tack-on enforcement records, validates as a Game, and round-trips through DuckDB', async () => {
   const fixture = buildKickoffTouchbackFixture();
-  const kicker = parsePlayer({ ...fixture.players[0], playerId: 'pl1190' });
-  const [kickoff, touchback] = fixture.events.map(event => ({ ...event, relatedPlayerId: kicker.playerId }));
+  const [kickoff, touchback] = fixture.events;
   assert.ok(kickoff && touchback);
   const opening = rulebook.adjudicatePlay({
     ...rulebook.openingSetup,
@@ -467,8 +470,10 @@ dbTest('a run with tack-on enforcement records, validates as a Game, and round-t
     parseGameState({ ...opening.resultingState, playId: 2, gameStateSequence: 2 }),
     parseGameState({ ...tackOn.enforcementInitialState, playId: 3, gameStateSequence: 3 }),
   ];
-  checkEvents({ games: [caseGame], players: [kicker, ...casePlayers], plays, events });
-  await withStoredGame({ game: fixture.game, players: [kicker, ...casePlayers], plays, events, states }, async db => {
+  checkEvents({ games: [caseGame], players: casePlayers, plays, events });
+  const players = casePlayers;
+  const records = { game: fixture.game, players, plays, events, states };
+  await withStoredGame({ ...records, snaps: fixtureSnapCounts(records), injuries: [] }, async db => {
     const rows = (await db.runAndReadAll('SELECT * FROM fact_plays ORDER BY play_id')).getRowObjectsJson();
     assert.deepEqual(rows.map(parsePlayRow), plays);
   });

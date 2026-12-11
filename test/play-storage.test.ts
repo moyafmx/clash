@@ -21,6 +21,7 @@ async function withDb(run: (connection: DuckDBConnection) => Promise<void>): Pro
         week: 1,
         homeTeamId: 'CLE',
         awayTeamId: 'NE',
+        periodSeconds: 900,
       }),
     );
     await insertUncheckedGame(
@@ -33,6 +34,7 @@ async function withDb(run: (connection: DuckDBConnection) => Promise<void>): Pro
         week: 2,
         homeTeamId: 'CLE',
         awayTeamId: 'NE',
+        periodSeconds: 900,
       }),
     );
     await run(connection);
@@ -94,6 +96,7 @@ dbTest('all valid Play Type and Clock combinations survive TypeScript, DuckDB, a
     week: 1,
     homeTeamId: 'CLE',
     awayTeamId: 'NE',
+    periodSeconds: 900,
   });
   for (const playType of [
     'kickoff',

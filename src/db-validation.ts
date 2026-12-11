@@ -38,9 +38,10 @@ export async function checkStoredEvents(connection: DuckDBConnection): Promise<v
   await checkRelationship(connection, 'validate-events.sql', 'Play/Event');
   await checkRelationship(connection, 'validate-action-teams.sql', 'Action/Game Teams');
 }
+/** A completed stored Game and its stored Game Stats; null before they are loaded. */
 interface StoredGameStats {
   records: GameRecords;
-  stats: GameStatsResult;
+  stats: GameStatsResult | null;
 }
 
 /** A SQL condition, with its one parameter, that keeps only the rows of `games` in a table keyed by League and Game. */
@@ -52,7 +53,8 @@ export function storedGamesFilter(games: readonly GameIdentity[]): { where: stri
 }
 
 /**
- * Validate source records and summary structure without calculating any metrics. The SQL relationship checks cover the
+ * Validate source records, and the structure of any stored Game Stats, without calculating any metrics. Game Stats
+ * may not be stored yet at this stage; `checkStoredDatabase` requires them. The SQL relationship checks cover the
  * whole database; with `games`, the per-Game checks cover only those Games.
  */
 export async function checkStoredDatabaseStructure(
@@ -106,13 +108,13 @@ export async function checkStoredDatabaseStructure(
       events: eventsOf(game),
       snaps: snapsOf(game),
       players: players.filter(player => player.seasonId === game.seasonId),
-      periodSeconds: null,
     });
     checkGameRecords(records);
     const storedPlayers = [...playerStatsOf(game)].sort((a, b) => a.playerId.localeCompare(b.playerId));
     const storedTeams = [...teamStatsOf(game)].sort((a, b) => a.teamId.localeCompare(b.teamId));
-    if (storedPlayers.length || storedTeams.length) {
-      if (!records.isComplete) throw new RangeError('Game Stats require a final Game State');
+    if (!records.isComplete) {
+      if (storedPlayers.length || storedTeams.length) throw new RangeError('Game Stats require a final Game State');
+    } else if (storedPlayers.length || storedTeams.length) {
       const roster = records.players
         .filter(player => player.teamId === game.homeTeamId || player.teamId === game.awayTeamId)
         .sort((a, b) => a.playerId.localeCompare(b.playerId));
@@ -148,13 +150,13 @@ export async function checkStoredDatabaseStructure(
       if (!isDeepStrictEqual(identities, expectedPlayers) || !isDeepStrictEqual(teamIdentities, expectedTeams))
         throw new RangeError(`Game Stats structure disagrees with completed Game ${game.gameId}`);
       summaries.push({ records, stats: { players: storedPlayers, teams: storedTeams } });
-    }
+    } else summaries.push({ records, stats: null });
   }
   return summaries;
 }
 
-/** Formula auditing is explicit: callers select the calculation implementation. Rank Metrics are recalculated from
- * the stored Team Game Stats. With `games`, only those Games are recalculated. */
+/** Every completed stored Game must have Game Stats equal to the selected calculation's. Rank Metrics are recalculated
+ * from the stored Team Game Stats. With `games`, only those Games are recalculated. */
 export async function checkStoredDatabase(
   connection: DuckDBConnection,
   calculate: GameStatsCalculator,
@@ -162,6 +164,7 @@ export async function checkStoredDatabase(
 ): Promise<void> {
   const summaries = await checkStoredDatabaseStructure(connection, games);
   for (const { records, stats } of summaries) {
+    if (!stats) throw new RangeError(`Completed Game ${records.game.gameId} has no stored Game Stats`);
     const expected = await calculate(records);
     const players = [...expected.players].sort((a, b) => a.playerId.localeCompare(b.playerId));
     const teams = [...expected.teams].sort((a, b) => a.teamId.localeCompare(b.teamId));

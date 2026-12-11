@@ -13,6 +13,7 @@ const games = ['gm0001', 'gm0002'].map(gameId =>
     week: gameId === 'gm0001' ? 1 : 2,
     homeTeamId: 'CLE',
     awayTeamId: 'NE',
+    periodSeconds: 900,
   }),
 );
 

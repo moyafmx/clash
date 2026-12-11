@@ -51,6 +51,7 @@ CREATE TABLE dim_games (
     week integer NOT NULL,
     home_team_id varchar(3) NOT NULL,
     away_team_id varchar(3) NOT NULL,
+    period_seconds integer NOT NULL CHECK (period_seconds > 0),
     FOREIGN KEY (league_id, season_id) REFERENCES dim_leagues (league_id, season_id),
     FOREIGN KEY (season_id, scheduled_game_id, week, home_team_id, away_team_id)
         REFERENCES dim_scheduled_games (season_id, scheduled_game_id, week, home_team_id, away_team_id),

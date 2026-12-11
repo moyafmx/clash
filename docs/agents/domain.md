@@ -41,7 +41,7 @@ Exceptional or optional stored properties need a valid situation, the applicable
 
 ## Validation boundaries
 
-`src/game-records.ts` validates a Game’s Plays, Events, Game States, adjudicated outcomes, and Clock continuity together. Fixture builders and `checkStoredDatabaseStructure` use this same boundary. Structural statistics checks are independent of any calculator. `checkStoredDatabase` adds formula auditing with an explicitly supplied calculation implementation; command callers select the current TypeScript calculator. The database adapter supplies `periodSeconds: null` because stored records do not include Rulebook Period lengths; callers with Rulebook configuration supply actual lengths. Only that length bound is skipped when it is unknown.
+`src/game-records.ts` validates a Game’s Plays, Events, Game States, adjudicated outcomes, and Clock continuity together. Fixture builders and `checkStoredDatabaseStructure` use this same boundary. Structural statistics checks are independent of any calculator. `checkStoredDatabase` adds formula auditing with an explicitly supplied calculation implementation; command callers select the current TypeScript calculator. Each Game carries its regulation Period length, so every caller checks Clocks against the same lengths.
 
 `npm run check:sources` rejects positional parameters with explicit Boolean types or Boolean literal defaults on production function declarations, assigned functions, methods, and constructors. Use named options. Inline callbacks are excluded because their signature belongs to the calling API. This syntax check does not resolve type aliases or contextual parameter types.
 

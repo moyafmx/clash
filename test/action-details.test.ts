@@ -11,6 +11,7 @@ import {
   parseEventRow,
   parseGameStateRow,
   parsePlayRow,
+  playerSnapCountToRow,
   playerToRow,
   playToRow,
 } from '../src/rows.ts';
@@ -32,6 +33,7 @@ const game = parseGame({
   week: 1,
   homeTeamId: 'CLE',
   awayTeamId: 'NE',
+  periodSeconds: 900,
 });
 const players = [
   ['pl1000', 'CLE'],
@@ -192,6 +194,7 @@ dbTest(
           week: 1,
           homeTeamId: 'CLE',
           awayTeamId: 'NE',
+          periodSeconds: 900,
         }),
       );
       await insertUncheckedRows(
@@ -301,9 +304,14 @@ dbTest(
           week: 1,
           homeTeamId: 'CLE',
           awayTeamId: 'NE',
+          periodSeconds: 900,
         }),
       );
-      await insertUncheckedRow(connection, 'dim_players', { ...playerToRow(fixture.players[0]) });
+      await insertUncheckedRows(
+        connection,
+        'dim_players',
+        fixture.players.map(player => ({ ...playerToRow(player) })),
+      );
       const playRow = playToRow(fixture.plays[0]);
       const kickoffRow = eventToRow(fixture.events[0]);
       // Null Main Player does not relax Related Player existence, membership, or the paired Team requirement.
@@ -322,6 +330,11 @@ dbTest(
       }
       await insertUncheckedRow(connection, 'fact_events', { ...eventToRow(fixture.events[1]) });
       await insertUncheckedRow(connection, 'fact_game_states', { ...gameStateToRow(fixture.states[0]) });
+      await insertUncheckedRows(
+        connection,
+        'fact_player_snaps',
+        fixture.snaps.map(count => ({ ...playerSnapCountToRow(count) })),
+      );
       await checkStoredDatabase(connection, calculateGameStats);
       const restored = {
         ...fixture,
@@ -347,8 +360,8 @@ dbTest(
           event.isPlayEnd,
         ]),
         [
-          ['kickoff', null, fixture.players[0].playerId, true, false],
-          ['touchback', null, fixture.players[0].playerId, false, true],
+          ['kickoff', null, fixture.plays[0].relatedPlayerId, true, false],
+          ['touchback', null, fixture.plays[0].relatedPlayerId, false, true],
         ],
       );
       for (const row of [playRow, kickoffRow]) {

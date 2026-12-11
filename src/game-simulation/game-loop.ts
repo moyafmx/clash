@@ -14,8 +14,6 @@ import { calculateGameStats } from '../game-stats.ts';
 import { preparePersonnel } from '../personnel.ts';
 import { callPlay, chooseNextPlay, playSheetTeams, timeoutCaller } from '../play-sheet.ts';
 import { createRandom, gameSeed } from '../random.ts';
-import { REGULATION_PERIOD_SECONDS } from '../rulebook/clock.ts';
-import { OVERTIME_PERIOD_SECONDS } from '../rulebook/overtime.ts';
 import type { GameStateValues } from '../rulebook/types.ts';
 import { createRulebook } from '../rulebook.ts';
 import { prepareGame } from './pre-game.ts';
@@ -66,6 +64,7 @@ export function simulateGame(input: {
   const { game, rosters, players } = prepareGame(input.scheduledGame, {
     leagueId: settings.leagueId,
     players: input.players,
+    ...(settings.periodSeconds !== undefined && { periodSeconds: settings.periodSeconds }),
   });
   const { personnel, ratings } = preparePersonnel({
     homeTeamId: game.homeTeamId,
@@ -75,19 +74,11 @@ export function simulateGame(input: {
   });
   const teams = playSheetTeams(personnel, ratings);
   const clock = settings.clockBetweenPlays ?? 'stopWhenOutbounds';
-  const periodSeconds = settings.periodSeconds ?? REGULATION_PERIOD_SECONDS;
   const toss = () => (random.chance(0.5) ? 'home' : 'away');
   const recorder = new GameRecorder({
-    rulebook: createRulebook({ game, firstPeriodSeconds: periodSeconds, toss, overtimeToss: toss }),
+    rulebook: createRulebook({ game, firstPeriodSeconds: game.periodSeconds, toss, overtimeToss: toss }),
     game,
     players,
-    periodSeconds: {
-      Q1: periodSeconds,
-      Q2: periodSeconds,
-      Q3: periodSeconds,
-      Q4: periodSeconds,
-      OT: OVERTIME_PERIOD_SECONDS,
-    },
   });
   const injuries: PlayerInjury[] = [];
   for (let action = 0; recorder.allowedPlayTypes.size > 0; action++) {

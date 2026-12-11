@@ -6,17 +6,11 @@ import type {
   GameState,
   Play,
   Player,
+  PlayerInjury,
   PlayerSnapCount,
   PlayType,
 } from '../../src/football-entities.ts';
-import {
-  parseEvent,
-  parseGame,
-  parseGameState,
-  parsePlay,
-  parsePlayer,
-  ratingKeys,
-} from '../../src/football-entities.ts';
+import { parseEvent, parseGame, parseGameState, parsePlay, SNAP_START_EVENTS } from '../../src/football-entities.ts';
 import { checkGameRecords, type GameOutcome } from '../../src/game-records.ts';
 import { checkEvents, checkGameStates, checkPlays } from '../../src/record-checks.ts';
 import { opposingTeamOf } from '../../src/rulebook/shared.ts';
@@ -29,6 +23,8 @@ type ClosingGameFixture = Omit<Parameters<typeof checkGameStates>[0], 'plays' | 
   outcomes: PlayOutcome[];
   events: Event[];
   snaps: PlayerSnapCount[];
+  /** The Game's Player injuries; every injury Event needs one. */
+  injuries: PlayerInjury[];
   players: Player[];
 };
 
@@ -144,6 +140,7 @@ export function buildClosingGameFixture({
   );
   const fixture: ClosingGameFixture = {
     snaps: [],
+    injuries: [],
     game,
     plays,
     states,
@@ -154,7 +151,6 @@ export function buildClosingGameFixture({
       possessionTeamIdAfterPlay: p.possessionTeamId,
       touchdownTeamId: p.playId === 2 ? game.homeTeamId : null,
     })),
-    periodSeconds: { Q1: 900, Q2: 900, Q3: 900, Q4: 900, OT: 600 },
     isComplete: true,
     kickoffReceivingTeamIds: new Map([
       [1, game.homeTeamId],
@@ -162,8 +158,45 @@ export function buildClosingGameFixture({
     ]),
     finalSituation: { possessionTeamId: game.awayTeamId, yardsToGoal: 72 },
   };
-  checkClosingGameFixture(fixture);
+  completeFixture(fixture);
   return fixture;
+}
+
+/**
+ * Fills the fixture's Snap Counts from its Plays, then checks it. The fixture's 11 Players of each Team are on the field
+ * for every action played out: the Plays that start with a Snap, kickoff, or onside kick.
+ */
+export function completeFixture(fixture: ClosingGameFixture): void {
+  fixture.snaps = fixtureSnapCounts(fixture);
+  checkClosingGameFixture(fixture);
+}
+
+/** Each Team's 11 fixture Players with one snap per action played out; none when no action is. */
+export function fixtureSnapCounts(records: {
+  game: Game;
+  plays: readonly Play[];
+  events: readonly Event[];
+  players: readonly Player[];
+}): PlayerSnapCount[] {
+  const actions = records.plays.filter(play =>
+    SNAP_START_EVENTS.has(
+      records.events.find(event => event.playId === play.playId && event.eventOrder === 1)?.eventName ?? '',
+    ),
+  ).length;
+  if (!actions) return [];
+  const { game } = records;
+  return [game.homeTeamId, game.awayTeamId].flatMap(teamId => {
+    const team = records.players.filter(player => player.teamId === teamId).slice(0, 11);
+    assert.equal(team.length, 11, `the fixture needs 11 Players of ${teamId}`);
+    return team.map(player => ({
+      gameId: game.gameId,
+      leagueId: game.leagueId,
+      seasonId: game.seasonId,
+      playerId: player.playerId,
+      teamId,
+      snaps: actions,
+    }));
+  });
 }
 
 /** Validate example data before using it as the expected value in a persistence test. */
@@ -296,20 +329,20 @@ export function buildPlayTypeGameFixture({
   assert.ok(final);
   const fixture: ClosingGameFixture = {
     snaps: [],
+    injuries: [],
     game,
     plays,
     events,
     states,
     outcomes,
     players: casePlayers.map(player => ({ ...structuredClone(player), seasonId: game.seasonId })),
-    periodSeconds: { Q1: 900, Q2: 900, Q3: 900, Q4: 900, OT: 600 },
     isComplete: true,
     kickoffReceivingTeamIds: new Map(
       plays.filter(p => p.playType === 'kickoff').map(p => [p.playId, p.possessionTeamId]),
     ),
     finalSituation: { possessionTeamId: final.possessionTeamId, yardsToGoal: final.yardsToGoal },
   };
-  checkClosingGameFixture(fixture);
+  completeFixture(fixture);
   return fixture;
 }
 
@@ -357,11 +390,12 @@ export function buildImplicitTurnoverFixture({ missedFieldGoal = false } = {}): 
   }));
   fixture.kickoffReceivingTeamIds = new Map();
   fixture.finalSituation = { possessionTeamId: fixture.game.awayTeamId, yardsToGoal: 40 };
-  checkClosingGameFixture(fixture);
+  completeFixture(fixture);
   return fixture;
 }
 
 /** A recorded kickoff and touchback; generation and Play participant selection remain outside this fixture. */
+/** The opening kickoff, kicked by the NE case kicker for a touchback, with both case rosters on the field. */
 export function buildKickoffTouchbackFixture() {
   const game = parseGame({
     leagueId: 'TEST',
@@ -371,18 +405,10 @@ export function buildKickoffTouchbackFixture() {
     week: 1,
     homeTeamId: 'CLE',
     awayTeamId: 'NE',
+    periodSeconds: 900,
   });
-  const kicker = parsePlayer({
-    seasonId: 'TEST',
-    playerId: 'pl1002',
-    playerName: 'Example Kicker',
-    teamId: game.awayTeamId,
-    age: 25,
-    position: 'K',
-    detailedPosition: 'K',
-    playerUnit: 'kicking',
-    baseRatings: Object.fromEntries(ratingKeys.map(key => [key, 50])),
-  });
+  const kicker = casePlayers.find(player => player.teamId === game.awayTeamId && player.detailedPosition === 'K');
+  assert.ok(kicker);
   const play = parsePlay({
     leagueId: game.leagueId,
     seasonId: game.seasonId,
@@ -443,14 +469,13 @@ export function buildKickoffTouchbackFixture() {
       isPlayEnd: true,
     }),
   ];
+  const records = { game, players: structuredClone(casePlayers), plays: [play], events };
   const fixture = {
-    game,
-    players: [kicker],
-    plays: [play],
+    ...records,
     states: [state],
-    events,
+    snaps: fixtureSnapCounts(records),
+    injuries: [],
     contexts: [{ initialState: state, possessionTeamIdAfterPlay: game.homeTeamId, touchdownTeamId: null }],
-    periodSeconds: { Q1: 900, Q2: 900, Q3: 900, Q4: 900, OT: 600 },
     isComplete: false,
     kickoffReceivingTeamIds: new Map([[1, game.homeTeamId]]),
   };
@@ -518,7 +543,7 @@ export function buildUntimedConversionFixture({
   ];
   fixture.kickoffReceivingTeamIds = new Map();
   fixture.finalSituation = { possessionTeamId: fixture.game.homeTeamId, yardsToGoal: final.yardsToGoal };
-  checkClosingGameFixture(fixture);
+  completeFixture(fixture);
   return fixture;
 }
 
@@ -631,6 +656,7 @@ export function buildTurnoverSplitFixture({
   ];
   const fixture: ClosingGameFixture = {
     snaps: [],
+    injuries: [],
     game,
     plays,
     states,
@@ -640,12 +666,11 @@ export function buildTurnoverSplitFixture({
       { playId: plays[0].playId, possessionTeamIdAfterPlay: game.awayTeamId, touchdownTeamId: null },
       { playId: plays[1].playId, possessionTeamIdAfterPlay: game.homeTeamId, touchdownTeamId: null },
     ],
-    periodSeconds: { Q1: 900, Q2: 900, Q3: 900, Q4: 900, OT: 600 },
     isComplete: true,
     kickoffReceivingTeamIds: new Map(),
     finalSituation: { possessionTeamId: game.homeTeamId, yardsToGoal: 68 },
   };
-  checkClosingGameFixture(fixture);
+  completeFixture(fixture);
   return fixture;
 }
 
@@ -724,7 +749,7 @@ export function buildPenaltyGameFixture({
   ].map((e, i, a) => parseEvent({ ...e, eventOrder: i + 1, isPlayStart: i === 0, isPlayEnd: i === a.length - 1 }));
   fixture.plays = [play];
   fixture.events = events;
-  checkClosingGameFixture(fixture);
+  completeFixture(fixture);
   return fixture;
 }
 
@@ -750,7 +775,7 @@ export function buildOvertimeFinishFixture(): ClosingGameFixture {
       homeScore: state.playId === 999 ? 3 : 0,
     }),
   );
-  checkClosingGameFixture(fixture);
+  completeFixture(fixture);
   return fixture;
 }
 
@@ -771,6 +796,7 @@ export function buildTwoRushFixture({
       week: 1,
       homeTeamId: 'CLE',
       awayTeamId: 'NE',
+      periodSeconds: 900,
     }),
     playType: 'rush',
     branch: ['snap', 'handoff', 'run', 'tackleInbounds'],
@@ -802,7 +828,7 @@ export function buildTwoRushFixture({
   ];
   fixture.outcomes = [fixture.outcomes[0], { ...fixture.outcomes[0], playId: fixture.plays[1].playId }];
   fixture.finalSituation = { possessionTeamId: fixture.game.homeTeamId, yardsToGoal: 60 - firstYards - secondYards };
-  checkClosingGameFixture(fixture);
+  completeFixture(fixture);
   return fixture;
 }
 
@@ -817,6 +843,7 @@ export function buildCancelledInterceptionFixture(): ClosingGameFixture {
       week: 1,
       homeTeamId: 'CLE',
       awayTeamId: 'NE',
+      periodSeconds: 900,
     }),
     playType: 'interception',
     branch: ['snap', 'dropback', 'interception', 'possessionChange', 'interceptionReturn', 'tackleInbounds'],
@@ -843,7 +870,7 @@ export function buildCancelledInterceptionFixture(): ClosingGameFixture {
   );
   fixture.outcomes = fixture.outcomes.map(o => ({ ...o, possessionTeamIdAfterPlay: fixture.game.homeTeamId }));
   fixture.finalSituation = { possessionTeamId: fixture.game.homeTeamId, yardsToGoal: 70 };
-  checkClosingGameFixture(fixture);
+  completeFixture(fixture);
   return fixture;
 }
 
@@ -858,6 +885,7 @@ export function buildPuntPenaltyFixture({ linkedToPunt = true }: { linkedToPunt?
       week: 1,
       homeTeamId: 'CLE',
       awayTeamId: 'NE',
+      periodSeconds: 900,
     }),
     playType: 'punt',
     branch: ['snap', 'punt', 'possessionChange', 'puntReturn', 'tackleInbounds'],
@@ -921,7 +949,7 @@ export function buildPuntPenaltyFixture({ linkedToPunt = true }: { linkedToPunt?
     { playId: fixture.plays[1].playId, possessionTeamIdAfterPlay: fixture.game.awayTeamId, touchdownTeamId: null },
   ];
   fixture.finalSituation = { possessionTeamId: fixture.game.awayTeamId, yardsToGoal: 85 };
-  checkClosingGameFixture(fixture);
+  completeFixture(fixture);
   return fixture;
 }
 
@@ -948,7 +976,7 @@ export function buildTwoFieldGoalFixture(): ClosingGameFixture {
     }),
   );
   fixture.finalSituation = { possessionTeamId: fixture.game.homeTeamId, yardsToGoal: 18 };
-  checkClosingGameFixture(fixture);
+  completeFixture(fixture);
   return fixture;
 }
 
@@ -962,6 +990,6 @@ export function buildCancelledPuntFixture(): ClosingGameFixture {
   fixture.events = [flag, ...punt.events.map(e => parseEvent({ ...e, isRecorded: false })), accepted].map((e, i, all) =>
     parseEvent({ ...e, eventOrder: i + 1, isPlayStart: i === 0, isPlayEnd: i === all.length - 1 }),
   );
-  checkClosingGameFixture(fixture);
+  completeFixture(fixture);
   return fixture;
 }

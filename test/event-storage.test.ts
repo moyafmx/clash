@@ -22,6 +22,7 @@ async function withDb(run: (connection: DuckDBConnection) => Promise<void>): Pro
         week: 1,
         homeTeamId: 'CLE',
         awayTeamId: 'NE',
+        periodSeconds: 900,
       }),
     );
     await insertUncheckedGame(
@@ -34,6 +35,7 @@ async function withDb(run: (connection: DuckDBConnection) => Promise<void>): Pro
         week: 2,
         homeTeamId: 'CLE',
         awayTeamId: 'NE',
+        periodSeconds: 900,
       }),
     );
     await run(connection);
@@ -240,6 +242,7 @@ dbTest('Event fields survive TypeScript, real DuckDB, and flat JSON in Event ord
               week: gameId === 'gm0001' ? 1 : 2,
               homeTeamId: 'CLE',
               awayTeamId: 'NE',
+              periodSeconds: 900,
             }),
           ),
           players: [],

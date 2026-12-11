@@ -1,5 +1,5 @@
 import { parseGameState, parsePlay } from '../../src/football-entities.ts';
-import { buildPuntPenaltyFixture, buildTwoRushFixture, checkClosingGameFixture } from './game-fixtures.ts';
+import { buildPuntPenaltyFixture, buildTwoRushFixture, completeFixture } from './game-fixtures.ts';
 
 /** Five seconds of observed running Clock between two Plays. */
 export function buildRunningGapFixture() {
@@ -16,7 +16,7 @@ export function buildRunningGapFixture() {
       clockSecondsRemaining: state.playId === 1 ? 35 : state.clockSecondsRemaining,
     }),
   );
-  checkClosingGameFixture(fixture);
+  completeFixture(fixture);
   return fixture;
 }
 
@@ -35,7 +35,7 @@ export function buildRunningPeriodExpiryFixture() {
       period: state.playId === 1 ? 'Q1' : 'Q2',
     }),
   );
-  checkClosingGameFixture(fixture);
+  completeFixture(fixture);
   return fixture;
 }
 
@@ -54,6 +54,6 @@ export function buildTurnoverGapFixture({ linkedToPunt = false } = {}) {
       clockSecondsRemaining: state.playId === 1 ? 35 : state.clockSecondsRemaining,
     }),
   );
-  checkClosingGameFixture(fixture);
+  completeFixture(fixture);
   return fixture;
 }

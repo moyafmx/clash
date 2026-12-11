@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseEvent, parseGameState, parsePlayer } from '../src/football-entities.ts';
+import { parseEvent, parseGameState } from '../src/football-entities.ts';
 import { checkEvents } from '../src/record-checks.ts';
 import { parsePlayRow } from '../src/rows.ts';
 import type { ActionEvent } from '../src/rulebook/types.ts';
 import { createRulebook } from '../src/rulebook.ts';
 import { dbTest } from './support/db-test.ts';
-import { buildKickoffTouchbackFixture } from './support/game-fixtures.ts';
+import { buildKickoffTouchbackFixture, fixtureSnapCounts } from './support/game-fixtures.ts';
 import { caseGame, casePlayers, documentedBranches, makePlayCase } from './support/play-cases.ts';
 import { withStoredGame } from './support/stored-game.ts';
 
@@ -262,8 +262,7 @@ test('a called Pass can become a Rush, with a goal-to-go first down and an optio
 
 dbTest('the opening touchback feeds the first Rush and both Plays survive recording', async () => {
   const fixture = buildKickoffTouchbackFixture();
-  const kicker = parsePlayer({ ...fixture.players[0], playerId: 'pl1190' });
-  const [kickoff, touchback] = fixture.events.map(event => ({ ...event, relatedPlayerId: kicker.playerId }));
+  const [kickoff, touchback] = fixture.events;
   const opening = rulebook.adjudicatePlay({
     ...rulebook.openingSetup,
     startingPlayType: 'kickoff',
@@ -297,19 +296,17 @@ dbTest('the opening touchback feeds the first Rush and both Plays survive record
   assert.equal(rush.resultingState.yardsToDown, 2);
   assert.equal(rush.resultingState.clockSecondsRemaining, 895);
   const plays = [...opening.plays, ...rush.plays];
-  await withStoredGame(
-    {
-      game: fixture.game,
-      players: [kicker, ...casePlayers],
-      plays,
-      events: [...opening.events, ...rush.events],
-      states: [...fixture.states, parseGameState({ ...opening.resultingState, playId: 2, gameStateSequence: 2 })],
-    },
-    async db => {
-      const rows = (await db.runAndReadAll('SELECT * FROM fact_plays ORDER BY play_id')).getRowObjectsJson();
-      assert.deepEqual(rows.map(parsePlayRow), plays);
-    },
-  );
+  const records = {
+    game: fixture.game,
+    players: casePlayers,
+    plays,
+    events: [...opening.events, ...rush.events],
+    states: [...fixture.states, parseGameState({ ...opening.resultingState, playId: 2, gameStateSequence: 2 })],
+  };
+  await withStoredGame({ ...records, snaps: fixtureSnapCounts(records), injuries: [] }, async db => {
+    const rows = (await db.runAndReadAll('SELECT * FROM fact_plays ORDER BY play_id')).getRowObjectsJson();
+    assert.deepEqual(rows.map(parsePlayRow), plays);
+  });
 });
 
 test('new and stored Rushes reject Event Yards on the tackle for the same reason', () => {

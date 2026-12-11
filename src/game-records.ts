@@ -17,6 +17,7 @@ import {
   type GameStateRecords,
   type PlayContext,
   type PlayTiming,
+  periodLengths,
 } from './record-checks.ts';
 import {
   crossesTwoMinuteWarning,
@@ -146,7 +147,7 @@ export function checkGameRecords(input: GameRecords): GameTimeline {
     if (play.playType === 'clock') {
       const priorCrossing =
         timeline[index - 1 - Number(timeline[index - 1]?.play.playDurationSeconds === 0)]?.startClock;
-      checkClockTransition(entry, timeline[index - 1], nextPlay, warningPeriods, priorCrossing, input.periodSeconds);
+      checkClockTransition(entry, timeline[index - 1], nextPlay, warningPeriods, priorCrossing, periodLengths(game));
     }
     if (!next) continue;
     if (initial.period !== 'OT' && next.period === 'OT') {
@@ -227,7 +228,7 @@ function checkClockTransition(
   nextPlay: Play | undefined,
   warningPeriods: Set<GameState['period']>,
   precedingLiveStart: number | undefined,
-  periodSeconds: GameRecords['periodSeconds'],
+  periodSeconds: ReturnType<typeof periodLengths>,
 ) {
   const event = events[0];
   const startsNewPeriod =
@@ -330,7 +331,7 @@ function checkClockTransition(
     nextPeriod &&
     (next.clockRunStopStatus !== 'stopped' ||
       next.clockSecondsRemaining <= 0 ||
-      (periodSeconds !== null && next.clockSecondsRemaining !== periodSeconds[nextPeriod]))
+      next.clockSecondsRemaining !== periodSeconds[nextPeriod])
   )
     throw new RangeError('The next Period must start with its full, stopped Clock');
   if (
@@ -372,15 +373,13 @@ const PLAYERS_PER_SIDE = 11;
 
 /**
  * The Snap Counts fit the Game: each Team's add up to 11 per action counted, the Plays that start with a Snap,
- * kickoff, or onside kick; none passes that number; each Player appears once, on his own Team. Records built by hand,
- * like test fixtures, may carry no Snap Counts at all; a simulated Game always has them.
+ * kickoff, or onside kick; none passes that number; each Player appears once, on his own Team.
  */
 function checkSnapCounts(
   input: Pick<GameRecords, 'game' | 'plays' | 'players' | 'snaps'>,
   eventsByPlay: ReadonlyMap<number, readonly Event[]>,
 ): void {
   const { game, snaps } = input;
-  if (!snaps.length) return;
   const actions = input.plays.filter(play =>
     SNAP_START_EVENTS.has(eventsByPlay.get(play.playId)?.[0]?.eventName ?? ''),
   ).length;

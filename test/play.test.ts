@@ -70,6 +70,7 @@ const game = parseGame({
   week: 1,
   homeTeamId: 'CLE',
   awayTeamId: 'NE',
+  periodSeconds: 900,
 });
 const plays = [
   [1, null, null, 'kickoff'],

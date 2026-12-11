@@ -57,6 +57,7 @@ dbTest('Team, Scheduled Game, Game, and Player survive a JSON and DuckDB round t
     week: 18,
     homeTeamId: home.teamId,
     awayTeamId: away.teamId,
+    periodSeconds: 900,
   });
   const player = parsePlayer({
     seasonId: 'TEST',

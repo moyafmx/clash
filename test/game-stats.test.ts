@@ -30,9 +30,9 @@ test('completed-Game summaries include the full Team Rosters and final and Perio
     assert.equal(player.gameId, fixture.game.gameId);
     assert.equal(player.week, fixture.game.week);
     assert.notEqual(player.teamId, player.opponentTeamId);
-    // The fixture records no Snap Counts, so no Player played the Game.
-    assert.equal(player.gamesPlayed, 0);
-    assert.equal(player.snaps, 0);
+    // The fixture's 11 Players of each Team take every snap; the added Player takes none.
+    assert.equal(player.snaps, fixture.snaps.find(count => count.playerId === player.playerId)?.snaps ?? 0);
+    assert.equal(player.gamesPlayed, player.snaps > 0 ? 1 : 0);
   }
   assert.equal(result.teams.length, 2);
   assert.partialDeepStrictEqual(result.teams, [
@@ -155,7 +155,9 @@ dbTest('summary parsing and SQL enforce participation, score, key, and opponent 
   const stats = calculateGameStats(fixture);
   const player = stats.players[0];
   const team = stats.teams[0];
-  for (const change of [{ snaps: 1 }, { gamesPlayed: 2 }, { week: 0 }, { teamId: player.opponentTeamId }])
+  assert.equal(player.gamesPlayed, 1);
+  // A Player with no snaps did not play the Game.
+  for (const change of [{ snaps: 0 }, { gamesPlayed: 2 }, { week: 0 }, { teamId: player.opponentTeamId }])
     assert.throws(() => parsePlayerGameStats({ ...player, ...change }), /Invalid/);
   for (const change of [{ points: -1 }, { pointsOt: 1.5 }, { teamId: team.opponentTeamId }])
     assert.throws(() => parseTeamGameStats({ ...team, ...change }), /Invalid/);
@@ -165,7 +167,7 @@ dbTest('summary parsing and SQL enforce participation, score, key, and opponent 
       insertUncheckedRow(db, 'fact_player_game_stats', { ...playerGameStatsToRow(player) }),
       /Constraint/,
     );
-    for (const change of [{ snaps: 1 }, { games_played: 2 }, { week: 0 }, { team_id: player.opponentTeamId }])
+    for (const change of [{ snaps: 0 }, { games_played: 2 }, { week: 0 }, { team_id: player.opponentTeamId }])
       await assert.rejects(
         insertUncheckedRow(db, 'fact_player_game_stats', { ...playerGameStatsToRow(stats.players[1]), ...change }),
         /Constraint/,

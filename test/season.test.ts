@@ -88,7 +88,7 @@ dbTest('a simulated Game agrees as TypeScript records and as DuckDB rows', async
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
-  await checkStatsRoundTrips([{ ...records, events }]);
+  await checkStatsRoundTrips([{ ...records, events, injuries }]);
 });
 
 dbTest('replacing a League with a malformed or foreign Game File keeps its stored Games', async () => {

@@ -1,4 +1,5 @@
 import {
+  isInteger,
   isPlayerId,
   isRecord,
   isScheduledGameId,
@@ -48,6 +49,8 @@ export interface ScheduledGame {
 export interface Game extends ScheduledGame {
   gameId: GameId;
   leagueId: LeagueId;
+  /** The length of each regulation Period, in seconds; an overtime Period is always 10 minutes. */
+  periodSeconds: number;
 }
 
 export type PlayerPosition =
@@ -182,8 +185,8 @@ export function parseScheduledGame(value: unknown): ScheduledGame {
   };
 }
 export function parseGame(value: unknown): Game {
-  if (!isRecord(value)) throw new TypeError('Invalid Game');
-  return { ...parseGameIdentity(value), ...parseScheduledGame(value) };
+  if (!isRecord(value) || !isInteger(value.periodSeconds, 1)) throw new TypeError('Invalid Game');
+  return { ...parseGameIdentity(value), ...parseScheduledGame(value), periodSeconds: value.periodSeconds };
 }
 /** Rejects a schedule in which a Team plays more than one Game in the same Week of a Season. */
 export function checkOneGamePerTeamPerWeek(games: readonly ScheduledGame[]): void {

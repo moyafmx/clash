@@ -21,7 +21,6 @@ for (const [index, fixture] of [
   buildTurnoverSplitFixture({ firstType: 'punt' }),
 ].entries()) {
   await withStoredGame(fixture, async db => {
-    assert.deepEqual(await checkStoredDatabaseStructure(db), []);
     const calculate: GameStatsCalculator = async input => {
       const players = (await db.runAndReadAll(readFileSync('sql/stats/calculate-player-game-stats.sql', 'utf8')))
         .getRowObjectsJson()
@@ -33,6 +32,10 @@ for (const [index, fixture] of [
         .filter(row => row.gameId === input.game.gameId);
       return { players, teams };
     };
+    // Before its Game Stats are stored, the completed Game passes the record checks but not the full check.
+    const [pending] = await checkStoredDatabaseStructure(db);
+    assert.equal(pending.stats, null);
+    await assert.rejects(checkStoredDatabase(db, calculate), /has no stored Game Stats/);
     const result = await calculate(fixture);
     assert.equal(result.players.length, fixture.players.length);
     if (index === 0) {
@@ -54,6 +57,7 @@ for (const [index, fixture] of [
     }
     await insertGameStats(db, result);
     const [summary] = await checkStoredDatabaseStructure(db);
+    assert.ok(summary.stats);
     assert.deepEqual(summary.stats.players, result.players);
     assert.deepEqual(
       summary.stats.teams,

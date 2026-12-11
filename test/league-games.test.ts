@@ -1,18 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { toGameFile, writeGameFile } from '../src/game-files.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
 import { loadGameFiles, loadScheduledGames } from '../src/league-games.ts';
-import {
-  eventToRow,
-  gameStateToRow,
-  gameToRow,
-  playerSnapCountToRow,
-  playerToRow,
-  playToRow,
-  scheduledGameToRow,
-} from '../src/rows.ts';
+import { playerToRow, scheduledGameToRow } from '../src/rows.ts';
 import { dbTest } from './support/db-test.ts';
 import { buildPlayTypeGameFixture } from './support/game-fixtures.ts';
 import { caseGame, casePlayers } from './support/play-cases.ts';
@@ -38,6 +31,7 @@ dbTest('a schedule rejects a second Week appearance and closes once a Game has s
       week: 1,
       home_team_id: 'CLE',
       away_team_id: 'NE',
+      period_seconds: 900,
     });
     await assert.rejects(
       loadScheduledGames(connection, [
@@ -75,17 +69,8 @@ dbTest('Game Files in subfolders load with their Game Stats and pass the databas
   const directory = mkdtempSync(join(tmpdir(), 'clash-game-files-'));
   try {
     const fixture = buildPlayTypeGameFixture({ game: caseGame, playType: 'kickoff', branch: ['kickoff', 'touchback'] });
-    mkdirSync(join(directory, 'week-1'));
-    writeFileSync(
-      join(directory, 'week-1', '001-CLE-vs-NE.game.json'),
-      JSON.stringify({
-        game: gameToRow(fixture.game),
-        plays: fixture.plays.map(playToRow),
-        events: fixture.events.map(eventToRow),
-        gameStates: fixture.states.map(gameStateToRow),
-        snaps: fixture.snaps.map(playerSnapCountToRow),
-      }),
-    );
+    // Written the way every Game File is, with the fixture's Snap Counts and its (no) injuries, one folder down.
+    writeGameFile(join(directory, 'week-1'), toGameFile(fixture, []));
     await withTestDatabase(async db => {
       await db.run('INSERT INTO dim_seasons VALUES (?)', [caseGame.seasonId]);
       await db.run('INSERT INTO dim_leagues VALUES (?, ?)', [caseGame.leagueId, caseGame.seasonId]);

@@ -128,6 +128,7 @@ dbTest('DuckDB stores explicit penalty metadata and rejects mismatched qualifier
         week: 1,
         homeTeamId: 'CLE',
         awayTeamId: 'NE',
+        periodSeconds: 900,
       }),
     );
     await connection.run(
@@ -161,6 +162,7 @@ dbTest('stored copied Initial Game States are allowed only for proven continuati
         week: 1,
         homeTeamId: 'CLE',
         awayTeamId: 'NE',
+        periodSeconds: 900,
       }),
     );
     await connection.run(
@@ -196,6 +198,7 @@ dbTest('DuckDB distinguishes unnamed Team fouls from named Player fouls', async 
         week: 1,
         homeTeamId: 'CLE',
         awayTeamId: 'NE',
+        periodSeconds: 900,
       }),
     );
     const players = [

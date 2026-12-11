@@ -9,6 +9,7 @@ import {
   parsePlayerGameStatsRow,
   parseTeamGameStatsRow,
   playerGameStatsToRow,
+  playerSnapCountToRow,
   playToRow,
   teamGameStatsToRow,
 } from '../src/rows.ts';
@@ -18,7 +19,7 @@ import {
   buildPenaltyGameFixture,
   buildPlayTypeGameFixture,
   buildTurnoverSplitFixture,
-  checkClosingGameFixture,
+  completeFixture,
 } from './support/game-fixtures.ts';
 import { caseGame } from './support/play-cases.ts';
 import {
@@ -74,9 +75,9 @@ dbTest('mixed scoring, kicking, returns and defense produce independently expect
   );
   assert.equal(stats.teams.length, 2);
   for (const player of stats.players) {
-    assert.equal(player.snaps, 0);
-    // The fixture records no Snap Counts, so no Player played the Game.
-    assert.equal(player.gamesPlayed, 0);
+    // The fixture's 11 Players of each Team take every snap; the added Player takes none.
+    assert.equal(player.snaps, fixture.snaps.find(count => count.playerId === player.playerId)?.snaps ?? 0);
+    assert.equal(player.gamesPlayed, player.snaps > 0 ? 1 : 0);
   }
   assert.deepEqual(
     calculateGameStats({
@@ -149,7 +150,7 @@ dbTest(
       events: original.events.map(e => parseEvent({ ...e, ...identity })),
       states: original.states.map(s => parseGameState({ ...s, ...identity })),
     };
-    checkClosingGameFixture(second);
+    completeFixture(second);
     const expected = [first, second]
       .sort((a, b) => a.game.leagueId.localeCompare(b.game.leagueId))
       .map(records => calculateGameStats(records));
@@ -177,6 +178,11 @@ dbTest(
         db,
         'fact_game_states',
         second.states.map(s => ({ ...gameStateToRow(s) })),
+      );
+      await insertUncheckedRows(
+        db,
+        'fact_player_snaps',
+        second.snaps.map(count => ({ ...playerSnapCountToRow(count) })),
       );
       for (let repetition = 0; repetition < 2; repetition++) {
         const players = (await db.runAndReadAll(readFileSync('sql/stats/calculate-player-game-stats.sql', 'utf8')))

@@ -77,13 +77,13 @@ dbTest('a rebuild reloads League DEFAULT from its Game Files', async () => {
     const data = loadSeasonData();
     const scheduledGame = data.scheduledGames[0];
     assert.ok(scheduledGame);
-    const { records } = simulateGame({
+    const { records, injuries } = simulateGame({
       scheduledGame,
       players: data.players,
       seed: 1,
       settings: { leagueId: 'DEFAULT' as LeagueId },
     });
-    writeGameFile(join(directory, 'data/leagues/DEFAULT'), toGameFile(records));
+    writeGameFile(join(directory, 'data/leagues/DEFAULT'), toGameFile(records, injuries));
     execFileSync(process.execPath, [resolve('scripts/rebuild-db.ts')], { cwd: directory, encoding: 'utf8' });
     await withDatabase(
       join(directory, 'local-only/nonstop.duckdb'),

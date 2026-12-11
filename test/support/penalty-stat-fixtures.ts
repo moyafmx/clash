@@ -1,5 +1,5 @@
 import { parseEvent, parsePlay } from '../../src/football-entities.ts';
-import { buildPenaltyGameFixture, checkClosingGameFixture } from './game-fixtures.ts';
+import { buildPenaltyGameFixture, completeFixture } from './game-fixtures.ts';
 
 export function buildPenaltyAttributionFixture({
   defense = false,
@@ -50,7 +50,7 @@ export function buildPenaltyAttributionFixture({
     .map((event, index, events) =>
       parseEvent({ ...event, eventOrder: index + 1, isPlayStart: index === 0, isPlayEnd: index === events.length - 1 }),
     );
-  checkClosingGameFixture(fixture);
+  completeFixture(fixture);
   return fixture;
 }
 
@@ -71,6 +71,6 @@ export function buildDeclinedPenaltyFixture() {
       ? parseEvent({ ...event, eventName: 'penaltyDeclined', eventDetails: null, eventYards: null })
       : parseEvent({ ...event, isRecorded: true }),
   );
-  checkClosingGameFixture(fixture);
+  completeFixture(fixture);
   return fixture;
 }

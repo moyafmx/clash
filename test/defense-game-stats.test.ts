@@ -5,7 +5,7 @@ import { dbTest } from './support/db-test.ts';
 import {
   buildCancelledInterceptionFixture,
   buildPlayTypeGameFixture,
-  checkClosingGameFixture,
+  completeFixture,
 } from './support/game-fixtures.ts';
 import { caseGame } from './support/play-cases.ts';
 import { checkStatsRoundTrips, type RoundTripCase } from './support/stored-game.ts';
@@ -146,7 +146,7 @@ dbTest('named fumble forcer and opponent recovery receive independent defensive 
       ? parseEvent({ ...event, relatedPlayerId: 'pl1106', relatedPlayerTeamId: 'NE' })
       : event,
   );
-  checkClosingGameFixture(fixture);
+  completeFixture(fixture);
   const stats = calculateGameStats(fixture);
   assert.partialDeepStrictEqual(
     stats.players.find(p => p.playerId === 'pl1106'),

@@ -5,6 +5,7 @@ import { parseGame } from '../src/football-entities.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
 import {
   insertUncheckedGame,
+  insertUncheckedGameStats,
   insertUncheckedRow,
   insertUncheckedRows,
   withTestDatabase,
@@ -22,6 +23,7 @@ async function withDb(run: (connection: DuckDBConnection) => Promise<void>): Pro
         week: 1,
         homeTeamId: 'CLE',
         awayTeamId: 'NE',
+        periodSeconds: 900,
       }),
     );
     await insertUncheckedGame(
@@ -34,6 +36,7 @@ async function withDb(run: (connection: DuckDBConnection) => Promise<void>): Pro
         week: 2,
         homeTeamId: 'CLE',
         awayTeamId: 'NE',
+        periodSeconds: 900,
       }),
     );
     await run(connection);
@@ -48,11 +51,12 @@ import {
   parseEventRow,
   parseGameStateRow,
   parsePlayRow,
+  playerSnapCountToRow,
   playerToRow,
   playToRow,
 } from '../src/rows.ts';
 import { dbTest } from './support/db-test.ts';
-import { buildClosingGameFixture, checkClosingGameFixture } from './support/game-fixtures.ts';
+import { buildClosingGameFixture, completeFixture } from './support/game-fixtures.ts';
 
 const row = {
   game_id: 'gm0001',
@@ -234,7 +238,13 @@ dbTest('initial, kickoff, conversion, and final states survive DuckDB and JSON w
         .getRowObjectsJson()
         .map(value => parseEventRow(JSON.parse(JSON.stringify(value))));
       assert.deepEqual(restoredEvents, fixture.events);
-      checkClosingGameFixture({ ...fixture, plays: restoredPlays, states: restored, events: restoredEvents });
+      completeFixture({ ...fixture, plays: restoredPlays, states: restored, events: restoredEvents });
+      await insertUncheckedRows(
+        connection,
+        'fact_player_snaps',
+        fixture.snaps.map(count => ({ ...playerSnapCountToRow(count) })),
+      );
+      await insertUncheckedGameStats(connection, fixture.game);
       await checkStoredDatabase(connection, calculateGameStats);
     });
   }

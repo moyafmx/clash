@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.71        | Draft  | 2026/12/11   |
+| 0.72        | Draft  | 2026/12/11   |
 
 This model defines Teams, Games, Players, Plays, Game States, Events, Player Game Stats, and Team Game Stats, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). The [Play Type design](./PLAY-TYPES.md) defines the confirmed sequence, participant, and Yard Gain rules; completed-batch validation and stored-database auditing enforce those rules. Remaining details of Teams and Players are deferred. Drive is an optional grouping property of Play, not an entity.
 
@@ -28,7 +28,7 @@ Prefer modest denormalization when it makes a row easier to read and avoids rout
 | Player | `dim_players` | Add required `season_id` referencing Season. Use primary key `(season_id, player_id)`. Keep `team_id`, Base Ratings, and the other Player attributes on the row. |
 | Scheduled Game | `dim_scheduled_games` | Store `season_id`, `scheduled_game_id`, `week`, `home_team_id`, and `away_team_id`. Primary key `(season_id, scheduled_game_id)`. Both Team references must be distinct. Enforce at most one appearance per Team and Week in the Season, counting home and away together. |
 | League | `dim_leagues` | Primary key `league_id` and required `season_id` referencing the League’s fixed Season. |
-| Game | `dim_games` | Primary key `(league_id, game_id)`: a Game ID is unique within its League, and each League may reuse the same Game IDs. Store `league_id`, `season_id`, `scheduled_game_id`, `week`, `home_team_id`, and `away_team_id`. The Season must agree with the League. The Season, Week, and Teams must agree with the Scheduled Game. Require unique `(league_id, scheduled_game_id)`. |
+| Game | `dim_games` | Primary key `(league_id, game_id)`: a Game ID is unique within its League, and each League may reuse the same Game IDs. Store `league_id`, `season_id`, `scheduled_game_id`, `week`, `home_team_id`, `away_team_id`, and `period_seconds`, the length of each regulation Period. The Season must agree with the League. The Season, Week, and Teams must agree with the Scheduled Game. Require unique `(league_id, scheduled_game_id)`. |
 
 ### Approved Game record table changes
 
@@ -115,6 +115,7 @@ interface ScheduledGame {
 interface Game extends ScheduledGame {
   gameId: GameId;
   leagueId: LeagueId;
+  periodSeconds: number; // each regulation Period's length; overtime is always 10 minutes
 }
 type GameIdentity = Pick<Game, "gameId" | "leagueId" | "seasonId">;
 ```
@@ -466,9 +467,9 @@ interface TeamGameStats extends GameStatsIdentity, TeamMetrics {
 }
 ```
 
-SQL and JSON use snake_case. Summary tables enforce their composite primary keys, Game/Team references, Player membership, distinct Team/opponent values, Week range, nonnegative integer scores, nonnegative snaps defaulting to 0, and games played equal to 1 exactly when snaps are above 0. The Game foreign keys enforce source Game Week. The stored-database audit checks opponent membership, completed-Game status, full roster coverage, exactly two Team rows, and equality with recalculated values whenever either summary set has been materialized. Games with no materialized summaries remain valid.
+SQL and JSON use snake_case. Summary tables enforce their composite primary keys, Game/Team references, Player membership, distinct Team/opponent values, Week range, nonnegative integer scores, nonnegative snaps defaulting to 0, and games played equal to 1 exactly when snaps are above 0. The Game foreign keys enforce source Game Week. The stored-database audit requires both summary sets for every completed Game and none for an unfinished one, and checks opponent membership, full roster coverage, exactly two Team rows, and equality with recalculated values.
 
-The completed-Game calculator reuses whole-Game validation, requires the final Game State, and rejects duplicate roster identities. SQL calculations select completed Games from validated stored records and do not depend on materialized summary tables. The contribution proxy includes every implemented Player metric, including negative values. A Player named on an accepted foul also counts as playing. Scores are Team-only.
+The completed-Game calculator reuses whole-Game validation, requires the final Game State, and rejects duplicate roster identities. SQL calculations select completed Games from validated stored records and do not depend on materialized summary tables. The contribution proxy includes every implemented Player metric, including negative values. Games played comes only from Snap Counts. Scores are Team-only.
 
 ## SQL schema examples
 
@@ -510,6 +511,7 @@ CREATE TABLE dim_games (
     week integer NOT NULL,
     home_team_id varchar(3) NOT NULL,
     away_team_id varchar(3) NOT NULL,
+    period_seconds integer NOT NULL CHECK (period_seconds > 0),
     FOREIGN KEY (league_id, season_id) REFERENCES dim_leagues (league_id, season_id),
     FOREIGN KEY (season_id, scheduled_game_id, week, home_team_id, away_team_id)
         REFERENCES dim_scheduled_games (season_id, scheduled_game_id, week, home_team_id, away_team_id),
@@ -521,7 +523,7 @@ CREATE TABLE dim_games (
 );
 ```
 
-The schedule’s two unique keys reject two home appearances or two away appearances for the same Team in a Week. The schedule loader checks both roles together before accepting a batch and serializes those batches with Game creation in the process. The database audit checks the same invariant for direct SQL writes. The Game foreign keys enforce the League’s Season and the Scheduled Game’s Week and Teams.
+The schedule’s two unique keys reject two home appearances or two away appearances for the same Team in a Week. The schedule loader checks both roles together before accepting a batch and serializes those batches with Game creation in the process. The database audit checks the same invariant for direct SQL writes. The Game foreign keys enforce the League’s Season and the Scheduled Game’s Week and Teams. The Game check bounds every Game State's Clock by its Period's length: `period_seconds` in regulation, 600 in overtime.
 
 ### Players
 
@@ -769,7 +771,7 @@ Run this validation alongside the existing database batch checks, including acti
 
 ### Player injuries
 
-One row per `injury` Event of a simulated Game, holding the Weeks the Player is out. `injury_week_start` is the Week of the Game; `injury_week_end` is the last Week out and may pass Week 18; `total_injury_weeks` is their difference, and 0 means the Player can play next Week. A bye Week counts toward recovery. Rows travel in a simulated Game File's `injuries` array. Every row must have its `injury` Event with the same Player and an `event_details` equal to `injury_type`; an Event without a row is allowed, for a Game File written without injury data.
+One row per `injury` Event of a simulated Game, holding the Weeks the Player is out. `injury_week_start` is the Week of the Game; `injury_week_end` is the last Week out and may pass Week 18; `total_injury_weeks` is their difference, and 0 means the Player can play next Week. A bye Week counts toward recovery. Rows travel in a Game File's `injuries` array, which is empty when no Player was hurt. Every row must have its `injury` Event with the same Player and an `event_details` equal to `injury_type`, and every `injury` Event must have its row.
 
 ```sql
 CREATE TABLE fact_injury_players (
@@ -793,7 +795,7 @@ CREATE TABLE fact_injury_players (
 
 ### Snap Counts
 
-One row per Player with at least one snap in a Game: his Snap Count, the actions played out on which he was among the Players on Field, kickoffs and onside kicks included. An action counts once, however many Plays it records; an action stopped by a foul before the snap does not count. A Player with no row has 0 snaps. Rows travel in a Game File's `snaps` array. The Game check requires each Team's Snap Counts to add up to 11 for every Play that starts with a `snap`, `kickoff`, or `onsideKick` Event, no count above that number of Plays, each Player once, on his own Team. Records built by hand, like test fixtures, may carry no Snap Counts.
+One row per Player with at least one snap in a Game: his Snap Count, the actions played out on which he was among the Players on Field, kickoffs and onside kicks included. An action counts once, however many Plays it records; an action stopped by a foul before the snap does not count. A Player with no row has 0 snaps. Rows travel in a Game File's `snaps` array. The Game check requires each Team's Snap Counts to add up to 11 for every Play that starts with a `snap`, `kickoff`, or `onsideKick` Event, no count above that number of Plays, each Player once, on his own Team. Every Game's records carry their Snap Counts.
 
 ```sql
 CREATE TABLE fact_player_snaps (
@@ -854,10 +856,10 @@ Example Game row referring to those Teams:
 <!-- model-example: Game -->
 
 ```json
-{"game_id": "gm0001", "league_id": "DEFAULT", "scheduled_game_id": "gm0001", "season_id": "2026", "week": 1, "home_team_id": "CLE", "away_team_id": "NE"}
+{"game_id": "gm0001", "league_id": "DEFAULT", "scheduled_game_id": "gm0001", "season_id": "2026", "week": 1, "home_team_id": "CLE", "away_team_id": "NE", "period_seconds": 900}
 ```
 
-Team and Game JSON values are strings, except `week`, which is an integer; `season_id` is a string even when it looks like a year. Validating an individual JSON object can check its fields and formats; uniqueness and the existence of referenced team rows depend on the database context.
+Team and Game JSON values are strings, except `week` and `period_seconds`, the length of each regulation Period in seconds, which are integers; `season_id` is a string even when it looks like a year. Validating an individual JSON object can check its fields and formats; uniqueness and the existence of referenced team rows depend on the database context.
 
 ### Player row
 
@@ -1075,7 +1077,7 @@ Every Event object has all fourteen keys. Absent Player references, related Team
 
 ### Kickoff followed by a touchback
 
-This example assumes an existing Game between CLE and NE, with CLE receiving, and an existing kicker `pl1002` on NE. Its Initial Game State assigns possession to CLE and has null down and distance. The Play and both Events can record the kicker as Related Player with no Main Player. The kick starts the Play; the separate touchback Event ends it.
+This example assumes an existing Game between CLE and NE, with CLE receiving, and an existing kicker `pl1103` on NE. Its Initial Game State assigns possession to CLE and has null down and distance. The Play and both Events can record the kicker as Related Player with no Main Player. The kick starts the Play; the separate touchback Event ends it.
 
 The recorded Play uses zero game-clock seconds and leaves the Clock stopped. These values are supplied record data; this example does not define generation or Play participant-selection rules.
 
@@ -1085,7 +1087,7 @@ The recorded Play uses zero game-clock seconds and leaves the Clock stopped. The
 {
   "possession_team_id": "CLE",
   "main_player_id": null,
-  "related_player_id": "pl1002",
+  "related_player_id": "pl1103",
   "related_player_team_id": "NE",
   "yard_gain": null,
   "game_id": "gm0001",
@@ -1107,7 +1109,7 @@ The recorded Play uses zero game-clock seconds and leaves the Clock stopped. The
   {
     "possession_team_id": "CLE",
     "main_player_id": null,
-    "related_player_id": "pl1002",
+    "related_player_id": "pl1103",
     "related_player_team_id": "NE",
     "event_yards": -65,
     "game_id": "gm0001",
@@ -1125,7 +1127,7 @@ The recorded Play uses zero game-clock seconds and leaves the Clock stopped. The
   {
     "possession_team_id": "CLE",
     "main_player_id": null,
-    "related_player_id": "pl1002",
+    "related_player_id": "pl1103",
     "related_player_team_id": "NE",
     "event_yards": null,
     "game_id": "gm0001",
@@ -2012,6 +2014,7 @@ The standalone Player and Team SELECT queries embed query-local WITH components:
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.72 | 2026/12/11 | Store each Game's regulation Period length (`period_seconds`) and always check Clocks against it; Game Files always carry `injuries` and every `injury` Event needs its row; every completed stored Game needs Game Stats; every Game's records carry Snap Counts. |
 | 0.71 | 2026/12/11 | Add `fact_player_snaps`; `snaps` is a Player's Snap Count and `games_played` is 1 when it is above 0. |
 | 0.70 | 2026/12/10 | Accept any same-Team OL as the snapper on Rush, Pass, and Two Point Conversion Plays. |
 | 0.69 | 2026/12/09 | Add `division_rank` and `conference_rank` to `fact_team_rank_metrics`. |

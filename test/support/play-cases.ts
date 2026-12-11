@@ -2,7 +2,20 @@ import { readFileSync } from 'node:fs';
 import type { PlayerId, PlayType, TeamId } from '../../src/football-entities.ts';
 import { parseEvent, parseGame, parsePlay, parsePlayer, ratingKeys } from '../../src/football-entities.ts';
 
-const roles = { qb: 0, runner: 1, center: 2, kicker: 3, punter: 4, holder: 5, tackler: 6, snapper: 7 };
+// Eleven roles per Team, so each Team can put 11 Players on Field.
+const roles = {
+  qb: 0,
+  runner: 1,
+  center: 2,
+  kicker: 3,
+  punter: 4,
+  holder: 5,
+  tackler: 6,
+  snapper: 7,
+  receiver: 8,
+  end: 9,
+  guard: 10,
+};
 export const caseGame = parseGame({
   leagueId: 'TEST',
   scheduledGameId: 'gm0001',
@@ -11,6 +24,7 @@ export const caseGame = parseGame({
   week: 1,
   homeTeamId: 'CLE',
   awayTeamId: 'NE',
+  periodSeconds: 900,
 });
 const home = caseGame.homeTeamId;
 const away = caseGame.awayTeamId;
@@ -20,18 +34,31 @@ export const casePlayers = [home, away].flatMap(team =>
     const position =
       role === 'kicker' || role === 'punter'
         ? 'K'
-        : role === 'center' || role === 'snapper'
+        : role === 'center' || role === 'snapper' || role === 'guard'
           ? 'OL'
           : role === 'runner'
             ? 'RB'
-            : 'QB';
+            : role === 'receiver'
+              ? 'WR'
+              : role === 'end'
+                ? 'TE'
+                : 'QB';
     return parsePlayer({
       seasonId: 'TEST',
       playerId: `pl${(team === home ? 1000 : 1100) + offset}`,
       teamId: team,
       playerName: `${team} ${role}`,
       position,
-      detailedPosition: role === 'punter' ? 'P' : role === 'center' ? 'C' : role === 'snapper' ? 'LS' : position,
+      detailedPosition:
+        role === 'punter'
+          ? 'P'
+          : role === 'center'
+            ? 'C'
+            : role === 'snapper'
+              ? 'LS'
+              : role === 'guard'
+                ? 'LG'
+                : position,
       playerUnit: ['kicker', 'punter', 'snapper'].includes(role) ? 'kicking' : 'offense',
       age: 25,
       baseRatings: Object.fromEntries(ratingKeys.map(key => [key, 50])),

@@ -103,6 +103,7 @@ const game = parseGame({
   week: 1,
   homeTeamId: 'CLE',
   awayTeamId: 'NE',
+  periodSeconds: 900,
 });
 const play = parsePlay({
   leagueId: game.leagueId,
@@ -120,9 +121,8 @@ const play = parsePlay({
   playDurationSeconds: 6,
   clockRunStopAfterPlay: 'running',
 });
-const limits = { Q1: 900, Q2: 900, Q3: 900, Q4: 900, OT: 600 };
 function verify(states: readonly GameState[], overrides: Partial<Parameters<typeof checkGameStates>[0]> = {}) {
-  checkGameStates({ game, plays: [play], states, periodSeconds: limits, isComplete: false, ...overrides });
+  checkGameStates({ game, plays: [play], states, isComplete: false, ...overrides });
 }
 test('checks Game, Play, Clock limits, completion, and final situation using supplied facts', () => {
   const initial = parseGameState(input);
@@ -145,8 +145,9 @@ test('checks Game, Play, Clock limits, completion, and final situation using sup
   assert.throws(() => verify([initial], { game: parseGame({ ...game, gameId: 'gm0002' }) }), /Game/);
   assert.throws(() => verify([initial], { plays: [parsePlay({ ...play, gameId: 'gm0002' })] }), /Game/);
   assert.throws(() => verify([parseGameState({ ...input, homeTeamId: 'NE', awayTeamId: 'CLE' })]), /Team/);
-  assert.throws(() => verify([initial], { periodSeconds: { ...limits, Q1: 899 } }), /Clock/);
-  assert.throws(() => verify([initial], { periodSeconds: { ...limits, Q1: NaN } }), /Period/);
+  assert.throws(() => verify([initial], { game: parseGame({ ...game, periodSeconds: 899 }) }), /Clock/);
+  for (const periodSeconds of [0, 899.5, Number.NaN, null, undefined])
+    assert.throws(() => parseGame({ ...game, periodSeconds }), /Invalid Game/);
   assert.throws(
     () =>
       verify([initial, final], {

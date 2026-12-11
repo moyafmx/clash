@@ -20,6 +20,7 @@ test('maps team and game rows both ways and rejects bad values', () => {
     week: 1,
     home_team_id: 'CLE',
     away_team_id: 'NE',
+    period_seconds: 900,
   };
   assert.deepEqual(teamToRow(parseTeamRow(team)), team);
   assert.deepEqual(teamToRow(parseTeamRow({ ...team, team_name: ' Browns ', region: ' Cleveland ' })), team);
@@ -32,6 +33,7 @@ test('maps team and game rows both ways and rejects bad values', () => {
   assert.throws(() => parseGameRow({ ...game, game_id: undefined, sim_game_id: 'gm0001' }));
   assert.throws(() => parseGameRow({ ...game, season_id: undefined, season: '2026' }));
   assert.throws(() => parseGameRow({ ...game, week: '1' }));
+  assert.throws(() => parseGameRow({ ...game, period_seconds: undefined }), /Invalid Game/);
 });
 
 test('maps every player rating and rejects missing or invalid row values', () => {
@@ -63,7 +65,14 @@ test('rejects input that is not a row at all', () => {
 });
 
 test('a stored Game row requires a League and Scheduled Game', () => {
-  const game = { game_id: 'gm0001', season_id: '2026', week: 1, home_team_id: 'CLE', away_team_id: 'NE' };
+  const game = {
+    game_id: 'gm0001',
+    season_id: '2026',
+    week: 1,
+    home_team_id: 'CLE',
+    away_team_id: 'NE',
+    period_seconds: 900,
+  };
   assert.throws(() => parseGameRow(game), /Invalid Game/);
   const scheduled = { ...game, league_id: 'DEFAULT', scheduled_game_id: 'gm0002' };
   assert.deepEqual(gameToRow(parseGameRow(scheduled)), scheduled);

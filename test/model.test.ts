@@ -87,6 +87,7 @@ test('validates team and game identities and distinct participants', () => {
         week: 1,
         homeTeamId: 'CLE',
         awayTeamId: 'CLE',
+        periodSeconds: 900,
       }),
     /Invalid Scheduled Game/,
   );
@@ -150,6 +151,7 @@ test('game IDs use the gm prefix and reference team IDs', () => {
         week: 1,
         homeTeamId: 'CLE',
         awayTeamId: 'NE',
+        periodSeconds: 900,
       }).gameId,
       gameId,
     );
@@ -163,6 +165,7 @@ test('game IDs use the gm prefix and reference team IDs', () => {
         week: 1,
         homeTeamId: 'CLE',
         awayTeamId: 'NE',
+        periodSeconds: 900,
       }),
     );
   assert.throws(() =>
@@ -174,6 +177,7 @@ test('game IDs use the gm prefix and reference team IDs', () => {
       week: 1,
       homeTeamId: 'tm01',
       awayTeamId: 'tm02',
+      periodSeconds: 900,
     }),
   );
 });

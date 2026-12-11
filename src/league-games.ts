@@ -107,7 +107,7 @@ function readGameFiles(directory: string): GameFileRows {
     rows.tables.fact_plays.push(...records.plays.map(playToRow));
     rows.tables.fact_events.push(...records.events.map(eventToRow));
     rows.tables.fact_game_states.push(...records.gameStates.map(gameStateToRow));
-    rows.tables.fact_injury_players.push(...(records.injuries ?? []).map(playerInjuryToRow));
+    rows.tables.fact_injury_players.push(...records.injuries.map(playerInjuryToRow));
     rows.tables.fact_player_snaps.push(...records.snaps.map(playerSnapCountToRow));
     rows.games++;
   }

@@ -8,7 +8,7 @@ import {
   buildPenaltyGameFixture,
   buildPlayTypeGameFixture,
   buildTwoRushFixture,
-  checkClosingGameFixture,
+  completeFixture,
 } from './support/game-fixtures.ts';
 import { caseGame } from './support/play-cases.ts';
 import { checkStatsRoundTrips } from './support/stored-game.ts';
@@ -52,7 +52,7 @@ for (const down of [3, 4]) {
     fixture.states = fixture.states.map(state =>
       state.playId === 999 ? state : parseGameState({ ...state, down, yardsToDown: 8 }),
     );
-    checkClosingGameFixture(fixture);
+    completeFixture(fixture);
     assert.partialDeepStrictEqual(
       calculateGameStats(fixture).teams[0],
       down === 3
@@ -72,7 +72,7 @@ dbTest('same-down first-down action is established by the next same-Drive state'
         ? parseGameState({ ...state, yardsToDown: 8 })
         : state,
   );
-  checkClosingGameFixture(fixture);
+  completeFixture(fixture);
   assert.partialDeepStrictEqual(calculateGameStats(fixture).teams[0], { firstDowns: 1, firstDownsRush: 1 });
   await checkStatsRoundTrips([fixture]);
 });
@@ -118,7 +118,7 @@ function retainedPenalty({ yards = 8, defense = true, replay = false } = {}) {
         : parseGameState({ ...state, yardsToGoal: 58 - yards - enforced }),
   );
   fixture.finalSituation = { possessionTeamId: fixture.game.homeTeamId, yardsToGoal: 58 - yards - enforced };
-  checkClosingGameFixture(fixture);
+  completeFixture(fixture);
   return fixture;
 }
 
@@ -198,7 +198,7 @@ dbTest('separate enforcement can establish both an action first down and a subse
     { ...fixture.outcomes[0], playId: fixture.plays[1].playId },
     { ...fixture.outcomes[1], playId: fixture.plays[2].playId },
   ];
-  checkClosingGameFixture(fixture);
+  completeFixture(fixture);
   assert.partialDeepStrictEqual(calculateGameStats(fixture).teams[0], {
     firstDowns: 2,
     firstDownsRush: 1,
@@ -216,7 +216,7 @@ dbTest('touchdowns earn fourth-down conversions even short of the recorded line 
   fixture.events = fixture.events.map(event =>
     event.playId === 2 && event.eventName === 'run' ? parseEvent({ ...event, eventYards: 5 }) : event,
   );
-  checkClosingGameFixture(fixture);
+  completeFixture(fixture);
   assert.partialDeepStrictEqual(calculateGameStats(fixture).teams[0], {
     firstDowns: 1,
     firstDownsRush: 1,
@@ -233,7 +233,7 @@ dbTest('return touchdowns never earn offensive first downs or conversions', asyn
     branch: ['snap', 'dropback', 'interception', 'possessionChange', 'interceptionReturn', 'touchdown'],
   });
   fixture.states = fixture.states.map(state => (state.playId === 1 ? parseGameState({ ...state, down: 4 }) : state));
-  checkClosingGameFixture(fixture);
+  completeFixture(fixture);
   const stats = calculateGameStats(fixture);
   assert.partialDeepStrictEqual(stats.teams[0], { firstDowns: 0, fourthDownAttempts: 1, fourthDownConversions: 0 });
   assert.partialDeepStrictEqual(stats.teams[1], { firstDowns: 0, fourthDownAttempts: 0 });

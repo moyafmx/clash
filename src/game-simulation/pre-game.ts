@@ -11,6 +11,7 @@ import {
   type TeamId,
 } from '../football-entities.ts';
 import { parsePlayerRow, parseScheduledGameRow, parseTeamRow } from '../rows.ts';
+import { REGULATION_PERIOD_SECONDS } from '../rulebook/clock.ts';
 
 export interface SeasonData {
   seasonId: SeasonId;
@@ -39,12 +40,17 @@ export function loadSeasonData(options: { directory?: string; seasonId?: string 
   };
 }
 
-/** The League's Game for a Scheduled Game, and both Team Rosters. */
+/** The League's Game for a Scheduled Game, with 15-minute Periods unless `periodSeconds` says otherwise, and both Team Rosters. */
 export function prepareGame(
   scheduledGame: ScheduledGame,
-  options: { leagueId: LeagueId; players: readonly Player[] },
+  options: { leagueId: LeagueId; players: readonly Player[]; periodSeconds?: number },
 ): { game: Game; rosters: ReadonlyMap<TeamId, readonly Player[]>; players: readonly Player[] } {
-  const game = parseGame({ ...scheduledGame, leagueId: options.leagueId, gameId: scheduledGame.scheduledGameId });
+  const game = parseGame({
+    ...scheduledGame,
+    leagueId: options.leagueId,
+    gameId: scheduledGame.scheduledGameId,
+    periodSeconds: options.periodSeconds ?? REGULATION_PERIOD_SECONDS,
+  });
   const teams = [game.homeTeamId, game.awayTeamId];
   const players = options.players.filter(player => player.seasonId === game.seasonId && teams.includes(player.teamId));
   const rosters = new Map(teams.map(team => [team, players.filter(player => player.teamId === team)]));

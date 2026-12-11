@@ -60,6 +60,7 @@ async function storeLeague(
       week: game.week,
       home_team_id: game.home,
       away_team_id: game.away,
+      period_seconds: 900,
     })),
   );
   const columns = (

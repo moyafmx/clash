@@ -95,7 +95,7 @@ The final score and outcome of an NFL Game.
 The points an NFL Team has accumulated in an NFL Game.
 
 **Game**:
-A League’s instance of a Scheduled Game, with at most one overtime Period. It has its own simulation record.
+A League’s instance of a Scheduled Game, with at most one overtime Period. Its four regulation Periods share one length, 15 minutes unless the simulation chooses otherwise; overtime lasts 10 minutes. It has its own simulation record.
 _Avoid_: SimGame, Simulated Game
 
 **NFL Season**:

@@ -26,6 +26,7 @@ import { modelAdjustmentCases } from './support/model-adjustment-cases.ts';
 import { caseGame, casePlayers, documentedBranches } from './support/play-cases.ts';
 import {
   insertUncheckedGame,
+  insertUncheckedGameRecords,
   insertUncheckedRow,
   insertUncheckedRows,
   withTestDatabase,
@@ -67,24 +68,9 @@ dbTest(
             leagueId: `CASE${count}`,
           });
           const fixture = buildPlayTypeGameFixture({ game, playType: type, branch, caseOptions });
-          await insertUncheckedGame(db, game);
-          await insertUncheckedRows(
-            db,
-            'fact_plays',
-            fixture.plays.map(play => ({ ...playToRow(play) })),
-          );
+          await insertUncheckedGameRecords(db, fixture);
           expectedPlays.push(...fixture.plays);
-          await insertUncheckedRows(
-            db,
-            'fact_events',
-            fixture.events.map(event => ({ ...eventToRow(event) })),
-          );
           expectedEvents.push(...fixture.events);
-          await insertUncheckedRows(
-            db,
-            'fact_game_states',
-            fixture.states.map(state => ({ ...gameStateToRow(state) })),
-          );
         }
       assert.equal(count, 78 + modelAdjustmentCases.length);
       const rows = (await db.runAndReadAll('SELECT * FROM fact_plays ORDER BY game_id,play_id')).getRowObjectsJson();
@@ -185,6 +171,7 @@ dbTest(
           week: 1,
           homeTeamId: 'CLE',
           awayTeamId: 'NE',
+          periodSeconds: 900,
         }),
       );
       await insertUncheckedRow(db, 'fact_plays', {
@@ -227,6 +214,7 @@ dbTest(
           week: 1,
           homeTeamId: 'CLE',
           awayTeamId: 'NE',
+          periodSeconds: 900,
         }),
       );
       await insertUncheckedRow(db, 'fact_plays', {
@@ -263,27 +251,7 @@ dbTest('stored Rulebook outcomes permit turnover on downs and an unblocked misse
   for (const missedFieldGoal of [false, true]) {
     const fixture = buildImplicitTurnoverFixture({ missedFieldGoal });
     await withTestDatabase(async db => {
-      await insertUncheckedGame(db, fixture.game);
-      await insertUncheckedRows(
-        db,
-        'dim_players',
-        fixture.players.map(p => ({ ...playerToRow(p) })),
-      );
-      await insertUncheckedRows(
-        db,
-        'fact_plays',
-        fixture.plays.map(p => ({ ...playToRow(p) })),
-      );
-      await insertUncheckedRows(
-        db,
-        'fact_events',
-        fixture.events.map(e => ({ ...eventToRow(e) })),
-      );
-      await insertUncheckedRows(
-        db,
-        'fact_game_states',
-        fixture.states.map(s => ({ ...gameStateToRow(s) })),
-      );
+      await insertUncheckedGameRecords(db, fixture);
       await checkStoredDatabase(db, calculateGameStats);
     });
   }
@@ -300,27 +268,7 @@ dbTest(
     ];
     for (const fixture of examples) {
       await withTestDatabase(async db => {
-        await insertUncheckedGame(db, fixture.game);
-        await insertUncheckedRows(
-          db,
-          'dim_players',
-          fixture.players.map(p => ({ ...playerToRow(p) })),
-        );
-        await insertUncheckedRows(
-          db,
-          'fact_plays',
-          fixture.plays.map(p => ({ ...playToRow(p) })),
-        );
-        await insertUncheckedRows(
-          db,
-          'fact_events',
-          fixture.events.map(e => ({ ...eventToRow(e) })),
-        );
-        await insertUncheckedRows(
-          db,
-          'fact_game_states',
-          fixture.states.map(s => ({ ...gameStateToRow(s) })),
-        );
+        await insertUncheckedGameRecords(db, fixture);
         await checkStoredDatabase(db, calculateGameStats);
         const storedEvents = (await db.runAndReadAll('SELECT * FROM fact_events ORDER BY play_id,event_order'))
           .getRowObjectsJson()
