@@ -75,6 +75,8 @@ for (const feature of existsSync('.scratch') ? readdirSync('.scratch') : []) {
   const records = [join(folder, 'spec.md'), ...(existsSync(issues) ? files(issues) : [])].filter(existsSync);
   if (records.length && records.every(file => ['resolved', 'wontfix'].includes(status(file) ?? '')))
     failures.push(`${folder}: every spec and ticket is resolved; move the folder to .scratch/done/`);
+  else if (!files(folder).some(file => file.endsWith('.md')))
+    failures.push(`${folder}: holds no spec, ticket, or notes; move the folder to .scratch/done/`);
 }
 
 // Tests hold fixture paths, not links.

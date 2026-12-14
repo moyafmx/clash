@@ -30,6 +30,10 @@ A spec is resolved when every ticket under its `issues/` is resolved. Set the sp
 
 In that same commit, move the finished feature folder to `.scratch/done/<feature-slug>/` and update any links to it. `npm run check:docs` fails while a folder whose spec and tickets are all `resolved` or `wontfix` stays at the top level, or while a link points to a missing `.scratch/` file. Open work is everything at the top level of `.scratch/`; `.scratch/done/` is history.
 
+Move a feature's folder to `.scratch/done/` as soon as its work is finished, including folders with no spec or tickets, such as one holding only a gitignored `git-commands.log`. `npm run check:docs` also fails on a top-level folder with no Markdown file.
+
+Never delete finished folders: `.scratch/done/` shows the engineering work done on this project.
+
 ## Wayfinding operations
 
 Used by `/wayfinder`. The **map** is a file with one **child** file per ticket.

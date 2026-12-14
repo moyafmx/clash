@@ -293,6 +293,27 @@ An Event whose result counts toward statistics, score, and effective possession.
 **Player Game Stats**:
 A Player's statistical summary for one completed Game. Every Player in either Team Roster has a summary, including Players who did not participate.
 
+**Defensive Touchdown**:
+A Touchdown on an interception return or an opponent fumble return originating on a scrimmage run or pass. A fumble during an interception return stays in this category.
+
+**Special Teams Touchdown**:
+A return Touchdown originating on a kickoff, punt or field goal, including a score after a fumble during the return.
+
+**Blocked Kick**:
+A field goal, punt or extra point stopped by the opposing Team. The Team that blocks the kick earns the credit.
+
+**Own Fumble Recovery**:
+A Team regains a ball fumbled by one of its Players, including when the same Player recovers it.
+
+**Opponent Fumble Recovery**:
+A Team recovers a ball fumbled by the opposing Team. A change of possession without a recovery earns no recovery credit.
+
+**Points Allowed**:
+The opposing Team's final score, including overtime and points scored by any unit. Clash uses this total for DEF/ST scoring.
+
+**Total Yards Allowed**:
+The opposing Team's net passing yards plus rushing yards. Return and penalty yards are excluded.
+
 **Team Game Stats**:
 A Team's statistical summary for one completed Game: the sum of its Players' contributions plus Team-only metrics. Penalties are Team-only: every accepted Foul committed by the Team counts, whether or not its Flag names a Player.
 _Avoid_: Unassigned Team Credit, unassigned, Unassigned
