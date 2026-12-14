@@ -44,6 +44,7 @@ if (import.meta.main) {
         rush_attempts: 1,
         rush_yards: 80,
         rush_touchdowns: 1,
+        rush_touchdowns_40_plus: 1,
         rush_long: 80,
         total_yards: 80,
         kick_returns: 1,

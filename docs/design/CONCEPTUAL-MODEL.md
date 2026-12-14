@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.41        | Draft  | 2026/12/09   |
+| 0.42        | Draft  | 2026/12/14   |
 
 This initial model describes the record of a football game. It uses the language in the [Clash glossary](../../GLOSSARY.md). Play Type scripts and Rulebook behavior are outside this model.
 
@@ -78,7 +78,7 @@ For an interception Event, possession still identifies the passing Team, the Mai
 
 Play Yard Gain and Event Yards describe distinct concepts. Event Yards measures distance attributed to an action in its Possession Team's direction; on an incomplete pass it instead measures intended throw depth. Rush, Pass, Interception, and Fumble Play Yard Gain records net movement in the starting Possession Team's direction, including direct dropback fumble loss and signed own-team recovery movement. Kneels lose one or two yards. A good Field Goal records NFL kick distance; Penalty Play Yard Gain records actual enforced yards, or zero for offsetting. Other Field Goal outcomes and kick or conversion Play Types have null Play Yard Gain. See the [Play Type design](./PLAY-TYPES.md) for distances, participants, and permitted sequences.
 
-A Tackle Assist records one additional opposing tackler immediately before a named tackle. Own-team recovery refers to the Team that committed the immediately preceding fumble and may include forward or backward movement after securing the ball, even after a second fumble. Statistical movement after own-Team recovery retains the continuing offensive or return family; opponent recovery movement belongs to returns. The [Metric Reference](METRIC-REFERENCE.md) defines credit, including recovery after sacks. Two Point Conversion has no fumbles, so own-team recovery never applies to it.
+A Tackle Assist records one additional opposing tackler immediately before a named tackle. Own-team recovery refers to the Team that committed the immediately preceding fumble and may include forward or backward movement after securing the ball, even after a second fumble. Self-recovery continues the original category. Offensive teammate recovery starts an Offensive Fumble Return. Recoveries during returns retain the return category. The [Metric Reference](METRIC-REFERENCE.md) defines credit, including recovery after sacks. Two Point Conversion has no fumbles, so own-team recovery never applies to it.
 
 The Rulebook determines resulting Game State, including awarded field position. Recorded Play movement is not constrained to equal the change in Game State field position; penalties can affect the award.
 
@@ -127,6 +127,7 @@ One Clock Play records one Clock transition, with ordered Events and its own Ini
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.42 | 2026/12/14 | Distinguish teammate returns on offense from self-recoveries. |
 | 0.41 | 2026/12/09 | Rank Metric holds the Team Record, Division Rank, and Conference Rank. |
 | 0.40 | 2026/12/09 | A Team belongs to a Conference and a Division. |
 | 0.39 | 2026/12/09 | Add Rank Metric: a Team's Week-by-Week standing in a tracked Team Game Stats metric, own and Allowed. |

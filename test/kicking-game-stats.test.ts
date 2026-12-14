@@ -44,7 +44,9 @@ dbTest(
       { distance: 39, spot: 22, attempts: 'fgAttempts30To39', made: 'fgMade30To39' },
       { distance: 40, spot: 23, attempts: 'fgAttempts40To49', made: 'fgMade40To49' },
       { distance: 49, spot: 32, attempts: 'fgAttempts40To49', made: 'fgMade40To49' },
-      { distance: 50, spot: 33, attempts: 'fgAttempts50Plus', made: 'fgMade50Plus' },
+      { distance: 50, spot: 33, attempts: 'fgAttempts50To59', made: 'fgMade50To59' },
+      { distance: 59, spot: 42, attempts: 'fgAttempts50To59', made: 'fgMade50To59' },
+      { distance: 60, spot: 43, attempts: 'fgAttempts60Plus', made: 'fgMade60Plus' },
     ]) {
       for (const outcome of ['fieldGoalGood', 'fieldGoalMissed']) {
         const fixture = buildPlayTypeGameFixture({
@@ -136,7 +138,7 @@ dbTest('kickoffs, onside kicks, extra points, punts, and fair catches use their 
       playType: 'fieldGoal',
       branch: ['snap', 'fieldGoalKick', 'fieldGoalBlocked', 'possessionChange'],
       team: 0,
-      expected: { fgAttempts50Plus: 1, fgBlocked: 1, fgLong: 0 },
+      expected: { fgAttempts60Plus: 1, fgBlocked: 1, fgLong: 0 },
     },
   ] satisfies {
     playType: import('../src/football-entities.ts').PlayType;

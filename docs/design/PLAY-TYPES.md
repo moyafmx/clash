@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.80        | Draft  | 2026/12/10   |
+| 0.81        | Draft  | 2026/12/14   |
 
 This design follows the [glossary](../../GLOSSARY.md), [conceptual model](./CONCEPTUAL-MODEL.md), and [data-first approach](./01-A-data-first-approach-to-domain-modeling.md). It defines the confirmed Event sequences, participant assignments, Yard Gain conventions, and Drive grouping for each Play Type. Generation algorithms and probabilities remain deferred.
 
@@ -55,7 +55,7 @@ Nonzero recovery movement uses a named `tackleInbounds` or `playerOutbounds` end
 
 An own recoverer may fumble again, including after backward movement, with at most two fumbles per Play. Recovery of a second own-team fumble may record signed movement but cannot lead to a third fumble. Effective lost-fumble branches use Fumble Play classification and split later lost return fumbles into continuation Plays. Expand each existing `fumbleRecovered → tackleInbounds` suffix using these rules, retaining the original Play participant assignments. This shared expansion and the optional assist rule supplement the base branch tables below. They also apply recursively to the second permitted fumble.
 
-Rush, Pass, Interception, and Fumble include this signed movement in net Play Yard Gain in the starting Team's direction. Statistical recovery movement retains its continuing action family; opponent recovery movement belongs to returns. The [Metric Reference](METRIC-REFERENCE.md) owns metric credit, replacing the earlier blanket recovery-as-rushing convention. Other Play Types keep their existing Play Yard Gain rules. The Rulebook determines resulting Game State; no cross-record field-position equality is required, because penalties may affect awarded position.
+Rush, Pass, Interception, and Fumble include this signed movement in net Play Yard Gain in the starting Team's direction. Offensive teammate recovery movement earns separate return yards after loss adjustments; opponent recovery movement belongs to returns. The [Metric Reference](METRIC-REFERENCE.md) owns metric credit, replacing the earlier blanket recovery-as-rushing convention. Other Play Types keep their existing Play Yard Gain rules. The Rulebook determines resulting Game State; no cross-record field-position equality is required, because penalties may affect awarded position.
 
 ### Injury
 
@@ -213,7 +213,7 @@ A sack uses `snap → dropback → sack → tackleInbounds`. The sack records th
 
 `passIncomplete` ends the Play with the QB as Main Player and intended receiver as optional Related Player. Event Yards records signed intended depth from the line of scrimmage, including throws into the end zone, or null when unknown. Zero means at the line. Play Yard Gain stays zero. The Rulebook determines turnover on downs.
 
-An ordinary Interception Play retains the opening pass sequence: `snap → dropback → interception → possessionChange → interceptionReturn → ending`. The interception records passing-team possession, QB as Main Player, and interceptor as Related Player. The return records intercepting-team possession and interceptor as Main Player. A return is required even for zero yards, including touchbacks.
+An ordinary Interception Play retains the opening pass sequence: `snap → dropback → interception → possessionChange → interceptionReturn → ending`. The interception records passing-team possession, passer as Main Player, and interceptor as Related Player. The return records intercepting-team possession and interceptor as Main Player. A return is required even for zero yards, including touchbacks.
 
 Interception returns allow ordinary tackle, out-of-bounds, and touchdown endings. An own-Team recovery of a return fumble stays in the Interception Play; an effective lost return fumble begins the next Fumble Play. Return safeties remain excluded.
 
@@ -246,7 +246,7 @@ Named roles are required unless marked optional. None means null.
 | `passComplete` | QB | Receiver | Full completion gain |
 | `passIncomplete` | QB | Intended receiver, optional | Signed intended depth or null |
 | `sack` | QB | Sacker | Signed sack loss |
-| `interception` | QB | Interceptor | Signed distance to interception, capped at goal line |
+| `interception` | Passer | Interceptor | Signed distance to interception, capped at goal line |
 | `possessionChange` | None | Player gaining possession; None for unrecovered touchback | Null |
 | `interceptionReturn` | Interceptor | None | Signed return distance; zero for touchback |
 | `fumble` | Fumbling Player | Opponent forcing it, optional | −10 through −2 after direct dropback; null otherwise |
@@ -526,7 +526,7 @@ All five Onside Kick branches are confirmed. Conversions after Onside Kick retur
 
 ## Interception
 
-An effective intercepted pass reclassifies the entire original action as Interception. Main Player is the passer; Related Player is the interceptor, with the interceptor's Team. The opening snap and dropback remain in this Play. Interception distance is movement in the passing Team's direction, not credited passing yardage. Return yards belong to the interceptor's return statistics.
+An effective intercepted pass reclassifies the entire original action as Interception. Main Player is the passer; Related Player is the interceptor, with the interceptor's Team. The passer may have any roster position and must receive the snap and perform the dropback. The opening snap and dropback remain in this Play. Interception distance is movement in the passing Team's direction, not credited passing yardage. Return yards belong to the interceptor's return statistics.
 
 ### Event participants
 
@@ -633,6 +633,7 @@ A Clock Play records one transition. All Events are recorded and retain actual p
 
 | Version | Date | Summary of changes |
 | --- | --- | --- |
+| 0.81 | 2026/12/14 | Allow intercepted passes by any roster position and clarify teammate recovery yardage. |
 | 0.80 | 2026/12/10 | Any same-Team OL may snap Rush, Pass, and Two Point Conversion Plays, not only a C. |
 | 0.79 | 2026/12/09 | Record an `injury` Event as the last Event of a snapped or kicked Play. |
 | 0.78 | 2026/12/07 | Offsetting always follows its two flags; drop the flagless legacy case. |

@@ -254,7 +254,7 @@ dbTest('Rank Metrics rank points through each complete Week, carrying a bye and 
   });
 });
 
-dbTest('Rank Metric tables track the 22 metrics of the spec, each total, average, and both ranks', async () => {
+dbTest('Rank Metric tables track the 30 tracked metrics, each total, average, and both ranks', async () => {
   await withTestDatabase(async db => {
     const metrics = [
       'points',
@@ -266,6 +266,14 @@ dbTest('Rank Metric tables track the 22 metrics of the spec, each total, average
       'rush_attempts',
       'pass_touchdowns',
       'rush_touchdowns',
+      'pass_two_point_conversions',
+      'rush_two_point_conversions',
+      'pick_sixes_thrown',
+      'offensive_fumble_returns',
+      'offensive_fumble_return_yards',
+      'offensive_fumble_return_touchdowns',
+      'pass_touchdowns_40_plus',
+      'rush_touchdowns_40_plus',
       'first_downs',
       'third_down_conversions',
       'interceptions_thrown',
@@ -320,7 +328,8 @@ dbTest('Rank Metrics sum composite sources, use gross passing yards, and rank tu
           kick_return_touchdowns: 1,
           interception_return_touchdowns: 1,
           fg_attempts_0_19: 1,
-          fg_attempts_50_plus: 2,
+          fg_attempts_50_59: 1,
+          fg_attempts_60_plus: 1,
           fg_made_20_29: 1,
           pass_yards: 250,
           sacked_yards: 20,

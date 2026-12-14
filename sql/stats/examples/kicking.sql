@@ -36,7 +36,7 @@ WITH play_flags AS (
 ), distances AS (
     SELECT *, CASE WHEN made THEN yard_gain ELSE yards_to_goal + 17 END AS distance FROM actions
 ), bands AS (
-    SELECT *, CASE WHEN distance < 20 THEN '0_19' WHEN distance < 30 THEN '20_29' WHEN distance < 40 THEN '30_39' WHEN distance < 50 THEN '40_49' ELSE '50_plus' END AS band FROM distances
+    SELECT *, CASE WHEN distance < 20 THEN '0_19' WHEN distance < 30 THEN '20_29' WHEN distance < 40 THEN '30_39' WHEN distance < 50 THEN '40_49' WHEN distance < 60 THEN '50_59' ELSE '60_plus' END AS band FROM distances
 )
 SELECT league_id, game_id, CAST(play_id AS VARCHAR) AS action_id, credited_team AS team_id, main_player_id AS player_id, 'fg_attempts_' || band AS metric, 1 AS value FROM bands WHERE event_name = 'fieldGoalKick'
 UNION ALL SELECT league_id, game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'fg_made_' || band, 1 FROM bands WHERE event_name = 'fieldGoalKick' AND made

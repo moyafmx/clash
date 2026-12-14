@@ -10,6 +10,8 @@ WITH actions AS (
     FROM fact_events e
     JOIN fact_plays p ON p.game_id = e.game_id AND p.league_id = e.league_id AND p.play_id = e.play_id
     JOIN dim_games g ON g.game_id = e.game_id AND g.league_id = e.league_id
+    ANTI JOIN offensive_movement m ON e.league_id = m.league_id AND e.game_id = m.game_id
+        AND e.play_id = m.play_id AND e.event_order = m.event_order AND m.event_name = 'sack' AND m.escaped_sack
     WHERE e.is_recorded AND p.play_type NOT IN ('extraPoint','twoPointConversion')
       AND e.event_name NOT IN ('flag','penaltyAccepted','penaltyDeclined','penaltiesOffset')
 ), endings AS (

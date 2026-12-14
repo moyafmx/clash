@@ -121,6 +121,29 @@ function recordedMovement(recorded: readonly Event[]) {
   });
 }
 
+function offensiveMovement(actions: ReturnType<typeof recordedMovement>) {
+  let yards = 0;
+  let sack = false;
+  const returns: { event: Event; yards: number; teammate: boolean }[] = [];
+  for (const { event, previous, run, dropbackFumble, recovery } of actions) {
+    if (event.eventName === 'possessionChange' || isReturnEvent(event.eventName)) break;
+    const distance = event.eventYards ?? 0;
+    if (run || dropbackFumble || event.eventName === 'passComplete' || event.eventName === 'sack') {
+      yards = distance;
+      sack = event.eventName === 'sack';
+    } else if (recovery) {
+      const teammate = previous?.mainPlayerId !== event.relatedPlayerId;
+      if (!teammate && !returns.length) yards += distance;
+      else {
+        const offset = Math.max(0, Math.min(-yards, distance));
+        yards += offset;
+        returns.push({ event, yards: distance - offset, teammate });
+      }
+    }
+  }
+  return { yards, returns, escapedSack: sack && yards > 0 };
+}
+
 function gameStatChronology({ plays }: GameTimeline) {
   const byPlay = new Map<number, (typeof plays)[number]>(plays.map(entry => [entry.play.playId, entry]));
   const timeline = plays.map((entry, index) => {
@@ -131,7 +154,8 @@ function gameStatChronology({ plays }: GameTimeline) {
       play.playType === 'penalty' &&
       !recorded.some(event => event.eventName === 'flag') &&
       (previousEvents?.some(event => event.isRecorded && event.eventName === 'flag') ?? false);
-    return { ...entry, recorded, actions: recordedMovement(recorded), linkedEnforcement };
+    const actions = recordedMovement(recorded);
+    return { ...entry, recorded, actions, offense: offensiveMovement(actions), linkedEnforcement };
   });
   return {
     timeline,
@@ -194,7 +218,7 @@ function calculateMetrics(input: GameRecords, chronology: GameStatChronology) {
   }) => {
     credits.push({ metric, teamId, playerId, value, action });
   };
-  for (const [index, { play, recorded, initialState, actions }] of chronology.timeline.entries()) {
+  for (const [index, { play, recorded, initialState, actions, offense }] of chronology.timeline.entries()) {
     for (const event of recorded) {
       if (event.eventName === 'extraPointKick' || event.eventName === 'extraPointGood') {
         credit({
@@ -255,7 +279,9 @@ function calculateMetrics(input: GameRecords, chronology: GameStatChronology) {
                 ? '30To39'
                 : distance < 50
                   ? '40To49'
-                  : '50Plus';
+                  : distance < 60
+                    ? '50To59'
+                    : '60Plus';
         credit({ metric: `fgAttempts${band}`, event, playerId: event.mainPlayerId, value: 1 });
         if (made) {
           credit({ metric: `fgMade${band}`, event, playerId: event.mainPlayerId, value: 1 });
@@ -265,7 +291,21 @@ function calculateMetrics(input: GameRecords, chronology: GameStatChronology) {
           credit({ metric: 'fgBlocked', event, playerId: event.mainPlayerId, value: 1 });
       }
     }
-    if (play.playType === 'extraPoint' || play.playType === 'twoPointConversion') continue;
+    if (play.playType === 'twoPointConversion') {
+      const score = recorded.find(e => e.eventName === 'twoPointConversionGood');
+      if (score) {
+        const pass = recorded.find(e => e.eventName === 'passComplete');
+        if (pass) credit({ metric: 'passTwoPointConversions', event: pass, playerId: pass.mainPlayerId, value: 1 });
+        credit({
+          metric: pass ? 'receivingTwoPointConversions' : 'rushTwoPointConversions',
+          event: score,
+          playerId: score.mainPlayerId,
+          value: 1,
+        });
+      }
+      continue;
+    }
+    if (play.playType === 'extraPoint') continue;
     if (play.playType === 'fumble') {
       credits.push({
         metric: 'fumblesLost',
@@ -274,6 +314,10 @@ function calculateMetrics(input: GameRecords, chronology: GameStatChronology) {
         value: 1,
         action: String(play.playId),
       });
+    }
+    for (const { event, yards, teammate } of offense.returns) {
+      if (teammate) credit({ metric: 'offensiveFumbleReturns', event, playerId: event.relatedPlayerId, value: 1 });
+      credit({ metric: 'offensiveFumbleReturnYards', event, playerId: event.relatedPlayerId, value: yards });
     }
     let family:
       | { kind: 'none' }
@@ -296,10 +340,11 @@ function calculateMetrics(input: GameRecords, chronology: GameStatChronology) {
         });
       } else if (event.eventName === 'possessionChange') {
         family = { kind: 'none' };
-      } else if (run) {
+      } else if (run || dropbackFumble || (event.eventName === 'sack' && offense.escapedSack)) {
+        if (dropbackFumble) credit({ metric: 'fumbles', event, playerId: event.mainPlayerId, value: 1 });
         family = { kind: 'rush' };
         credit({ metric: 'rushAttempts', event: event, playerId: event.mainPlayerId, value: 1 });
-        credit({ metric: 'rushYards', event: event, playerId: event.mainPlayerId, value: yards });
+        credit({ metric: 'rushYards', event: event, playerId: event.mainPlayerId, value: offense.yards });
       } else if (event.eventName === 'passIncomplete' || event.eventName === 'interception') {
         credit({ metric: 'passAttempts', event: event, playerId: event.mainPlayerId, value: 1 });
         if (event.eventName === 'passIncomplete')
@@ -308,30 +353,20 @@ function calculateMetrics(input: GameRecords, chronology: GameStatChronology) {
       } else if (event.eventName === 'sack') {
         family = { kind: 'rush' };
         credit({ metric: 'sacked', event: event, playerId: event.mainPlayerId, value: 1 });
-        credit({ metric: 'sackedYards', event: event, playerId: event.mainPlayerId, value: -yards });
+        credit({ metric: 'sackedYards', event: event, playerId: event.mainPlayerId, value: -offense.yards });
       } else if (event.eventName === 'fumble') {
         credit({ metric: 'fumbles', event: event, playerId: event.mainPlayerId, value: 1 });
-        if (dropbackFumble) {
-          family = { kind: 'rush' };
-          credit({ metric: 'rushAttempts', event: event, playerId: event.mainPlayerId, value: 1 });
-          credit({ metric: 'rushYards', event: event, playerId: event.mainPlayerId, value: yards });
-        }
       } else if (event.eventName === 'passComplete') {
         family = { kind: 'pass', passer: event.mainPlayerId };
         credit({ metric: 'passAttempts', event: event, playerId: event.mainPlayerId, value: 1 });
         credit({ metric: 'passCompletions', event: event, playerId: event.mainPlayerId, value: 1 });
-        credit({ metric: 'passYards', event: event, playerId: event.mainPlayerId, value: yards });
+        credit({ metric: 'passYards', event: event, playerId: event.mainPlayerId, value: offense.yards });
         credit({ metric: 'targets', event: event, playerId: event.relatedPlayerId, value: 1 });
         credit({ metric: 'receptions', event: event, playerId: event.relatedPlayerId, value: 1 });
-        credit({ metric: 'receivingYards', event: event, playerId: event.relatedPlayerId, value: yards });
+        credit({ metric: 'receivingYards', event: event, playerId: event.relatedPlayerId, value: offense.yards });
       } else if (recovery) {
         if (event.eventYards !== null) {
-          if (family.kind === 'pass') {
-            credit({ metric: 'passYards', event: event, playerId: family.passer, value: yards });
-            credit({ metric: 'receivingYards', event: event, playerId: event.relatedPlayerId, value: yards });
-          } else if (family.kind === 'rush')
-            credit({ metric: 'rushYards', event: event, playerId: event.relatedPlayerId, value: yards });
-          else if (family.kind === 'return')
+          if (family.kind === 'return')
             credit({
               metric: family.yards,
               event: event,
@@ -341,12 +376,24 @@ function calculateMetrics(input: GameRecords, chronology: GameStatChronology) {
             });
         }
       } else if (event.eventName === 'touchdown') {
-        if (family.kind === 'pass') {
+        if (offense.returns.length && (family.kind === 'rush' || family.kind === 'pass')) {
+          credit({ metric: 'offensiveFumbleReturnTouchdowns', event, playerId: event.mainPlayerId, value: 1 });
+        } else if (family.kind === 'pass') {
+          if (offense.yards >= 40) {
+            credit({ metric: 'passTouchdowns40Plus', event, playerId: family.passer, value: 1 });
+            credit({ metric: 'receivingTouchdowns40Plus', event, playerId: event.mainPlayerId, value: 1 });
+          }
           credit({ metric: 'passTouchdowns', event: event, playerId: family.passer, value: 1 });
           credit({ metric: 'receivingTouchdowns', event: event, playerId: event.mainPlayerId, value: 1 });
-        } else if (family.kind === 'rush')
+        } else if (family.kind === 'rush') {
+          if (offense.yards >= 40)
+            credit({ metric: 'rushTouchdowns40Plus', event, playerId: event.mainPlayerId, value: 1 });
           credit({ metric: 'rushTouchdowns', event: event, playerId: event.mainPlayerId, value: 1 });
-        else if (family.kind === 'return')
+        } else if (family.kind === 'return') {
+          if (family.touchdowns === 'interceptionReturnTouchdowns') {
+            const pass = recorded.find(e => e.eventName === 'interception');
+            if (pass) credit({ metric: 'pickSixesThrown', event: pass, playerId: pass.mainPlayerId, value: 1 });
+          }
           credit({
             metric: family.touchdowns,
             event: event,
@@ -354,6 +401,7 @@ function calculateMetrics(input: GameRecords, chronology: GameStatChronology) {
             value: 1,
             action: family.action,
           });
+        }
       }
     }
   }
@@ -479,10 +527,11 @@ function calculateDefenseCredits(input: GameRecords, chronology: GameStatChronol
     playerId: MetricCredit['playerId'];
     teamId?: TeamId;
   }) => credits.push({ metric, teamId, playerId, value: 1, action: String(event.playId) });
-  for (const { play, actions } of chronology.timeline) {
+  for (const { play, actions, offense } of chronology.timeline) {
     if (play.playType === 'extraPoint' || play.playType === 'twoPointConversion') continue;
     for (const { event, previous, next, movement } of actions) {
       if (event.eventName === 'sack') {
+        if (offense.escapedSack) continue;
         credit({ metric: 'sacks', event, playerId: event.relatedPlayerId });
         credit({ metric: 'tacklesForLoss', event, playerId: event.relatedPlayerId });
         if (next?.eventName === 'fumble') credit({ metric: 'tacklesSolo', event, playerId: event.relatedPlayerId });

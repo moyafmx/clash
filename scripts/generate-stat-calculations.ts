@@ -54,7 +54,11 @@ const yardColumns = fields
   .map(([, column]) => `'${column.replace(/_long$/, '_yards')}'`)
   .join(', ');
 const components = {
-  offensive_stat_credits: { query: sql('sql/stats/credits/offensive-stat-credits.sql'), dependencies: [] },
+  offensive_movement: { query: sql('sql/stats/credits/offensive-movement.sql'), dependencies: [] },
+  offensive_stat_credits: {
+    query: sql('sql/stats/credits/offensive-stat-credits.sql'),
+    dependencies: ['offensive_movement'],
+  },
   return_stat_credits: { query: sql('sql/stats/credits/return-stat-credits.sql'), dependencies: [] },
   kicking_stat_credits: { query: sql('sql/stats/credits/kicking-stat-credits.sql'), dependencies: [] },
   accepted_fouls: { query: sql('sql/stats/credits/accepted-fouls.sql'), dependencies: [] },
@@ -62,7 +66,10 @@ const components = {
     query: sql('sql/stats/credits/penalty-stat-credits.sql'),
     dependencies: ['accepted_fouls'],
   },
-  defense_stat_credits: { query: sql('sql/stats/credits/defense-stat-credits.sql'), dependencies: [] },
+  defense_stat_credits: {
+    query: sql('sql/stats/credits/defense-stat-credits.sql'),
+    dependencies: ['offensive_movement'],
+  },
   team_possession_stats: { query: sql('sql/stats/credits/team-possession-stats.sql'), dependencies: [] },
   team_advancement_stats: {
     query: sql('sql/stats/credits/team-advancement-stats.sql'),

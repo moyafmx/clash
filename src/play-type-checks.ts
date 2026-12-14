@@ -220,7 +220,8 @@ export function checkPlayType({
     shared = interpretAction({ ...actionContext, entry, openEnd: openReturn, initialYardsToGoal });
     if (shared.groups.length > 1) fail('Lost fumble during return requires a separate Fumble Play');
     const { quarterback, center, kick } = shared;
-    if (quarterback !== null && !isPlayer(quarterback, player => player.detailedPosition === 'QB'))
+    const intercepted = actions.some(event => event.eventName === 'interception');
+    if (quarterback !== null && !isPlayer(quarterback, player => intercepted || player.detailedPosition === 'QB'))
       fail('Expected QB Player');
     if (center !== null && !isPlayer(center, player => player.position === 'OL')) fail('Expected OL Player');
     if (kick && !isPlayer(kick.kickerId, isSpecialist)) fail('Expected K or P specialist');

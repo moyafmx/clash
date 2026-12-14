@@ -27,6 +27,16 @@ Penalties and penalty yards are Team-only and count every accepted foul against 
 | rushLong | rush_long | Player; Team | [SQL](../../sql/stats/examples/offense.sql), [tests](../../test/offensive-game-stats.test.ts) |
 | fumbles | fumbles | Player; Team | [SQL](../../sql/stats/examples/offense.sql), [tests](../../test/offensive-game-stats.test.ts) |
 | fumblesLost | fumbles_lost | Player; Team | [SQL](../../sql/stats/examples/offense.sql), [tests](../../test/offensive-game-stats.test.ts) |
+| passTwoPointConversions | pass_two_point_conversions | Player; Team | [SQL](../../sql/stats/examples/offense.sql), [tests](../../test/offensive-game-stats.test.ts) |
+| receivingTwoPointConversions | receiving_two_point_conversions | Player | [SQL](../../sql/stats/examples/offense.sql), [tests](../../test/offensive-game-stats.test.ts) |
+| rushTwoPointConversions | rush_two_point_conversions | Player; Team | [SQL](../../sql/stats/examples/offense.sql), [tests](../../test/offensive-game-stats.test.ts) |
+| pickSixesThrown | pick_sixes_thrown | Player; Team | [SQL](../../sql/stats/examples/offense.sql), [tests](../../test/offensive-game-stats.test.ts) |
+| offensiveFumbleReturns | offensive_fumble_returns | Player; Team | [SQL](../../sql/stats/examples/offense.sql), [tests](../../test/offensive-game-stats.test.ts) |
+| offensiveFumbleReturnYards | offensive_fumble_return_yards | Player; Team | [SQL](../../sql/stats/examples/offense.sql), [tests](../../test/offensive-game-stats.test.ts) |
+| offensiveFumbleReturnTouchdowns | offensive_fumble_return_touchdowns | Player; Team | [SQL](../../sql/stats/examples/offense.sql), [tests](../../test/offensive-game-stats.test.ts) |
+| passTouchdowns40Plus | pass_touchdowns_40_plus | Player; Team | [SQL](../../sql/stats/examples/offense.sql), [tests](../../test/offensive-game-stats.test.ts) |
+| rushTouchdowns40Plus | rush_touchdowns_40_plus | Player; Team | [SQL](../../sql/stats/examples/offense.sql), [tests](../../test/offensive-game-stats.test.ts) |
+| receivingTouchdowns40Plus | receiving_touchdowns_40_plus | Player | [SQL](../../sql/stats/examples/offense.sql), [tests](../../test/offensive-game-stats.test.ts) |
 | kickReturns | kick_returns | Player; Team | [SQL](../../sql/stats/examples/returns.sql), [tests](../../test/return-game-stats.test.ts) |
 | kickReturnYards | kick_return_yards | Player; Team | [SQL](../../sql/stats/examples/returns.sql), [tests](../../test/return-game-stats.test.ts) |
 | kickReturnTouchdowns | kick_return_touchdowns | Player; Team | [SQL](../../sql/stats/examples/returns.sql), [tests](../../test/return-game-stats.test.ts) |
@@ -54,8 +64,10 @@ Penalties and penalty yards are Team-only and count every accepted foul against 
 | fgMade30To39 | fg_made_30_39 | Player; Team | [SQL](../../sql/stats/examples/kicking.sql), [tests](../../test/kicking-game-stats.test.ts) |
 | fgAttempts40To49 | fg_attempts_40_49 | Player; Team | [SQL](../../sql/stats/examples/kicking.sql), [tests](../../test/kicking-game-stats.test.ts) |
 | fgMade40To49 | fg_made_40_49 | Player; Team | [SQL](../../sql/stats/examples/kicking.sql), [tests](../../test/kicking-game-stats.test.ts) |
-| fgAttempts50Plus | fg_attempts_50_plus | Player; Team | [SQL](../../sql/stats/examples/kicking.sql), [tests](../../test/kicking-game-stats.test.ts) |
-| fgMade50Plus | fg_made_50_plus | Player; Team | [SQL](../../sql/stats/examples/kicking.sql), [tests](../../test/kicking-game-stats.test.ts) |
+| fgAttempts50To59 | fg_attempts_50_59 | Player; Team | [SQL](../../sql/stats/examples/kicking.sql), [tests](../../test/kicking-game-stats.test.ts) |
+| fgMade50To59 | fg_made_50_59 | Player; Team | [SQL](../../sql/stats/examples/kicking.sql), [tests](../../test/kicking-game-stats.test.ts) |
+| fgAttempts60Plus | fg_attempts_60_plus | Player; Team | [SQL](../../sql/stats/examples/kicking.sql), [tests](../../test/kicking-game-stats.test.ts) |
+| fgMade60Plus | fg_made_60_plus | Player; Team | [SQL](../../sql/stats/examples/kicking.sql), [tests](../../test/kicking-game-stats.test.ts) |
 | fgBlocked | fg_blocked | Player; Team | [SQL](../../sql/stats/examples/kicking.sql), [tests](../../test/kicking-game-stats.test.ts) |
 | fgLong | fg_long | Player; Team | [SQL](../../sql/stats/examples/kicking.sql), [tests](../../test/kicking-game-stats.test.ts) |
 | xpAttempts | xp_attempts | Player; Team | [SQL](../../sql/stats/examples/kicking.sql), [tests](../../test/kicking-game-stats.test.ts) |

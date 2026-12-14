@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.21 | Draft | 2026/12/11 |
+| 0.22 | Draft | 2026/12/14 |
 
 This reference owns calculation formulas for Player Game Stats, Team Game Stats, and Rank Metrics. Entity identity and relationships belong to the [conceptual model](CONCEPTUAL-MODEL.md); property names, storage, and constraints belong to the [logical model](LOGICAL-DATA-MODEL.md). Terms follow the [glossary](../../GLOSSARY.md).
 
@@ -24,7 +24,7 @@ These rules govern later metric additions as well as the implemented slice.
 
 ### Recorded action and conversions
 
-Only Recorded Events contribute action statistics. Cancellation does not erase elapsed Clock time for possession-time accounting. Extra Point and Two Point Conversion action contributes only to kicking and team two-point columns, plus accepted penalties. Game scores always come from Game States, including conversion points.
+Only Recorded Events contribute action statistics. Cancellation does not erase elapsed Clock time for possession-time accounting. Extra Point and Two Point Conversion action contributes only to kicking and Player and Team two-point columns, plus accepted penalties. Game scores always come from Game States, including conversion points.
 
 ### Player and Team credit
 
@@ -34,13 +34,13 @@ Team-only metrics such as penalties, points, advancement, Drives, and possession
 
 ### Longest statistics
 
-A Player longest is the maximum of that Player's credited signed distance within each qualifying continuing action across the completed Game. Combine continuing own-Team recovery movement within an action. A passing candidate includes the full credited passing distance across its receivers. Use zero only when there are no qualifying actions; exclusively negative actions retain a negative maximum.
+A Player longest is the maximum of that Player's credited signed distance within each qualifying continuing action across the completed Game. Combine self-recovery movement within an offensive action. Exclude teammate return yards from offensive longest distances. A passing candidate includes the full credited passing distance across its receivers. Use zero only when there are no qualifying actions; exclusively negative actions retain a negative maximum.
 
 Team longest takes the maximum among qualifying Player action distances. Ignore Players with no qualifying action. A Team with no qualifying action has longest zero. Current validation requires named carriers and kickers, so every Team longest candidate belongs to a Player. Zero-yard and negative qualifying distances retain their existing meaning.
 
 ### Movement families
 
-Use passing, rushing, receiving, and returns. Own-Team recovery continues the original family until opponent possession. A completed passing action credits the carrier's movement as receiving and the same movement to its original passer as passing. Recovery continuation adds no attempt or reception. Opponent recovery movement belongs to fumble returns. Post-sack own-Team recovery movement and direct dropback fumbles follow the agreed rushing rules. The formulas below use only recorded movement; no movement is inferred from missing Events.
+Only recorded movement contributes yardage. Self-recovery continues the original category. A teammate recovery on offense starts an Offensive Fumble Return. Opponent recovery movement belongs to fumble returns.
 
 ## Identifying properties
 
@@ -63,7 +63,7 @@ A Snap Count counts the actions played out on which the Player was among the Pla
 
 ## Offensive production and ball security
 
-All formulas below use Recorded Events outside Extra Point and Two Point Conversion Plays. Main and Related identify the named Player roles on the Event. Keep Event Yards signed except sack yards, which negate the recorded loss. Bookkeeping Events do not interrupt action-family continuity.
+Only the three conversion metrics below use Recorded Two Point Conversion Events. Exclude both conversion types from other offensive metrics. Main and Related identify the named Player roles on the Event. Keep Event Yards signed except sack yards, which negate the recorded loss. Bookkeeping Events do not interrupt action-family continuity.
 
 Offensive Team additive metrics equal summed Player credit. Current validation requires the passer, carrier, and any recovering Player to be named. Passing continuation keeps its original named passer.  Team receiving and target columns are omitted: completed passing production reconciles with named receiving production. An incompletion without an intended receiver creates no named Player target.
 
@@ -71,34 +71,43 @@ Offensive Team additive metrics equal summed Player credit. Current validation r
 | --- | --- | --- |
 | `pass_attempts` | Count `passComplete`, `passIncomplete`, and `interception`, Main | Assigned Player sum |
 | `pass_completions` | Count `passComplete`, Main | Assigned Player sum |
-| `pass_yards` | Completion Event Yards, Main, plus continuing own-Team recovery movement credited to the original passer | Assigned Player sum |
-| `pass_touchdowns` | Receiving-family touchdowns credited to the original passer, including teammate recovery scorers | Assigned Player sum |
+| `pass_yards` | Completion Event Yards, Main, plus continuing self-recovery movement credited to the original passer | Assigned Player sum |
+| `pass_touchdowns` | Receiving-family touchdowns credited to the original passer, excluding teammate recovery scores | Assigned Player sum |
 | `interceptions_thrown` | Count `interception`, Main; its Event Yards are not passing yards | Assigned Player sum |
 | `pass_long` | Maximum full credited passing distance in one completion action across the Game | Maximum qualifying Player action distances |
-| `sacked` | Count `sack`, Main | Assigned Player sum |
-| `sacked_yards` | Sum negative Event Yards negated on `sack`, Main; sack-fumble loss is counted once | Assigned Player sum |
+| `sacked` | Count `sack`, Main, excluding self-recoveries beyond scrimmage | Assigned Player sum |
+| `sacked_yards` | Sum net sack losses after recovery adjustments, Main | Assigned Player sum |
 | `targets` | Count `passComplete` and `passIncomplete`, Related; interceptions are excluded | Not stored |
 | `receptions` | Count `passComplete`, Related | Not stored |
-| `receiving_yards` | Completion Event Yards, Related, plus continuing own-Team recovery movement for its carrier | Not stored |
+| `receiving_yards` | Completion Event Yards, Related, plus continuing self-recovery movement for its carrier | Not stored |
 | `receiving_touchdowns` | Count touchdowns scored by the Player in the continuing receiving family | Not stored |
 | `receiving_long` | Maximum sum of the Player's receiving-family movement in one action across the Game | Not stored |
-| `rush_attempts` | Count `run` and `kneel`, Main, plus a direct dropback fumble without a sack. Recovery advances add no attempt | Assigned Player sum |
+| `rush_attempts` | Count `run` and `kneel`, Main, plus a direct dropback fumble without a sack. Include a passer self-recovering a sack fumble beyond scrimmage as one rush | Assigned Player sum |
 | `rush_yards` | Run/kneel Event Yards, Main, plus direct dropback-fumble loss, plus rushing-family recovery movement for its carrier | Assigned Player sum |
 | `rush_touchdowns` | Count touchdowns scored by the Player in the continuing rushing family | Assigned Player sum |
 | `rush_long` | Maximum sum of the Player's rushing-family movement in one action across the Game | Maximum qualifying Player action distances |
 | `fumbles` | Count `fumble`, Main, including fumbles during returns | Assigned Player sum |
+| `pass_two_point_conversions` | Successful Two Point Conversion pass, credited to the passer | Assigned Player sum |
+| `receiving_two_point_conversions` | Successful Two Point Conversion catch, credited to the receiver | Not stored |
+| `rush_two_point_conversions` | Successful Two Point Conversion run, credited to the runner | Assigned Player sum |
+| `pick_sixes_thrown` | Interception returned for a Touchdown on the same action, charged to the passer | Assigned Player sum |
+| `offensive_fumble_returns` | Count teammate recoveries on offense before a change of possession, including zero-yard recoveries | Assigned Player sum |
+| `offensive_fumble_return_yards` | Signed teammate recovery movement after reducing any loss up to scrimmage | Assigned Player sum |
+| `offensive_fumble_return_touchdowns` | Touchdowns scored on offensive teammate recovery movement, exclusive of rushing and receiving | Assigned Player sum |
+| `pass_touchdowns_40_plus` | Pass Touchdowns with at least 40 credited yards in the action | Assigned Player sum |
+| `rush_touchdowns_40_plus` | Rush Touchdowns with at least 40 credited yards in the action | Assigned Player sum |
+| `receiving_touchdowns_40_plus` | Receiving Touchdowns with at least 40 credited yards in the action | Not stored |
 | `fumbles_lost` | Count effective Fumble Plays, credited to the Play's Main Player, including return continuations and unrecovered offensive-fumble touchbacks | Assigned Player sum |
 
 ### Recovery attribution and exceptions
 
-- Own-Team recovery after a completion continues receiving credit for its carrier and passing credit for the original passer. A teammate can receive yards and a receiving touchdown without a reception or target. Self-recovery uses the same rule.
-- Own-Team recovery after a run continues rushing credit for the carrier. Add no rushing attempt.
-- A direct dropback fumble without a sack records its signed loss as rushing yards and one rushing attempt. Subsequent own-Team recovery movement remains rushing. Do not invent a sack.
-- A recorded sack keeps its sack and sack yards. Subsequent own-Team recovery movement is rushing without an attempt; its touchdown is rushing.
+- Self-recovery continues the current category without a new attempt or reception. Combine the receiver’s movement for both the receiver and passer. Count a 40+ yard Touchdown once for each qualifying role, including exactly 40 yards.
+- Credit a teammate recovery on offense separately, even at zero yards. Positive advances first offset the remaining loss to scrimmage in the original category. Credit any excess or backward movement as signed Offensive Fumble Return Yards. Exclude those yards from total offense. Only the recoverer earns an Offensive Fumble Return Touchdown.
+- A direct dropback fumble without a sack starts a rush. A passer recovering their own sack fumble retains a sack for the net loss through scrimmage. Beyond scrimmage, replace the sack on both sides with a rush for the net gain. A teammate advance can reduce sack yards to zero but preserves the sack.
 - Opponent possession ends offensive-family credit. Returning or later recovering the ball does not restart the original offense's family, even if that Team regains possession. Return movement is excluded from offensive yards; ball-security counts still apply.
 - A blocked kick ends the action, so it contributes no rushing; the negative kick distance to the spot of the block is never rushing yardage.
 - A qualifying zero-yard action can supply a zero longest candidate. A roster row with no action cannot override a negative longest.
-- Incomplete intended depth is not passing or receiving yardage. Cancelled Events and conversion action contribute none of these metrics, regardless of their historical Event names or recorded intended distances.
+- Incomplete intended depth is not passing or receiving yardage. Cancelled Events never contribute. Conversion attempts only earn the dedicated conversion credits on success.
 
 ### Derived Team metrics
 
@@ -169,8 +178,10 @@ For a made field goal, use actual recorded Play `yardGain`. For misses and block
 | `fg_made_30_39` | Count `fieldGoalKick`, Main, with distance in 30–39 and a Recorded `fieldGoalGood` in that Play | Assigned Player sum |
 | `fg_attempts_40_49` | Count `fieldGoalKick`, Main, with distance in 40–49 | Assigned Player sum |
 | `fg_made_40_49` | Count `fieldGoalKick`, Main, with distance in 40–49 and a Recorded `fieldGoalGood` in that Play | Assigned Player sum |
-| `fg_attempts_50_plus` | Count `fieldGoalKick`, Main, with distance in 50+ | Assigned Player sum |
-| `fg_made_50_plus` | Count `fieldGoalKick`, Main, with distance in 50+ and a Recorded `fieldGoalGood` in that Play | Assigned Player sum |
+| `fg_attempts_50_59` | Count `fieldGoalKick`, Main, with distance in 50–59 | Assigned Player sum |
+| `fg_attempts_60_plus` | Count `fieldGoalKick`, Main, with distance in 60+ | Assigned Player sum |
+| `fg_made_50_59` | Count `fieldGoalKick`, Main, with distance in 50–59 and a Recorded `fieldGoalGood` in that Play | Assigned Player sum |
+| `fg_made_60_plus` | Count `fieldGoalKick`, Main, with distance in 60+ and a Recorded `fieldGoalGood` in that Play | Assigned Player sum |
 | `fg_blocked` | Count `fieldGoalKick`, Main, in a Play with Recorded `fieldGoalBlocked` | Assigned Player sum |
 | `fg_long` | Maximum actual distance of a made field goal across the Game; 0 when none | Maximum qualifying Player action distances |
 | `xp_attempts` | Count `extraPointKick`, Main | Assigned Player sum |
@@ -229,7 +240,7 @@ Every defensive metric below is shared by Players and Teams. Additive Team total
 | `tackles_solo` | `tacklesSolo` | Named Related Player on `tackleInbounds` or `playerOutbounds` without preceding `tackleAssist`; also the sacker on a sack directly followed by a fumble | Assigned Player sum |
 | `tackles_assisted` | `tacklesAssisted` | Count `tackleAssist`, Related, and the named Related Player on its following tackle | Assigned Player sum |
 | `tackles_for_loss` | `tacklesForLoss` | Count each sack for its Related Player; credit the defender and assistant ending a negative `run`; also credit a distinct sack assistant | Assigned Player sum |
-| `sacks` | `sacks` | Count `sack`, Related | Assigned Player sum |
+| `sacks` | `sacks` | Count `sack`, Related, excluding passer self-recoveries beyond scrimmage | Assigned Player sum |
 | `interceptions` | `interceptions` | Count `interception`, Related | Assigned Player sum |
 | `forced_fumbles` | `forcedFumbles` | Count `fumble` with the Player named as Related | Assigned Player sum |
 | `fumble_recoveries` | `fumbleRecoveries` | Count `fumbleRecovered` and `fumbleLost`, Related | Assigned Player sum |
@@ -320,6 +331,14 @@ A Rank Metric ranks a League's Teams each Week on one tracked metric, summed ove
 | `rush_attempts` | `rush_attempts` | most | fewest |
 | `pass_touchdowns` | `pass_touchdowns` | most | fewest |
 | `rush_touchdowns` | `rush_touchdowns` | most | fewest |
+| `pass_two_point_conversions` | `pass_two_point_conversions` | most | fewest |
+| `rush_two_point_conversions` | `rush_two_point_conversions` | most | fewest |
+| `pick_sixes_thrown` | `pick_sixes_thrown` | fewest | most |
+| `offensive_fumble_returns` | `offensive_fumble_returns` | most | fewest |
+| `offensive_fumble_return_yards` | `offensive_fumble_return_yards` | most | fewest |
+| `offensive_fumble_return_touchdowns` | `offensive_fumble_return_touchdowns` | most | fewest |
+| `pass_touchdowns_40_plus` | `pass_touchdowns_40_plus` | most | fewest |
+| `rush_touchdowns_40_plus` | `rush_touchdowns_40_plus` | most | fewest |
 | `first_downs` | `first_downs` | most | fewest |
 | `third_down_conversions` | `third_down_conversions` | most | fewest |
 | `interceptions_thrown` | `interceptions_thrown` | fewest | most |
@@ -331,8 +350,8 @@ A Rank Metric ranks a League's Teams each Week on one tracked metric, summed ove
 | `return_yards` | `kick_return_yards + punt_return_yards` | most | fewest |
 | `defense_touchdowns` | Kick, punt, interception, fumble, and field-goal return touchdowns | most | fewest |
 | `two_point_conversions_made` | `two_point_made` | most | fewest |
-| `field_goals_attempted` | `fg_attempts_*`, summed over the five distance groups | most | fewest |
-| `field_goals_made` | `fg_made_*`, summed over the five distance groups | most | fewest |
+| `field_goals_attempted` | `fg_attempts_*`, summed over the six distance groups | most | fewest |
+| `field_goals_made` | `fg_made_*`, summed over the six distance groups | most | fewest |
 
 - `defense_touchdowns` also counts the special-teams return touchdowns (kick, punt, and field goal). The NFL calls this total "non-offensive touchdowns"; the operator chose the shorter name.
 - Net passing yards have no Rank Metric: they are `pass_yards` minus `sacked_yards`, for totals and per-Game averages alike.
@@ -363,6 +382,7 @@ The TypeScript entry point is `calculateGameStats`. The [Player SQL query](../..
 
 | Version | Date | Summary of Changes |
 | --- | --- | --- |
+| 0.22 | 2026/12/14 | Split long field goals and add conversion, pick six, recovery and long Touchdown metrics. |
 | 0.21 | 2026/12/11 | Snaps come from Snap Counts, which every Game carries; games played is 1 exactly when snaps are above 0. |
 | 0.20 | 2026/12/09 | Add Division and Conference ranks and their ranking order. |
 | 0.19 | 2026/12/09 | Add the Team Record to `fact_team_rank_metrics`. |

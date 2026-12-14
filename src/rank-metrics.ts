@@ -17,7 +17,7 @@ export interface RankMetric {
 }
 
 const RETURN_KINDS = ['kick', 'punt', 'interception', 'fumble', 'field_goal'];
-const FIELD_GOAL_DISTANCES = ['0_19', '20_29', '30_39', '40_49', '50_plus'];
+const FIELD_GOAL_DISTANCES = ['0_19', '20_29', '30_39', '40_49', '50_59', '60_plus'];
 const same = (name: string, best: RankMetric['best']): RankMetric => ({ name, sources: [name], best });
 
 export const RANK_METRICS: readonly RankMetric[] = [
@@ -33,6 +33,14 @@ export const RANK_METRICS: readonly RankMetric[] = [
   same('rush_attempts', 'most'),
   same('pass_touchdowns', 'most'),
   same('rush_touchdowns', 'most'),
+  same('pass_two_point_conversions', 'most'),
+  same('rush_two_point_conversions', 'most'),
+  same('pick_sixes_thrown', 'fewest'),
+  same('offensive_fumble_returns', 'most'),
+  same('offensive_fumble_return_yards', 'most'),
+  same('offensive_fumble_return_touchdowns', 'most'),
+  same('pass_touchdowns_40_plus', 'most'),
+  same('rush_touchdowns_40_plus', 'most'),
   same('first_downs', 'most'),
   same('third_down_conversions', 'most'),
   same('interceptions_thrown', 'fewest'),

@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.72        | Draft  | 2026/12/11   |
+| 0.73        | Draft  | 2026/12/14   |
 
 This model defines Teams, Games, Players, Plays, Game States, Events, Player Game Stats, and Team Game Stats, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). The [Play Type design](./PLAY-TYPES.md) defines the confirmed sequence, participant, and Yard Gain rules; completed-batch validation and stored-database auditing enforce those rules. Remaining details of Teams and Players are deferred. Drive is an optional grouping property of Play, not an entity.
 
@@ -300,7 +300,7 @@ Player IDs reference existing Players. The Main Player belongs to the Possession
 
 An incomplete pass records intended depth in Event Yards, including negative, zero, or null for unknown. No field-position cap applies. Depth never contributes to net movement. A direct dropback fumble records a loss from −10 through −2 inclusive on the fumble Event in Pass and Two Point Conversion. Sack-fumbles retain the sack's loss without counting it twice.
 
-Every `fumbleRecovered` records required signed whole-number Event Yards for movement after securing the ball, measured from the recovery spot. Positive means forward, negative means backward, and zero means no movement. Null is invalid; separate loose-ball movement before recovery remains omitted. The recoverer remains Related Player, with no Main Player. This applies in Rush, Pass, Punt, and Field Goal, including second-fumble recoveries and defending-Team own recoveries. Nonzero movement uses ordinary named endings, and tackles may have an assist. Backward recovery movement cannot score directly. Playerless inbounds tackles are permitted only for zero movement; named zero-movement endings remain valid. A recoverer may fumble again after backward movement within the two-fumble limit. A second own recovery may move but cannot lead to a third fumble. With field-position context, movement cannot reach or cross the recovering Team's own goal line because recovery safeties remain excluded. The opposing goal-line bound and scoring rules remain unchanged. Effective lost-fumble actions use Fumble classification; lost fumbles during returns start separate continuation Plays. Two Point Conversion excludes fumbles. Statistical allocation follows the continuing action family in the [Metric Reference](METRIC-REFERENCE.md), preserving earlier offensive credit and treating opponent recovery movement as returns. No separate recovery-yardage category is used.
+Every `fumbleRecovered` records required signed whole-number Event Yards for movement after securing the ball, measured from the recovery spot. Positive means forward, negative means backward, and zero means no movement. Null is invalid; separate loose-ball movement before recovery remains omitted. The recoverer remains Related Player, with no Main Player. This applies in Rush, Pass, Punt, and Field Goal, including second-fumble recoveries and defending-Team own recoveries. Nonzero movement uses ordinary named endings, and tackles may have an assist. Backward recovery movement cannot score directly. Playerless inbounds tackles are permitted only for zero movement; named zero-movement endings remain valid. A recoverer may fumble again after backward movement within the two-fumble limit. A second own recovery may move but cannot lead to a third fumble. With field-position context, movement cannot reach or cross the recovering Team's own goal line because recovery safeties remain excluded. The opposing goal-line bound and scoring rules remain unchanged. Effective lost-fumble actions use Fumble classification; lost fumbles during returns start separate continuation Plays. Two Point Conversion excludes fumbles. Statistical allocation follows the continuing action family in the [Metric Reference](METRIC-REFERENCE.md), preserving earlier offensive credit and treating opponent recovery movement as returns. Offensive teammate recoveries have separate return yardage after any loss adjustment.
 
 An optional `tackleAssist` immediately precedes a named inbounds or outbounds tackle, repeating its carrier and possession and naming a distinct opposing tackler. It has null Event Yards and neither boundary marker. At most one assist is allowed per tackle; playerless tackles never allow it. The [Play Type tables](./PLAY-TYPES.md) own the complete branch rules.
 
@@ -1741,6 +1741,16 @@ This independent example assumes a CLE QB `pl1000`, CLE lineman `pl1001`, and NE
 | rushLong | rush_long | Signed integer | Sum of Player totals |
 | fumbles | fumbles | Nonnegative integer | Sum of Player totals |
 | fumblesLost | fumbles_lost | Nonnegative integer | Sum of Player totals |
+| passTwoPointConversions | pass_two_point_conversions | Nonnegative integer | Sum of Player totals |
+| receivingTwoPointConversions | receiving_two_point_conversions | Nonnegative integer | Player only |
+| rushTwoPointConversions | rush_two_point_conversions | Nonnegative integer | Sum of Player totals |
+| pickSixesThrown | pick_sixes_thrown | Nonnegative integer | Sum of Player totals |
+| offensiveFumbleReturns | offensive_fumble_returns | Nonnegative integer | Sum of Player totals |
+| offensiveFumbleReturnYards | offensive_fumble_return_yards | Signed integer | Sum of Player totals |
+| offensiveFumbleReturnTouchdowns | offensive_fumble_return_touchdowns | Nonnegative integer | Sum of Player totals |
+| passTouchdowns40Plus | pass_touchdowns_40_plus | Nonnegative integer | Sum of Player totals |
+| rushTouchdowns40Plus | rush_touchdowns_40_plus | Nonnegative integer | Sum of Player totals |
+| receivingTouchdowns40Plus | receiving_touchdowns_40_plus | Nonnegative integer | Player only |
 | kickReturns | kick_returns | Nonnegative integer | Sum of Player totals |
 | kickReturnYards | kick_return_yards | Signed integer | Sum of Player totals |
 | kickReturnTouchdowns | kick_return_touchdowns | Nonnegative integer | Sum of Player totals |
@@ -1768,8 +1778,10 @@ This independent example assumes a CLE QB `pl1000`, CLE lineman `pl1001`, and NE
 | fgMade30To39 | fg_made_30_39 | Nonnegative integer | Sum of Player totals |
 | fgAttempts40To49 | fg_attempts_40_49 | Nonnegative integer | Sum of Player totals |
 | fgMade40To49 | fg_made_40_49 | Nonnegative integer | Sum of Player totals |
-| fgAttempts50Plus | fg_attempts_50_plus | Nonnegative integer | Sum of Player totals |
-| fgMade50Plus | fg_made_50_plus | Nonnegative integer | Sum of Player totals |
+| fgAttempts50To59 | fg_attempts_50_59 | Nonnegative integer | Sum of Player totals |
+| fgMade50To59 | fg_made_50_59 | Nonnegative integer | Sum of Player totals |
+| fgAttempts60Plus | fg_attempts_60_plus | Nonnegative integer | Sum of Player totals |
+| fgMade60Plus | fg_made_60_plus | Nonnegative integer | Sum of Player totals |
 | fgBlocked | fg_blocked | Nonnegative integer | Sum of Player totals |
 | fgLong | fg_long | Signed integer | Sum of Player totals |
 | xpAttempts | xp_attempts | Nonnegative integer | Sum of Player totals |
@@ -1814,7 +1826,7 @@ This independent example assumes a CLE QB `pl1000`, CLE lineman `pl1001`, and NE
 | timeOfPossession | time_of_possession | Nonnegative integer | Derived Team total only |
 <!-- END metric-property-table -->
 
-The standalone Player and Team SELECT queries embed query-local WITH components: `offensive_stat_credits`, `return_stat_credits`, `kicking_stat_credits`, `penalty_stat_credits`, and `defense_stat_credits` for independently authored attribution, `game_stat_credits` for their combined contributions, `game_stat_values` for aggregation and per-action longest, and `game_score_stats` for scoring. These names are not installed database objects. The schema contains the seven source tables, Snap Counts included, and the two statistics fact tables; it creates no statistics helper views or replacement calculation objects. A return action is identified by its initiating return Event, and own-Team recovery movement retains that action until opponent possession. The source Event grammar retains its existing exclusions, including onside-kick fumbles. Kicking credit uses the kicker's Team, including the opponent of kickoff Event possession. Inside-20 evaluates the first awarded Game State after linked return continuations and enforcement, excluding an independent following foul. Field-goal longest directly maximizes recorded made distance; punt longest derives from signed punt movement. The executable Player and Team queries project these results alongside roster and scoring properties; they do not read stored summary rows. TypeScript uses its own ordered-action calculation. Return yards are excluded from offensive total yards; return touchdowns never also receive offensive touchdown credit. There is no separate interception-return count property: the specified interception count is a defensive metric implemented in defensive credit. `accepted_fouls` resolves accepted enforcement once for penalty attribution and advancement. `team_advancement_stats` and `team_possession_stats` calculate Team-only properties from ordered source records. Representation generation maintains property declarations, parsers, row mappings, SQL columns, and complete JSON examples without loading a calculator. Separate calculation generation composes standalone queries and eight smaller runnable examples from authoritative SQL sources and readable templates; `check:stats-generated` verifies that regeneration produces no changes. The [SQL usage guide](../../sql/README.md) explains direct execution, output shapes, regeneration, and explicit optional materialization. Both complete calculations return rows without inserting them into the fact tables. In-memory DuckDB tests verify actual schema objects and unchanged source records after repeated execution. Formulas are independently authored rather than generated from the TypeScript calculator.
+The standalone Player and Team SELECT queries embed query-local WITH components: `offensive_movement`, `offensive_stat_credits`, `return_stat_credits`, `kicking_stat_credits`, `penalty_stat_credits`, and `defense_stat_credits` for independently authored attribution, `game_stat_credits` for their combined contributions, `game_stat_values` for aggregation and per-action longest, and `game_score_stats` for scoring. These names are not installed database objects. The schema contains the seven source tables, Snap Counts included, and the two statistics fact tables; it creates no statistics helper views or replacement calculation objects. A return action is identified by its initiating return Event, and own-Team recovery movement retains that action until opponent possession. The source Event grammar retains its existing exclusions, including onside-kick fumbles. Kicking credit uses the kicker's Team, including the opponent of kickoff Event possession. Inside-20 evaluates the first awarded Game State after linked return continuations and enforcement, excluding an independent following foul. Field-goal longest directly maximizes recorded made distance; punt longest derives from signed punt movement. The executable Player and Team queries project these results alongside roster and scoring properties; they do not read stored summary rows. TypeScript uses its own ordered-action calculation. Return yards are excluded from offensive total yards; return touchdowns never also receive offensive touchdown credit. There is no separate interception-return count property: the specified interception count is a defensive metric implemented in defensive credit. `accepted_fouls` resolves accepted enforcement once for penalty attribution and advancement. `team_advancement_stats` and `team_possession_stats` calculate Team-only properties from ordered source records. Representation generation maintains property declarations, parsers, row mappings, SQL columns, and complete JSON examples without loading a calculator. Separate calculation generation composes standalone queries and eight smaller runnable examples from authoritative SQL sources and readable templates; `check:stats-generated` verifies that regeneration produces no changes. The [SQL usage guide](../../sql/README.md) explains direct execution, output shapes, regeneration, and explicit optional materialization. Both complete calculations return rows without inserting them into the fact tables. In-memory DuckDB tests verify actual schema objects and unchanged source records after repeated execution. Formulas are independently authored rather than generated from the TypeScript calculator.
 
 ### Player Game Stats JSON row
 
@@ -1876,8 +1888,6 @@ The standalone Player and Team SELECT queries embed query-local WITH components:
   "fg_made_30_39": 0,
   "fg_attempts_40_49": 0,
   "fg_made_40_49": 0,
-  "fg_attempts_50_plus": 0,
-  "fg_made_50_plus": 0,
   "fg_blocked": 0,
   "fg_long": 0,
   "xp_attempts": 0,
@@ -1901,7 +1911,21 @@ The standalone Player and Team SELECT queries embed query-local WITH components:
   "interceptions": 0,
   "forced_fumbles": 0,
   "fumble_recoveries": 0,
-  "safeties": 0
+  "safeties": 0,
+  "fg_attempts_50_59": 0,
+  "fg_made_50_59": 0,
+  "fg_attempts_60_plus": 0,
+  "fg_made_60_plus": 0,
+  "pass_two_point_conversions": 0,
+  "receiving_two_point_conversions": 0,
+  "rush_two_point_conversions": 0,
+  "pick_sixes_thrown": 0,
+  "offensive_fumble_returns": 0,
+  "offensive_fumble_return_yards": 0,
+  "offensive_fumble_return_touchdowns": 0,
+  "pass_touchdowns_40_plus": 0,
+  "rush_touchdowns_40_plus": 0,
+  "receiving_touchdowns_40_plus": 0
 }
 ```
 
@@ -1966,8 +1990,6 @@ The standalone Player and Team SELECT queries embed query-local WITH components:
   "fg_made_30_39": 0,
   "fg_attempts_40_49": 0,
   "fg_made_40_49": 0,
-  "fg_attempts_50_plus": 0,
-  "fg_made_50_plus": 0,
   "fg_blocked": 0,
   "fg_long": 0,
   "xp_attempts": 1,
@@ -2006,7 +2028,19 @@ The standalone Player and Team SELECT queries embed query-local WITH components:
   "two_point_made": 0,
   "drives": 1,
   "drive_start_yards": 20,
-  "time_of_possession": 15
+  "time_of_possession": 15,
+  "fg_attempts_50_59": 0,
+  "fg_made_50_59": 0,
+  "fg_attempts_60_plus": 0,
+  "fg_made_60_plus": 0,
+  "pass_two_point_conversions": 0,
+  "rush_two_point_conversions": 0,
+  "pick_sixes_thrown": 0,
+  "offensive_fumble_returns": 0,
+  "offensive_fumble_return_yards": 0,
+  "offensive_fumble_return_touchdowns": 0,
+  "pass_touchdowns_40_plus": 0,
+  "rush_touchdowns_40_plus": 1
 }
 ```
 
@@ -2014,6 +2048,7 @@ The standalone Player and Team SELECT queries embed query-local WITH components:
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.73 | 2026/12/14 | Split long field goals and add conversion, pick six, recovery and long Touchdown metrics. |
 | 0.72 | 2026/12/11 | Store each Game's regulation Period length (`period_seconds`) and always check Clocks against it; Game Files always carry `injuries` and every `injury` Event needs its row; every completed stored Game needs Game Stats; every Game's records carry Snap Counts. |
 | 0.71 | 2026/12/11 | Add `fact_player_snaps`; `snaps` is a Player's Snap Count and `games_played` is 1 when it is above 0. |
 | 0.70 | 2026/12/10 | Accept any same-Team OL as the snapper on Rush, Pass, and Two Point Conversion Plays. |

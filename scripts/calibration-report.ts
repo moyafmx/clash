@@ -20,7 +20,7 @@ interface GameSet {
   games: { records: GameRecords; stats: GameStatsResult }[];
 }
 
-const fgBands = ['0To19', '20To29', '30To39', '40To49', '50Plus'] as const;
+const fgBands = ['0To19', '20To29', '30To39', '40To49', '50To59', '60Plus'] as const;
 const fgAttempts = (s: PlayerStats | TeamStats) => fgBands.reduce((sum, band) => sum + s[`fgAttempts${band}`], 0);
 const fgMade = (s: PlayerStats | TeamStats) => fgBands.reduce((sum, band) => sum + s[`fgMade${band}`], 0);
 

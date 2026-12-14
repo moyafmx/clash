@@ -12,6 +12,7 @@ import {
 } from '../src/rows.ts';
 import { dbTest } from './support/db-test.ts';
 import {
+  buildCancelledInterceptionFixture,
   buildClosingGameFixture,
   buildPenaltyGameFixture,
   buildPlayTypeGameFixture,
@@ -167,17 +168,17 @@ dbTest(
         playType: 'pass',
         branch: ['snap', 'dropback', 'fumble', 'fumbleRecovered', 'tackleInbounds'],
         caseOptions: { eventYards: { 2: -8, 3: 9 } },
-        expected: { rushAttempts: 1, rushYards: -8, rushLong: -8, sacked: 0, fumbles: 1 },
-        carrier: { rushYards: 9, rushLong: 9, rushAttempts: 0 },
-        team: { totalYards: 1, rushLong: 9 },
+        expected: { rushAttempts: 1, rushYards: 0, rushLong: 0, sacked: 0, fumbles: 1 },
+        carrier: { offensiveFumbleReturnYards: 1, rushLong: 0, rushAttempts: 0 },
+        team: { totalYards: 0, rushLong: 0 },
       },
       {
         playType: 'pass',
         branch: ['snap', 'dropback', 'sack', 'fumble', 'fumbleRecovered', 'tackleInbounds'],
         caseOptions: { eventYards: { 4: 9 } },
-        expected: { sacked: 1, sackedYards: 7, fumbles: 1, rushAttempts: 0 },
-        carrier: { rushYards: 9, rushAttempts: 0 },
-        team: { netPassYards: -7, totalYards: 2 },
+        expected: { sacked: 1, sackedYards: 0, fumbles: 1, rushAttempts: 0 },
+        carrier: { offensiveFumbleReturnYards: 2, rushAttempts: 0 },
+        team: { netPassYards: 0, totalYards: 0 },
       },
     ];
     for (const example of examples) {
@@ -214,7 +215,7 @@ dbTest(
     const stats = calculateGameStats(fixture);
     assert.partialDeepStrictEqual(
       stats.players.find(p => p.playerId === 'pl1000'),
-      { passYards: 60, passLong: 60, passTouchdowns: 1 },
+      { passYards: 8, passLong: 8, passTouchdowns: 0 },
     );
     assert.partialDeepStrictEqual(
       stats.players.find(p => p.playerId === 'pl1001'),
@@ -222,7 +223,7 @@ dbTest(
     );
     assert.partialDeepStrictEqual(
       stats.players.find(p => p.playerId === 'pl1002'),
-      { receivingYards: 52, receivingLong: 52, receptions: 0, targets: 0, receivingTouchdowns: 1, rushYards: 0 },
+      { offensiveFumbleReturnYards: 52, offensiveFumbleReturnTouchdowns: 1, receivingTouchdowns: 0, rushYards: 0 },
     );
     roundTrips.push(fixture);
     await checkStatsRoundTrips(roundTrips);
@@ -236,6 +237,7 @@ dbTest('cancellation, conversions, and opponent returns do not inflate offensive
     rushAttempts: 0,
     rushYards: 0,
     rushTouchdowns: 0,
+    rushTouchdowns40Plus: 0,
     totalYards: 0,
   });
   roundTrips.push(cancelled);
@@ -385,7 +387,7 @@ dbTest('a later lost fumble belongs to its actual carrier while earlier passing 
   const stats = calculateGameStats(fixture);
   assert.partialDeepStrictEqual(
     stats.players.find(p => p.playerId === 'pl1000'),
-    { passYards: 13, passLong: 13, passTouchdowns: 0 },
+    { passYards: 8, passLong: 8, passTouchdowns: 0 },
   );
   assert.partialDeepStrictEqual(
     stats.players.find(p => p.playerId === 'pl1001'),
@@ -393,9 +395,9 @@ dbTest('a later lost fumble belongs to its actual carrier while earlier passing 
   );
   assert.partialDeepStrictEqual(
     stats.players.find(p => p.playerId === 'pl1002'),
-    { receivingYards: 5, receptions: 0, fumbles: 1, fumblesLost: 1 },
+    { offensiveFumbleReturnYards: 5, receptions: 0, fumbles: 1, fumblesLost: 1 },
   );
-  assert.partialDeepStrictEqual(stats.teams[0], { fumbles: 2, fumblesLost: 1, totalYards: 13, turnovers: 1 });
+  assert.partialDeepStrictEqual(stats.teams[0], { fumbles: 2, fumblesLost: 1, totalYards: 8, turnovers: 1 });
   roundTrips.push(fixture);
   const negative = buildPlayTypeGameFixture({
     game: caseGame,
@@ -436,4 +438,186 @@ dbTest('offensive properties preserve signed values through public row parsers',
       /Constraint/,
     );
   });
+});
+
+function scoringExamples() {
+  const pass = buildPlayTypeGameFixture({
+    game: caseGame,
+    playType: 'twoPointConversion',
+    branch: ['snap', 'dropback', 'passComplete', 'twoPointConversionGood'],
+  });
+  const rush = buildClosingGameFixture({ conversion: 'twoPointConversion' });
+  const pick = buildPlayTypeGameFixture({
+    game: caseGame,
+    playType: 'interception',
+    branch: ['snap', 'dropback', 'interception', 'possessionChange', 'interceptionReturn', 'touchdown'],
+  });
+  const failed = buildPlayTypeGameFixture({
+    game: caseGame,
+    playType: 'twoPointConversion',
+    branch: ['snap', 'dropback', 'interception', 'twoPointConversionFailed'],
+  });
+  const incomplete = buildPlayTypeGameFixture({
+    game: caseGame,
+    playType: 'twoPointConversion',
+    branch: ['snap', 'dropback', 'passIncomplete', 'twoPointConversionFailed'],
+  });
+  return { pass, rush, pick, failed, incomplete };
+}
+
+test('successful conversion credits follow the passer, receiver and runner', () => {
+  const { pass, rush, failed, incomplete } = scoringExamples();
+  for (const example of [failed, incomplete])
+    assert.partialDeepStrictEqual(calculateGameStats(example).teams[0], {
+      twoPointMade: 0,
+      passTwoPointConversions: 0,
+      rushTwoPointConversions: 0,
+      interceptionsThrown: 0,
+    });
+  const stats = calculateGameStats(pass);
+  assert.partialDeepStrictEqual(stats.teams[0], {
+    twoPointMade: 1,
+    passTwoPointConversions: 1,
+    rushTwoPointConversions: 0,
+    passAttempts: 0,
+  });
+  assert.equal(stats.players.find(p => p.playerId === 'pl1000')?.passTwoPointConversions, 1);
+  assert.equal(stats.players.find(p => p.playerId === 'pl1001')?.receivingTwoPointConversions, 1);
+  assert.partialDeepStrictEqual(calculateGameStats(rush).teams[0], { rushTwoPointConversions: 1, twoPointMade: 1 });
+});
+
+test('only a scoring interception return charges a pick six to the passer', () => {
+  const { pick } = scoringExamples();
+  assert.equal(calculateGameStats(buildCancelledInterceptionFixture()).teams[0].pickSixesThrown, 0);
+  const alternate = scoringExamples().pick;
+  alternate.events = alternate.events.map(e =>
+    e.mainPlayerId === 'pl1000' ? parseEvent({ ...e, mainPlayerId: 'pl1001' }) : e,
+  );
+  alternate.plays = alternate.plays.map(p => parsePlay({ ...p, mainPlayerId: 'pl1001' }));
+  assert.equal(calculateGameStats(alternate).players.find(p => p.playerId === 'pl1001')?.pickSixesThrown, 1);
+  assert.equal(calculateGameStats(pick).players.find(p => p.playerId === 'pl1000')?.pickSixesThrown, 1);
+  assert.equal(calculateGameStats(buildTurnoverSplitFixture()).teams[0].pickSixesThrown, 0);
+});
+
+function recoveredSack(yards: number, self: boolean) {
+  const game = buildPlayTypeGameFixture({
+    game: caseGame,
+    playType: 'pass',
+    branch: ['snap', 'dropback', 'sack', 'fumble', 'fumbleRecovered', 'tackleInbounds'],
+    caseOptions: { eventYards: { 2: -8, 4: yards }, namedRecoveryTackles: true },
+  });
+  if (self)
+    game.events = game.events.map(e =>
+      e.eventName === 'fumbleRecovered'
+        ? parseEvent({ ...e, relatedPlayerId: 'pl1000' })
+        : e.eventName === 'tackleInbounds'
+          ? parseEvent({ ...e, mainPlayerId: 'pl1000' })
+          : e,
+    );
+  return game;
+}
+test('a passer recovering a sack fumble must cross scrimmage to earn a rush', () => {
+  for (const [yards, loss, rush] of [
+    [3, 5, 0],
+    [8, 0, 0],
+    [13, 0, 5],
+  ]) {
+    const { teams } = calculateGameStats(recoveredSack(yards, true));
+    assert.partialDeepStrictEqual(teams[0], {
+      sacked: rush ? 0 : 1,
+      sackedYards: loss,
+      rushAttempts: rush ? 1 : 0,
+      rushYards: rush,
+      fumbles: 1,
+      fumbleRecoveries: 1,
+    });
+    assert.equal(teams[1].sacks, rush ? 0 : 1);
+  }
+});
+test('teammate returns offset the sack loss before earning separate yards', () => {
+  for (const [yards, loss, gain] of [
+    [-2, 8, -2],
+    [0, 8, 0],
+    [3, 5, 0],
+    [13, 0, 5],
+  ]) {
+    const { teams } = calculateGameStats(recoveredSack(yards, false));
+    assert.partialDeepStrictEqual(teams[0], {
+      sacked: 1,
+      sackedYards: loss,
+      rushYards: 0,
+      totalYards: 0 - loss,
+      offensiveFumbleReturns: 1,
+      offensiveFumbleReturnYards: gain,
+    });
+  }
+});
+
+function longScore(distance: number, playType: 'pass' | 'rush') {
+  return buildPlayTypeGameFixture({
+    game: caseGame,
+    playType,
+    initialYardsToGoal: distance,
+    branch:
+      playType === 'pass' ? ['snap', 'dropback', 'passComplete', 'touchdown'] : ['snap', 'handoff', 'run', 'touchdown'],
+    caseOptions: { eventYards: { 2: distance } },
+  });
+}
+test('40-yard scores include the threshold for all three roles', () => {
+  for (const distance of [39, 40, 41]) {
+    const count = distance >= 40 ? 1 : 0;
+    const pass = calculateGameStats(longScore(distance, 'pass'));
+    assert.equal(pass.teams[0].passTouchdowns40Plus, count);
+    assert.equal(pass.players.find(p => p.playerId === 'pl1001')?.receivingTouchdowns40Plus, count);
+    assert.equal(calculateGameStats(longScore(distance, 'rush')).teams[0].rushTouchdowns40Plus, count);
+  }
+});
+function recoveryScore(playType: 'pass' | 'rush') {
+  const game = buildPlayTypeGameFixture({
+    game: caseGame,
+    playType,
+    initialYardsToGoal: playType === 'rush' ? 45 : 40,
+    branch: [
+      'snap',
+      ...(playType === 'rush' ? ['handoff', 'run'] : ['dropback', 'passComplete']),
+      'fumble',
+      'fumbleRecovered',
+      'touchdown',
+    ],
+    caseOptions: { eventYards: playType === 'rush' ? { 2: 20, 4: 25 } : { 2: 35, 4: 5 } },
+  });
+  if (playType === 'pass')
+    game.events = game.events.map(e =>
+      e.eventName === 'fumbleRecovered'
+        ? parseEvent({ ...e, relatedPlayerId: 'pl1002' })
+        : e.eventName === 'touchdown'
+          ? parseEvent({ ...e, mainPlayerId: 'pl1002' })
+          : e,
+    );
+  return game;
+}
+test('self-recovery counts toward a long score and teammate recovery ends passing credit', () => {
+  assert.partialDeepStrictEqual(calculateGameStats(recoveryScore('rush')).teams[0], {
+    rushYards: 45,
+    rushTouchdowns40Plus: 1,
+    offensiveFumbleReturns: 0,
+  });
+  assert.partialDeepStrictEqual(calculateGameStats(recoveryScore('pass')).teams[0], {
+    passYards: 35,
+    passTouchdowns40Plus: 0,
+    passTouchdowns: 0,
+    offensiveFumbleReturnTouchdowns: 1,
+    offensiveFumbleReturnYards: 5,
+  });
+});
+dbTest('SQL agrees on conversions, pick sixes, sacks and long scores', async () => {
+  await checkStatsRoundTrips([
+    ...Object.values(scoringExamples()),
+    recoveryScore('rush'),
+    recoveryScore('pass'),
+    ...[3, 8, 13].flatMap(y => [recoveredSack(y, true), recoveredSack(y, false)]),
+    longScore(39, 'pass'),
+    longScore(40, 'pass'),
+    longScore(41, 'rush'),
+  ]);
 });

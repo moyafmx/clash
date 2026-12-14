@@ -316,3 +316,10 @@ test('the Game check rejects Snap Counts that do not fit the Game', () => {
     /more than the/,
   );
 });
+
+test('multiple long touchdowns and pick sixes accumulate for the same passer', () => {
+  const [longGame] = games(1, 9);
+  const [turnoverGame] = games(1, 471);
+  assert.equal(longGame.stats.players.find(p => p.playerId === 'pl2072')?.passTouchdowns40Plus, 2);
+  assert.equal(turnoverGame.stats.players.find(p => p.playerId === 'pl2072')?.pickSixesThrown, 2);
+});

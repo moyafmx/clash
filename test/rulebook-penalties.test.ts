@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { hasAttachedEnforcement } from '../src/event-interpretation.ts';
 import { type Event, type Play, parseEvent, parseGameState } from '../src/football-entities.ts';
+import { calculateGameStats } from '../src/game-stats.ts';
 import { foulNames } from '../src/penalties.ts';
 import { checkEvents } from '../src/record-checks.ts';
 import { parsePlayRow } from '../src/rows.ts';
@@ -849,6 +850,12 @@ dbTest('cancelled attempts at 0:00 can complete a Game and round-trip through Du
       ],
     });
   }
+  for (const fixture of roundTrips)
+    assert.partialDeepStrictEqual(calculateGameStats(fixture).teams[0], {
+      rushTwoPointConversions: 0,
+      passTwoPointConversions: 0,
+      twoPointMade: 0,
+    });
   await checkStatsRoundTrips(roundTrips);
 });
 

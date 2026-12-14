@@ -228,6 +228,21 @@ A reception of a kick that ends the Play without a return.
 **Touchdown**:
 A scoring outcome in which a Player reaches or possesses the ball in the opposing Team's end zone, ending the Play.
 
+**Offensive Fumble Return**:
+A Player's recovery of a teammate's fumble on offense before any change of possession. The recovery counts even when the Player gains no yards.
+
+**Offensive Fumble Return Yards**:
+The signed yards a Player gains or loses after recovering a teammate's fumble on offense. If the recovery occurs behind the line of scrimmage, gains up to that line reduce the original Player's loss. Only gains beyond that line count as positive return yards.
+
+**Offensive Fumble Return Touchdown**:
+A Touchdown scored after recovering a teammate's fumble on offense, including after a sack, before any change of possession. Only the recoverer earns Touchdown credit. A Player who recovers their own fumble continues the original action.
+
+**Pick Six Thrown**:
+An interception returned for a Touchdown, charged to the Player who threw the intercepted pass.
+
+**40+ Yard Touchdown**:
+A passing, receiving, or rushing Touchdown covering at least 40 yards. Each qualifying score also counts toward the corresponding Touchdown total.
+
 **Safety**:
 A scoring outcome that awards points to the opposing Team when the ball carrier is tackled in their own end zone.
 

@@ -1,6 +1,6 @@
 {
   "baseline": "5332677a3e3c622af8033debb92ffbb549051228",
-  "statColumnsSha256": "731e92a75b2e2b5180f529a0b7eaa77b452073c63c4911ed129db71c4298271b",
+  "statColumnsSha256": "be704e70e15bac7301c346dbef933cce32cd40733cac93bee47d3b58dd6a2a84",
   "signedMetrics": [
     "passYards",
     "passLong",
@@ -8,6 +8,7 @@
     "receivingLong",
     "rushYards",
     "rushLong",
+    "offensiveFumbleReturnYards",
     "kickReturnYards",
     "kickReturnLong",
     "puntReturnYards",
@@ -81,8 +82,6 @@
     "fg_made_30_39": 0,
     "fg_attempts_40_49": 0,
     "fg_made_40_49": 0,
-    "fg_attempts_50_plus": 0,
-    "fg_made_50_plus": 0,
     "fg_blocked": 0,
     "fg_long": 0,
     "xp_attempts": 0,
@@ -106,7 +105,21 @@
     "interceptions": 0,
     "forced_fumbles": 0,
     "fumble_recoveries": 0,
-    "safeties": 0
+    "safeties": 0,
+    "pass_two_point_conversions": 0,
+    "receiving_two_point_conversions": 0,
+    "rush_two_point_conversions": 0,
+    "pick_sixes_thrown": 0,
+    "offensive_fumble_returns": 0,
+    "offensive_fumble_return_yards": 0,
+    "offensive_fumble_return_touchdowns": 0,
+    "pass_touchdowns_40_plus": 0,
+    "rush_touchdowns_40_plus": 0,
+    "receiving_touchdowns_40_plus": 0,
+    "fg_attempts_50_59": 0,
+    "fg_made_50_59": 0,
+    "fg_attempts_60_plus": 0,
+    "fg_made_60_plus": 0
   },
   "team": {
     "game_id": "gm0001",
@@ -165,8 +178,6 @@
     "fg_made_30_39": 0,
     "fg_attempts_40_49": 0,
     "fg_made_40_49": 0,
-    "fg_attempts_50_plus": 0,
-    "fg_made_50_plus": 0,
     "fg_blocked": 0,
     "fg_long": 0,
     "xp_attempts": 1,
@@ -205,6 +216,18 @@
     "two_point_made": 0,
     "drives": 1,
     "drive_start_yards": 20,
-    "time_of_possession": 15
+    "time_of_possession": 15,
+    "pass_two_point_conversions": 0,
+    "rush_two_point_conversions": 0,
+    "pick_sixes_thrown": 0,
+    "offensive_fumble_returns": 0,
+    "offensive_fumble_return_yards": 0,
+    "offensive_fumble_return_touchdowns": 0,
+    "pass_touchdowns_40_plus": 0,
+    "rush_touchdowns_40_plus": 0,
+    "fg_attempts_50_59": 0,
+    "fg_made_50_59": 0,
+    "fg_attempts_60_plus": 0,
+    "fg_made_60_plus": 0
   }
 }
