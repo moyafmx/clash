@@ -241,8 +241,8 @@ Named roles are required unless marked optional. None means null.
 
 | Event | Main Player | Related Player | Event Yards |
 | --- | --- | --- | --- |
-| `snap` | QB | Center | Null |
-| `dropback` | QB | None | Null |
+| `snap` | QB or the passer on an interception | Center | Null |
+| `dropback` | QB or the passer on an interception | None | Null |
 | `passComplete` | QB | Receiver | Full completion gain |
 | `passIncomplete` | QB | Intended receiver, optional | Signed intended depth or null |
 | `sack` | QB | Sacker | Signed sack loss |

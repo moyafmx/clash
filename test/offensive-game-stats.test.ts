@@ -572,6 +572,16 @@ test('40-yard scores include the threshold for all three roles', () => {
     assert.equal(calculateGameStats(longScore(distance, 'rush')).teams[0].rushTouchdowns40Plus, count);
   }
 });
+function changeRecoveryScorer(game: ReturnType<typeof buildPlayTypeGameFixture>) {
+  game.events = game.events.map(e =>
+    e.eventName === 'fumbleRecovered'
+      ? parseEvent({ ...e, relatedPlayerId: 'pl1002' })
+      : e.eventName === 'touchdown'
+        ? parseEvent({ ...e, mainPlayerId: 'pl1002' })
+        : e,
+  );
+}
+
 function recoveryScore(playType: 'pass' | 'rush') {
   const game = buildPlayTypeGameFixture({
     game: caseGame,
@@ -586,14 +596,7 @@ function recoveryScore(playType: 'pass' | 'rush') {
     ],
     caseOptions: { eventYards: playType === 'rush' ? { 2: 20, 4: 25 } : { 2: 35, 4: 5 } },
   });
-  if (playType === 'pass')
-    game.events = game.events.map(e =>
-      e.eventName === 'fumbleRecovered'
-        ? parseEvent({ ...e, relatedPlayerId: 'pl1002' })
-        : e.eventName === 'touchdown'
-          ? parseEvent({ ...e, mainPlayerId: 'pl1002' })
-          : e,
-    );
+  if (playType === 'pass') changeRecoveryScorer(game);
   return game;
 }
 test('self-recovery counts toward a long score and teammate recovery ends passing credit', () => {
@@ -613,6 +616,9 @@ test('self-recovery counts toward a long score and teammate recovery ends passin
 dbTest('SQL agrees on conversions, pick sixes, sacks and long scores', async () => {
   await checkStatsRoundTrips([
     ...Object.values(scoringExamples()),
+    returnScoreAfterPick(),
+    teammateScore('run'),
+    teammateScore('sack'),
     recoveryScore('rush'),
     recoveryScore('pass'),
     ...[3, 8, 13].flatMap(y => [recoveredSack(y, true), recoveredSack(y, false)]),
@@ -620,4 +626,60 @@ dbTest('SQL agrees on conversions, pick sixes, sacks and long scores', async () 
     longScore(40, 'pass'),
     longScore(41, 'rush'),
   ]);
+});
+
+function returnScoreAfterPick() {
+  return buildPlayTypeGameFixture({
+    game: caseGame,
+    playType: 'fumble',
+    branch: ['fumble', 'fumbleLost(B)', 'possessionChange', 'fumbleReturn', 'touchdown'],
+  });
+}
+
+test('a separate fumble return score after an interception is not a pick six', () => {
+  const { teams } = calculateGameStats(returnScoreAfterPick());
+  assert.partialDeepStrictEqual(teams[0], {
+    pickSixesThrown: 0,
+    offensiveFumbleReturnTouchdowns: 0,
+    fumbleReturnTouchdowns: 1,
+  });
+});
+
+function teammateScore(origin: 'run' | 'sack') {
+  const game = buildPlayTypeGameFixture({
+    game: caseGame,
+    playType: origin === 'run' ? 'rush' : 'pass',
+    initialYardsToGoal: 45,
+    branch: ['snap', origin === 'run' ? 'handoff' : 'dropback', origin, 'fumble', 'fumbleRecovered', 'touchdown'],
+    caseOptions: { eventYards: origin === 'run' ? { 2: 30, 4: 15 } : { 2: -8, 4: 53 } },
+  });
+  if (origin === 'run') changeRecoveryScorer(game);
+  return game;
+}
+
+test('a teammate scoring after a run or sack earns only the recovery score', () => {
+  for (const origin of ['run', 'sack'] as const) {
+    const { teams } = calculateGameStats(teammateScore(origin));
+    assert.partialDeepStrictEqual(teams[0], {
+      offensiveFumbleReturnTouchdowns: 1,
+      offensiveFumbleReturnYards: origin === 'run' ? 15 : 45,
+      sacked: origin === 'run' ? 0 : 1,
+      sackedYards: 0,
+      rushTouchdowns: 0,
+      rushTouchdowns40Plus: 0,
+    });
+  }
+});
+
+test('a 45-yard completion ending in a tackle earns no long touchdown', () => {
+  const { teams, players } = calculateGameStats(
+    buildPlayTypeGameFixture({
+      game: caseGame,
+      playType: 'pass',
+      branch: ['snap', 'dropback', 'passComplete', 'tackleInbounds'],
+      caseOptions: { eventYards: { 2: 45 } },
+    }),
+  );
+  assert.partialDeepStrictEqual(teams[0], { passLong: 45, passTouchdowns40Plus: 0 });
+  assert.equal(players.find(p => p.playerId === 'pl1001')?.receivingTouchdowns40Plus, 0);
 });
