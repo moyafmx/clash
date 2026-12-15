@@ -30,6 +30,7 @@ export interface ActionContext {
   onFieldRatings: TeamRatings;
   /** A Two Point Conversion, which excludes fumbles. */
   conversion?: boolean;
+  capBlockedKickProbability?: boolean;
 }
 
 export interface GeneratedAction {

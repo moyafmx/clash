@@ -193,6 +193,8 @@ for (const [, column] of [...fields, ...teamOnly, ...derived]) {
 
 // Keep a complete review index alongside the executable structural checks.
 function evidence(column: string): [string, string] {
+  if (column.startsWith('points')) return ['examples/scoring', 'game-stats'];
+  if (column === 'games_played' || column === 'snaps') return ['calculate-player-game-stats', 'game-stats'];
   if (['net_pass_yards', 'total_yards', 'turnovers'].includes(column))
     return ['calculate-team-game-stats', 'offensive-game-stats'];
   if (/^(first_down|third_down|fourth_down|two_point)/.test(column))
@@ -210,13 +212,97 @@ function evidence(column: string): [string, string] {
     return ['examples/returns', 'return-game-stats'];
   return ['examples/offense', 'offensive-game-stats'];
 }
-const inventory = [...fields, ...teamOnly, ...derived]
-  .map(([key, column, , team]) => {
-    const [query, test] = evidence(column);
-    for (const file of [`sql/stats/${query}.sql`, `test/${test}.test.ts`]) readFileSync(file, 'utf8');
-    return `| ${key} | ${column} | ${fields.some(([candidate]) => candidate === key) ? (team ? 'Player; Team' : 'Player') : 'Team only'} | [SQL](../../sql/stats/${query}.sql), [tests](../../test/${test}.test.ts) |`;
+const inventoryGroups = {
+  Offense: {
+    Passing: /^pass|^interceptionsThrown|^pickSixesThrown|^netPassYards/,
+    Rushing: /^rush/,
+    Receiving: /^(targets|receptions|receiving)/,
+    'Sacks Allowed': /^sacked/,
+    'Total Offense': /^totalYards$/,
+  },
+  Defense: {
+    'Blocked Kicks': /^(fg|xp|punts)Blocked$/,
+    Tackles: /^tackles(Solo|ForLoss)$/,
+    Assists: /^tacklesAssisted$/,
+    Sacks: /^sacks$/,
+    Interceptions: /^interceptions$/,
+  },
+  'Ball Security': {
+    Fumbles: /^fumbles/,
+    'Forced Fumbles': /^forcedFumbles$/,
+    Recoveries: /^fumbleRecoveries$/,
+    Turnovers: /^turnovers$/,
+  },
+  Kicking: {
+    'Field Goals': /^fg(Attempts|Made|Long)/,
+    'Extra Points': /^xp(Attempts|Made)/,
+    Kickoffs: /^(kickoff|onside)/,
+  },
+  Punting: { Punts: /^punt(?!Return|sBlocked)/ },
+  Returns: {
+    'Punt Returns': /^puntReturn/,
+    'Kickoff Returns': /^kickReturn/,
+    'Fair Catches': /^fairCatches$/,
+    'Interception Returns': /^interceptionReturn/,
+    'Fumble Returns': /^(offensiveFumbleReturn|fumbleReturn)/,
+    'Field Goal Returns': /^fieldGoalReturn/,
+  },
+  Scoring: {
+    Points: /^points/,
+    'Two-Point Conversions': /^twoPoint/,
+    Safeties: /^safeties$/,
+  },
+  Efficiency: {
+    'First Downs': /^firstDown/,
+    'Third-Down Efficiency': /^thirdDown/,
+    'Fourth-Down Efficiency': /^fourthDown/,
+  },
+  Possession: {
+    Drives: /^drive/,
+    'Time of Possession': /^timeOfPossession$/,
+  },
+  Discipline: { Penalties: /^(penalties|penaltyYards)$/ },
+  Participation: { 'Games Played': /^gamesPlayed$/, 'Snap Counts': /^snaps$/ },
+};
+
+const metrics = [
+  ...fields.map(([key, column, , team]) => ({ key, column, scope: team ? 'Player; Team' : 'Player' })),
+  ...[...teamOnly, ...derived].map(([key, column]) => ({ key, column, scope: 'Team only' })),
+  ...['points', 'pointsQ1', 'pointsQ2', 'pointsQ3', 'pointsQ4', 'pointsOt'].map(key => ({
+    key,
+    column: key.replace(/[A-Z]/g, letter => `_${letter.toLowerCase()}`),
+    scope: 'Team only',
+  })),
+  { key: 'gamesPlayed', column: 'games_played', scope: 'Player' },
+  { key: 'snaps', column: 'snaps', scope: 'Player' },
+];
+const listed = new Set<string>();
+const inventory = Object.entries(inventoryGroups)
+  .map(([group, categories]) => {
+    const rows = [
+      `## ${group}`,
+      '',
+      '| Category | TypeScript | SQL / JSON | Representation | Calculation and verification |',
+      '| --- | --- | --- | --- | --- |',
+    ];
+    for (const [category, pattern] of Object.entries(categories)) {
+      for (const { key, column, scope } of metrics) {
+        if (!pattern.test(key)) continue;
+        if (listed.has(key)) throw new Error(`Duplicate inventory metric: ${key}`);
+        listed.add(key);
+        const [query, test] = evidence(column);
+        for (const file of [`sql/stats/${query}.sql`, `test/${test}.test.ts`]) readFileSync(file, 'utf8');
+        rows.push(
+          `| ${category} | ${key} | ${column} | ${scope} | [SQL](../../sql/stats/${query}.sql), [tests](../../test/${test}.test.ts) |`,
+        );
+      }
+    }
+    return rows.join('\n');
   })
-  .join('\n');
+  .join('\n\n');
+for (const { key } of metrics) {
+  if (!listed.has(key)) throw new Error(`Uncategorized inventory metric: ${key}`);
+}
 generated(
   'docs/design/GAME-STATS-INVENTORY.md',
   readFileSync('scripts/templates/game-stats-inventory.md.template', 'utf8').replace('{{INVENTORY}}', inventory),

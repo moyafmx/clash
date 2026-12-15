@@ -981,9 +981,14 @@ export function buildTwoFieldGoalFixture(): ClosingGameFixture {
 }
 
 /** A punt and its return remain historical action after accepted holding cancels them. */
-export function buildCancelledPuntFixture(): ClosingGameFixture {
+export function buildCancelledPuntFixture(ending: 'return' | 'block' = 'return'): ClosingGameFixture {
   const fixture = buildCancelledInterceptionFixture();
-  const punt = makePlayCase('punt', ['snap', 'punt', 'possessionChange', 'puntReturn', 'tackleInbounds']);
+  const punt = makePlayCase(
+    'punt',
+    ending === 'block'
+      ? ['snap', 'punt', 'puntBlocked', 'possessionChange']
+      : ['snap', 'punt', 'possessionChange', 'puntReturn', 'tackleInbounds'],
+  );
   const flag = fixture.events.find(e => e.eventName === 'flag');
   const accepted = fixture.events.find(e => e.eventName === 'penaltyAccepted');
   assert.ok(flag && accepted);

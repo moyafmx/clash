@@ -73,6 +73,7 @@ export const fields = [
   ['fgLong', 'fg_long', 'long', true],
   ['xpAttempts', 'xp_attempts', 'count', true],
   ['xpMade', 'xp_made', 'count', true],
+  ['xpBlocked', 'xp_blocked', 'count', true],
   ['kickoffs', 'kickoffs', 'count', true],
   ['kickoffYards', 'kickoff_yards', 'yards', true],
   ['kickoffTouchbacks', 'kickoff_touchbacks', 'count', true],

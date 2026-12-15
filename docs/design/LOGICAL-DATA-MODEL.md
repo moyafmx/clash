@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.73        | Draft  | 2026/12/14   |
+| 0.74        | Draft  | 2026/12/14   |
 
 This model defines Teams, Games, Players, Plays, Game States, Events, Player Game Stats, and Team Game Stats, following the [conceptual model](./CONCEPTUAL-MODEL.md) and the [Clash glossary](../../GLOSSARY.md). The [Play Type design](./PLAY-TYPES.md) defines the confirmed sequence, participant, and Yard Gain rules; completed-batch validation and stored-database auditing enforce those rules. Remaining details of Teams and Players are deferred. Drive is an optional grouping property of Play, not an entity.
 
@@ -1786,6 +1786,7 @@ This independent example assumes a CLE QB `pl1000`, CLE lineman `pl1001`, and NE
 | fgLong | fg_long | Signed integer | Sum of Player totals |
 | xpAttempts | xp_attempts | Nonnegative integer | Sum of Player totals |
 | xpMade | xp_made | Nonnegative integer | Sum of Player totals |
+| xpBlocked | xp_blocked | Nonnegative integer | Sum of Player totals |
 | kickoffs | kickoffs | Nonnegative integer | Sum of Player totals |
 | kickoffYards | kickoff_yards | Signed integer | Sum of Player totals |
 | kickoffTouchbacks | kickoff_touchbacks | Nonnegative integer | Sum of Player totals |
@@ -1925,7 +1926,8 @@ The standalone Player and Team SELECT queries embed query-local WITH components:
   "offensive_fumble_return_touchdowns": 0,
   "pass_touchdowns_40_plus": 0,
   "rush_touchdowns_40_plus": 0,
-  "receiving_touchdowns_40_plus": 0
+  "receiving_touchdowns_40_plus": 0,
+  "xp_blocked": 0
 }
 ```
 
@@ -2040,7 +2042,8 @@ The standalone Player and Team SELECT queries embed query-local WITH components:
   "offensive_fumble_return_yards": 0,
   "offensive_fumble_return_touchdowns": 0,
   "pass_touchdowns_40_plus": 0,
-  "rush_touchdowns_40_plus": 1
+  "rush_touchdowns_40_plus": 1,
+  "xp_blocked": 0
 }
 ```
 
@@ -2048,6 +2051,7 @@ The standalone Player and Team SELECT queries embed query-local WITH components:
 
 | Version | Date       | Summary of Changes                                           |
 | ------- | ---------- | ------------------------------------------------------------ |
+| 0.74 | 2026/12/14 | Credit blocked punts and field goals to the blocker and defending Team. Add blocked extra points. |
 | 0.73 | 2026/12/14 | Split long field goals and add conversion, pick six, recovery and long Touchdown metrics. |
 | 0.72 | 2026/12/11 | Store each Game's regulation Period length (`period_seconds`) and always check Clocks against it; Game Files always carry `injuries` and every `injury` Event needs its row; every completed stored Game needs Game Stats; every Game's records carry Snap Counts. |
 | 0.71 | 2026/12/11 | Add `fact_player_snaps`; `snaps` is a Player's Snap Count and `games_played` is 1 when it is above 0. |

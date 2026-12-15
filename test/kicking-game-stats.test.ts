@@ -14,6 +14,27 @@ import {
 import { caseGame } from './support/play-cases.ts';
 import { checkStatsRoundTrips, type RoundTripCase } from './support/stored-game.ts';
 
+for (const [playType, kick, block, metric] of [
+  ['punt', 'punt', 'puntBlocked', 'puntsBlocked'],
+  ['fieldGoal', 'fieldGoalKick', 'fieldGoalBlocked', 'fgBlocked'],
+  ['extraPoint', 'extraPointKick', 'extraPointBlocked', 'xpBlocked'],
+] as const) {
+  test(`${metric} credits only the blocker and defending Team`, () => {
+    const branch = ['snap', kick, block];
+    if (playType !== 'extraPoint') branch.push('possessionChange');
+    const fixture = buildPlayTypeGameFixture({ game: caseGame, playType, branch });
+    const event = fixture.events.find(e => e.eventName === block);
+    assert.ok(event);
+    const stats = calculateGameStats(fixture);
+    assert.deepEqual(
+      stats.teams.map(team => team[metric]),
+      [0, 1],
+    );
+    assert.equal(stats.players.find(player => player.playerId === event.relatedPlayerId)?.[metric], 1);
+    assert.equal(stats.players.find(player => player.playerId === event.mainPlayerId)?.[metric], 0);
+  });
+}
+
 test('a made field goal uses recorded kick distance for its band and longest', () => {
   const fixture = buildPlayTypeGameFixture({
     game: caseGame,
@@ -125,7 +146,7 @@ dbTest('kickoffs, onside kicks, extra points, punts, and fair catches use their 
       playType: 'punt',
       branch: ['snap', 'punt', 'puntBlocked', 'possessionChange'],
       team: 0,
-      expected: { punts: 1, puntYards: -15, puntLong: -15, puntsBlocked: 1, puntsInside20: 0 },
+      expected: { punts: 1, puntYards: -15, puntLong: -15, puntsBlocked: 0, puntsInside20: 0 },
     },
     {
       playType: 'punt',
@@ -138,7 +159,7 @@ dbTest('kickoffs, onside kicks, extra points, punts, and fair catches use their 
       playType: 'fieldGoal',
       branch: ['snap', 'fieldGoalKick', 'fieldGoalBlocked', 'possessionChange'],
       team: 0,
-      expected: { fgAttempts60Plus: 1, fgBlocked: 1, fgLong: 0 },
+      expected: { fgAttempts60Plus: 1, fgBlocked: 0, fgLong: 0 },
     },
   ] satisfies {
     playType: import('../src/football-entities.ts').PlayType;
@@ -218,4 +239,11 @@ dbTest('cancelled punt action contributes no kicking or return metrics', async (
   for (const team of calculateGameStats(fixture).teams)
     assert.partialDeepStrictEqual(team, { punts: 0, puntYards: 0, puntLong: 0, puntReturns: 0, puntsInside20: 0 });
   await checkStatsRoundTrips([fixture]);
+});
+
+test('a cancelled block earns no defensive credit', () => {
+  const fixture = buildCancelledPuntFixture('block');
+  assert.ok(fixture.events.some(e => e.eventName === 'puntBlocked' && !e.isRecorded));
+  const { teams, players } = calculateGameStats(fixture);
+  for (const row of [...teams, ...players]) assert.equal(row.puntsBlocked, 0);
 });

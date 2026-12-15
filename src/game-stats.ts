@@ -220,7 +220,25 @@ function calculateMetrics(input: GameRecords, chronology: GameStatChronology) {
   };
   for (const [index, { play, recorded, initialState, actions, offense }] of chronology.timeline.entries()) {
     for (const event of recorded) {
-      if (event.eventName === 'extraPointKick' || event.eventName === 'extraPointGood') {
+      if (
+        event.eventName === 'puntBlocked' ||
+        event.eventName === 'fieldGoalBlocked' ||
+        event.eventName === 'extraPointBlocked'
+      ) {
+        if (event.relatedPlayerTeamId === null) throw new RangeError('Missing blocking Team');
+        credit({
+          metric:
+            event.eventName === 'puntBlocked'
+              ? 'puntsBlocked'
+              : event.eventName === 'fieldGoalBlocked'
+                ? 'fgBlocked'
+                : 'xpBlocked',
+          event,
+          playerId: event.relatedPlayerId,
+          teamId: event.relatedPlayerTeamId,
+          value: 1,
+        });
+      } else if (event.eventName === 'extraPointKick' || event.eventName === 'extraPointGood') {
         credit({
           metric: event.eventName === 'extraPointKick' ? 'xpAttempts' : 'xpMade',
           event,
@@ -255,7 +273,6 @@ function calculateMetrics(input: GameRecords, chronology: GameStatChronology) {
         credit({ metric: 'punts', event, playerId: event.mainPlayerId, value: 1 });
         credit({ metric: 'puntYards', event, playerId: event.mainPlayerId, value: event.eventYards ?? 0 });
         const blocked = recorded.some(e => e.eventName === 'puntBlocked');
-        if (blocked) credit({ metric: 'puntsBlocked', event, playerId: event.mainPlayerId, value: 1 });
         const { awarded, touchback } = chronology.puntAward(index);
         if (touchback) credit({ metric: 'puntTouchbacks', event, playerId: event.mainPlayerId, value: 1 });
         if (
@@ -287,8 +304,6 @@ function calculateMetrics(input: GameRecords, chronology: GameStatChronology) {
           credit({ metric: `fgMade${band}`, event, playerId: event.mainPlayerId, value: 1 });
           credit({ metric: 'fgLong', event, playerId: event.mainPlayerId, value: distance });
         }
-        if (recorded.some(e => e.eventName === 'fieldGoalBlocked'))
-          credit({ metric: 'fgBlocked', event, playerId: event.mainPlayerId, value: 1 });
       }
     }
     if (play.playType === 'twoPointConversion') {

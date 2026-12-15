@@ -1,6 +1,6 @@
 {
   "baseline": "5332677a3e3c622af8033debb92ffbb549051228",
-  "statColumnsSha256": "be704e70e15bac7301c346dbef933cce32cd40733cac93bee47d3b58dd6a2a84",
+  "statColumnsSha256": "58f4f40c8761fa6c3b88eeac1f17e153726add4ad20bde03a6b8e657230eba0f",
   "signedMetrics": [
     "passYards",
     "passLong",
@@ -86,6 +86,7 @@
     "fg_long": 0,
     "xp_attempts": 0,
     "xp_made": 0,
+    "xp_blocked": 0,
     "kickoffs": 0,
     "kickoff_yards": 0,
     "kickoff_touchbacks": 0,
@@ -182,6 +183,7 @@
     "fg_long": 0,
     "xp_attempts": 1,
     "xp_made": 1,
+    "xp_blocked": 0,
     "kickoffs": 1,
     "kickoff_yards": 65,
     "kickoff_touchbacks": 0,

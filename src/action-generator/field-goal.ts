@@ -2,6 +2,18 @@
 import { at, longSnapper, type RatedPlayer } from '../personnel.ts';
 import type { GameStateValues } from '../rulebook/types.ts';
 import { type ActionContext, ActionLog, type GeneratedAction } from './action.ts';
+import { blockChance, blocker } from './blocked-kick.ts';
+
+// NFL regular seasons 2021–25. Pool attempts under 30 yards.
+function fieldGoalBlockRate(distance: number) {
+  if (distance < 30) return 0.0043;
+  if (distance < 40) return 0.0167;
+  if (distance < 50) return 0.0233;
+  if (distance < 60) return 0.027;
+  return 0.0882;
+}
+
+const EXTRA_POINT_BLOCK_RATE = 0.007;
 
 /** The kick distance: the spot 7 yards behind the line plus the 10-yard end zone. */
 const ADDED_YARDS = 17;
@@ -58,18 +70,49 @@ function kick(context: ActionContext, state: GameStateValues, kind: 'fieldGoal' 
   const log = new ActionLog();
   const kicker = at(offense.lineup, 'K');
   const holder = at(offense.lineup, 'P');
-  const made = random.next() < makeChance(kicker, state.yardsToGoal);
+  const make = makeChance(kicker, state.yardsToGoal);
+  const base = kind === 'extraPoint' ? EXTRA_POINT_BLOCK_RATE : fieldGoalBlockRate(state.yardsToGoal + ADDED_YARDS);
+  const risk = blockChance(context, 'fieldGoal', base);
+  const blocked = context.capBlockedKickProbability ? Math.min(1 - make, risk) : risk;
+  // A block uses up misses first. Only the excess can displace a make.
+  const draw = random.next();
+  const made = draw < blocked + make;
   const team = offense.team;
   log.add({ eventName: 'snap', possessionTeamId: team, main: holder, related: longSnapper(offense.lineup) });
   if (kind === 'extraPoint') {
     log.add({ eventName: 'extraPointKick', possessionTeamId: team, main: kicker });
+    if (draw < blocked) {
+      log.add({
+        eventName: 'extraPointBlocked',
+        possessionTeamId: team,
+        main: kicker,
+        related: blocker(context, 'fieldGoal'),
+      });
+      return log.finish(state.clockSecondsRemaining);
+    }
     log.add({ eventName: made ? 'extraPointGood' : 'extraPointMissed', possessionTeamId: team, main: kicker });
+    return log.finish(state.clockSecondsRemaining);
+  }
+  if (draw < blocked) {
+    log.addSeconds(random.int(2, 3));
+    log.add({
+      eventName: 'fieldGoalKick',
+      possessionTeamId: team,
+      main: kicker,
+      eventYards: Math.max(-7, state.yardsToGoal - 99),
+    });
+    log.add({
+      eventName: 'fieldGoalBlocked',
+      possessionTeamId: team,
+      main: kicker,
+      related: blocker(context, 'fieldGoal'),
+    });
+    log.add({ eventName: 'possessionChange', possessionTeamId: team });
     return log.finish(state.clockSecondsRemaining);
   }
   // A miss takes 4 to 6 seconds and a good kick 4 to 5, the most the Rulebook allows.
   log.addSeconds(Math.min(random.int(4, 6), made ? 5 : 6));
   log.add({ eventName: 'fieldGoalKick', possessionTeamId: team, main: kicker });
-  // A kick is never blocked, and a miss is never returned.
   log.add({ eventName: made ? 'fieldGoalGood' : 'fieldGoalMissed', possessionTeamId: team, main: kicker });
   return log.finish(state.clockSecondsRemaining);
 }

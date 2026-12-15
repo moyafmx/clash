@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.22 | Draft | 2026/12/14 |
+| 0.23 | Draft | 2026/12/14 |
 
 This reference owns calculation formulas for Player Game Stats, Team Game Stats, and Rank Metrics. Entity identity and relationships belong to the [conceptual model](CONCEPTUAL-MODEL.md); property names, storage, and constraints belong to the [logical model](LOGICAL-DATA-MODEL.md). Terms follow the [glossary](../../GLOSSARY.md).
 
@@ -182,10 +182,11 @@ For a made field goal, use actual recorded Play `yardGain`. For misses and block
 | `fg_attempts_60_plus` | Count `fieldGoalKick`, Main, with distance in 60+ | Assigned Player sum |
 | `fg_made_50_59` | Count `fieldGoalKick`, Main, with distance in 50–59 and a Recorded `fieldGoalGood` in that Play | Assigned Player sum |
 | `fg_made_60_plus` | Count `fieldGoalKick`, Main, with distance in 60+ and a Recorded `fieldGoalGood` in that Play | Assigned Player sum |
-| `fg_blocked` | Count `fieldGoalKick`, Main, in a Play with Recorded `fieldGoalBlocked` | Assigned Player sum |
+| `fg_blocked` | Count `fieldGoalBlocked`, Related Player (blocker) | Assigned Player sum |
 | `fg_long` | Maximum actual distance of a made field goal across the Game; 0 when none | Maximum qualifying Player action distances |
 | `xp_attempts` | Count `extraPointKick`, Main | Assigned Player sum |
 | `xp_made` | Count `extraPointGood`, Main | Assigned Player sum |
+| `xp_blocked` | Count `extraPointBlocked`, Related Player (blocker) | Assigned Player sum |
 | `kickoffs` | Count `kickoff`, Related | Assigned Player sum |
 | `kickoff_yards` | Sum negated `kickoff` Event Yards, Related | Assigned Player sum |
 | `kickoff_touchbacks` | Count the Player's kickoff Events whose action has a Recorded touchback | Assigned Player sum |
@@ -196,7 +197,7 @@ For a made field goal, use actual recorded Play `yardGain`. For misses and block
 | `punt_long` | Maximum signed punt distance across the Game; 0 only when none | Maximum qualifying Player action distances |
 | `punts_inside_20` | Count the Player's qualifying punts by the final-award rule below | Assigned Player sum |
 | `punt_touchbacks` | Count the Player's punts whose complete action has a Recorded touchback | Assigned Player sum |
-| `punts_blocked` | Count the Player's punts with Recorded `puntBlocked` | Assigned Player sum |
+| `punts_blocked` | Count `puntBlocked`, Related Player (blocker) | Assigned Player sum |
 | `fair_catches` | Count `fairCatch`, Main, on punts and kickoffs; add no return count | Assigned Player sum |
 
 ### Inside-20 and other exceptions
@@ -207,7 +208,7 @@ Linked enforcement is a following Penalty Play without its own flag, using the p
 
 - Field-goal longest is a direct maximum of made distances, never a sum and never the unsuccessful-attempt estimate. Two makes of 47 and 35 produce longest 47.
 - Punt longest follows signed Event movement. A Game with only a recorded blocked punt of −15 has longest −15; unused roster rows cannot override it with zero.
-- Blocked punts count for the named punter in Clash, with their recorded signed distance. These are explicit Event-based formulas rather than an attempt to reproduce every NFL exception.
+- The punter keeps the punt attempt and signed distance. Every blocked kick credits the Related Player and Related Player Team with the block.
 - A missed or blocked extra point still counts as an attempt; only `extraPointGood` counts as made.
 - Fair catches combine kickoff and punt catches. Recovery without a return Event, touchbacks, and fair catches do not create a return count.
 - Cancellation removes kicking action credit but does not erase elapsed Clock time. Kicking metrics add no offensive movement, and points still come from Game States.
@@ -382,6 +383,7 @@ The TypeScript entry point is `calculateGameStats`. The [Player SQL query](../..
 
 | Version | Date | Summary of Changes |
 | --- | --- | --- |
+| 0.23 | 2026/12/14 | Credit blocked punts and field goals to the blocker and defending Team. Add blocked extra points. |
 | 0.22 | 2026/12/14 | Split long field goals and add conversion, pick six, recovery and long Touchdown metrics. |
 | 0.21 | 2026/12/11 | Snaps come from Snap Counts, which every Game carries; games played is 1 exactly when snaps are above 0. |
 | 0.20 | 2026/12/09 | Add Division and Conference ranks and their ranking order. |

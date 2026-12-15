@@ -23,7 +23,7 @@ WITH play_flags AS (
         CASE WHEN e.possession_team_id = g.home_team_id THEN g.away_team_id ELSE g.home_team_id END AS receiving_team,
         result.final_team, result.final_yards,
         EXISTS (SELECT 1 FROM fact_events x WHERE x.game_id = e.game_id AND x.league_id = e.league_id AND x.play_id = e.play_id AND x.is_recorded AND x.event_name = 'fieldGoalGood') AS made,
-        EXISTS (SELECT 1 FROM fact_events x WHERE x.game_id = e.game_id AND x.league_id = e.league_id AND x.play_id = e.play_id AND x.is_recorded AND x.event_name IN ('fieldGoalBlocked', 'puntBlocked')) AS blocked,
+        EXISTS (SELECT 1 FROM fact_events x WHERE x.game_id = e.game_id AND x.league_id = e.league_id AND x.play_id = e.play_id AND x.is_recorded AND x.event_name = 'puntBlocked') AS blocked,
         EXISTS (SELECT 1 FROM fact_events x JOIN grouped xp ON xp.game_id = x.game_id AND xp.league_id = x.league_id AND xp.play_id = x.play_id WHERE x.game_id = e.game_id AND x.league_id = e.league_id AND xp.action_group = p.action_group AND x.is_recorded AND x.event_name = 'touchback') AS touchback,
         EXISTS (SELECT 1 FROM fact_events x WHERE x.game_id = e.game_id AND x.league_id = e.league_id AND x.play_id = e.play_id AND x.is_recorded AND x.event_name = 'onsideKickSuccessful') AS onside_success
     FROM fact_events e JOIN grouped p ON p.game_id = e.game_id AND p.league_id = e.league_id AND p.play_id = e.play_id
@@ -39,9 +39,10 @@ WITH play_flags AS (
 SELECT league_id, game_id, CAST(play_id AS VARCHAR) AS action_id, credited_team AS team_id, main_player_id AS player_id, 'fg_attempts_' || band AS metric, 1 AS value FROM bands WHERE event_name = 'fieldGoalKick'
 UNION ALL SELECT league_id, game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'fg_made_' || band, 1 FROM bands WHERE event_name = 'fieldGoalKick' AND made
 UNION ALL SELECT league_id, game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'fg_long', distance FROM bands WHERE event_name = 'fieldGoalKick' AND made
-UNION ALL SELECT league_id, game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'fg_blocked', 1 FROM bands WHERE event_name = 'fieldGoalKick' AND blocked
+UNION ALL SELECT league_id, game_id, CAST(play_id AS VARCHAR), related_player_team_id, related_player_id, 'fg_blocked', 1 FROM bands WHERE event_name = 'fieldGoalBlocked'
 UNION ALL SELECT league_id, game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'xp_attempts', 1 FROM bands WHERE event_name = 'extraPointKick'
 UNION ALL SELECT league_id, game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'xp_made', 1 FROM bands WHERE event_name = 'extraPointGood'
+UNION ALL SELECT league_id, game_id, CAST(play_id AS VARCHAR), related_player_team_id, related_player_id, 'xp_blocked', 1 FROM bands WHERE event_name = 'extraPointBlocked'
 UNION ALL SELECT league_id, game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'fair_catches', 1 FROM bands WHERE event_name = 'fairCatch'
 UNION ALL SELECT league_id, game_id, CAST(play_id AS VARCHAR), credited_team, related_player_id, 'kickoffs', 1 FROM bands WHERE event_name = 'kickoff'
 UNION ALL SELECT league_id, game_id, CAST(play_id AS VARCHAR), credited_team, related_player_id, 'kickoff_yards', -event_yards FROM bands WHERE event_name = 'kickoff'
@@ -51,5 +52,5 @@ UNION ALL SELECT league_id, game_id, CAST(play_id AS VARCHAR), credited_team, re
 UNION ALL SELECT league_id, game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'punts', 1 FROM bands WHERE event_name = 'punt'
 UNION ALL SELECT league_id, game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'punt_yards', event_yards FROM bands WHERE event_name = 'punt'
 UNION ALL SELECT league_id, game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'punt_touchbacks', 1 FROM bands WHERE event_name = 'punt' AND touchback
-UNION ALL SELECT league_id, game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'punts_blocked', 1 FROM bands WHERE event_name = 'punt' AND blocked
+UNION ALL SELECT league_id, game_id, CAST(play_id AS VARCHAR), related_player_team_id, related_player_id, 'punts_blocked', 1 FROM bands WHERE event_name = 'puntBlocked'
 UNION ALL SELECT league_id, game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'punts_inside_20', 1 FROM bands WHERE event_name = 'punt' AND NOT blocked AND NOT touchback AND final_team = receiving_team AND final_yards > 80

@@ -451,3 +451,129 @@ test('on a 40-yard completion the offense declines defensive holding and the def
     [2, 18, 80],
   );
 });
+
+test('blocked punts stop at the kicking Team’s 1 and exclude the Punt Returner', () => {
+  const random = createRandom(55);
+  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters, receiverRestShare: 0.25 });
+  const { state, offense, defense } = situation(random, 'punt');
+  const onField = personnel.fill('punt', offense, defense, random);
+  assert.deepEqual(onField.formation.defense, { PR: 1, DL: 3, LB: 4, S: 3 });
+  const context = actionContext({ state, onField, random, offense, energy: () => 1 });
+  for (const yardsToGoal of [99, 98, 70]) {
+    const action = kinds.punt.generate(
+      { ...context, random: { ...random, next: () => 0 } },
+      { ...state, yardsToGoal, clockSecondsRemaining: 1 },
+    );
+    assert.deepEqual(
+      action.events.map(e => e.eventName),
+      ['snap', 'punt', 'puntBlocked', 'possessionChange'],
+    );
+    assert.equal(action.events[1]?.eventYards, Math.max(-15, yardsToGoal - 99));
+    assert.equal(action.elapsedClockSeconds, 1);
+    assert.equal(action.events[2]?.relatedPlayerTeamId, defense);
+    assert.notEqual(action.events[2]?.relatedPlayerId, onField.defense.get('PR')?.[0]?.player.playerId);
+  }
+});
+
+test('field goal blocks use remaining Clock and preserve the kicking Team’s 1', () => {
+  const random = createRandom(22);
+  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters, receiverRestShare: 0.25 });
+  const { state, offense, defense } = situation(random, 'fieldGoal');
+  const onField = personnel.fill('fieldGoal', offense, defense, random);
+  const context = actionContext({ state, onField, random: { ...random, next: () => 0 }, energy: () => 1, offense });
+  for (const yardsToGoal of [99, 98, 40]) {
+    const action = kinds.fieldGoal.generate(context, { ...state, yardsToGoal, clockSecondsRemaining: 1 });
+    assert.deepEqual(
+      action.events.map(e => e.eventName),
+      ['snap', 'fieldGoalKick', 'fieldGoalBlocked', 'possessionChange'],
+    );
+    assert.equal(action.events[1]?.eventYards, Math.max(-7, yardsToGoal - 99));
+    assert.equal(action.events[2]?.relatedPlayerTeamId, defense);
+    assert.equal(action.elapsedClockSeconds, 1);
+  }
+});
+
+test('an extra point block ends immediately and credits a defender', () => {
+  const random = createRandom(73);
+  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters, receiverRestShare: 0.25 });
+  const { state, offense, defense } = situation(random, 'extraPoint');
+  const onField = personnel.fill('fieldGoal', offense, defense, random);
+  const context = actionContext({ state, onField, random: { ...random, next: () => 0 }, energy: () => 1, offense });
+  const action = kinds.extraPoint.generate(context, state);
+  assert.deepEqual(
+    action.events.map(e => e.eventName),
+    ['snap', 'extraPointKick', 'extraPointBlocked'],
+  );
+  assert.equal(action.elapsedClockSeconds, 0);
+  assert.equal(action.events[2]?.relatedPlayerTeamId, defense);
+});
+
+for (const kind of ['fieldGoal', 'extraPoint'] as const) {
+  test(`${kind} caps blocks only when requested and preserves separate ordinary misses`, () => {
+    const random = createRandom(31);
+    const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters, receiverRestShare: 0.25 });
+    const { state, offense, defense } = situation(random, kind);
+    const onField = personnel.fill('fieldGoal', offense, defense, random);
+    const kicker = onField.offense.get('K')?.[0];
+    assert.ok(kicker);
+    const lineup = new Map(onField.offense);
+    lineup.set('K', [{ ...kicker, composites: { ...kicker.composites, kickingPower: 1, kickingAccuracy: 1 } }]);
+    const tired = new Set(lineup.get('OL')?.map(p => p.player.playerId));
+    const context = actionContext({
+      state,
+      onField: { ...onField, offense: lineup },
+      random,
+      energy: id => (tired.has(id) ? 0 : 1),
+      offense,
+    });
+    const outcome = (draw: number, options: { capBlockedKickProbability?: boolean } = {}) =>
+      kinds[kind].generate(
+        { ...context, ...options, random: { ...random, next: () => draw } },
+        { ...state, yardsToGoal: kind === 'fieldGoal' ? 1 : 15 },
+      ).events[2]?.eventName;
+    // Maximal rush advantage doubles the rates to 0.86% and 1.4%. Miss budgets are 0.5% and 1%.
+    const draw = kind === 'fieldGoal' ? 0.006 : 0.012;
+    assert.equal(outcome(draw), `${kind}Blocked`);
+    assert.equal(outcome(draw, { capBlockedKickProbability: true }), `${kind}Good`);
+    assert.equal(outcome(0, { capBlockedKickProbability: true }), `${kind}Blocked`);
+    const ordinary = kinds[kind].generate(
+      { ...context, offense: { team: offense, lineup: onField.offense }, random: { ...random, next: () => 0.99999 } },
+      { ...state, yardsToGoal: 40 },
+    );
+    assert.equal(ordinary.events[2]?.eventName, `${kind}Missed`);
+  });
+}
+
+test('field goal block rates change at actual distance boundaries even with a strong kicker', () => {
+  const random = createRandom(91);
+  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters, receiverRestShare: 0.25 });
+  const { state, offense, defense } = situation(random, 'fieldGoal');
+  const onField = personnel.fill('fieldGoal', offense, defense, random);
+  const tired = new Set(onField.offense.get('OL')?.map(p => p.player.playerId));
+  const kicker = onField.offense.get('K')?.[0];
+  assert.ok(kicker);
+  const lineup = new Map(onField.offense);
+  lineup.set('K', [{ ...kicker, composites: { ...kicker.composites, kickingPower: 1 } }]);
+  const context = actionContext({
+    state,
+    onField: { ...onField, offense: lineup },
+    random,
+    energy: id => (tired.has(id) ? 0 : 1),
+    offense,
+  });
+  // With exhausted protection the multiplier is 2. Each draw falls between adjacent bands.
+  for (const [distance, draw] of [
+    [30, 0.02],
+    [40, 0.04],
+    [50, 0.05],
+    [60, 0.09],
+  ] as const) {
+    const result = (yards: number) =>
+      kinds.fieldGoal.generate(
+        { ...context, random: { ...random, next: () => draw } },
+        { ...state, yardsToGoal: yards - 17 },
+      ).events[2]?.eventName;
+    assert.notEqual(result(distance - 1), 'fieldGoalBlocked');
+    assert.equal(result(distance), 'fieldGoalBlocked');
+  }
+});

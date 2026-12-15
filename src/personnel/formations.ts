@@ -22,5 +22,5 @@ export const formations: Readonly<Record<FormationKind, readonly Formation[]>> =
   ],
   fieldGoal: [{ offense: { K: 1, P: 1, OL: 9 }, defense: { DL: 6, LB: 3, S: 2 } }],
   kickoff: [{ offense: { K: 1, LB: 5, S: 3, CB: 2 }, defense: { KR: 2, LB: 5, S: 4 } }],
-  punt: [{ offense: { P: 1, RB: 1, OL: 7, CB: 2 }, defense: { PR: 1, DL: 6, S: 4 } }],
+  punt: [{ offense: { P: 1, RB: 1, OL: 7, CB: 2 }, defense: { PR: 1, DL: 3, LB: 4, S: 3 } }],
 };
