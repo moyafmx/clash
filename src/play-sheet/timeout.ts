@@ -20,6 +20,7 @@ export function timeoutCaller(input: {
   reachedWarning: boolean;
   /** Whether the Clock runs on to the next snap. */
   clockRuns: boolean;
+  afterKneel?: boolean;
   random: Random;
 }): TeamId | undefined {
   const { state, eligible, reachedWarning, clockRuns, random } = input;
@@ -28,7 +29,7 @@ export function timeoutCaller(input: {
   const defense = opposingTeamOf(state, offense);
   const pick = (team: TeamId) => (eligible.has(team) ? team : undefined);
   // A small chance at any time.
-  if (random.next() < RANDOM_OFFENSE) return pick(offense);
+  if (random.next() < RANDOM_OFFENSE && !input.afterKneel) return pick(offense);
   if (random.next() < RANDOM_DEFENSE) return pick(defense);
   // Late in a half, only to stop a running Clock.
   if (!clockRuns || state.period === 'Q1' || state.period === 'Q3') return undefined;

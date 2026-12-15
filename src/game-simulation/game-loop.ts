@@ -132,6 +132,7 @@ export function simulateGame(input: {
       state: recorder.next,
       eligible: result.timeoutTeams ?? new Set(),
       clockRuns: runsBetweenPlays(recorder, clock),
+      afterKneel: result.events.some(event => event.eventName === 'kneel'),
       reachedWarning: result.events.some(event => event.eventName === 'twoMinuteWarning'),
       random,
     });

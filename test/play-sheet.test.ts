@@ -5,6 +5,7 @@ import { loadSeasonData, prepareGame } from '../src/game-simulation.ts';
 import { preparePersonnel } from '../src/personnel.ts';
 import { type Choice, chooseNextPlay, playSheetTeams, timeoutCaller } from '../src/play-sheet.ts';
 import { createRandom } from '../src/random.ts';
+import { opposingTeamOf } from '../src/rulebook/shared.ts';
 import type { GameStateValues } from '../src/rulebook/types.ts';
 import { createRulebook } from '../src/rulebook.ts';
 
@@ -179,4 +180,18 @@ test('after an out-of-bounds ending stops the Clock only the rare random timeout
 test('in a blowout and early in a half, timeouts are rare', () => {
   assert.ok(callers(state({ period: 'Q4', lead: 28, clockSecondsRemaining: 100 })).none > 0.97);
   assert.ok(callers(state({ period: 'Q3', clockSecondsRemaining: 60 })).none > 0.97);
+});
+
+test('after a kneel the leading offense leaves the clock running for the defense to stop', () => {
+  const at = state({ period: 'Q4', lead: 4, clockSecondsRemaining: 75 });
+  const defense = opposingTeamOf(at, at.possessionTeamId);
+  const input = {
+    state: at,
+    afterKneel: true,
+    reachedWarning: false,
+    clockRuns: true,
+    random: { ...createRandom(1), next: () => 0 },
+  };
+  assert.equal(timeoutCaller({ ...input, eligible: new Set([at.possessionTeamId]) }), undefined);
+  assert.equal(timeoutCaller({ ...input, eligible: new Set([at.possessionTeamId, defense]) }), defense);
 });

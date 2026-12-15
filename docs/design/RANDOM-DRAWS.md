@@ -27,7 +27,7 @@ Base rates, coefficients and tables are literals in the code. Many probabilities
 | No room to kneel `play-type.ts:119` | 0.9 | A team protecting a lead without room to kneel runs. |
 | `onsideChance()` `onside.ts:4` | 0.001 before Q4; in Q4: 1 under 120s, 0.9, 0.8 or `scoresDown / 20` by time and score; 0 in overtime and after a safety | Whether a kickoff is onside (`play-sheet.ts:126`). |
 | `goForTwo()` `conversion-chart.ts:35, 40` | 0.7 when down 2; else 0.05, unless the `CHART` lookup decides from Q3 on | Two-point conversion or extra point. |
-| `RANDOM_OFFENSE` / `RANDOM_DEFENSE` `timeout.ts:7-8` | 0.01 / 0.003 | A random timeout after any Play, before the late-half Clock rules. |
+| `RANDOM_OFFENSE` / `RANDOM_DEFENSE` `timeout.ts:7-8` | 0.01 / 0.003 | A random timeout after a Play (offense excluded after kneeling), before the late-half Clock rules. |
 | Penalty tie `penalty-choice.ts:111` | Uniform `choice` | Picks among accept/decline options that score equally. |
 
 ## Pass (`src/action-generator/pass.ts`)
