@@ -51,7 +51,8 @@ Base rates, coefficients and tables are literals in the code. Many probabilities
 | Name | Probability / range | Use |
 |---|---|---|
 | Runner pool `rush.ts:25` | RB or QB by yards to goal (1 → 90%, 2–5 → 35%, 6–10 → 40%, 11–20 → 32%, 21+ → 17%), 7% RB or WR, otherwise RB only | Which positions can carry on a designed run. |
-| Run breakaway `rush.ts:50` | 0.01 | Adds `int(0, 109)` yards. |
+| Long run breakaway `rush.ts` | First 1% of the breakaway roll | Adds `int(0, 109)` yards. |
+| Medium RB breakaway `rush.ts` | Next 14% of the same roll on 6–9 yard draws with at least 16 yards to goal, excluding conversions | Replace the gain with the minimum of two `int(16, 39)` draws and one `int(16, 48)` draw, capped at the goal line. |
 | `RUN_CLOCK_RUNNING` `rush.ts:9` | 0.85 | Share of runs that keep the Clock running (`rush.ts:113`). |
 | `fumbleChance()` `fumble.ts:9` | `0.0125 × (1.5 − ballSecurity) × (tackling / 0.56)²`; 0 on two-point conversions | Whether the carrier fumbles (`rush.ts:106`). |
 | Fumble lost `fumble.ts:36` | 0.5 | Whether the defense recovers. |
@@ -103,7 +104,8 @@ Ranges drawn, not yes/no gates.
 
 | Where | Draw |
 |---|---|
-| Run yards `rush.ts:49, 52` | `truncGauss(meanYards, 6, −5, 15)`, mean `3.0 × 0.5 × (rushing + runBlocking) / runStopping`, ×0.4 for keepers or ×3 for scrambles, ×0.7 inside the 20; `+int(0, 5)` when negative |
+| RB run yards outside conversions `rush.ts` | `truncGauss(meanYards, 4.5, −5, 20)`, mean `2.65 × 0.5 × (rushing + runBlocking) / runStopping`, ×0.7 inside the 20. Add `int(0, 5)` when negative. |
+| Other run yards including conversions `rush.ts` | `truncGauss(meanYards, 6, −5, 15)`, mean `3.0 × 0.5 × (rushing + runBlocking) / runStopping`, ×0.4 for keepers or ×3 for scrambles, ×0.7 inside the 20; `+int(0, 5)` when negative |
 | Pass yards `pass.ts:108, 112` | `truncGauss(mean, backFactor × 7, −5, 100)`, mean ×0.7 inside the 20; `+int(0, 5)` when negative |
 | Kickoff landing `kickoff.ts:20` | `int(−5, 15)`, or `int(15, 35)` after a safety |
 | Onside kick spot `kickoff.ts:60` | `int(40, 55)` |

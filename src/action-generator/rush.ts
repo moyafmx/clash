@@ -9,6 +9,10 @@ import { endCarry, safety } from './tackle.ts';
 const RUN_CLOCK_RUNNING = 0.85;
 const WR_RUN_ELIGIBILITY = 0.07;
 const QB_KEEPER_MULTIPLIER = 0.4;
+const LONG_BREAKAWAY = 0.01;
+const RB_MEDIUM_BREAKAWAY = 0.14;
+const RB_YARDS = { base: 2.65, deviation: 4.5, maximum: 20 };
+const DEFAULT_YARDS = { base: 3, deviation: 6, maximum: 15 };
 
 function qbRunEligibility(yardsToGoal: number): number {
   if (yardsToGoal === 1) return 0.9;
@@ -48,18 +52,31 @@ export function generateRush(
   else if (runner !== quarterback)
     log.add({ eventName: 'handoff', possessionTeamId: team, main: runner, related: quarterback });
 
+  const rbRun = !context.conversion && runner.player.position === 'RB';
+  const { base, deviation, maximum } = rbRun ? RB_YARDS : DEFAULT_YARDS;
   const rushModifier = options.scramble ? 3 : runner === quarterback ? QB_KEEPER_MULTIPLIER : 1;
   const meanYards =
     Math.min(
-      15,
+      maximum,
       Math.max(
         -5,
-        (rushModifier * 3.0 * 0.5 * (runner.composites.rushing + context.onFieldRatings.runBlocking)) /
+        (rushModifier * base * 0.5 * (runner.composites.rushing + context.onFieldRatings.runBlocking)) /
           context.onFieldRatings.runStopping,
       ),
     ) * redZoneFactor(state.yardsToGoal);
-  let raw = Math.round(random.truncGauss(meanYards, 6, -5, 15));
-  if (random.next() < 0.01) raw += random.int(0, 109);
+  let raw = Math.round(random.truncGauss(meanYards, deviation, -5, maximum));
+  const breakaway = random.next();
+  if (breakaway < LONG_BREAKAWAY) raw += random.int(0, 109);
+  else if (
+    rbRun &&
+    raw >= 6 &&
+    raw <= 9 &&
+    state.yardsToGoal >= 16 &&
+    breakaway < LONG_BREAKAWAY + RB_MEDIUM_BREAKAWAY
+  ) {
+    // Favor the short end of 16–39 yards to match the NFL mean of 22 for these gains.
+    raw = Math.min(random.int(16, 39), random.int(16, 39), random.int(16, 48));
+  }
   // Fewer tackles for loss.
   if (raw < 0) raw += random.int(0, 5);
   const ownGoal = -(100 - state.yardsToGoal);

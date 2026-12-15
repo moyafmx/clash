@@ -659,3 +659,61 @@ test('seeded punts cover all nine branches, negative returns and lost return fum
   assert.deepEqual(seen, documented.get('punt'));
   assert.ok(negative && lost);
 });
+
+test('the higher RB yardage ceiling excludes scrambles and conversion runs', () => {
+  const random = createRandom(55);
+  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters, receiverRestShare: 0.25 });
+  const { state, offense, defense } = situation(random, 'run');
+  const onField = personnel.fill(kinds.run.formation, offense, defense, random);
+  const context = actionContext({ state, onField, random, offense, energy: () => 1 });
+  const draws: number[][] = [];
+  const controlled: ActionContext = {
+    ...context,
+    random: {
+      ...random,
+      next: () => 0.8,
+      truncGauss: (mean, deviation, min, max) => {
+        draws.push([deviation, min, max]);
+        return mean;
+      },
+    },
+  };
+  generateRush(controlled, state);
+  generateRush(controlled, state, { scramble: true });
+  generateRush({ ...controlled, conversion: true }, state);
+  assert.deepEqual(draws, [
+    [4.5, -5, 20],
+    [6, -5, 15],
+    [6, -5, 15],
+  ]);
+});
+
+test('medium RB breakaways replace eligible gains and respect the goal line', () => {
+  const random = createRandom(55);
+  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters, receiverRestShare: 0.25 });
+  const { state, offense, defense } = situation(random, 'run');
+  const onField = personnel.fill(kinds.run.formation, offense, defense, random);
+  const context = actionContext({ state, onField, random, offense, energy: () => 1 });
+  function gain(raw: number, yardsToGoal: number, roll: number, kind: 'rb' | 'scramble' | 'conversion' = 'rb') {
+    const draws = [0.8, roll];
+    const action = generateRush(
+      {
+        ...context,
+        conversion: kind === 'conversion',
+        random: { ...random, next: () => draws.shift() ?? 0.8, truncGauss: () => raw, int: (_, max) => max },
+      },
+      { ...state, yardsToGoal },
+      { scramble: kind === 'scramble' },
+    );
+    return action.events.find(e => e.eventName === 'run')?.eventYards;
+  }
+  assert.equal(gain(6, 60, 0.01), 39);
+  assert.equal(gain(9, 16, 0.14), 16);
+  assert.equal(gain(9, 15, 0.14), 9);
+  assert.equal(gain(5, 60, 0.1), 5);
+  assert.equal(gain(10, 60, 0.1), 10);
+  assert.equal(gain(7, 60, 0.16), 7);
+  assert.equal(gain(7, 60, 0.1, 'scramble'), 7);
+  assert.equal(gain(7, 60, 0.1, 'conversion'), 7);
+  assert.equal(gain(7, 60, 0), 60);
+});
