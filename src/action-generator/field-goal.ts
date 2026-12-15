@@ -18,8 +18,9 @@ function fieldGoalBlockRate(distance: number) {
 
 const EXTRA_POINT_BLOCK_RATE = 0.007;
 
-/** The kick distance: the spot 7 yards behind the line plus the 10-yard end zone. */
-const ADDED_YARDS = 17;
+/** The kick distance: the spot 8 yards behind the line plus the 10-yard end zone. */
+const HOLD_DEPTH = 8;
+const ADDED_YARDS = HOLD_DEPTH + 10;
 
 /** The make rate by kick distance, as [shortest distance it does not cover, rate]. */
 const MAKE_RATES: readonly (readonly [number, number])[] = [
@@ -37,24 +38,23 @@ const MAKE_RATES: readonly (readonly [number, number])[] = [
   [45, 0.81],
   [46, 0.79],
   [47, 0.77],
-  [48, 0.75],
-  [49, 0.73],
-  [50, 0.71],
-  [51, 0.69],
-  [52, 0.65],
-  [53, 0.61],
-  [54, 0.59],
-  [55, 0.55],
-  [56, 0.51],
-  [57, 0.47],
-  [58, 0.43],
-  [59, 0.39],
-  [60, 0.35],
-  [61, 0.3],
-  [62, 0.25],
-  [63, 0.2],
-  [64, 0.1],
-  [65, 0.05],
+  [48, 0.76],
+  [49, 0.76],
+  [50, 0.75],
+  [51, 0.74],
+  [53, 0.72],
+  [55, 0.7],
+  [57, 0.65],
+  [59, 0.6],
+  [60, 0.56],
+  [61, 0.51],
+  [62, 0.47],
+  [63, 0.43],
+  [64, 0.38],
+  [65, 0.32],
+  [66, 0.23],
+  [67, 0.12],
+  [68, 0.05],
   [70, 0.005],
   [75, 0.0001],
   [80, 0.000001],
@@ -62,9 +62,9 @@ const MAKE_RATES: readonly (readonly [number, number])[] = [
 
 /** A strong leg plays the kick as shorter; accuracy adds up to half the remaining miss or make chance. */
 export function makeChance(kicker: RatedPlayer, yardsToGoal: number): number {
-  const distance = yardsToGoal + ADDED_YARDS - (kicker.composites.kickingPower - 0.75) * 20;
+  const distance = yardsToGoal + ADDED_YARDS - (kicker.composites.kickingPower - 0.71) * 20;
   const base = Math.min(0.99, MAKE_RATES.find(([below]) => distance < below)?.[1] ?? 0);
-  const boost = Math.min((kicker.composites.kickingAccuracy - 0.7) / 3, (1 - base) / 2, base / 2);
+  const boost = Math.max(-base, Math.min((kicker.composites.kickingAccuracy - 0.58) / 3, (1 - base) / 2, base / 2));
   return base + boost;
 }
 
@@ -96,13 +96,14 @@ function kick(context: ActionContext, state: GameStateValues, kind: 'fieldGoal' 
     log.add({ eventName: made ? 'extraPointGood' : 'extraPointMissed', possessionTeamId: team, main: kicker });
     return log.finish(state.clockSecondsRemaining);
   }
+  const eventYards = Math.max(-HOLD_DEPTH, state.yardsToGoal - 99);
   if (draw < blocked) {
     log.addSeconds(random.int(2, 3));
     log.add({
       eventName: 'fieldGoalKick',
       possessionTeamId: team,
       main: kicker,
-      eventYards: Math.max(-7, state.yardsToGoal - 99),
+      eventYards,
     });
     log.add({
       eventName: 'fieldGoalBlocked',
@@ -115,7 +116,7 @@ function kick(context: ActionContext, state: GameStateValues, kind: 'fieldGoal' 
   }
   // A miss takes 4 to 6 seconds and a good kick 4 to 5, the most the Rulebook allows.
   log.addSeconds(Math.min(random.int(4, 6), made ? 5 : 6));
-  log.add({ eventName: 'fieldGoalKick', possessionTeamId: team, main: kicker });
+  log.add({ eventName: 'fieldGoalKick', possessionTeamId: team, main: kicker, eventYards });
   log.add({ eventName: made ? 'fieldGoalGood' : 'fieldGoalMissed', possessionTeamId: team, main: kicker });
   return log.finish(state.clockSecondsRemaining);
 }

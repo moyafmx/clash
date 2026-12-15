@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.24 | Draft | 2026/12/15 |
+| 0.25 | Draft | 2026/12/15 |
 
 This reference owns calculation formulas for Player Game Stats, Team Game Stats, and Rank Metrics. Entity identity and relationships belong to the [conceptual model](CONCEPTUAL-MODEL.md); property names, storage, and constraints belong to the [logical model](LOGICAL-DATA-MODEL.md). Terms follow the [glossary](../../GLOSSARY.md).
 
@@ -166,7 +166,7 @@ Every kicking, punting, and fair-catch metric below is shared with the Team. Add
 
 ### Field-goal distance
 
-For a made field goal, use actual recorded Play `yardGain`. For misses and blocks, use Initial Game State `yardsToGoal + 17`. Apply this distance consistently to the attempt and made bands. This is an intentional fixed estimate where attempted distance is absent, not a new attempted-distance record. A recorded 47-yard make belongs in 40–49 even if its initial position would yield a different estimate.
+For a made field goal, use recorded Play `yardGain`. For misses and blocks, use `yardsToGoal + 10 − fieldGoalKick.eventYards`. A null historical spot defaults to −7. Apply the same distance to the attempt and made bands.
 
 | Metric | Player formula | Team formula |
 | --- | --- | --- |
@@ -383,6 +383,7 @@ The TypeScript entry point is `calculateGameStats`. The [Player SQL query](../..
 
 | Version | Date | Summary of Changes |
 | --- | --- | --- |
+| 0.25 | 2026/12/15 | Measure misses and blocks from the recorded kick spot. |
 | 0.24 | 2026/12/15 | Score direct dropback fumbles as sacks with the self-recovery exception. |
 | 0.23 | 2026/12/14 | Credit blocked punts and field goals to the blocker and defending Team. Add blocked extra points. |
 | 0.22 | 2026/12/14 | Split long field goals and add conversion, pick six, recovery and long Touchdown metrics. |

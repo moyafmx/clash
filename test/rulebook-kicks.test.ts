@@ -333,6 +333,17 @@ test('a good Field Goal scores three from a 47-yard kick and the kicking Team fr
   assert.throws(() => fieldGoal(['snap', 'fieldGoalKick', 'fieldGoalGood'], {}, fieldGoalState, 6), /five seconds/);
 });
 
+test('the recorded eight-yard hold determines Field Goal distance and possession', () => {
+  const options = { eventYards: { 1: -8 } };
+  const good = fieldGoal(['snap', 'fieldGoalKick', 'fieldGoalGood'], options);
+  assert.equal(good.result.plays[0]?.yardGain, 48);
+  for (const ending of [['fieldGoalMissed'], ['fieldGoalBlocked', 'possessionChange']]) {
+    const { result } = fieldGoal(['snap', 'fieldGoalKick', ...ending], options);
+    assert.deepEqual(summary(result), firstAndTen(away, 62));
+    validate(result, 30);
+  }
+});
+
 test('an unreturned miss gives the opponent the kick spot or its 20, whichever is farther out', () => {
   // From the NE 30, the kick spot is the NE 37; from the NE 10, the kick spot (17) is inside the 20.
   for (const [start, award] of [
@@ -421,7 +432,7 @@ test('new and stored Punts reject a touchback distance short of the goal line fo
 test('new and stored blocked Field Goals reject a block spot other than the holder’s for the same reason', () => {
   const branch = ['snap', 'fieldGoalKick', 'fieldGoalBlocked', 'possessionChange'];
   const fixture = makePlayCase('fieldGoal', branch, { eventYards: { 1: -5 } });
-  const fault = /Blocked fieldGoal must end 7 yards behind the line/;
+  const fault = /Blocked fieldGoal must end 7 or 8 yards behind the line/;
   assert.throws(() => fieldGoal(branch, { eventYards: { 1: -5 } }), fault);
   assert.throws(
     () =>

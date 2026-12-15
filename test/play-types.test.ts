@@ -446,7 +446,7 @@ test('a blocked punt or Field Goal gives the ball away at the kicker depth, neve
       type: 'fieldGoal',
       kick: 'fieldGoalKick',
       branch: ['snap', 'fieldGoalKick', 'fieldGoalBlocked', 'possessionChange'],
-      depth: 7,
+      depth: 8,
     },
   ] as const;
   for (const { type, kick, branch, depth } of cases) {
@@ -460,8 +460,9 @@ test('a blocked punt or Field Goal gives the ball away at the kicker depth, neve
       events: fixture.events.map(e => (e.eventName === kick ? parseEvent({ ...e, eventYards }) : e)),
     });
     checkEvents(at(60, -depth));
-    assert.throws(() => checkEvents(at(60, -depth + 1)), /yards behind the line/);
-    // From the kicking Team's 10 (90 to goal), the 1-yard line is 9 yards back; for a 7-yard depth it is not reached.
+    if (type === 'fieldGoal') checkEvents(at(60, -7));
+    assert.throws(() => checkEvents(at(60, type === 'fieldGoal' ? -6 : -14)), /yards behind the line/);
+    // From the kicking Team's 10 (90 to goal), the 1-yard line is 9 yards back; for an 8-yard depth it is not reached.
     checkEvents(at(90, -Math.min(depth, 9)));
     assert.throws(() => checkEvents(at(90, -depth - 1)), /yards behind the line/);
     if (depth > 9) assert.throws(() => checkEvents(at(90, -depth)), /yards behind the line/);

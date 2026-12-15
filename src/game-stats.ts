@@ -284,7 +284,8 @@ function calculateMetrics(input: GameRecords, chronology: GameStatChronology) {
       } else if (event.eventName === 'fieldGoalKick') {
         const made = recorded.some(e => e.eventName === 'fieldGoalGood');
         const initial = initialState;
-        const distance = made ? (play.yardGain ?? initial.yardsToGoal + 17) : initial.yardsToGoal + 17;
+        const attempted = initial.yardsToGoal + 10 - (event.eventYards ?? -7);
+        const distance = made ? (play.yardGain ?? attempted) : attempted;
         const band =
           distance < 20
             ? '0To19'

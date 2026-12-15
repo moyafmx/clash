@@ -13,6 +13,7 @@ import {
   type FoulPhase,
   type GeneratedAction,
   generateRush,
+  makeChance,
 } from '../src/action-generator.ts';
 import type { LeagueId, PlayType, TeamId } from '../src/football-entities.ts';
 import { loadSeasonData, prepareGame } from '../src/game-simulation.ts';
@@ -493,7 +494,7 @@ test('field goal blocks use remaining Clock and preserve the kicking Team’s 1'
   for (const [yardsToGoal, expected] of [
     [99, 0],
     [98, -1],
-    [40, -7],
+    [40, -8],
   ] as const) {
     const action = kinds.fieldGoal.generate(context, { ...state, yardsToGoal, clockSecondsRemaining: 1 });
     assert.deepEqual(
@@ -519,6 +520,23 @@ test('an extra point block ends immediately and credits a defender', () => {
   );
   assert.equal(action.elapsedClockSeconds, 0);
   assert.equal(action.events[2]?.relatedPlayerTeamId, defense);
+});
+
+test('kick probabilities stay bounded and never increase with distance', () => {
+  const random = createRandom(31);
+  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters, receiverRestShare: 0.25 });
+  const { offense, defense } = situation(random, 'fieldGoal');
+  const kicker = personnel.fill('fieldGoal', offense, defense, random).offense.get('K')?.[0];
+  assert.ok(kicker);
+  for (const kickingAccuracy of [0, 0.58, 1]) {
+    const player = { ...kicker, composites: { ...kicker.composites, kickingAccuracy } };
+    let previous = 1;
+    for (let yards = 1; yards <= 99; yards++) {
+      const chance = makeChance(player, yards);
+      assert.ok(chance >= 0 && chance <= previous);
+      previous = chance;
+    }
+  }
 });
 
 for (const kind of ['fieldGoal', 'extraPoint'] as const) {
@@ -584,7 +602,7 @@ test('field goal block rates change at actual distance boundaries even with a st
     const result = (yards: number) =>
       kinds.fieldGoal.generate(
         { ...context, random: { ...random, next: () => draw } },
-        { ...state, yardsToGoal: yards - 17 },
+        { ...state, yardsToGoal: yards - 18 },
       ).events[2]?.eventName;
     assert.notEqual(result(distance - 1), 'fieldGoalBlocked');
     assert.equal(result(distance), 'fieldGoalBlocked');

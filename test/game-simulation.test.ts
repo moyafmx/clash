@@ -41,7 +41,7 @@ function games(count: number, seed = 1, clockBetweenPlays: ClockBetweenPlays = '
 }
 
 test('a seeded Game runs from the opening Kickoff to End of Game and passes complete-Game validation', () => {
-  const [first] = games(1);
+  const [first] = games(1, 2);
   assert.ok(first);
   const { records, stats } = first;
   assert.equal(records.game.gameId, 'gm0001');
@@ -57,7 +57,7 @@ test('a seeded Game runs from the opening Kickoff to End of Game and passes comp
   );
   assert.ok(
     records.states.every(state => state.period !== 'OT'),
-    'seed 1 ends in regulation',
+    'seed 2 ends in regulation',
   );
   assert.equal(
     stats.teams.reduce((sum, team) => sum + team.timeOfPossession, 0),
@@ -73,12 +73,12 @@ test('the same seed reproduces the Game and another seed changes it', () => {
 });
 
 test('a Game tied after regulation plays overtime to its end', () => {
-  // Seed 5 is the first seed that ties gm0003. If a simulation change ends it in regulation, find the new first seed
+  // Seed 24 is the first seed that ties gm0003. If a simulation change ends it in regulation, find the new first seed
   // with `npm run sim:ot-seed`: see ../scripts/find-overtime-seed.ts.
-  const tied = simulate('gm0003', 5).records;
+  const tied = simulate('gm0003', 24).records;
   assert.ok(
     tied.states.some(state => state.period === 'OT'),
-    'gm0003 with seed 5 no longer reaches overtime: run `npm run sim:ot-seed` and use its first seed',
+    'gm0003 with seed 24 no longer reaches overtime: run `npm run sim:ot-seed` and use its first seed',
   );
   assert.equal(tied.events?.at(-1)?.eventName, 'endOfGame');
   checkGameRecords(tied);
@@ -318,7 +318,7 @@ test('the Game check rejects Snap Counts that do not fit the Game', () => {
 });
 
 test('multiple long touchdowns and pick sixes accumulate for the same passer', () => {
-  const longGame = simulate('gm0011', 40);
+  const longGame = simulate('gm0011', 41);
   const turnoverGame = simulate('gm0011', 26);
   assert.equal(longGame.stats.players.find(p => p.playerId === 'pl1524')?.passTouchdowns40Plus, 2);
   assert.equal(turnoverGame.stats.players.find(p => p.playerId === 'pl1524')?.pickSixesThrown, 2);

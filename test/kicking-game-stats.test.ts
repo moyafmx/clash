@@ -53,43 +53,42 @@ test('a made field goal uses recorded kick distance for its band and longest', (
   );
 });
 
-dbTest(
-  'field-goal distance bands use recorded makes and estimated misses consistently in both implementations',
-  async () => {
-    const roundTrips: RoundTripCase[] = [];
-    for (const example of [
-      { distance: 19, spot: 2, attempts: 'fgAttempts0To19', made: 'fgMade0To19' },
-      { distance: 20, spot: 3, attempts: 'fgAttempts20To29', made: 'fgMade20To29' },
-      { distance: 29, spot: 12, attempts: 'fgAttempts20To29', made: 'fgMade20To29' },
-      { distance: 30, spot: 13, attempts: 'fgAttempts30To39', made: 'fgMade30To39' },
-      { distance: 39, spot: 22, attempts: 'fgAttempts30To39', made: 'fgMade30To39' },
-      { distance: 40, spot: 23, attempts: 'fgAttempts40To49', made: 'fgMade40To49' },
-      { distance: 49, spot: 32, attempts: 'fgAttempts40To49', made: 'fgMade40To49' },
-      { distance: 50, spot: 33, attempts: 'fgAttempts50To59', made: 'fgMade50To59' },
-      { distance: 59, spot: 42, attempts: 'fgAttempts50To59', made: 'fgMade50To59' },
-      { distance: 60, spot: 43, attempts: 'fgAttempts60Plus', made: 'fgMade60Plus' },
-    ]) {
-      for (const outcome of ['fieldGoalGood', 'fieldGoalMissed']) {
-        const fixture = buildPlayTypeGameFixture({
-          game: caseGame,
-          playType: 'fieldGoal',
-          branch: ['snap', 'fieldGoalKick', outcome],
-          initialYardsToGoal: outcome === 'fieldGoalGood' ? 60 : example.spot,
-        });
-        if (outcome === 'fieldGoalGood')
-          fixture.plays = fixture.plays.map(p => parsePlay({ ...p, yardGain: example.distance }));
-        const stats = calculateGameStats(fixture);
-        assert.partialDeepStrictEqual(stats.teams[0], {
-          [example.attempts]: 1,
-          [example.made]: outcome === 'fieldGoalGood' ? 1 : 0,
-          fgLong: outcome === 'fieldGoalGood' ? example.distance : 0,
-        });
-        roundTrips.push(fixture);
-      }
+dbTest('field-goal distance bands use recorded makes and kick spots consistently in both implementations', async () => {
+  const roundTrips: RoundTripCase[] = [];
+  for (const example of [
+    { distance: 20, spot: 2, hold: -8, attempts: 'fgAttempts20To29', made: 'fgMade20To29' },
+    { distance: 19, spot: 2, attempts: 'fgAttempts0To19', made: 'fgMade0To19' },
+    { distance: 20, spot: 3, attempts: 'fgAttempts20To29', made: 'fgMade20To29' },
+    { distance: 29, spot: 12, attempts: 'fgAttempts20To29', made: 'fgMade20To29' },
+    { distance: 30, spot: 13, attempts: 'fgAttempts30To39', made: 'fgMade30To39' },
+    { distance: 39, spot: 22, attempts: 'fgAttempts30To39', made: 'fgMade30To39' },
+    { distance: 40, spot: 23, attempts: 'fgAttempts40To49', made: 'fgMade40To49' },
+    { distance: 49, spot: 32, attempts: 'fgAttempts40To49', made: 'fgMade40To49' },
+    { distance: 50, spot: 33, attempts: 'fgAttempts50To59', made: 'fgMade50To59' },
+    { distance: 59, spot: 42, attempts: 'fgAttempts50To59', made: 'fgMade50To59' },
+    { distance: 60, spot: 43, attempts: 'fgAttempts60Plus', made: 'fgMade60Plus' },
+  ]) {
+    for (const outcome of ['fieldGoalGood', 'fieldGoalMissed']) {
+      const fixture = buildPlayTypeGameFixture({
+        game: caseGame,
+        playType: 'fieldGoal',
+        branch: ['snap', 'fieldGoalKick', outcome],
+        caseOptions: example.hold ? { eventYards: { 1: example.hold } } : {},
+        initialYardsToGoal: outcome === 'fieldGoalGood' ? 60 : example.spot,
+      });
+      if (outcome === 'fieldGoalGood')
+        fixture.plays = fixture.plays.map(p => parsePlay({ ...p, yardGain: example.distance }));
+      const stats = calculateGameStats(fixture);
+      assert.partialDeepStrictEqual(stats.teams[0], {
+        [example.attempts]: 1,
+        [example.made]: outcome === 'fieldGoalGood' ? 1 : 0,
+        fgLong: outcome === 'fieldGoalGood' ? example.distance : 0,
+      });
+      roundTrips.push(fixture);
     }
-    await checkStatsRoundTrips(roundTrips);
-  },
-);
+  }
+  await checkStatsRoundTrips(roundTrips);
+});
 
 dbTest('kickoffs, onside kicks, extra points, punts, and fair catches use their recorded roles', async () => {
   const roundTrips: RoundTripCase[] = [];

@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.81        | Draft  | 2026/12/14   |
+| 0.82        | Draft  | 2026/12/15   |
 
 This design follows the [glossary](../../GLOSSARY.md), [conceptual model](./CONCEPTUAL-MODEL.md), and [data-first approach](./01-A-data-first-approach-to-domain-modeling.md). It defines the confirmed Event sequences, participant assignments, Yard Gain conventions, and Drive grouping for each Play Type. Generation algorithms and probabilities remain deferred.
 
@@ -382,19 +382,19 @@ Field Goal uses `snap → fieldGoalKick` with separate `fieldGoalGood`, `fieldGo
 
 A blocked Field Goal ends the action, as described below. An unblocked miss normally ends immediately; when a missed field-goal return is recorded it uses `possessionChange → fieldGoalReturn` and the ordinary return endings. A lost return fumble starts a separate Fumble Play. Fake Field Goals remain excluded.
 
-A blocked Field Goal uses `snap → fieldGoalKick → fieldGoalBlocked → possessionChange`. The defending Team takes possession at the holder's spot, 7 yards behind the line of scrimmage, or at the kicking Team's 1-yard line when that is closer. NFL Rule 11-4-2 places an unsuccessful field goal at the spot of the kick or the 20-yard line, but its exception (2) excludes kicks ending behind the line; those follow the general scrimmage-kick rules, where the ball belongs where it is recovered (Rule 9-3). The holder's spot stands in for that recovery point. `fieldGoalBlocked` names the kicker and blocker; both Players on possession change are null. Recoveries, returns, and out-of-bounds outcomes after a block are excluded.
+A blocked Field Goal uses `snap → fieldGoalKick → fieldGoalBlocked → possessionChange`. The defending Team takes possession at the holder's spot, normally 8 yards behind the line of scrimmage, or at the kicking Team's 1-yard line when that is closer. NFL Rule 11-4-2 places an unsuccessful field goal at the spot of the kick or the 20-yard line, but its exception (2) excludes kicks ending behind the line; those follow the general scrimmage-kick rules, where the ball belongs where it is recovered (Rule 9-3). The holder's spot stands in for that recovery point. `fieldGoalBlocked` names the kicker and blocker; both Players on possession change are null. Recoveries, returns, and out-of-bounds outcomes after a block are excluded.
 
 Missed Field Goal returns use `tackleInbounds`, `playerOutbounds`, or `touchdown`, with existing participant rules. A return may fumble. Own-Team recovery uses the shared recovery-movement rules within Field Goal; an effective lost return fumble starts a separate Fumble Play. Return safeties and kicking-Team recovery safeties are excluded.
 
-Field Goal Play Yard Gain records NFL field-goal distance when good, and null when missed or blocked. The [NFL Guide for Statisticians, Field Goals section](https://www.nflgsis.com/gsis/documentation/stadiumguides/guide_for_statisticians.pdf) measures the field goal from the spot of the kick, not the line of scrimmage. For example, with the line at the opponent's 30 and the kick at its 37, a good Field Goal records 47 on the Play, including the 10-yard end zone. Seven yards behind the line is an example, not a required kick-placement rule. Kick-placement generation details remain deferred.
+Field Goal Play Yard Gain records NFL field-goal distance when good, and null when missed or blocked. The [NFL Guide for Statisticians, Field Goals section](https://www.nflgsis.com/gsis/documentation/stadiumguides/guide_for_statisticians.pdf) measures the field goal from the spot of the kick, not the line of scrimmage. For example, with the line at the opponent's 30 and the kick at its 37, a good Field Goal records 47 on the Play, including the 10-yard end zone. New kicks use an eight-yard hold. Historical kicks may use seven.
 
-`fieldGoalKick.eventYards` is null for good and unblocked missed kicks. For a blocked kick it records −7, or the shorter distance to the kicking Team's 1-yard line, in the kicking Team's direction; with field-position context the value must match exactly, and without it, it must lie from −7 through 0. The Play records null. Return Event Yards records missed-kick return movement separately. `fieldGoalGood.eventYards` is null; successful kick distance is recorded on the Play rather than duplicated as Event movement.
+`fieldGoalKick.eventYards` records −8, shortened at the kicking Team’s 1. Historical unblocked kicks use null for a seven-yard hold. Historical blocks record −7, also shortened at the 1. Return Event Yards records missed-kick return movement separately. `fieldGoalGood.eventYards` is null.
 
 Touchbacks caused by Field Goal return fumbles are excluded. Play Main Player is the kicker throughout; Play Related Player is null for good or unblocked missed kicks, and the blocker for a blocked kick.
 
 ### Event participants
 
-Named roles are required unless marked optional. None means null. Event Yards is null except for the blocked-kick spot on `fieldGoalKick` and signed return movement on `fieldGoalReturn`.
+Named roles are required unless marked optional. None means null. Event Yards is null except for the holder’s spot on `fieldGoalKick` and signed return movement on `fieldGoalReturn`.
 
 | Event | Main Player | Related Player |
 | --- | --- | --- |
@@ -633,6 +633,7 @@ A Clock Play records one transition. All Events are recorded and retain actual p
 
 | Version | Date | Summary of changes |
 | --- | --- | --- |
+| 0.82 | 2026/12/15 | Record the holder’s spot on new Field Goal attempts. |
 | 0.81 | 2026/12/14 | Allow intercepted passes by any roster position and clarify teammate recovery yardage. |
 | 0.80 | 2026/12/10 | Any same-Team OL may snap Rush, Pass, and Two Point Conversion Plays, not only a C. |
 | 0.79 | 2026/12/09 | Record an `injury` Event as the last Event of a snapped or kicked Play. |

@@ -34,6 +34,7 @@ export type ActionGroup<T extends EventFacts> = PlayerInvolvement & {
 
 /** Kick facts that the Events alone establish; the Rulebook turns them into awards. */
 export interface KickFacts {
+  holderDepth?: number;
   kickerId: PlayerId;
   snapperId: PlayerId | null;
   /** Kickoff only: a historical Kickoff may lack the first-touch Event. */
@@ -332,9 +333,10 @@ export function interpretAction<T extends EventFacts>(
     kick = { kickerId: kicker, snapperId: snap.relatedPlayerId, returnFromGoalLine: false };
     group.participants = { mainPlayerId: kicker, ...noRelatedPlayer };
     const blockName = kind === 'punt' ? 'puntBlocked' : 'fieldGoalBlocked';
+    if (kind === 'fieldGoal') kick.holderDepth = -(kicked.eventYards ?? -7);
     if (events[index]?.eventName === blockName) {
       // The receiving Team takes the ball at the punter's or holder's depth, never behind the kicking Team's 1.
-      const depth = kind === 'punt' ? 15 : 7;
+      const depth = kind === 'punt' ? 15 : kicked.eventYards === -7 ? 7 : 8;
       const spot = initialYardsToGoal === undefined ? undefined : -Math.min(depth, 99 - initialYardsToGoal);
       if (
         kicked.eventYards === null ||
@@ -343,7 +345,7 @@ export function interpretAction<T extends EventFacts>(
         (spot !== undefined && kicked.isRecorded && kicked.eventYards !== spot)
       )
         throw new RangeError(
-          `Blocked ${kind} must end ${depth} yards behind the line or at the kicking Team's 1-yard line`,
+          `Blocked ${kind} must end ${kind === 'punt' ? 15 : '7 or 8'} yards behind the line or at the kicking Team's 1-yard line`,
         );
       move(kicked);
       const block = take(blockName);
@@ -361,7 +363,11 @@ export function interpretAction<T extends EventFacts>(
       return close('blocked');
     }
     if (kind === 'fieldGoal') {
-      if (kicked.eventYards !== null) throw new RangeError('fieldGoalKick has incorrect Event Yards');
+      if (kicked.eventYards !== null) {
+        const depth = initialYardsToGoal === undefined ? undefined : Math.min(8, 99 - initialYardsToGoal);
+        if (kicked.eventYards > 0 || kicked.eventYards < -8 || (depth !== undefined && kicked.eventYards !== -depth))
+          throw new RangeError('fieldGoalKick has incorrect Event Yards');
+      }
       const result = events[index];
       if (result?.eventName !== 'fieldGoalGood' && result?.eventName !== 'fieldGoalMissed')
         throw new RangeError('Expected a Field Goal result');

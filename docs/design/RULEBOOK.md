@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.26        | Draft  | 2026/12/09   |
+| 0.27        | Draft  | 2026/12/15   |
 
 ## Service contract
 
@@ -63,9 +63,9 @@ Kickoff, Onside Kick, Punt, and Field Goal Events share the scrimmage return, ow
 | Punt | Touchback | The receiving Team's 20 (11-6) |
 | Punt | Block | The punter's spot 15 yards behind the line, never behind the kicking Team's 1 |
 | Punt | Return | The return's end, or a touchdown |
-| Field Goal | Good | Three points. The Play records the distance from the kick spot, seven yards behind the line and never behind the kicking Team's 1, plus the 10-yard end zone (11-4-1). At most five seconds run (11-4-2 Note 5). The scorer kicks next (11-4-6). |
+| Field Goal | Good | Three points. The Play records the distance from the kick spot, normally eight yards behind the line and never behind the kicking Team's 1, plus the 10-yard end zone (11-4-1). At most five seconds run (11-4-2 Note 5). The scorer kicks next (11-4-6). |
 | Field Goal | Unreturned miss | The receiving Team at the kick spot, or its 20 when the kick spot is inside the 20 (11-4-2) |
-| Field Goal | Block | The holder's spot seven yards behind the line, never behind the kicking Team's 1 |
+| Field Goal | Block | The holder's spot normally eight yards behind the line, never behind the kicking Team's 1 |
 | Field Goal | Returned miss | Starts at the receiving Team's own goal line (Clash convention) and ends at the return's end |
 
 New Kickoffs require `kickFirstTouch` in every branch. Historical stored Kickoffs without it remain valid.
@@ -132,6 +132,7 @@ Clash rejects spot fouls that cancel a return touchdown. Only tackle and out-of-
 
 | Version | Date       | Summary of Changes                |
 | ------- | ---------- | --------------------------------- |
+| 0.27 | 2026/12/15 | Use the recorded holder’s spot for Field Goals. |
 | 0.26 | 2026/12/09 | Ignore `injury` Events, recording each last on the action's final Play. |
 | 0.25 | 2026/12/07 | Offsetting always has its two flags. |
 | 0.24 | 2026/12/06 | Say Conversion instead of Try. |

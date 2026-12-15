@@ -34,7 +34,7 @@ WITH play_flags AS (
     JOIN action_results result ON result.game_id = e.game_id AND result.league_id = e.league_id AND result.action_group = p.action_group
     WHERE e.is_recorded AND p.play_type <> 'twoPointConversion'
 ), distances AS (
-    SELECT *, CASE WHEN made THEN yard_gain ELSE yards_to_goal + 17 END AS distance FROM actions
+    SELECT *, CASE WHEN made THEN yard_gain ELSE yards_to_goal + 10 - coalesce(event_yards, -7) END AS distance FROM actions
 ), bands AS (
     SELECT *, CASE WHEN distance < 20 THEN '0_19' WHEN distance < 30 THEN '20_29' WHEN distance < 40 THEN '30_39' WHEN distance < 50 THEN '40_49' WHEN distance < 60 THEN '50_59' ELSE '60_plus' END AS band FROM distances
 )

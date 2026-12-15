@@ -37,5 +37,5 @@ export function goForTwo(situation: Situation): boolean {
     const chart = CHART.get(pointsDown);
     if (chart !== undefined) return chart;
   }
-  return random.next() >= 0.95;
+  return random.next() >= 0.98;
 }

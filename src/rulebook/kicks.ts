@@ -18,9 +18,6 @@ import {
 } from './shared.ts';
 import type { FreeKickInput, GameStateValues, RulebookResult, ScrimmageKickInput } from './types.ts';
 
-/** Clash places new unblocked Field Goal attempts seven yards behind the line, never behind the kicking Team's 1. */
-const fieldGoalKickSpot = (yardsToGoal: number) => Math.min(yardsToGoal + 7, 99);
-
 /**
  * Free kicks (NFLRB 6-1, 6-2) and scrimmage kicks (9, 10, 11-4), with returns adjudicated like scrimmage movement.
  * Every kick ends with a stopped Clock (4-4(a), 4-4(i)) and a new series for the Team awarded the ball (7-3).
@@ -53,6 +50,7 @@ export function adjudicateKick(input: FreeKickInput | ScrimmageKickInput): Ruleb
     opposingTeamId,
     initialYardsToGoal: yardsToGoal,
   });
+  const kickSpot = Math.min(99, yardsToGoal + (action.kick?.holderDepth ?? 0));
   const firstTouch = action.kick?.firstTouch;
   if (startingPlayType === 'kickoff' && firstTouch === 'unknown')
     throw new RangeError('New Kickoff requires kickFirstTouch');
@@ -90,12 +88,7 @@ export function adjudicateKick(input: FreeKickInput | ScrimmageKickInput): Ruleb
       relatedPlayerId: group.relatedPlayerId,
       relatedPlayerTeamId: group.relatedPlayerTeamId,
       // 11-4-1: a good Field Goal records the distance from the kick spot through the 10-yard end zone.
-      yardGain:
-        group.playType === 'fumble'
-          ? group.yardGain
-          : group.ending === 'fieldGoalGood'
-            ? fieldGoalKickSpot(yardsToGoal) + 10
-            : null,
+      yardGain: group.playType === 'fumble' ? group.yardGain : group.ending === 'fieldGoalGood' ? kickSpot + 10 : null,
       playDurationSeconds: offset === last ? elapsedClockSeconds : 0,
       clockRunStopAfterPlay: offset === last ? clockAfter : 'running',
     }),
@@ -114,6 +107,7 @@ export function adjudicateKick(input: FreeKickInput | ScrimmageKickInput): Ruleb
       opposingTeamId,
       yardsToGoal,
       spotYardsToGoal,
+      kickSpot,
       facing,
       endState,
     }),
@@ -128,6 +122,7 @@ function settleKick(
     opposingTeamId: TeamId;
     yardsToGoal: number;
     spotYardsToGoal: number;
+    kickSpot: number;
     facing: (team: TeamId, startYardsToGoal: number) => number;
     endState: GameStateValues;
   },
@@ -159,7 +154,7 @@ function settleKick(
       return award(opposingTeamId, 80);
     case 'fieldGoalMissed':
       // 11-4-2: the receivers take the ball at the spot of the kick, or at their 20 when the kick was inside it.
-      return award(opposingTeamId, Math.min(80, 100 - fieldGoalKickSpot(yardsToGoal)));
+      return award(opposingTeamId, Math.min(80, 100 - context.kickSpot));
     case 'continues':
       throw new RangeError('A Rulebook action cannot end inside a return');
     default:

@@ -21,12 +21,12 @@ Base rates, coefficients and tables are literals in the code. Many probabilities
 | Name | Probability / range | Use |
 |---|---|---|
 | `passChance()` `play-type.ts:49` | 0.98 when desperate; else 0.6 or a ratings formula (pass weight 1.7) bounded to [0.48, 0.68]; divided by `(6 − yardsToGoal)^0.5` inside the 5 | Pass or run on a normal scrimmage down (`play-type.ts:162`). |
-| `goForItChance()` `play-type.ts:89` | By yards to go: 1→0.9, 2→0.7, 3→0.55, 4→0.4, 5→0.1, 7→0.01, 10→0.001; 0 inside own 40 | On 4th down, whether the offense goes for it (`play-type.ts:156`, capped at 0.99). |
-| Field goal or punt `play-type.ts:158` | `bound((makeChance − 0.2) / 0.5, 0, 1)` | On 4th down with a 30–70% field goal, kicks a field goal, else punts. |
-| Field goal cutoffs `play-type.ts:128, 138, 150, 157` | `makeChance` ≥ 0.02 / 0.9 / 0.5 / 0.7 | Fixed thresholds, not draws: late-half, winning-overtime, late 4th-quarter and sure 4th-down field goals. |
+| `goForItChance()` `play-type.ts:89` | By yards to go: 1→0.9, 2→0.7, 3→0.55, 4→0.4, 5→0.1, 7→0.01, 10→0.001; 0 inside own 40 | Within the opponent’s 31, use 0.52, 0.32 and 0.22 for 2–4 to go. From the 2 through 11 use 0.8 for 1 to go. On 4th down, whether the offense goes for it (`play-type.ts:156`, capped at 0.99). |
+| Field goal or punt | `bound(min((makeChance − 0.2) / 0.5, (41 − yardsToGoal) / 6), 0, 1)` | Fourth-down field goal probability after declining to go for it. Otherwise punt when permitted. |
+| Field goal cutoffs | Late half 0.45 (0.02 when tied or trailing from Q4), winning overtime 0.9, late Q4 0.5 | Minimum make probability for each automatic kick decision. |
 | No room to kneel `play-type.ts:119` | 0.9 | A team protecting a lead without room to kneel runs. |
 | `onsideChance()` `onside.ts:4` | 0.001 before Q4; in Q4: 1 under 120s, 0.9, 0.8 or `scoresDown / 20` by time and score; 0 in overtime and after a safety | Whether a kickoff is onside (`play-sheet.ts:126`). |
-| `goForTwo()` `conversion-chart.ts:35, 40` | 0.7 when down 2; else 0.05, unless the `CHART` lookup decides from Q3 on | Two-point conversion or extra point. |
+| `goForTwo()` `conversion-chart.ts:35, 40` | 0.7 when down 2; else 0.02, unless the `CHART` lookup decides from Q3 on | Two-point conversion or extra point. |
 | `RANDOM_OFFENSE` / `RANDOM_DEFENSE` `timeout.ts:7-8` | 0.01 / 0.003 | A random timeout after a Play (offense excluded after kneeling), before the late-half Clock rules. |
 | Penalty tie `penalty-choice.ts:111` | Uniform `choice` | Picks among accept/decline options that score equally. |
 
@@ -74,7 +74,7 @@ WR and TE completion adjustments apply only outside the red zone and exclude two
 
 | Name | Probability / range | Use |
 |---|---|---|
-| `makeChance()` + `MAKE_RATES` `field-goal.ts:49, 10` | Table by distance, 0.99 under 20 yards down to 0.000001 under 80; leg power shifts the distance; accuracy adds a boost | Whether a field goal or extra point is good; play calling uses it too. |
+| `makeChance()` and `MAKE_RATES` | Effective yards equal `yardsToGoal + 18 − 20 × (power − 0.71)`. Adjust table probability by `(accuracy − 0.58) / 3`, floored at zero total and with a positive boost capped at half the smaller of make and miss probability. | Field goals, extra points and play selection. |
 | Kickoff touchback `kickoff.ts:21` | 0.8 when landing 1–9 yards deep; certain at 10+ | Whether a kickoff into the end zone is a touchback. |
 | Kickoff-return breakaway `kickoff.ts:41` | `speed³ × 0.025` | Adds `int(0, 109)` yards. |
 | Onside recovery `kickoff.ts:67` | 0.1 | Whether the kicking Team recovers. |

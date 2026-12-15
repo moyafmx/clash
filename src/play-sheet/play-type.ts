@@ -94,11 +94,12 @@ function goForItChance(situation: Situation, makeChance: number): number {
   if (quarter > REGULATION_QUARTERS && !firstOvertimePossession && pointsDown === 0 && makeChance >= 0.7) return 0;
   if (100 - state.yardsToGoal < 40) return 0;
   const toGo = state.yardsToDown ?? 10;
+  const inRange = state.yardsToGoal <= 31;
   const table: readonly (readonly [number, number])[] = [
-    [1, 0.9],
-    [2, 0.7],
-    [3, 0.55],
-    [4, 0.4],
+    [1, state.yardsToGoal >= 2 && state.yardsToGoal <= 11 ? 0.8 : 0.9],
+    [2, inRange ? 0.52 : 0.7],
+    [3, inRange ? 0.32 : 0.55],
+    [4, inRange ? 0.22 : 0.4],
     [5, 0.1],
     [7, 0.01],
     [10, 0.001],
@@ -127,7 +128,8 @@ const scrimmageRules: readonly (readonly [string, Rule])[] = [
       situation.state.clockSecondsRemaining <= 10 &&
       periodEndsHalf(situation.quarter) &&
       !needTouchdown(situation) &&
-      fieldGoalChance(situation) >= 0.02
+      fieldGoalChance(situation) >=
+        (situation.quarter >= REGULATION_QUARTERS && situation.pointsDown >= 0 ? 0.02 : 0.45)
         ? 'fieldGoal'
         : undefined,
   ],
@@ -156,8 +158,9 @@ const scrimmageRules: readonly (readonly [string, Rule])[] = [
       )
         return 'fieldGoal';
       if (random.next() <= Math.min(0.99, goForItChance(situation, makeChance))) return undefined;
-      if (makeChance >= 0.7) return 'fieldGoal';
-      if (random.next() < bound((makeChance - 0.2) / 0.5, 0, 1)) return 'fieldGoal';
+      const range = bound((41 - state.yardsToGoal) / 6, 0, 1);
+      const kick = Math.min(range, bound((makeChance - 0.2) / 0.5, 0, 1));
+      if (kick === 1 || random.next() < kick) return 'fieldGoal';
       return neverPunt(situation) ? undefined : 'punt';
     },
   ],
