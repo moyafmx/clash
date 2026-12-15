@@ -1,5 +1,5 @@
 // Runs and kneels.
-import { at, longSnapper, type RatedPlayer } from '../personnel.ts';
+import { at, fatigue, longSnapper, type RatedPlayer } from '../personnel.ts';
 import type { GameStateValues } from '../rulebook/types.ts';
 import { type ActionContext, ActionLog, type GeneratedAction, pick, redZoneFactor } from './action.ts';
 import { fumble, fumbleChance } from './fumble.ts';
@@ -10,6 +10,7 @@ const RUN_CLOCK_RUNNING = 0.85;
 const WR_RUN_ELIGIBILITY = 0.07;
 const QB_KEEPER_MULTIPLIER = 0.4;
 const LONG_BREAKAWAY = 0.01;
+const RB_CARRY_POWER = 4;
 const RB_MEDIUM_BREAKAWAY = 0.14;
 const RB_YARDS = { base: 2.65, deviation: 4.5, maximum: 20 };
 const DEFAULT_YARDS = { base: 3, deviation: 6, maximum: 15 };
@@ -20,6 +21,24 @@ function qbRunEligibility(yardsToGoal: number): number {
   if (yardsToGoal <= 10) return 0.4;
   if (yardsToGoal <= 20) return 0.32;
   return 0.17;
+}
+
+// Redistribute only the RBs' combined weight, keeping fatigue linear and QB and WR odds unchanged.
+function rbCarryMultiplier(context: ActionContext) {
+  const backs = context.offense.lineup.get('RB')?.filter(back => back.player.position === 'RB');
+  if (!backs || backs.length < 2) return undefined;
+
+  // pick already supplies one power of rushing.
+  const extra = (back: RatedPlayer) => back.composites.rushing ** (RB_CARRY_POWER - 1);
+  let original = 0;
+  let adjusted = 0;
+  for (const back of backs) {
+    const weight = back.composites.rushing * fatigue(context.energy(back.player.playerId));
+    original += weight;
+    adjusted += weight * extra(back);
+  }
+  if (adjusted === 0) return undefined;
+  return (player: RatedPlayer) => (backs.includes(player) ? (extra(player) * original) / adjusted : 1);
 }
 
 /**
@@ -45,7 +64,8 @@ export function generateRush(
       : roll < qbEligibility + WR_RUN_ELIGIBILITY
         ? (['RB', 'WR'] as const)
         : (['RB'] as const);
-  const runner = pick(context, offense, { rating: 'rushing', positions });
+  const multiplier = options.scramble || context.conversion ? undefined : rbCarryMultiplier(context);
+  const runner = pick(context, offense, { rating: 'rushing', positions, multiplier });
 
   log.add({ eventName: 'snap', possessionTeamId: team, main: quarterback, related: longSnapper(offense.lineup) });
   if (options.scramble) log.add({ eventName: 'dropback', possessionTeamId: team, main: quarterback });

@@ -57,6 +57,7 @@ WR and TE completion adjustments apply only outside the red zone and exclude two
 | Name | Probability / range | Use |
 |---|---|---|
 | Runner pool `rush.ts:25` | RB or QB by yards to goal (1 → 90%, 2–5 → 35%, 6–10 → 40%, 11–20 → 32%, 21+ → 17%), 7% RB or WR, otherwise RB only | Which positions can carry on a designed run. |
+| RB carry selection `rush.ts` | `rushing⁴ × fatigue` among RBs lined up at RB | Split their original combined weight on designed runs. QB and WR odds stay unchanged. Excludes two-point conversions. |
 | Long run breakaway `rush.ts` | First 1% of the breakaway roll | Adds `int(0, 109)` yards. |
 | Medium RB breakaway `rush.ts` | Next 14% of the same roll on 6–9 yard draws with at least 16 yards to goal, excluding conversions | Replace the gain with the minimum of two `int(16, 39)` draws and one `int(16, 48)` draw, capped at the goal line. |
 | `RUN_CLOCK_RUNNING` `rush.ts:9` | 0.85 | Share of runs that keep the Clock running (`rush.ts:113`). |

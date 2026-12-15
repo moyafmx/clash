@@ -678,6 +678,57 @@ test('seeded punts cover all nine branches, negative returns and lost return fum
   assert.ok(negative && lost);
 });
 
+test('designed runs split the RB share by fourth-power rushing and linear fatigue', () => {
+  const random = createRandom(55);
+  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters, receiverRestShare: 0.25 });
+  const { state, offense, defense } = situation(random, 'run');
+  const onField = personnel.fill(kinds.run.formation, offense, defense, random);
+  const backs = personnel.depthCharts.get(offense)?.get('RB');
+  const first = backs?.[0];
+  const second = backs?.[1];
+  assert.ok(first && second);
+  const lineup = new Map(onField.offense);
+  lineup.set('RB', [
+    { ...first, composites: { ...first.composites, rushing: 0.8 } },
+    { ...second, composites: { ...second.composites, rushing: 0.4 } },
+  ]);
+  const context = actionContext({
+    state,
+    onField: { ...onField, offense: lineup },
+    random,
+    offense,
+    energy: id => (id === first.player.playerId ? 0.45 : 1),
+  });
+  function weights(roll: number, conversion: boolean) {
+    let result: number[] = [];
+    generateRush(
+      {
+        ...context,
+        conversion,
+        random: {
+          ...random,
+          next: () => roll,
+          choice(items, weight) {
+            if (weight && !result.length) result = items.map(weight);
+            return random.choice(items, weight);
+          },
+        },
+      },
+      { ...state, yardsToGoal: 50 },
+    );
+    return result;
+  }
+  for (const roll of [0.1, 0.2]) {
+    const normal = weights(roll, false);
+    const conversion = weights(roll, true);
+    assert.deepEqual(conversion.slice(0, 2), [0.4, 0.4]);
+    assert.ok(Math.abs(normal[0] / normal[1] - 8) < 1e-10);
+    assert.ok(Math.abs(normal[0] + normal[1] - 0.8) < 1e-10);
+    assert.ok(normal.length > 2);
+    assert.deepEqual(normal.slice(2), conversion.slice(2));
+  }
+});
+
 test('the higher RB yardage ceiling excludes scrambles and conversion runs', () => {
   const random = createRandom(55);
   const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters, receiverRestShare: 0.25 });
