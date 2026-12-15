@@ -717,3 +717,60 @@ test('medium RB breakaways replace eligible gains and respect the goal line', ()
   assert.equal(gain(7, 60, 0.1, 'conversion'), 7);
   assert.equal(gain(7, 60, 0), 60);
 });
+
+test('completed passes redistribute WR gains and preserve TE first downs outside the red zone', () => {
+  const random = createRandom(55);
+  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters, receiverRestShare: 0.25 });
+  const { state, offense, defense } = situation(random, 'pass');
+  const onField = personnel.fill(kinds.pass.formation, offense, defense, random);
+  const context = actionContext({ state, onField, random, offense, energy: () => 1 });
+
+  function gain(
+    position: 'WR' | 'TE' | 'RB',
+    depth: number,
+    roll: number,
+    yardsToGoal = 80,
+    yardsToDown = 10,
+    conversion = false,
+  ) {
+    const lineup = new Map(context.offense.lineup);
+    const receiver = lineup.get(position)?.[0];
+    assert.ok(receiver);
+    for (const slot of ['WR', 'TE', 'RB'] as const) lineup.delete(slot);
+    lineup.set(position, [receiver]);
+    const draws: number[] = [];
+    const action = kinds.pass.generate(
+      {
+        ...context,
+        offense: { ...context.offense, lineup },
+        conversion,
+        random: {
+          ...random,
+          next: () => draws.shift() ?? 0.99,
+          int: (_, max) => max,
+          truncGauss: () => {
+            // Skip both bonuses, complete the pass, avoid an interception, then draw the WR adjustment.
+            draws.push(0.99, 0.99, 0, 0.99, roll);
+            return depth - Math.round((receiver.composites.speed - 0.5) * 6);
+          },
+        },
+      },
+      { ...state, yardsToGoal, yardsToDown },
+    );
+    return action.events.find(e => e.eventName === 'passComplete')?.eventYards;
+  }
+
+  assert.equal(gain('WR', 10, 0.1), 46);
+  assert.equal(gain('WR', 19, 0.1, 35), 35);
+  assert.equal(gain('WR', 15, 0.1, 34), 15);
+  assert.equal(gain('WR', 15, 0.2), 9);
+  assert.equal(gain('WR', 15, 0.4), 15);
+  assert.equal(gain('WR', 60, 0.1), 59);
+  assert.equal(gain('TE', 18, 0.5), 14);
+  assert.equal(gain('TE', 12, 0.5), 10);
+  assert.equal(gain('TE', 12, 0.5, 80, 15), 12);
+  assert.equal(gain('TE', 30, 0.5, 30), 30);
+  assert.equal(gain('TE', 18, 0.5, 20), 18);
+  assert.equal(gain('RB', 15, 0.1), 15);
+  assert.equal(gain('WR', 15, 0.2, 80, 10, true), 15);
+});

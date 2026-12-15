@@ -38,13 +38,17 @@ Base rates, coefficients and tables are literals in the code. Many probabilities
 | `sackChance()` `:13` | `0.06 × passRushing / (0.5 × (QB avoidingSacks + passBlocking))` | Whether the QB is sacked; loss `int(−12, −1)`. |
 | `scrambleChance()` `:51` | `0.02 + 0.70 × max(0, QB's RB rating − 30) / 100` | Whether the QB scrambles, which becomes a run. |
 | Target rating `:96` | 0.2 | Picks the target by `catching`, else by `gettingOpen`. |
-| Back factor `:102` | 0.75 | For an RB or TE target, scales the yardage spread by `gettingOpen`. |
+| Back factor `:102` | 0.75 | For a target lined up at RB, scales the yardage spread by `gettingOpen`. |
 | Deep-ball bonus `:109` | `QB passingDeep × 0.05` | Adds `int(0, 109)` yards. |
 | Receiver speed bonus `:111` | `target speed × 0.025` | Adds `int(0, 109)` yards. |
 | `completionChance()` `:30` | `bound(0.22 + 0.4 × factor^1.25, 0, 0.95)`, factor from QB, target, defender and line ratings | Whether the pass is complete. |
 | `interceptionChance()` `:20` | `(0.0035 × team coverage + 0.019 × defender coverage) / (0.5 × (QB vision + accuracy)) × passRushing / passBlocking` | Whether the pass is intercepted; beats a completion. |
+| WR completion, 10–19 yards | One roll. First 14% with at least 35 yards to goal, next 17% regardless of room | First band draws `int(30, 46)` capped at the goal line. Second band draws `int(6, 9)`. |
+| WR completion, 60+ yards | 35% | Replace the gain with `int(40, 59)`. |
 | Interception-return breakaway `:164` | 0.075 | Adds `int(0, 109)` yards to the return. |
 | `COMPLETION_CLOCK_RUNNING` `:11` | 0.75 | Share of completions that keep the Clock running. |
+
+WR and TE completion adjustments apply only outside the red zone and exclude two-point conversions. A TE gain of at least 12 yards that earns a first down without scoring loses up to four yards, stopping at the line to gain. This adjustment uses no random draw.
 
 ## Run, fumble and tackle
 

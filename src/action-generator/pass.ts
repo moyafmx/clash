@@ -111,7 +111,7 @@ export function generatePass(context: ActionContext, state: GameStateValues): Ge
   raw += Math.round((target.composites.speed - 0.5) * 6);
   if (random.next() < target.composites.speed * 0.025) raw += random.int(0, 109);
   if (raw < 0) raw += random.int(0, 5);
-  const yards = bound(raw, ownGoal, state.yardsToGoal);
+  const depth = bound(raw, ownGoal, state.yardsToGoal);
   const defender = pick(context, defense, { rating: 'passCoverage', power: 2 });
   const complete = random.next() < completionChance(context, quarterback, target, defender);
   const intercepted = random.next() < interceptionChance(context, quarterback, defender);
@@ -119,9 +119,10 @@ export function generatePass(context: ActionContext, state: GameStateValues): Ge
   dropback();
   log.addSeconds(dropbackSeconds);
   if (intercepted) {
-    interception(context, log, { quarterback, interceptor: defender, yards, state });
+    interception(context, log, { quarterback, interceptor: defender, yards: depth, state });
     return log.finish(state.clockSecondsRemaining);
   }
+  const yards = complete ? completionYards(context, state, target, depth) : depth;
   log.addSeconds(Math.abs(yards) / 20);
   if (!complete) {
     log.add({
@@ -136,6 +137,26 @@ export function generatePass(context: ActionContext, state: GameStateValues): Ge
   log.add({ eventName: 'passComplete', possessionTeamId: team, main: quarterback, related: target, eventYards: yards });
   finishCarry(context, log, { carrier: target, yards, state, clockRunning: COMPLETION_CLOCK_RUNNING });
   return log.finish(state.clockSecondsRemaining);
+}
+
+// Outside the red zone, redistribute completed gains without changing the throw or interception rolls.
+function completionYards(context: ActionContext, state: GameStateValues, target: RatedPlayer, yards: number): number {
+  const { random, conversion } = context;
+  const { yardsToGoal, yardsToDown } = state;
+  if (conversion || yardsToGoal <= 20) return yards;
+
+  if (target.player.position === 'TE') {
+    // Keep touchdowns and the line to gain intact.
+    if (yards < 12 || yards >= yardsToGoal || yards < (yardsToDown ?? 0)) return yards;
+    return Math.max(yardsToDown ?? 0, yards - 4);
+  }
+  if (target.player.position !== 'WR') return yards;
+  if (yards >= 60 && random.next() < 0.35) return random.int(40, 59);
+  if (yards < 10 || yards > 19) return yards;
+
+  const roll = random.next();
+  if (roll < 0.14) return yardsToGoal >= 35 ? Math.min(yardsToGoal, random.int(30, 46)) : yards;
+  return roll < 0.31 ? random.int(6, 9) : yards;
 }
 
 /**
