@@ -57,5 +57,5 @@ UNION ALL SELECT league_id, game_id, CAST(play_id AS VARCHAR), credited_team, ma
 UNION ALL SELECT league_id, game_id, CAST(play_id AS VARCHAR), related_player_team_id, related_player_id, 'punts_blocked', 1 FROM bands WHERE event_name = 'puntBlocked'
 UNION ALL SELECT league_id, game_id, CAST(play_id AS VARCHAR), credited_team, main_player_id, 'punts_inside_20', 1 FROM bands WHERE event_name = 'punt' AND NOT blocked AND NOT touchback AND final_team = receiving_team AND final_yards > 80
 )
-SELECT game_id, action_id, team_id, player_id, metric, value FROM kicking_stat_credits
+SELECT game_id, action_id, team_id, player_id, metric, CAST(value AS INTEGER) AS value FROM kicking_stat_credits
 ORDER BY game_id, action_id, team_id, player_id, metric, value;

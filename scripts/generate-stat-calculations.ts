@@ -151,7 +151,7 @@ for (const [family, component] of playerExamples) {
     composeStatSql({
       components,
       dependencies: [component],
-      query: `SELECT game_id, action_id, team_id, player_id, metric, value FROM ${component}
+      query: `SELECT game_id, action_id, team_id, player_id, metric, CAST(value AS INTEGER) AS value FROM ${component}
 ORDER BY game_id, action_id, team_id, player_id, metric, value;`,
     }),
   );

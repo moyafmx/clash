@@ -459,7 +459,11 @@ test('blocked punts stop at the kicking Team’s 1 and exclude the Punt Returner
   const onField = personnel.fill('punt', offense, defense, random);
   assert.deepEqual(onField.formation.defense, { PR: 1, DL: 3, LB: 4, S: 3 });
   const context = actionContext({ state, onField, random, offense, energy: () => 1 });
-  for (const yardsToGoal of [99, 98, 70]) {
+  for (const [yardsToGoal, expected] of [
+    [99, 0],
+    [98, -1],
+    [70, -15],
+  ] as const) {
     const action = kinds.punt.generate(
       { ...context, random: { ...random, next: () => 0 } },
       { ...state, yardsToGoal, clockSecondsRemaining: 1 },
@@ -468,7 +472,7 @@ test('blocked punts stop at the kicking Team’s 1 and exclude the Punt Returner
       action.events.map(e => e.eventName),
       ['snap', 'punt', 'puntBlocked', 'possessionChange'],
     );
-    assert.equal(action.events[1]?.eventYards, Math.max(-15, yardsToGoal - 99));
+    assert.equal(action.events[1]?.eventYards, expected);
     assert.equal(action.elapsedClockSeconds, 1);
     assert.equal(action.events[2]?.relatedPlayerTeamId, defense);
     assert.notEqual(action.events[2]?.relatedPlayerId, onField.defense.get('PR')?.[0]?.player.playerId);
@@ -481,13 +485,17 @@ test('field goal blocks use remaining Clock and preserve the kicking Team’s 1'
   const { state, offense, defense } = situation(random, 'fieldGoal');
   const onField = personnel.fill('fieldGoal', offense, defense, random);
   const context = actionContext({ state, onField, random: { ...random, next: () => 0 }, energy: () => 1, offense });
-  for (const yardsToGoal of [99, 98, 40]) {
+  for (const [yardsToGoal, expected] of [
+    [99, 0],
+    [98, -1],
+    [40, -7],
+  ] as const) {
     const action = kinds.fieldGoal.generate(context, { ...state, yardsToGoal, clockSecondsRemaining: 1 });
     assert.deepEqual(
       action.events.map(e => e.eventName),
       ['snap', 'fieldGoalKick', 'fieldGoalBlocked', 'possessionChange'],
     );
-    assert.equal(action.events[1]?.eventYards, Math.max(-7, yardsToGoal - 99));
+    assert.equal(action.events[1]?.eventYards, expected);
     assert.equal(action.events[2]?.relatedPlayerTeamId, defense);
     assert.equal(action.elapsedClockSeconds, 1);
   }
@@ -575,5 +583,42 @@ test('field goal block rates change at actual distance boundaries even with a st
       ).events[2]?.eventName;
     assert.notEqual(result(distance - 1), 'fieldGoalBlocked');
     assert.equal(result(distance), 'fieldGoalBlocked');
+  }
+});
+
+test('punt block thresholds reflect League calibration and both matchup limits', () => {
+  const random = createRandom(92);
+  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters, receiverRestShare: 0.25 });
+  const { state, offense, defense } = situation(random, 'punt');
+  const onField = personnel.fill('punt', offense, defense, random);
+  for (const [advantage, below, above] of [
+    [-0.4, 0.00249, 0.00251],
+    [0, 0.00434, 0.00435],
+    [0.2, 0.00869, 0.0087],
+    [0.4, 0.00999, 0.01001],
+  ] as const) {
+    const context = actionContext({ state, onField, random, energy: () => 1, offense });
+    const unit = (side: ActionContext['offense']) =>
+      new Map(
+        [...side.lineup].map(([pos, players]) => [
+          pos,
+          players.map(p => ({
+            ...p,
+            composites: { ...p.composites, passRushing: 0.5159625 + advantage, passBlocking: 0.5986849 },
+          })),
+        ]),
+      );
+    const blocked = (draw: number) =>
+      kinds.punt.generate(
+        {
+          ...context,
+          offense: { team: offense, lineup: unit(context.offense) },
+          defense: { team: defense, lineup: unit(context.defense) },
+          random: { ...random, next: () => draw },
+        },
+        state,
+      ).events[2]?.eventName === 'puntBlocked';
+    assert.equal(blocked(below), true);
+    assert.equal(blocked(above), false);
   }
 });

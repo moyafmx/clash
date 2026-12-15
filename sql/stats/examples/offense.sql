@@ -89,5 +89,5 @@ FROM offensive_movement WHERE event_name = 'touchdown' AND recoveries = 0 AND (r
 UNION ALL SELECT league_id, game_id, play_id, possession_team_id, main_player_id, 'rush_touchdowns_40_plus', 1
 FROM offensive_movement WHERE event_name = 'touchdown' AND recoveries = 0 AND (rushing OR escaped_sack) AND yards >= 40
 )
-SELECT game_id, action_id, team_id, player_id, metric, value FROM offensive_stat_credits
+SELECT game_id, action_id, team_id, player_id, metric, CAST(value AS INTEGER) AS value FROM offensive_stat_credits
 ORDER BY game_id, action_id, team_id, player_id, metric, value;

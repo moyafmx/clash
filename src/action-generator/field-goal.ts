@@ -5,12 +5,15 @@ import { type ActionContext, ActionLog, type GeneratedAction } from './action.ts
 import { blockChance, blocker } from './blocked-kick.ts';
 
 // NFL regular seasons 2021–25. Pool attempts under 30 yards.
+const FIELD_GOAL_BLOCK_RATES = [
+  [30, 0.0043],
+  [40, 0.0167],
+  [50, 0.0233],
+  [60, 0.027],
+] as const;
+const LONG_FIELD_GOAL_BLOCK_RATE = 0.0882;
 function fieldGoalBlockRate(distance: number) {
-  if (distance < 30) return 0.0043;
-  if (distance < 40) return 0.0167;
-  if (distance < 50) return 0.0233;
-  if (distance < 60) return 0.027;
-  return 0.0882;
+  return FIELD_GOAL_BLOCK_RATES.find(([below]) => distance < below)?.[1] ?? LONG_FIELD_GOAL_BLOCK_RATE;
 }
 
 const EXTRA_POINT_BLOCK_RATE = 0.007;

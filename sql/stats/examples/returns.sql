@@ -37,5 +37,5 @@ UNION ALL
 SELECT league_id, game_id, action_id, possession_team_id, main_player_id, family || '_touchdowns', 1
 FROM attributed WHERE event_name = 'touchdown'
 )
-SELECT game_id, action_id, team_id, player_id, metric, value FROM return_stat_credits
+SELECT game_id, action_id, team_id, player_id, metric, CAST(value AS INTEGER) AS value FROM return_stat_credits
 ORDER BY game_id, action_id, team_id, player_id, metric, value;

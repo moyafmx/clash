@@ -8,6 +8,19 @@ import { withStoredGame } from './support/stored-game.ts';
 
 dbTest('family SQL examples expose independently expected contributions with no helper views', async () => {
   const examples = [
+    ...(
+      [
+        ['punt', ['snap', 'punt', 'puntBlocked', 'possessionChange'], 'punts_blocked'],
+        ['fieldGoal', ['snap', 'fieldGoalKick', 'fieldGoalBlocked', 'possessionChange'], 'fg_blocked'],
+        ['extraPoint', ['snap', 'extraPointKick', 'extraPointBlocked'], 'xp_blocked'],
+      ] as const
+    ).map(([playType, branch, metric]) => ({
+      family: 'kicking',
+      fixture: buildPlayTypeGameFixture({ game: caseGame, playType, branch: [...branch] }),
+      player: 'pl1106',
+      metric,
+      expected: 1,
+    })),
     {
       family: 'offense',
       fixture: buildPlayTypeGameFixture({
@@ -85,7 +98,10 @@ dbTest('family SQL examples expose independently expected contributions with no 
       const values = rows
         .filter(row => row.player_id === example.player && row.metric === example.metric)
         .map(row => row.value);
-      assert.ok(values.every(value => typeof value === 'number'));
+      assert.ok(
+        values.every(value => typeof value === 'number'),
+        JSON.stringify([example.family, values]),
+      );
       assert.equal(
         values.reduce((sum, value) => sum + Number(value), 0),
         example.expected,

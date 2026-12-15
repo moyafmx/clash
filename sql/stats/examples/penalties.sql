@@ -34,5 +34,5 @@ SELECT league_id, game_id, CAST(play_id AS VARCHAR) AS action_id, team_id, playe
 UNION ALL
 SELECT league_id, game_id, CAST(play_id AS VARCHAR), team_id, player_id, 'penalty_yards', yards FROM accepted_fouls
 )
-SELECT game_id, action_id, team_id, player_id, metric, value FROM penalty_stat_credits
+SELECT game_id, action_id, team_id, player_id, metric, CAST(value AS INTEGER) AS value FROM penalty_stat_credits
 ORDER BY game_id, action_id, team_id, player_id, metric, value;

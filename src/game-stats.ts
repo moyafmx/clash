@@ -9,6 +9,12 @@ import {
 import { foulNames, isFoulName } from './penalties.ts';
 import { opposingTeamOf } from './rulebook/shared.ts';
 
+const BLOCK_METRICS = new Map<string, keyof PlayerMetrics>([
+  ['puntBlocked', 'puntsBlocked'],
+  ['fieldGoalBlocked', 'fgBlocked'],
+  ['extraPointBlocked', 'xpBlocked'],
+]);
+
 type MetricCredit = {
   metric: keyof PlayerMetrics;
   teamId: TeamId;
@@ -220,19 +226,11 @@ function calculateMetrics(input: GameRecords, chronology: GameStatChronology) {
   };
   for (const [index, { play, recorded, initialState, actions, offense }] of chronology.timeline.entries()) {
     for (const event of recorded) {
-      if (
-        event.eventName === 'puntBlocked' ||
-        event.eventName === 'fieldGoalBlocked' ||
-        event.eventName === 'extraPointBlocked'
-      ) {
+      const blockMetric = BLOCK_METRICS.get(event.eventName);
+      if (blockMetric) {
         if (event.relatedPlayerTeamId === null) throw new RangeError('Missing blocking Team');
         credit({
-          metric:
-            event.eventName === 'puntBlocked'
-              ? 'puntsBlocked'
-              : event.eventName === 'fieldGoalBlocked'
-                ? 'fgBlocked'
-                : 'xpBlocked',
+          metric: blockMetric,
           event,
           playerId: event.relatedPlayerId,
           teamId: event.relatedPlayerTeamId,

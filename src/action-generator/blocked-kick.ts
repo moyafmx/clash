@@ -7,6 +7,9 @@ const units = {
   fieldGoal: { rush: 0.537161, protection: 0.6080118, counts: { DL: 103, LB: 12, S: 26 } },
   punt: { rush: 0.5159625, protection: 0.5986849, counts: { DL: 10, LB: 18, S: 14 } },
 } as const;
+// The first 20 Seasons yielded 951 blocks against 826.8 expected across all
+// attempts. Center the in-game matchup distribution before applying the limits.
+const LEAGUE_ADJUSTMENT = 1.15;
 const SLOPE = 5;
 const MIN_MULTIPLIER = 0.5;
 const MAX_MULTIPLIER = 2;
@@ -22,7 +25,7 @@ export function blockChance(context: ActionContext, kind: keyof typeof units, ba
     protectors.reduce((sum, p) => sum + p.composites.passBlocking * fatigue(context.energy(p.player.playerId)), 0) /
     protectors.length;
   const advantage = rush - unit.rush - (protection - unit.protection);
-  return base * Math.min(MAX_MULTIPLIER, Math.max(MIN_MULTIPLIER, 2 ** (SLOPE * advantage)));
+  return base * Math.min(MAX_MULTIPLIER, Math.max(MIN_MULTIPLIER, 2 ** (SLOPE * advantage) / LEAGUE_ADJUSTMENT));
 }
 
 export function blocker(context: ActionContext, kind: keyof typeof units) {

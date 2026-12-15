@@ -85,5 +85,5 @@ SELECT league_id, game_id, CAST(play_id AS VARCHAR), CASE WHEN event_name = 'fum
 UNION ALL
 SELECT league_id, game_id, CAST(play_id AS VARCHAR), defender_team, CASE WHEN previous_name = 'tackleInbounds' THEN previous_related ELSE NULL END, 'safeties', 1 FROM endings WHERE event_name = 'safety'
 )
-SELECT game_id, action_id, team_id, player_id, metric, value FROM defense_stat_credits
+SELECT game_id, action_id, team_id, player_id, metric, CAST(value AS INTEGER) AS value FROM defense_stat_credits
 ORDER BY game_id, action_id, team_id, player_id, metric, value;

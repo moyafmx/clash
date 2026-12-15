@@ -1,12 +1,16 @@
 # Simulate Blocked Kicks
 
-Status: ready-for-human
+Status: resolved
 
-Review this design before implementation. After implementation, calibrate over **20 Seasons only** in isolation. Regenerate existing Game Files **only after calibration passes**.
+Reviewed and approved. After implementation, calibrate over **20 Seasons only** in isolation. Regenerate existing Game Files **only after calibration passes**.
 
 ## Scope
 
-Generate blocked punts, field goals and extra points. Reuse the [Blocked Kick definition](../../GLOSSARY.md#L302), [Play Types](../../docs/design/PLAY-TYPES.md#L300) and [Action Generator and Rulebook responsibilities](../../docs/adr/0007-action-generator-and-rulebook-split.md). Keep Play Sheet decisions and makeChance unchanged. No new ratings, Event types, storage or metrics. The existing defensive metrics are prerequisites.
+Generate blocked punts, field goals and extra points. Reuse the [Blocked Kick definition](../../../GLOSSARY.md#L302), [Play Types](../../../docs/design/PLAY-TYPES.md#L300) and [Action Generator and Rulebook responsibilities](../../../docs/adr/0007-action-generator-and-rulebook-split.md). Keep Play Sheet decisions and makeChance unchanged. No new ratings, Event types, storage or metrics. The existing defensive metrics are prerequisites.
+
+### Previously approved defensive statistics
+
+The prerequisite adds the nonnegative xp_blocked count to fact_player_game_stats and fact_team_game_stats and their TypeScript and JSON representations. The fg_blocked and punts_blocked columns retain their shape. The Player and Team calculation queries and kicking example credit all three to the blocker and defending Team. No additional tables, views, macros or functions.
 
 ## Evidence and targets
 
@@ -39,10 +43,10 @@ Change punt defense from 6 DL and 4 S to the listed slots plus 1 PR. Exclude the
 Use named Action Generator constants for baselines, slope and bounds. Apply existing fatigue adjustments once. Compare mean passRushing across eligible defenders with mean passBlocking across protectors, both on a 0–1 scale. Center each unit on its corresponding League average for that Formation.
 
     advantage = (rush − leagueRush) − (protection − leagueProtection)
-    multiplier = clamp(2 ^ (5 × advantage), 0.5, 2)
+    multiplier = clamp(2 ^ (5 × advantage) / 1.15, 0.5, 2)
     block = baseline × multiplier
 
-A 0.20 advantage doubles risk. A −0.20 disadvantage halves it. Target the listed League rates after matchup effects. Exclude kicker and punter ratings from this calculation.
+The approved calibration replay uses a shared adjustment of 1.15 based on the initial excess across all kick types. Equal centered units give 0.87×. An advantage of 0.20 gives 1.74×. The limits apply at approximately −0.160 and +0.240. Target the listed League rates after matchup effects. Exclude kicker and punter ratings from this calculation.
 
 For punts, draw for a block before ordinary punt outcomes. For place kicks, let make be the existing makeChance. Expose one boolean simulation option, capBlockedKickProbability, default false, for both field goals and extra points.
 
@@ -86,7 +90,11 @@ Limit backward movement to the kicking Team's 1-yard line, including zero moveme
 3. Report Recorded attempts, blocks, expected and observed rates by kick and distance band, positional shares, and separate good, missed and blocked outcomes. Check for systematic bias after ratings and fatigue. Show uncertainty for rare outcomes. Document calibration results before replacing data.
 4. After successful calibration, regenerate existing Game Files for their original League and schedule. Preserve a recoverable copy before replacement. Verify Game counts, record validation, defensive credits and corresponding stored statistics. Preserve unrelated Leagues. A failed calibration leaves existing files untouched.
 
-## Proposals for review
+## Calibration conventions
 
 - Use fixed League reference means computed from rested first-choice units by Formation, shared across Games. If all eligible ability weights are zero, fall back to position shares.
 - For calibration, compare block counts with 95% binomial prediction intervals using actual attempts and target rates. Review isolated deviations across multiple bands for sampling noise. Hold regeneration while material discrepancies remain unexplained.
+
+## Comments
+
+All five tickets completed. [Calibration results](calibration.md) cover the initial run and approved replay. DEFAULT was replaced only after the calibration decision. Stored credit and schedule verification passed.
