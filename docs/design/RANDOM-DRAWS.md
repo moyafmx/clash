@@ -37,7 +37,7 @@ Base rates, coefficients and tables are literals in the code. Many probabilities
 | Dropback fumble `:73` | `0.75 × fumbleChance` | Fumble before the throw, with at least 2 yards of room; loss `int(2, room)`. |
 | `sackChance()` `:13` | `0.06 × passRushing / (0.5 × (QB avoidingSacks + passBlocking))` | Whether the QB is sacked; loss `int(−12, −1)`. |
 | `scrambleChance()` `:51` | `0.02 + 0.70 × max(0, QB's RB rating − 30) / 100` | Whether the QB scrambles, which becomes a run. |
-| Target rating `:96` | 0.2 | Picks the target by `catching`, else by `gettingOpen`. |
+| Target rating `:96` | 0.2 | Picks the target by `catching`, else by `gettingOpen`. Outside two-point conversions, multiply each TE’s weight by 0.75 after applying the 1.5 power. |
 | Back factor `:102` | 0.75 | For a target lined up at RB, scales the yardage spread by `gettingOpen`. |
 | Deep-ball bonus `:109` | `QB passingDeep × 0.05` | Adds `int(0, 109)` yards. |
 | Receiver speed bonus `:111` | `target speed × 0.025` | Adds `int(0, 109)` yards. |
@@ -47,6 +47,8 @@ Base rates, coefficients and tables are literals in the code. Many probabilities
 | WR completion, 60+ yards | 35% | Replace the gain with `int(40, 59)`. |
 | Interception-return breakaway `:164` | 0.075 | Adds `int(0, 109)` yards to the return. |
 | `COMPLETION_CLOCK_RUNNING` `:11` | 0.75 | Share of completions that keep the Clock running. |
+
+On completed passes to RBs from at least 40 yards out, subtract 45% of the combined deep-ball and speed bonuses, rounded to the nearest yard, before capping the gain at the goal line. Two-point conversions keep the full bonuses.
 
 WR and TE completion adjustments apply only outside the red zone and exclude two-point conversions. A TE gain of at least 12 yards that earns a first down without scoring loses up to four yards, stopping at the line to gain. This adjustment uses no random draw.
 

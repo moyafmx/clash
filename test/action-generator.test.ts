@@ -718,7 +718,7 @@ test('medium RB breakaways replace eligible gains and respect the goal line', ()
   assert.equal(gain(7, 60, 0), 60);
 });
 
-test('completed passes redistribute WR gains and preserve TE first downs outside the red zone', () => {
+test('completed passes adjust gains by receiver position and field position', () => {
   const random = createRandom(55);
   const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters, receiverRestShare: 0.25 });
   const { state, offense, defense } = situation(random, 'pass');
@@ -732,6 +732,7 @@ test('completed passes redistribute WR gains and preserve TE first downs outside
     yardsToGoal = 80,
     yardsToDown = 10,
     conversion = false,
+    bonus = 0,
   ) {
     const lineup = new Map(context.offense.lineup);
     const receiver = lineup.get(position)?.[0];
@@ -747,10 +748,10 @@ test('completed passes redistribute WR gains and preserve TE first downs outside
         random: {
           ...random,
           next: () => draws.shift() ?? 0.99,
-          int: (_, max) => max,
+          int: (_, max) => (max === 109 ? bonus : max),
           truncGauss: () => {
-            // Skip both bonuses, complete the pass, avoid an interception, then draw the WR adjustment.
-            draws.push(0.99, 0.99, 0, 0.99, roll);
+            // Control the deep bonus, skip the speed bonus, complete the pass and avoid an interception.
+            draws.push(bonus ? 0 : 0.99, 0.99, 0, 0.99, roll);
             return depth - Math.round((receiver.composites.speed - 0.5) * 6);
           },
         },
@@ -772,5 +773,44 @@ test('completed passes redistribute WR gains and preserve TE first downs outside
   assert.equal(gain('TE', 30, 0.5, 30), 30);
   assert.equal(gain('TE', 18, 0.5, 20), 18);
   assert.equal(gain('RB', 15, 0.1), 15);
+  assert.equal(gain('RB', 10, 0.1, 40, 10, false, 40), 32);
+  assert.equal(gain('RB', 10, 0.1, 39, 10, false, 40), 39);
+  assert.equal(gain('RB', 10, 0.1, 80, 10, true, 40), 50);
+  assert.equal(gain('WR', 10, 0.1, 80, 10, false, 40), 50);
   assert.equal(gain('WR', 15, 0.2, 80, 10, true), 15);
+});
+
+test('TE target weight is reduced only on ordinary passes', () => {
+  const random = createRandom(55);
+  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters, receiverRestShare: 0.25 });
+  const { state, offense, defense } = situation(random, 'pass');
+  const onField = personnel.fill(kinds.pass.formation, offense, defense, random);
+  const context = actionContext({ state, onField, random, offense, energy: () => 1 });
+  const lineup = new Map(context.offense.lineup);
+  const wr = lineup.get('WR')?.[0];
+  const te = lineup.get('TE')?.[0];
+  assert.ok(wr && te);
+  lineup.set('WR', [wr]);
+  lineup.set('TE', [{ ...te, composites: wr.composites }]);
+  lineup.delete('RB');
+
+  for (const conversion of [false, true]) {
+    const weights: number[] = [];
+    const controlled: ActionContext = {
+      ...context,
+      offense: { ...context.offense, lineup },
+      conversion,
+      random: {
+        ...random,
+        next: () => 0.99,
+        choice(items, weight) {
+          if (weight && items[0] === wr) weights.push(...items.map(weight));
+          return random.choice(items, weight);
+        },
+      },
+    };
+    kinds.pass.generate(controlled, state);
+    assert.equal(weights.length, 2);
+    assert.equal(weights[1], weights[0] * (conversion ? 1 : 0.75));
+  }
 });

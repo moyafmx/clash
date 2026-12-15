@@ -45,7 +45,12 @@ export interface GeneratedAction {
 export function pick(
   context: ActionContext,
   side: Side,
-  options: { rating?: CompositeName; positions?: readonly DepthPosition[]; power?: number } = {},
+  options: {
+    rating?: CompositeName;
+    positions?: readonly DepthPosition[];
+    power?: number;
+    multiplier?: (player: RatedPlayer) => number;
+  } = {},
 ): RatedPlayer {
   const { rating, positions, power = 1 } = options;
   const players = positions
@@ -56,7 +61,9 @@ export function pick(
   if (rating === undefined) return context.random.choice(pool);
   return context.random.choice(
     pool,
-    rated => (rated.composites[rating] * fatigue(context.energy(rated.player.playerId))) ** power,
+    rated =>
+      (rated.composites[rating] * fatigue(context.energy(rated.player.playerId))) ** power *
+      (options.multiplier?.(rated) ?? 1),
   );
 }
 

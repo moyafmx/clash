@@ -9,6 +9,8 @@ import { endReturn } from './tackle.ts';
 
 /** The Clock keeps running after 75% of completions; the rest end out of bounds. */
 const COMPLETION_CLOCK_RUNNING = 0.75;
+const TE_TARGET_WEIGHT = 0.75;
+const RB_LONG_BONUS_REDUCTION = 0.45;
 
 function sackChance(context: ActionContext, quarterback: RatedPlayer): number {
   const { onFieldRatings } = context;
@@ -96,6 +98,7 @@ export function generatePass(context: ActionContext, state: GameStateValues): Ge
     rating: random.next() < 0.2 ? 'catching' : 'gettingOpen',
     positions: ['WR', 'TE', 'RB'],
     power: 1.5,
+    multiplier: target => (!context.conversion && target.player.position === 'TE' ? TE_TARGET_WEIGHT : 1),
   });
   // Passes to running backs are usually short, more so for those who get open poorly.
   const isBack = offense.lineup.get('RB')?.includes(target) ?? false;
@@ -107,15 +110,20 @@ export function generatePass(context: ActionContext, state: GameStateValues): Ge
     100,
   );
   let raw = Math.round(random.truncGauss(mean, backFactor * 7, -5, 100));
-  if (random.next() < quarterback.composites.passingDeep * 0.05) raw += random.int(0, 109);
+  const deepBonus = random.next() < quarterback.composites.passingDeep * 0.05 ? random.int(0, 109) : 0;
   raw += Math.round((target.composites.speed - 0.5) * 6);
-  if (random.next() < target.composites.speed * 0.025) raw += random.int(0, 109);
+  const speedBonus = random.next() < target.composites.speed * 0.025 ? random.int(0, 109) : 0;
+  const bonus = deepBonus + speedBonus;
+  raw += bonus;
   if (raw < 0) raw += random.int(0, 5);
-  const depth = bound(raw, ownGoal, state.yardsToGoal);
   const defender = pick(context, defense, { rating: 'passCoverage', power: 2 });
   const complete = random.next() < completionChance(context, quarterback, target, defender);
   const intercepted = random.next() < interceptionChance(context, quarterback, defender);
 
+  // Reduce long RB scores before capping the gain at the goal line.
+  if (complete && !intercepted && !context.conversion && target.player.position === 'RB' && state.yardsToGoal >= 40)
+    raw -= Math.round(bonus * RB_LONG_BONUS_REDUCTION);
+  const depth = bound(raw, ownGoal, state.yardsToGoal);
   dropback();
   log.addSeconds(dropbackSeconds);
   if (intercepted) {
