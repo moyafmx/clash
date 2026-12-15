@@ -116,7 +116,14 @@ dbTest('replacing a League with a malformed or foreign Game File keeps its store
     for (const [directory, change] of [
       [malformed, (game: GameFileJson) => Object.assign(game.plays[0] ?? {}, { play_type: 'bogus' })],
       [foreign, (game: GameFileJson) => Object.assign(game.game, { league_id: 'SIM2' })],
-      [wrongInjuryType, (game: GameFileJson) => Object.assign(game.injuries[0] ?? {}, { injury_type: 'Achilles' })],
+      [
+        wrongInjuryType,
+        (game: GameFileJson) => {
+          const injury = game.injuries[0];
+          assert.ok(injury);
+          injury.injury_type = injury.injury_type === 'Achilles' ? 'Knee' : 'Achilles';
+        },
+      ],
       [wrongInjuryWeek, (game: GameFileJson) => shift(game.injuries[0])],
     ] as const) {
       const game = JSON.parse(readFileSync(file, 'utf8'));
