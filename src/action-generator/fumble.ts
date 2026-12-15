@@ -13,7 +13,7 @@ export function fumbleChance(context: ActionContext, carrier: RatedPlayer): numb
 
 /**
  * The carrier fumbles at `yardsToGoal`, the spot in the offense's direction; `eventYards` is the loss to the spot for a
- * fumble on the dropback. Either Team recovers with even odds and moves the ball by a random draw, with a rare long
+ * fumble on the dropback. Either Team recovers with even odds by default and moves the ball by a random draw, with a rare long
  * return. The recoverer never fumbles again, and movement into the recovering Team's own end zone, which would be a
  * safety or touchback, stops one yard short.
  */
@@ -22,7 +22,7 @@ export function fumble(
   log: ActionLog,
   carrier: RatedPlayer,
   yardsToGoal: number,
-  options: { eventYards?: number } = {},
+  options: { eventYards?: number; lossProbability?: number } = {},
 ): void {
   const { random, offense, defense } = context;
   const forcer = pick(context, defense, { rating: 'tackling' });
@@ -33,7 +33,7 @@ export function fumble(
     related: forcer,
     eventYards: options.eventYards ?? null,
   });
-  const lost = random.next() > 0.5;
+  const lost = random.next() > 1 - (options.lossProbability ?? 0.5);
   const recovering = lost ? defense : offense;
   const recoverer = pick(context, recovering);
   let movement = Math.round(random.truncGauss(2, 6, -5, 15));

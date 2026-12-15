@@ -145,12 +145,11 @@ export class FieldPersonnel {
     const lineup = new Map<DepthPosition, RatedPlayer[]>();
     // Every line starts with the top healthy center to snap, reserved before any other position is filled so he never
     // also fills another spot, such as TE. With none healthy, the top healthy lineman snaps.
-    const center =
+    const linemen =
       (counts.OL ?? 0) > 0
-        ? chart
-            .get('OL')
-            ?.find(rated => rated.player.detailedPosition === 'C' && !this.#injured.has(rated.player.playerId))
+        ? chart.get('OL')?.filter(rated => rated.position === 'OL' && !this.#injured.has(rated.player.playerId))
         : undefined;
+    const center = linemen?.find(rated => rated.player.detailedPosition === 'C') ?? linemen?.[0];
     if (center) used.add(center.player.playerId);
     for (const [position, count = 0] of Object.entries(counts) as [DepthPosition, number | undefined][]) {
       const depth = chart.get(position) ?? [];

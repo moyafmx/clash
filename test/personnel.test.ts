@@ -178,3 +178,16 @@ test('the top healthy center is held for the line, so a TE shortage never puts h
     assert.ok(!offense.get('TE')?.some(rated => rated.player.playerId === center), 'the center is not at TE');
   }
 });
+
+test('the last healthy lineman snaps even when every tight end is hurt', () => {
+  const { personnel } = prepare('PIT', 'ATL');
+  const team = 'PIT' as TeamId;
+  const depth = personnel.depthCharts.get(team)?.get('TE') ?? [];
+  const snapper = depth.find(r => r.position === 'OL' && r.player.detailedPosition !== 'C');
+  assert.ok(snapper);
+  for (const rated of depth)
+    if (rated !== snapper && (rated.position === 'OL' || depth.indexOf(rated) < depth.indexOf(snapper)))
+      personnel.injure(rated.player.playerId, 9);
+  const offense = personnel.fill('normal', team, 'ATL' as TeamId, createRandom(1)).offense;
+  assert.equal(offense.get('OL')?.[0]?.player.playerId, snapper.player.playerId);
+});

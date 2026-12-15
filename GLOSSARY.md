@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.34        | Draft  | 2026/12/10   |
+| 0.35        | Draft  | 2026/12/15   |
 
 Clash is an American football simulation engine that generates game events through weighted random rolls.
 
@@ -221,6 +221,12 @@ An Event recording a second defender who shared a tackle. It immediately precede
 **Player Outbounds**:
 An action ending ball-carrier movement out of bounds. It names the opponent who forced the carrier out, who receives tackle credit, or no opponent when the carrier stepped out unforced.
 _Avoid_: Tackle Outbounds, tackleOutbounds
+
+**Punt Outbounds**:
+A punt that goes out of bounds before a return begins. A returner taking the ball out of bounds is Player Outbounds.
+
+**Punt Downed**:
+A punt the kicking Team downs in the field of play before a return begins.
 
 **Fair Catch**:
 A reception of a kick that ends the Play without a return.

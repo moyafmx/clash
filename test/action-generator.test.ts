@@ -165,10 +165,15 @@ test('5,000 seeded actions of every starting Play Type follow documented branche
     } catch (error) {
       assert.fail(`${kind}: ${names.join(' → ')} at ${state.yardsToGoal} to go: ${(error as Error).message}`);
     }
+    personnel.afterPlay(onField);
+    if (recorded === 'punt' && names.includes('fumbleLost')) {
+      assert.deepEqual(names.slice(0, 4), ['snap', 'punt', 'possessionChange', 'puntReturn']);
+      assert.ok(documentedForm('fumble', names.slice(4)));
+      continue;
+    }
     const form = recorded && documentedForm(recorded, names);
     assert.ok(form, `${kind} recorded as ${recorded}: ${names.join(' → ')}`);
     seen.set(`${recorded}: ${form}`, (seen.get(`${recorded}: ${form}`) ?? 0) + 1);
-    personnel.afterPlay(onField);
   }
   const never = [...documented].flatMap(([type, forms]) =>
     [...forms].filter(form => !seen.has(`${type}: ${form}`)).map(form => `${type}: ${form}`),
@@ -621,4 +626,36 @@ test('punt block thresholds reflect League calibration and both matchup limits',
     assert.equal(blocked(below), true);
     assert.equal(blocked(above), false);
   }
+});
+
+test('seeded punts cover all nine branches, negative returns and lost return fumbles', () => {
+  const random = createRandom(2026);
+  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters, receiverRestShare: 0.25 });
+  const { state, offense, defense } = situation(random, 'punt');
+  const onField = personnel.fill('punt', offense, defense, random);
+  const context = actionContext({ state, onField, random, offense, energy: () => 1 });
+  const seen = new Set<string>();
+  let negative = false;
+  let lost = false;
+  for (let i = 0; i < 5000; i++) {
+    const initial = { ...state, yardsToGoal: random.int(40, 99) };
+    const action = kinds.punt.generate(context, initial);
+    const result = previewFrom(initial, 'punt', offense)(action);
+    if (result instanceof Error) throw result;
+    const names = action.events.map(e => e.eventName);
+    if (names.includes('fumbleLost')) {
+      assert.deepEqual(
+        result.plays.map(p => p.playType),
+        ['punt', 'fumble'],
+      );
+      lost = true;
+    } else {
+      const form = documentedForm('punt', names);
+      assert.ok(form, names.join(' '));
+      seen.add(form);
+    }
+    negative ||= action.events.some(e => e.eventName === 'puntReturn' && (e.eventYards ?? 0) < 0);
+  }
+  assert.deepEqual(seen, documented.get('punt'));
+  assert.ok(negative && lost);
 });

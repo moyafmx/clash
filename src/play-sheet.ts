@@ -95,7 +95,9 @@ export const CALLS: Record<Choice, Call> = {
     formation: 'punt',
     generate: generatePunt,
     foulsBeforeSnap: true,
-    foulPhases: action => (happened(action, 'puntReturn') ? ['punt', 'puntReturn'] : ['punt']),
+    // A flag and its outcome cannot span a Punt and a continuation Fumble Play.
+    foulPhases: action =>
+      happened(action, 'fumbleLost') ? [] : happened(action, 'puntReturn') ? ['punt', 'puntReturn'] : ['punt'],
   },
   fieldGoal: {
     starting: 'fieldGoal',
