@@ -15,14 +15,15 @@ WITH actions AS (
     SELECT *,
         event_name = 'fumbleRecovered' AND previous_carrier <> related_player_id AS teammate,
         count(*) FILTER (WHERE teammate) OVER (PARTITION BY league_id, game_id, play_id ORDER BY event_order) AS recoveries,
-        event_name IN ('run','kneel') OR (event_name = 'fumble' AND previous_name = 'dropback') AS run_start
+        event_name IN ('run','kneel') AS run_start,
+        event_name = 'sack' OR (event_name = 'fumble' AND previous_name = 'dropback') AS sack_start
     FROM actions WHERE changes = 0
 ), movement AS (
     SELECT *,
         max(main_player_id) FILTER (WHERE event_name = 'passComplete') OVER play AS passer,
-        bool_or(event_name = 'sack') OVER play AS sack,
+        bool_or(sack_start) OVER play AS sack,
         bool_or(run_start) OVER play AS rushing,
-        sum(event_yards) FILTER (WHERE run_start OR event_name IN ('passComplete','sack')
+        sum(event_yards) FILTER (WHERE run_start OR sack_start OR event_name = 'passComplete'
             OR (event_name = 'fumbleRecovered' AND recoveries = 0)) OVER play AS original_yards,
         CASE WHEN recoveries > 0 AND event_name = 'fumbleRecovered' THEN event_yards ELSE 0 END AS advance
     FROM phases
@@ -53,10 +54,10 @@ UNION ALL SELECT league_id, game_id, play_id, possession_team_id, related_player
 UNION ALL SELECT league_id, game_id, play_id, possession_team_id, related_player_id, 'receptions', 1 FROM offensive_movement WHERE event_name = 'passComplete'
 UNION ALL SELECT league_id, game_id, play_id, possession_team_id, related_player_id, 'receiving_yards', yards FROM offensive_movement WHERE event_name = 'passComplete'
 UNION ALL SELECT league_id, game_id, play_id, possession_team_id, main_player_id, 'interceptions_thrown', 1 FROM offensive_movement WHERE event_name = 'interception'
-UNION ALL SELECT league_id, game_id, play_id, possession_team_id, main_player_id, 'sacked', 1 FROM offensive_movement WHERE event_name = 'sack' AND NOT escaped_sack
-UNION ALL SELECT league_id, game_id, play_id, possession_team_id, main_player_id, 'sacked_yards', -yards FROM offensive_movement WHERE event_name = 'sack' AND NOT escaped_sack
-UNION ALL SELECT league_id, game_id, play_id, possession_team_id, main_player_id, 'rush_attempts', 1 FROM offensive_movement WHERE run_start OR (event_name = 'sack' AND escaped_sack)
-UNION ALL SELECT league_id, game_id, play_id, possession_team_id, main_player_id, 'rush_yards', yards FROM offensive_movement WHERE run_start OR (event_name = 'sack' AND escaped_sack)
+UNION ALL SELECT league_id, game_id, play_id, possession_team_id, main_player_id, 'sacked', 1 FROM offensive_movement WHERE sack_start AND NOT escaped_sack
+UNION ALL SELECT league_id, game_id, play_id, possession_team_id, main_player_id, 'sacked_yards', -yards FROM offensive_movement WHERE sack_start AND NOT escaped_sack
+UNION ALL SELECT league_id, game_id, play_id, possession_team_id, main_player_id, 'rush_attempts', 1 FROM offensive_movement WHERE run_start OR (sack_start AND escaped_sack)
+UNION ALL SELECT league_id, game_id, play_id, possession_team_id, main_player_id, 'rush_yards', yards FROM offensive_movement WHERE run_start OR (sack_start AND escaped_sack)
 UNION ALL SELECT league_id, game_id, play_id, possession_team_id, main_player_id, 'fumbles', 1 FROM fact_events WHERE is_recorded AND event_name = 'fumble'
 UNION ALL SELECT league_id, game_id, play_id, possession_team_id, main_player_id, 'fumbles_lost', 1 FROM fact_plays WHERE play_type = 'fumble'
 UNION ALL SELECT league_id, game_id, play_id, possession_team_id, main_player_id, 'pick_sixes_thrown', 1

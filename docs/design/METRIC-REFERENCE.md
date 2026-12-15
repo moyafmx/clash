@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.23 | Draft | 2026/12/14 |
+| 0.24 | Draft | 2026/12/15 |
 
 This reference owns calculation formulas for Player Game Stats, Team Game Stats, and Rank Metrics. Entity identity and relationships belong to the [conceptual model](CONCEPTUAL-MODEL.md); property names, storage, and constraints belong to the [logical model](LOGICAL-DATA-MODEL.md). Terms follow the [glossary](../../GLOSSARY.md).
 
@@ -75,15 +75,15 @@ Offensive Team additive metrics equal summed Player credit. Current validation r
 | `pass_touchdowns` | Receiving-family touchdowns credited to the original passer, excluding teammate recovery scores | Assigned Player sum |
 | `interceptions_thrown` | Count `interception`, Main; its Event Yards are not passing yards | Assigned Player sum |
 | `pass_long` | Maximum full credited passing distance in one completion action across the Game | Maximum qualifying Player action distances |
-| `sacked` | Count `sack`, Main, excluding self-recoveries beyond scrimmage | Assigned Player sum |
+| `sacked` | Count sacks including direct dropback fumbles, Main, excluding self-recoveries beyond scrimmage | Assigned Player sum |
 | `sacked_yards` | Sum net sack losses after recovery adjustments, Main | Assigned Player sum |
 | `targets` | Count `passComplete` and `passIncomplete`, Related; interceptions are excluded | Not stored |
 | `receptions` | Count `passComplete`, Related | Not stored |
 | `receiving_yards` | Completion Event Yards, Related, plus continuing self-recovery movement for its carrier | Not stored |
 | `receiving_touchdowns` | Count touchdowns scored by the Player in the continuing receiving family | Not stored |
 | `receiving_long` | Maximum sum of the Player's receiving-family movement in one action across the Game | Not stored |
-| `rush_attempts` | Count `run` and `kneel`, Main, plus a direct dropback fumble without a sack. Include a passer self-recovering a sack fumble beyond scrimmage as one rush | Assigned Player sum |
-| `rush_yards` | Run/kneel Event Yards, Main, plus direct dropback-fumble loss, plus rushing-family recovery movement for its carrier | Assigned Player sum |
+| `rush_attempts` | Count `run` and `kneel`, Main. Include a passer self-recovering a sack fumble beyond scrimmage as one rush | Assigned Player sum |
+| `rush_yards` | Run/kneel Event Yards, Main, plus rushing-family recovery movement for its carrier | Assigned Player sum |
 | `rush_touchdowns` | Count touchdowns scored by the Player in the continuing rushing family | Assigned Player sum |
 | `rush_long` | Maximum sum of the Player's rushing-family movement in one action across the Game | Maximum qualifying Player action distances |
 | `fumbles` | Count `fumble`, Main, including fumbles during returns | Assigned Player sum |
@@ -103,7 +103,7 @@ Offensive Team additive metrics equal summed Player credit. Current validation r
 
 - Self-recovery continues the current category without a new attempt or reception. Combine the receiver’s movement for both the receiver and passer. Count a 40+ yard Touchdown once for each qualifying role, including exactly 40 yards.
 - Credit a teammate recovery on offense separately, even at zero yards. Positive advances first offset the remaining loss to scrimmage in the original category. Credit any excess or backward movement as signed Offensive Fumble Return Yards. Exclude those yards from total offense. Only the recoverer earns an Offensive Fumble Return Touchdown.
-- A direct dropback fumble without a sack starts a rush. A passer recovering their own sack fumble retains a sack for the net loss through scrimmage. Beyond scrimmage, replace the sack on both sides with a rush for the net gain. A teammate advance can reduce sack yards to zero but preserves the sack.
+- A fumble immediately after a dropback counts as a sack and a fumble. A passer recovering their own sack fumble retains a sack for the net loss through scrimmage. Beyond scrimmage, replace the sack on both sides with a rush for the net gain. A teammate advance can reduce sack yards to zero but preserves the sack.
 - Opponent possession ends offensive-family credit. Returning or later recovering the ball does not restart the original offense's family, even if that Team regains possession. Return movement is excluded from offensive yards; ball-security counts still apply.
 - A blocked kick ends the action, so it contributes no rushing; the negative kick distance to the spot of the block is never rushing yardage.
 - A qualifying zero-yard action can supply a zero longest candidate. A roster row with no action cannot override a negative longest.
@@ -241,13 +241,13 @@ Every defensive metric below is shared by Players and Teams. Additive Team total
 | `tackles_solo` | `tacklesSolo` | Named Related Player on `tackleInbounds` or `playerOutbounds` without preceding `tackleAssist`; also the sacker on a sack directly followed by a fumble | Assigned Player sum |
 | `tackles_assisted` | `tacklesAssisted` | Count `tackleAssist`, Related, and the named Related Player on its following tackle | Assigned Player sum |
 | `tackles_for_loss` | `tacklesForLoss` | Count each sack for its Related Player; credit the defender and assistant ending a negative `run`; also credit a distinct sack assistant | Assigned Player sum |
-| `sacks` | `sacks` | Count `sack`, Related, excluding passer self-recoveries beyond scrimmage | Assigned Player sum |
+| `sacks` | `sacks` | Count sacks including direct dropback fumbles, Related, excluding passer self-recoveries beyond scrimmage | Include sacks without a named defender |
 | `interceptions` | `interceptions` | Count `interception`, Related | Assigned Player sum |
 | `forced_fumbles` | `forcedFumbles` | Count `fumble` with the Player named as Related | Assigned Player sum |
 | `fumble_recoveries` | `fumbleRecoveries` | Count `fumbleRecovered` and `fumbleLost`, Related | Assigned Player sum |
 | `safeties` | `safeties` | Count `safety` for the final named tackler immediately before it | Assigned Player sum |
 
-A sack supplies its own sack and tackle-for-loss credit even when it has no tackle Event. A sack immediately followed by a fumble also supplies one solo tackle for the sacker. A later recovery tackle is a separate tackle. A normal sack-ending tackle supplies the tackle credit without another implicit solo tackle. A distinct assistant can receive assisted-tackle and tackle-for-loss credit; the sacker's tackle for loss is counted once.
+A direct dropback fumble scored as a sack credits the named forcer with a sack, tackle for loss and solo tackle. Without a named forcer only the Team receives a sack. A sack Event supplies its own sack and tackle-for-loss credit even when it has no tackle Event. A sack immediately followed by a fumble also supplies one solo tackle for the sacker. A later recovery tackle is a separate tackle. A normal sack-ending tackle supplies the tackle credit without another implicit solo tackle. A distinct assistant can receive assisted-tackle and tackle-for-loss credit; the sacker's tackle for loss is counted once.
 
 A later recovery or return ending does not inherit the preceding rush loss or sack. Negative return yards, kneels, and recovery advances do not create tackle-for-loss credit under this Event-based rule. A named fumble forcer receives forced-fumble credit independently of any tackle; a playerless fumble creates no inferred forced fumble.
 
@@ -383,6 +383,7 @@ The TypeScript entry point is `calculateGameStats`. The [Player SQL query](../..
 
 | Version | Date | Summary of Changes |
 | --- | --- | --- |
+| 0.24 | 2026/12/15 | Score direct dropback fumbles as sacks with the self-recovery exception. |
 | 0.23 | 2026/12/14 | Credit blocked punts and field goals to the blocker and defending Team. Add blocked extra points. |
 | 0.22 | 2026/12/14 | Split long field goals and add conversion, pick six, recovery and long Touchdown metrics. |
 | 0.21 | 2026/12/11 | Snaps come from Snap Counts, which every Game carries; games played is 1 exactly when snaps are above 0. |

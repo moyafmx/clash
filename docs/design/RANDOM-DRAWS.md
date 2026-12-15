@@ -36,7 +36,7 @@ Base rates, coefficients and tables are literals in the code. Many probabilities
 |---|---|---|
 | Dropback fumble `:73` | `0.75 × fumbleChance` | Fumble before the throw, with at least 2 yards of room; loss `int(2, room)`. |
 | `sackChance()` `:13` | `0.06 × passRushing / (0.5 × (QB avoidingSacks + passBlocking))` | Whether the QB is sacked; loss `int(−12, −1)`. |
-| `scrambleChance()` `:51` | `0.01 + 0.35 × (QB's RB rating − 30) / 100` | Whether the QB scrambles, which becomes a run. |
+| `scrambleChance()` `:51` | `0.02 + 0.70 × max(0, QB's RB rating − 30) / 100` | Whether the QB scrambles, which becomes a run. |
 | Target rating `:96` | 0.2 | Picks the target by `catching`, else by `gettingOpen`. |
 | Back factor `:102` | 0.75 | For an RB or TE target, scales the yardage spread by `gettingOpen`. |
 | Deep-ball bonus `:109` | `QB passingDeep × 0.05` | Adds `int(0, 109)` yards. |
@@ -50,7 +50,7 @@ Base rates, coefficients and tables are literals in the code. Many probabilities
 
 | Name | Probability / range | Use |
 |---|---|---|
-| Runner pool `rush.ts:25` | 0.5 RB or QB, 0.07 RB or WR, 0.43 RB only | Which positions can carry on a designed run. |
+| Runner pool `rush.ts:25` | RB or QB by yards to goal (1 → 90%, 2–5 → 35%, 6–10 → 40%, 11–20 → 32%, 21+ → 17%), 7% RB or WR, otherwise RB only | Which positions can carry on a designed run. |
 | Run breakaway `rush.ts:50` | 0.01 | Adds `int(0, 109)` yards. |
 | `RUN_CLOCK_RUNNING` `rush.ts:9` | 0.85 | Share of runs that keep the Clock running (`rush.ts:113`). |
 | `fumbleChance()` `fumble.ts:9` | `0.0125 × (1.5 − ballSecurity) × (tackling / 0.56)²`; 0 on two-point conversions | Whether the carrier fumbles (`rush.ts:106`). |
@@ -103,7 +103,7 @@ Ranges drawn, not yes/no gates.
 
 | Where | Draw |
 |---|---|
-| Run yards `rush.ts:49, 52` | `truncGauss(meanYards, 6, −5, 15)`, mean `3.0 × 0.5 × (rushing + runBlocking) / runStopping`, ×0.7 inside the 20; `+int(0, 5)` when negative |
+| Run yards `rush.ts:49, 52` | `truncGauss(meanYards, 6, −5, 15)`, mean `3.0 × 0.5 × (rushing + runBlocking) / runStopping`, ×0.4 for keepers or ×3 for scrambles, ×0.7 inside the 20; `+int(0, 5)` when negative |
 | Pass yards `pass.ts:108, 112` | `truncGauss(mean, backFactor × 7, −5, 100)`, mean ×0.7 inside the 20; `+int(0, 5)` when negative |
 | Kickoff landing `kickoff.ts:20` | `int(−5, 15)`, or `int(15, 35)` after a safety |
 | Onside kick spot `kickoff.ts:60` | `int(40, 55)` |

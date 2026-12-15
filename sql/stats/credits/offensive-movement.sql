@@ -13,14 +13,15 @@ WITH actions AS (
     SELECT *,
         event_name = 'fumbleRecovered' AND previous_carrier <> related_player_id AS teammate,
         count(*) FILTER (WHERE teammate) OVER (PARTITION BY league_id, game_id, play_id ORDER BY event_order) AS recoveries,
-        event_name IN ('run','kneel') OR (event_name = 'fumble' AND previous_name = 'dropback') AS run_start
+        event_name IN ('run','kneel') AS run_start,
+        event_name = 'sack' OR (event_name = 'fumble' AND previous_name = 'dropback') AS sack_start
     FROM actions WHERE changes = 0
 ), movement AS (
     SELECT *,
         max(main_player_id) FILTER (WHERE event_name = 'passComplete') OVER play AS passer,
-        bool_or(event_name = 'sack') OVER play AS sack,
+        bool_or(sack_start) OVER play AS sack,
         bool_or(run_start) OVER play AS rushing,
-        sum(event_yards) FILTER (WHERE run_start OR event_name IN ('passComplete','sack')
+        sum(event_yards) FILTER (WHERE run_start OR sack_start OR event_name = 'passComplete'
             OR (event_name = 'fumbleRecovered' AND recoveries = 0)) OVER play AS original_yards,
         CASE WHEN recoveries > 0 AND event_name = 'fumbleRecovered' THEN event_yards ELSE 0 END AS advance
     FROM phases

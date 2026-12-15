@@ -168,7 +168,7 @@ dbTest(
         playType: 'pass',
         branch: ['snap', 'dropback', 'fumble', 'fumbleRecovered', 'tackleInbounds'],
         caseOptions: { eventYards: { 2: -8, 3: 9 } },
-        expected: { rushAttempts: 1, rushYards: 0, rushLong: 0, sacked: 0, fumbles: 1 },
+        expected: { rushAttempts: 0, rushYards: 0, rushLong: 0, sacked: 1, sackedYards: 0, fumbles: 1 },
         carrier: { offensiveFumbleReturnYards: 1, rushLong: 0, rushAttempts: 0 },
         team: { totalYards: 0, rushLong: 0 },
       },
@@ -499,12 +499,12 @@ test('only a scoring interception return charges a pick six to the passer', () =
   assert.equal(calculateGameStats(buildTurnoverSplitFixture()).teams[0].pickSixesThrown, 0);
 });
 
-function recoveredSack(yards: number, self: boolean) {
+function recoveredSack(yards: number, self: boolean, origin: 'sack' | 'dropback' = 'sack') {
   const game = buildPlayTypeGameFixture({
     game: caseGame,
     playType: 'pass',
-    branch: ['snap', 'dropback', 'sack', 'fumble', 'fumbleRecovered', 'tackleInbounds'],
-    caseOptions: { eventYards: { 2: -8, 4: yards }, namedRecoveryTackles: true },
+    branch: ['snap', 'dropback', ...(origin === 'sack' ? ['sack'] : []), 'fumble', 'fumbleRecovered', 'tackleInbounds'],
+    caseOptions: { eventYards: { 2: -8, [origin === 'sack' ? 4 : 3]: yards }, namedRecoveryTackles: true },
   });
   if (self)
     game.events = game.events.map(e =>
@@ -516,6 +516,69 @@ function recoveredSack(yards: number, self: boolean) {
     );
   return game;
 }
+function lostDropbackFumble() {
+  const game = buildPlayTypeGameFixture({
+    game: caseGame,
+    playType: 'fumble',
+    branch: ['snap', 'dropback', 'fumble', 'fumbleLost(B)', 'possessionChange', 'fumbleReturn', 'tackleInbounds'],
+  });
+  game.events = game.events.map(e =>
+    e.eventName === 'fumble' ? parseEvent({ ...e, relatedPlayerId: 'pl1106', relatedPlayerTeamId: 'NE' }) : e,
+  );
+  return game;
+}
+
+test('a lost dropback fumble credits one sack and preserves the forced fumble', () => {
+  const { teams, players } = calculateGameStats(lostDropbackFumble());
+  assert.partialDeepStrictEqual(teams[0], {
+    sacked: 1,
+    sackedYards: 5,
+    rushAttempts: 0,
+    rushYards: 0,
+    netPassYards: -5,
+    fumbles: 1,
+    fumblesLost: 1,
+  });
+  assert.partialDeepStrictEqual(
+    players.find(p => p.playerId === 'pl1106'),
+    {
+      sacks: 1,
+      forcedFumbles: 1,
+      tacklesSolo: 1,
+      tacklesForLoss: 1,
+    },
+  );
+});
+
+test('a direct dropback fumble counts as a sack unless the passer recovers and crosses scrimmage', () => {
+  for (const [yards, loss, rush] of [
+    [3, 5, 0],
+    [8, 0, 0],
+    [13, 0, 5],
+  ]) {
+    const { teams, players } = calculateGameStats(recoveredSack(yards, true, 'dropback'));
+    const expected = {
+      sacked: rush ? 0 : 1,
+      sackedYards: loss,
+      rushAttempts: rush ? 1 : 0,
+      rushYards: rush,
+      fumbles: 1,
+    };
+    assert.partialDeepStrictEqual(
+      players.find(p => p.playerId === 'pl1000'),
+      expected,
+    );
+    assert.partialDeepStrictEqual(teams[0], expected);
+    assert.equal(teams[1].sacks, expected.sacked);
+  }
+  const { teams } = calculateGameStats(recoveredSack(13, false, 'dropback'));
+  assert.partialDeepStrictEqual(teams[0], {
+    sacked: 1,
+    sackedYards: 0,
+    rushAttempts: 0,
+    offensiveFumbleReturnYards: 5,
+  });
+});
 test('a passer recovering a sack fumble must cross scrimmage to earn a rush', () => {
   for (const [yards, loss, rush] of [
     [3, 5, 0],
@@ -622,6 +685,8 @@ dbTest('SQL agrees on conversions, pick sixes, sacks and long scores', async () 
     recoveryScore('rush'),
     recoveryScore('pass'),
     ...[3, 8, 13].flatMap(y => [recoveredSack(y, true), recoveredSack(y, false)]),
+    ...[3, 8, 13].flatMap(y => [recoveredSack(y, true, 'dropback'), recoveredSack(y, false, 'dropback')]),
+    lostDropbackFumble(),
     longScore(39, 'pass'),
     longScore(40, 'pass'),
     longScore(41, 'rush'),

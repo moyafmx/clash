@@ -11,10 +11,10 @@ UNION ALL SELECT league_id, game_id, play_id, possession_team_id, related_player
 UNION ALL SELECT league_id, game_id, play_id, possession_team_id, related_player_id, 'receptions', 1 FROM offensive_movement WHERE event_name = 'passComplete'
 UNION ALL SELECT league_id, game_id, play_id, possession_team_id, related_player_id, 'receiving_yards', yards FROM offensive_movement WHERE event_name = 'passComplete'
 UNION ALL SELECT league_id, game_id, play_id, possession_team_id, main_player_id, 'interceptions_thrown', 1 FROM offensive_movement WHERE event_name = 'interception'
-UNION ALL SELECT league_id, game_id, play_id, possession_team_id, main_player_id, 'sacked', 1 FROM offensive_movement WHERE event_name = 'sack' AND NOT escaped_sack
-UNION ALL SELECT league_id, game_id, play_id, possession_team_id, main_player_id, 'sacked_yards', -yards FROM offensive_movement WHERE event_name = 'sack' AND NOT escaped_sack
-UNION ALL SELECT league_id, game_id, play_id, possession_team_id, main_player_id, 'rush_attempts', 1 FROM offensive_movement WHERE run_start OR (event_name = 'sack' AND escaped_sack)
-UNION ALL SELECT league_id, game_id, play_id, possession_team_id, main_player_id, 'rush_yards', yards FROM offensive_movement WHERE run_start OR (event_name = 'sack' AND escaped_sack)
+UNION ALL SELECT league_id, game_id, play_id, possession_team_id, main_player_id, 'sacked', 1 FROM offensive_movement WHERE sack_start AND NOT escaped_sack
+UNION ALL SELECT league_id, game_id, play_id, possession_team_id, main_player_id, 'sacked_yards', -yards FROM offensive_movement WHERE sack_start AND NOT escaped_sack
+UNION ALL SELECT league_id, game_id, play_id, possession_team_id, main_player_id, 'rush_attempts', 1 FROM offensive_movement WHERE run_start OR (sack_start AND escaped_sack)
+UNION ALL SELECT league_id, game_id, play_id, possession_team_id, main_player_id, 'rush_yards', yards FROM offensive_movement WHERE run_start OR (sack_start AND escaped_sack)
 UNION ALL SELECT league_id, game_id, play_id, possession_team_id, main_player_id, 'fumbles', 1 FROM fact_events WHERE is_recorded AND event_name = 'fumble'
 UNION ALL SELECT league_id, game_id, play_id, possession_team_id, main_player_id, 'fumbles_lost', 1 FROM fact_plays WHERE play_type = 'fumble'
 UNION ALL SELECT league_id, game_id, play_id, possession_team_id, main_player_id, 'pick_sixes_thrown', 1

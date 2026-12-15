@@ -7,10 +7,20 @@ import { endCarry, safety } from './tackle.ts';
 
 /** The Clock keeps running after 85% of runs; the rest end out of bounds. */
 const RUN_CLOCK_RUNNING = 0.85;
+const WR_RUN_ELIGIBILITY = 0.07;
+const QB_KEEPER_MULTIPLIER = 0.4;
+
+function qbRunEligibility(yardsToGoal: number): number {
+  if (yardsToGoal === 1) return 0.9;
+  if (yardsToGoal <= 5) return 0.35;
+  if (yardsToGoal <= 10) return 0.4;
+  if (yardsToGoal <= 20) return 0.32;
+  return 0.17;
+}
 
 /**
  * A handoff, QB keeper, or scramble. The runner is picked by rushing composite and fatigue from the RBs, plus the
- * QB half the time and a WR 7% of the time. Mean yards follow the runner and the offense's run blocking against the
+ * QB based on field position and a WR 7% of the time. Mean yards follow the runner and the offense's run blocking against the
  * defense's run stopping.
  */
 export function generateRush(
@@ -23,11 +33,12 @@ export function generateRush(
   const team = offense.team;
   const quarterback = at(offense.lineup, 'QB');
   const roll = random.next();
+  const qbEligibility = qbRunEligibility(state.yardsToGoal);
   const positions = options.scramble
     ? (['QB'] as const)
-    : roll < 0.5
+    : roll < qbEligibility
       ? (['RB', 'QB'] as const)
-      : roll < 0.57
+      : roll < qbEligibility + WR_RUN_ELIGIBILITY
         ? (['RB', 'WR'] as const)
         : (['RB'] as const);
   const runner = pick(context, offense, { rating: 'rushing', positions });
@@ -37,13 +48,13 @@ export function generateRush(
   else if (runner !== quarterback)
     log.add({ eventName: 'handoff', possessionTeamId: team, main: runner, related: quarterback });
 
-  const scrambleModifier = options.scramble ? 3 : 1;
+  const rushModifier = options.scramble ? 3 : runner === quarterback ? QB_KEEPER_MULTIPLIER : 1;
   const meanYards =
     Math.min(
       15,
       Math.max(
         -5,
-        (scrambleModifier * 3.0 * 0.5 * (runner.composites.rushing + context.onFieldRatings.runBlocking)) /
+        (rushModifier * 3.0 * 0.5 * (runner.composites.rushing + context.onFieldRatings.runBlocking)) /
           context.onFieldRatings.runStopping,
       ),
     ) * redZoneFactor(state.yardsToGoal);

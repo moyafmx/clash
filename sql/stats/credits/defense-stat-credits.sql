@@ -1,6 +1,6 @@
 -- Independent SQL attribution of defensive action, excluding conversions and cancelled history.
 WITH actions AS (
-    SELECT e.*,
+    SELECT e.*, m.sack_start AND NOT m.escaped_sack AS credited_sack,
         CASE WHEN e.possession_team_id = g.home_team_id THEN g.away_team_id ELSE g.home_team_id END AS defender_team,
         LAG(e.event_name) OVER (PARTITION BY e.league_id, e.game_id, e.play_id ORDER BY e.event_order) AS previous_name,
         LAG(e.related_player_id) OVER (PARTITION BY e.league_id, e.game_id, e.play_id ORDER BY e.event_order) AS previous_related,
@@ -10,8 +10,8 @@ WITH actions AS (
     FROM fact_events e
     JOIN fact_plays p ON p.game_id = e.game_id AND p.league_id = e.league_id AND p.play_id = e.play_id
     JOIN dim_games g ON g.game_id = e.game_id AND g.league_id = e.league_id
-    ANTI JOIN offensive_movement m ON e.league_id = m.league_id AND e.game_id = m.game_id
-        AND e.play_id = m.play_id AND e.event_order = m.event_order AND m.event_name = 'sack' AND m.escaped_sack
+    LEFT JOIN offensive_movement m ON e.league_id = m.league_id AND e.game_id = m.game_id
+        AND e.play_id = m.play_id AND e.event_order = m.event_order
     WHERE e.is_recorded AND p.play_type NOT IN ('extraPoint','twoPointConversion')
       AND e.event_name NOT IN ('flag','penaltyAccepted','penaltyDeclined','penaltiesOffset')
 ), endings AS (
@@ -25,11 +25,11 @@ UNION ALL
 SELECT league_id, game_id, CAST(play_id AS VARCHAR), defender_team, related_player_id, 'tackles_assisted', 1
 FROM endings WHERE event_name = 'tackleAssist' OR (event_name IN ('tackleInbounds','playerOutbounds') AND related_player_id IS NOT NULL AND previous_name = 'tackleAssist')
 UNION ALL
-SELECT league_id, game_id, CAST(play_id AS VARCHAR), defender_team, related_player_id, 'sacks', 1 FROM endings WHERE event_name = 'sack'
+SELECT league_id, game_id, CAST(play_id AS VARCHAR), defender_team, related_player_id, 'sacks', 1 FROM endings WHERE credited_sack
 UNION ALL
-SELECT league_id, game_id, CAST(play_id AS VARCHAR), defender_team, related_player_id, 'tackles_for_loss', 1 FROM endings WHERE event_name = 'sack'
+SELECT league_id, game_id, CAST(play_id AS VARCHAR), defender_team, related_player_id, 'tackles_for_loss', 1 FROM endings WHERE credited_sack AND related_player_id IS NOT NULL
 UNION ALL
-SELECT league_id, game_id, CAST(play_id AS VARCHAR), defender_team, related_player_id, 'tackles_solo', 1 FROM endings WHERE event_name = 'sack' AND next_name = 'fumble'
+SELECT league_id, game_id, CAST(play_id AS VARCHAR), defender_team, related_player_id, 'tackles_solo', 1 FROM endings WHERE credited_sack AND related_player_id IS NOT NULL AND (event_name = 'fumble' OR next_name = 'fumble')
 UNION ALL
 SELECT league_id, game_id, CAST(play_id AS VARCHAR), defender_team, related_player_id, 'tackles_for_loss', 1 FROM endings
 WHERE (event_name IN ('tackleAssist','tackleInbounds','playerOutbounds') AND related_player_id IS NOT NULL AND movement_name = 'run' AND movement_yards < 0)

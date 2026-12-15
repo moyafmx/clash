@@ -49,7 +49,7 @@ function completionChance(
 
 /** A QB who would rate well as a running back scrambles more. */
 function scrambleChance(quarterback: RatedPlayer): number {
-  return 0.01 + Math.max(0, (0.35 * (quarterback.positionRatings.RB - 30)) / 100);
+  return 0.02 + Math.max(0, (0.7 * (quarterback.positionRatings.RB - 30)) / 100);
 }
 
 /**

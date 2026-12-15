@@ -73,12 +73,12 @@ test('the same seed reproduces the Game and another seed changes it', () => {
 });
 
 test('a Game tied after regulation plays overtime to its end', () => {
-  // Seed 25 is the first seed that ties gm0003. If a simulation change ends it in regulation, find the new first seed
+  // Seed 7 is the first seed that ties gm0003. If a simulation change ends it in regulation, find the new first seed
   // with `npm run sim:ot-seed`: see ../scripts/find-overtime-seed.ts.
-  const tied = simulate('gm0003', 25).records;
+  const tied = simulate('gm0003', 7).records;
   assert.ok(
     tied.states.some(state => state.period === 'OT'),
-    'gm0003 with seed 25 no longer reaches overtime: run `npm run sim:ot-seed` and use its first seed',
+    'gm0003 with seed 7 no longer reaches overtime: run `npm run sim:ot-seed` and use its first seed',
   );
   assert.equal(tied.events?.at(-1)?.eventName, 'endOfGame');
   checkGameRecords(tied);
@@ -318,8 +318,8 @@ test('the Game check rejects Snap Counts that do not fit the Game', () => {
 });
 
 test('multiple long touchdowns and pick sixes accumulate for the same passer', () => {
-  const [longGame] = games(1, 6);
-  const [turnoverGame] = games(1, 471);
+  const [longGame] = games(1, 8);
+  const [turnoverGame] = games(1, 50);
   assert.equal(longGame.stats.players.find(p => p.playerId === 'pl2072')?.passTouchdowns40Plus, 2);
   assert.equal(turnoverGame.stats.players.find(p => p.playerId === 'pl2072')?.pickSixesThrown, 2);
 });
