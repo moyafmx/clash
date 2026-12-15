@@ -37,11 +37,11 @@ Base rates, coefficients and tables are literals in the code. Many probabilities
 | Dropback fumble `:73` | `0.75 × fumbleChance` | Fumble before the throw, with at least 2 yards of room; loss `int(2, room)`. |
 | `sackChance()` `:13` | `0.06 × passRushing / (0.5 × (QB avoidingSacks + passBlocking))` | Whether the QB is sacked; loss `int(−12, −1)`. |
 | `scrambleChance()` `:51` | `0.02 + 0.70 × max(0, QB's RB rating − 30) / 100` | Whether the QB scrambles, which becomes a run. |
-| Target rating `:96` | 0.2 | Picks the target by `catching`, else by `gettingOpen`. Outside two-point conversions, multiply each TE’s weight by 0.75 after applying the 1.5 power. |
+| Target rating `:96` | 0.2 | Picks the target by `catching`, else by `gettingOpen`. Outside two-point conversions, multiply RB weights by `0.75 × ((0.8 × gettingOpen + 0.2 × catching) / 0.41)^p` (p = 1.5 at the opponent’s 20 or closer, 0.5 elsewhere) and TE weights by `0.60 × (gettingOpen / 0.556)^1.8` after applying the 1.5 power. |
 | Back factor `:102` | 0.75 | For a target lined up at RB, scales the yardage spread by `gettingOpen`. |
 | Deep-ball bonus `:109` | `QB passingDeep × 0.05` | Adds `int(0, 109)` yards. |
 | Receiver speed bonus `:111` | `target speed × 0.025` | Adds `int(0, 109)` yards. |
-| `completionChance()` `:30` | `bound(0.22 + 0.4 × factor^1.25, 0, 0.95)`, factor from QB, target, defender and line ratings | Whether the pass is complete. |
+| `completionChance()` `:30` | `bound(0.22 + 0.4 × factor^1.25 + adjustment, 0, 0.95)`, factor from QB, target, defender and line ratings | Outside conversions, adjust by +0.196 for RB, −0.038 for WR and +0.067 for TE. Scale the probability by 0.957 and reserve the top 4.3% of the draw for unnamed incompletions. Interceptions take precedence. Conversions use zero adjustment and the full draw. |
 | `interceptionChance()` `:20` | `(0.0035 × team coverage + 0.019 × defender coverage) / (0.5 × (QB vision + accuracy)) × passRushing / passBlocking` | Whether the pass is intercepted; beats a completion. |
 | WR completion, 10–19 yards | One roll. First 14% with at least 35 yards to goal, next 17% regardless of room | First band draws `int(30, 46)` capped at the goal line. Second band draws `int(6, 9)`. |
 | WR completion, 60+ yards | 35% | Replace the gain with `int(40, 59)`. |
@@ -50,14 +50,14 @@ Base rates, coefficients and tables are literals in the code. Many probabilities
 
 On completed passes to RBs from at least 40 yards out, subtract 45% of the combined deep-ball and speed bonuses, rounded to the nearest yard, before capping the gain at the goal line. Two-point conversions keep the full bonuses.
 
-WR and TE completion adjustments apply only outside the red zone and exclude two-point conversions. A TE gain of at least 12 yards that earns a first down without scoring loses up to four yards, stopping at the line to gain. This adjustment uses no random draw.
+WR and TE completed yardage adjustments apply only outside the red zone and exclude two-point conversions. A TE gain of at least 12 yards that earns a first down without scoring loses up to three yards, stopping at the line to gain. This adjustment uses no random draw.
 
 ## Run, fumble and tackle
 
 | Name | Probability / range | Use |
 |---|---|---|
 | Runner pool `rush.ts:25` | RB or QB by yards to goal (1 → 90%, 2–5 → 35%, 6–10 → 40%, 11–20 → 32%, 21+ → 17%), 7% RB or WR, otherwise RB only | Which positions can carry on a designed run. |
-| RB carry selection `rush.ts` | `rushing⁴ × fatigue` among RBs lined up at RB | Split their original combined weight on designed runs. QB and WR odds stay unchanged. Excludes two-point conversions. |
+| RB carry selection `rush.ts` | `rushing⁴ × fatigue` among RBs lined up at RB | On designed runs at the opponent’s 10 or closer, only the highest-rated RBs on the field share the combined RB weight, with ties weighted by fatigue. Elsewhere use the fourth power. QB and WR odds stay unchanged. Excludes two-point conversions. |
 | Long run breakaway `rush.ts` | First 1% of the breakaway roll | Adds `int(0, 109)` yards. |
 | Medium RB breakaway `rush.ts` | Next 14% of the same roll on 6–9 yard draws with at least 16 yards to goal, excluding conversions | Replace the gain with the minimum of two `int(16, 39)` draws and one `int(16, 48)` draw, capped at the goal line. |
 | `RUN_CLOCK_RUNNING` `rush.ts:9` | 0.85 | Share of runs that keep the Clock running (`rush.ts:113`). |

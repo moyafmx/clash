@@ -9,8 +9,21 @@ import { endReturn } from './tackle.ts';
 
 /** The Clock keeps running after 75% of completions; the rest end out of bounds. */
 const COMPLETION_CLOCK_RUNNING = 0.75;
-const TE_TARGET_WEIGHT = 0.75;
+type ByPosition = Partial<Record<RatedPlayer['player']['position'], number>>;
+const TE_NEUTRAL_GETTING_OPEN = 0.556;
+const TE_TARGET_POWER = 1.8;
+const COMPLETION_ADJUSTMENT: ByPosition = { RB: 0.196, WR: -0.038, TE: 0.067 };
+const UNTARGETED_SHARE = 0.043;
 const RB_LONG_BONUS_REDUCTION = 0.45;
+
+function targetWeight(target: RatedPlayer, yardsToGoal: number): number {
+  if (target.player.position === 'TE')
+    return 0.6 * (target.composites.gettingOpen / TE_NEUTRAL_GETTING_OPEN) ** TE_TARGET_POWER;
+  if (target.player.position !== 'RB') return 1;
+  const receiving = 0.8 * target.composites.gettingOpen + 0.2 * target.composites.catching;
+  const power = yardsToGoal <= 20 ? 1.5 : 0.5;
+  return 0.75 * (receiving / 0.41) ** power;
+}
 
 function sackChance(context: ActionContext, quarterback: RatedPlayer): number {
   const { onFieldRatings } = context;
@@ -46,7 +59,8 @@ function completionChance(
         q.passingVision)) /
       (0.5 * (defender.composites.passCoverage + onFieldRatings.passCoverage))) *
     Math.sqrt(onFieldRatings.passBlocking / onFieldRatings.passRushing);
-  return bound(0.22 + 0.4 * factor ** 1.25, 0, 0.95);
+  const adjustment = context.conversion ? 0 : (COMPLETION_ADJUSTMENT[target.player.position] ?? 0);
+  return bound(0.22 + 0.4 * factor ** 1.25 + adjustment, 0, 0.95);
 }
 
 /** A QB who would rate well as a running back scrambles more. */
@@ -98,7 +112,7 @@ export function generatePass(context: ActionContext, state: GameStateValues): Ge
     rating: random.next() < 0.2 ? 'catching' : 'gettingOpen',
     positions: ['WR', 'TE', 'RB'],
     power: 1.5,
-    multiplier: target => (!context.conversion && target.player.position === 'TE' ? TE_TARGET_WEIGHT : 1),
+    multiplier: context.conversion ? undefined : target => targetWeight(target, state.yardsToGoal),
   });
   // Passes to running backs are usually short, more so for those who get open poorly.
   const isBack = offense.lineup.get('RB')?.includes(target) ?? false;
@@ -117,7 +131,10 @@ export function generatePass(context: ActionContext, state: GameStateValues): Ge
   raw += bonus;
   if (raw < 0) raw += random.int(0, 5);
   const defender = pick(context, defense, { rating: 'passCoverage', power: 2 });
-  const complete = random.next() < completionChance(context, quarterback, target, defender);
+  // Reserve the upper end of the same draw for incompletions without an identified receiver.
+  const draw = random.next();
+  const targetedShare = context.conversion ? 1 : 1 - UNTARGETED_SHARE;
+  const complete = draw < targetedShare * completionChance(context, quarterback, target, defender);
   const intercepted = random.next() < interceptionChance(context, quarterback, defender);
 
   // Reduce long RB scores before capping the gain at the goal line.
@@ -137,7 +154,7 @@ export function generatePass(context: ActionContext, state: GameStateValues): Ge
       eventName: 'passIncomplete',
       possessionTeamId: team,
       main: quarterback,
-      related: target,
+      related: draw < targetedShare ? target : undefined,
       eventYards: yards,
     });
     return log.finish(state.clockSecondsRemaining);
@@ -156,7 +173,7 @@ function completionYards(context: ActionContext, state: GameStateValues, target:
   if (target.player.position === 'TE') {
     // Keep touchdowns and the line to gain intact.
     if (yards < 12 || yards >= yardsToGoal || yards < (yardsToDown ?? 0)) return yards;
-    return Math.max(yardsToDown ?? 0, yards - 4);
+    return Math.max(yardsToDown ?? 0, yards - 3);
   }
   if (target.player.position !== 'WR') return yards;
   if (yards >= 60 && random.next() < 0.35) return random.int(40, 59);

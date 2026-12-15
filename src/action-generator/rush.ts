@@ -24,12 +24,15 @@ function qbRunEligibility(yardsToGoal: number): number {
 }
 
 // Redistribute only the RBs' combined weight, keeping fatigue linear and QB and WR odds unchanged.
-function rbCarryMultiplier(context: ActionContext) {
+function rbCarryMultiplier(context: ActionContext, yardsToGoal: number) {
   const backs = context.offense.lineup.get('RB')?.filter(back => back.player.position === 'RB');
   if (!backs || backs.length < 2) return undefined;
 
+  // Inside the 10, only the highest-rated backs share the carry, with fatigue breaking ties.
+  const best = yardsToGoal <= 10 ? Math.max(...backs.map(back => back.composites.rushing)) : undefined;
   // pick already supplies one power of rushing.
-  const extra = (back: RatedPlayer) => back.composites.rushing ** (RB_CARRY_POWER - 1);
+  const extra = (back: RatedPlayer) =>
+    best === undefined ? back.composites.rushing ** (RB_CARRY_POWER - 1) : Number(back.composites.rushing === best);
   let original = 0;
   let adjusted = 0;
   for (const back of backs) {
@@ -64,7 +67,7 @@ export function generateRush(
       : roll < qbEligibility + WR_RUN_ELIGIBILITY
         ? (['RB', 'WR'] as const)
         : (['RB'] as const);
-  const multiplier = options.scramble || context.conversion ? undefined : rbCarryMultiplier(context);
+  const multiplier = options.scramble || context.conversion ? undefined : rbCarryMultiplier(context, state.yardsToGoal);
   const runner = pick(context, offense, { rating: 'rushing', positions, multiplier });
 
   log.add({ eventName: 'snap', possessionTeamId: team, main: quarterback, related: longSnapper(offense.lineup) });

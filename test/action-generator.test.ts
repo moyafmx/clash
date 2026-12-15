@@ -678,7 +678,7 @@ test('seeded punts cover all nine branches, negative returns and lost return fum
   assert.ok(negative && lost);
 });
 
-test('designed runs split the RB share by fourth-power rushing and linear fatigue', () => {
+test('designed runs preserve the RB share and favor the best back at the 10 or closer', () => {
   const random = createRandom(55);
   const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters, receiverRestShare: 0.25 });
   const { state, offense, defense } = situation(random, 'run');
@@ -699,7 +699,7 @@ test('designed runs split the RB share by fourth-power rushing and linear fatigu
     offense,
     energy: id => (id === first.player.playerId ? 0.45 : 1),
   });
-  function weights(roll: number, conversion: boolean) {
+  function weights(roll: number, conversion: boolean, yardsToGoal: number) {
     let result: number[] = [];
     generateRush(
       {
@@ -714,13 +714,19 @@ test('designed runs split the RB share by fourth-power rushing and linear fatigu
           },
         },
       },
-      { ...state, yardsToGoal: 50 },
+      { ...state, yardsToGoal },
     );
     return result;
   }
-  for (const roll of [0.1, 0.2]) {
-    const normal = weights(roll, false);
-    const conversion = weights(roll, true);
+  for (const [outsideRoll, roll] of [
+    [0.1, 0.1],
+    [0.35, 0.45],
+  ] as const) {
+    const normal = weights(outsideRoll, false, 11);
+    const conversion = weights(roll, true, 10);
+    const goalLine = weights(roll, false, 10);
+    assert.deepEqual(goalLine.slice(0, 2), [0.8, 0]);
+    assert.deepEqual(goalLine.slice(2), conversion.slice(2));
     assert.deepEqual(conversion.slice(0, 2), [0.4, 0.4]);
     assert.ok(Math.abs(normal[0] / normal[1] - 8) < 1e-10);
     assert.ok(Math.abs(normal[0] + normal[1] - 0.8) < 1e-10);
@@ -836,7 +842,7 @@ test('completed passes adjust gains by receiver position and field position', ()
   assert.equal(gain('WR', 15, 0.2), 9);
   assert.equal(gain('WR', 15, 0.4), 15);
   assert.equal(gain('WR', 60, 0.1), 59);
-  assert.equal(gain('TE', 18, 0.5), 14);
+  assert.equal(gain('TE', 18, 0.5), 15);
   assert.equal(gain('TE', 12, 0.5), 10);
   assert.equal(gain('TE', 12, 0.5, 80, 15), 12);
   assert.equal(gain('TE', 30, 0.5, 30), 30);
@@ -849,7 +855,7 @@ test('completed passes adjust gains by receiver position and field position', ()
   assert.equal(gain('WR', 15, 0.2, 80, 10, true), 15);
 });
 
-test('TE target weight is reduced only on ordinary passes', () => {
+test('RB and TE target weights apply only on ordinary passes', () => {
   const random = createRandom(55);
   const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters, receiverRestShare: 0.25 });
   const { state, offense, defense } = situation(random, 'pass');
@@ -858,12 +864,18 @@ test('TE target weight is reduced only on ordinary passes', () => {
   const lineup = new Map(context.offense.lineup);
   const wr = lineup.get('WR')?.[0];
   const te = lineup.get('TE')?.[0];
-  assert.ok(wr && te);
+  const rb = lineup.get('RB')?.[0];
+  assert.ok(wr && te && rb);
   lineup.set('WR', [wr]);
   lineup.set('TE', [{ ...te, composites: wr.composites }]);
-  lineup.delete('RB');
+  lineup.set('RB', [{ ...rb, composites: wr.composites }]);
 
-  for (const conversion of [false, true]) {
+  const rating = (0.8 * wr.composites.gettingOpen + 0.2 * wr.composites.catching) / 0.41;
+  for (const [yardsToGoal, conversion, rbWeight] of [
+    [21, false, 0.75 * rating ** 0.5],
+    [20, false, 0.75 * rating ** 1.5],
+    [2, true, 1],
+  ] as const) {
     const weights: number[] = [];
     const controlled: ActionContext = {
       ...context,
@@ -878,8 +890,13 @@ test('TE target weight is reduced only on ordinary passes', () => {
         },
       },
     };
-    kinds.pass.generate(controlled, state);
-    assert.equal(weights.length, 2);
-    assert.equal(weights[1], weights[0] * (conversion ? 1 : 0.75));
+    const miss = kinds.pass
+      .generate(controlled, { ...state, yardsToGoal })
+      .events.find(event => event.eventName === 'passIncomplete');
+    assert.ok(miss);
+    assert.equal(miss.relatedPlayerId === null, !conversion);
+    assert.equal(weights.length, 3);
+    assert.equal(weights[1], weights[0] * (conversion ? 1 : 0.6 * (wr.composites.gettingOpen / 0.556) ** 1.8));
+    assert.equal(weights[2], weights[0] * rbWeight);
   }
 });
