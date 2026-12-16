@@ -731,13 +731,15 @@ test('designed runs preserve the RB share and favor the best back at the 10 or c
     const conversion = weights(roll, true, 10);
     const goalLine = weights(roll, false, 10);
     assert.deepEqual(goalLine.slice(0, 2), [0.8, 0]);
-    assert.deepEqual(goalLine.slice(2), conversion.slice(2));
+    assert.deepEqual(goalLine.slice(2), normal.slice(2));
     assert.deepEqual(conversion.slice(0, 2), [0.4, 0.4]);
     assert.ok(Math.abs(normal[0] / normal[1] - 8) < 1e-10);
     assert.ok(Math.abs(normal[0] + normal[1] - 0.8) < 1e-10);
     assert.ok(normal.length > 2);
-    assert.deepEqual(normal.slice(2), conversion.slice(2));
+    assert.deepEqual(conversion.slice(2), weights(0.1, false, 10).slice(2));
   }
+  assert.equal(weights(0.849, true, 2).length, 3);
+  assert.equal(weights(0.85, true, 2).length, 2);
 });
 
 test('the higher RB yardage ceiling excludes scrambles and conversion runs', () => {
@@ -881,7 +883,7 @@ test('ordinary passes share WR weight while keeping RB and TE weights independen
   for (const [yardsToGoal, conversion, rbWeight] of [
     [21, false, 0.75 * rating ** 0.5],
     [20, false, 0.75 * rating ** 1.5],
-    [2, true, 1],
+    [2, true, 0.55],
   ] as const) {
     const weights: number[] = [];
     const controlled: ActionContext = {

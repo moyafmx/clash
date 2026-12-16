@@ -16,6 +16,10 @@ const COMPLETION_ADJUSTMENT: ByPosition = { RB: 0.196, WR: -0.038, TE: 0.067 };
 const UNTARGETED_SHARE = 0.043;
 const RB_LONG_BONUS_REDUCTION = 0.45;
 
+function conversionTargetWeight(target: RatedPlayer): number {
+  return target.player.position === 'RB' ? 0.55 : 1;
+}
+
 function targetWeight(target: RatedPlayer, yardsToGoal: number): number {
   if (target.player.position === 'TE')
     return 0.6 * (target.composites.gettingOpen / TE_NEUTRAL_GETTING_OPEN) ** TE_TARGET_POWER;
@@ -59,7 +63,7 @@ function completionChance(
         q.passingVision)) /
       (0.5 * (defender.composites.passCoverage + onFieldRatings.passCoverage))) *
     Math.sqrt(onFieldRatings.passBlocking / onFieldRatings.passRushing);
-  const adjustment = context.conversion ? 0 : (COMPLETION_ADJUSTMENT[target.player.position] ?? 0);
+  const adjustment = context.conversion ? 0.025 : (COMPLETION_ADJUSTMENT[target.player.position] ?? 0);
   return bound(0.22 + 0.4 * factor ** 1.25 + adjustment, 0, 0.95);
 }
 
@@ -113,7 +117,7 @@ export function generatePass(context: ActionContext, state: GameStateValues): Ge
     positions: ['WR', 'TE', 'RB'],
     power: 1.5,
     equalWrShare: context.conversion ? 0 : 0.8,
-    multiplier: context.conversion ? undefined : target => targetWeight(target, state.yardsToGoal),
+    multiplier: context.conversion ? conversionTargetWeight : target => targetWeight(target, state.yardsToGoal),
   });
   // Passes to running backs are usually short, more so for those who get open poorly.
   const isBack = offense.lineup.get('RB')?.includes(target) ?? false;

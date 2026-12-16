@@ -1,4 +1,4 @@
-// Two Point Conversions: an even split between the pass and run scripts.
+// Two Point Conversions: choose a pass or run before resolving the try.
 import type { ActionEvent, GameStateValues } from '../rulebook/types.ts';
 import { type ActionContext, type GeneratedAction, numbered } from './action.ts';
 import { generatePass } from './pass.ts';
@@ -11,7 +11,7 @@ import { generateRush } from './rush.ts';
  */
 export function generateTwoPointConversion(context: ActionContext, state: GameStateValues): GeneratedAction {
   const conversion = { ...context, conversion: true };
-  const action = context.random.next() < 0.5 ? generatePass(conversion, state) : generateRush(conversion, state);
+  const action = context.random.next() < 0.76 ? generatePass(conversion, state) : generateRush(conversion, state);
   const events = action.events.map(event => ({ ...event }));
   const intercepted = events.findIndex(event => event.eventName === 'interception');
   const scored = intercepted >= 0 ? -1 : events.findIndex(event => event.eventName === 'touchdown');

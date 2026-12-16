@@ -59,12 +59,12 @@ export function generateRush(
   const team = offense.team;
   const quarterback = at(offense.lineup, 'QB');
   const roll = random.next();
-  const qbEligibility = qbRunEligibility(state.yardsToGoal);
+  const qbEligibility = context.conversion ? 0.85 : qbRunEligibility(state.yardsToGoal);
   const positions = options.scramble
     ? (['QB'] as const)
     : roll < qbEligibility
       ? (['RB', 'QB'] as const)
-      : roll < qbEligibility + WR_RUN_ELIGIBILITY
+      : !context.conversion && roll < qbEligibility + WR_RUN_ELIGIBILITY
         ? (['RB', 'WR'] as const)
         : (['RB'] as const);
   const multiplier = options.scramble || context.conversion ? undefined : rbCarryMultiplier(context, state.yardsToGoal);

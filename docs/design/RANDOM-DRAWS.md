@@ -69,7 +69,7 @@ WR and TE completed yardage adjustments apply only outside the red zone and excl
 | Credited tackle `tackle.ts:28` | 0.9 | When the Clock stops, 10% of carries go out of bounds unforced. |
 | Assisted tackle `tackle.ts:31` | 0.25 | Draws a second tackler for a `tackleAssist`. |
 | Safety credit `tackle.ts:51` | 0.5 | Credits a pass rusher or a run stopper. |
-| Two-point play `conversion.ts:14` | 0.5 | Two-point conversion by pass or run. |
+| Two-point play `conversion.ts:14` | 0.76 | Call a pass, otherwise run. On passes, multiply RB target weight by 0.55 and add 0.025 to completion probability before bounding it. On designed runs, include the QB alongside RBs 85% of the time. WRs are excluded from the runner pool. |
 
 ## Kicks
 
