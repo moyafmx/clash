@@ -284,15 +284,12 @@ dbTest('a stored League rejects a Player who plays in a Week his injury keeps hi
 });
 
 dbTest('a kickoff return turnover with a declined flag survives JSON and SQL round trips', async () => {
-  const scheduledGame = data.scheduledGames.find(g => g.scheduledGameId === 'gm0158');
-  const first = data.scheduledGames[0];
-  assert.ok(first);
+  const scheduledGame = data.scheduledGames.find(g => g.scheduledGameId === 'gm0007');
   assert.ok(scheduledGame);
   const { records, injuries, stats } = simulateGame({
-    // The round-trip helper places its first game in week 1. Keep injury weeks aligned.
-    scheduledGame: { ...scheduledGame, week: first.week },
+    scheduledGame,
     players: data.players,
-    seed: 6,
+    seed: 15,
     settings: { leagueId: 'SIM1' as LeagueId },
   });
   const directory = mkdtempSync(join(tmpdir(), 'clash-return-'));

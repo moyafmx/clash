@@ -56,9 +56,10 @@ WR and TE completed yardage adjustments apply only outside the red zone and excl
 
 | Name | Probability / range | Use |
 |---|---|---|
-| Runner pool `rush.ts:25` | RB or QB by yards to goal (1 → 90%, 2–5 → 35%, 6–10 → 40%, 11–20 → 32%, 21+ → 17%), 7% RB or WR, otherwise RB only | Which positions can carry on a designed run. |
+| Runner pool `rush.ts` | RB or QB by yards to goal (1 → 90%, 2–5 → 35%, 6–10 → 40%, 11–20 → 32%, 21+ → 17%), then RB or WR with probability `0.083 + 1.6 × (best WR rushing − 0.34)` bounded to 3.5–18%, otherwise RB only | On ordinary designed runs, use the highest rushing rating in the WR lineup for eligibility. If a WR wins the mixed pool draw, give the carry to the WR with the highest rushing × fatigue, keeping the original pick on ties. |
 | RB carry selection `rush.ts` | `rushing⁴ × fatigue` among RBs lined up at RB | On designed runs at the opponent’s 10 or closer, only the highest-rated RBs on the field share the combined RB weight, with ties weighted by fatigue. Elsewhere use the fourth power. QB and WR odds stay unchanged. Excludes two-point conversions. |
 | Long run breakaway `rush.ts` | First 1% of the breakaway roll | Adds `int(0, 109)` yards. |
+| Medium WR breakaway `rush.ts` | Next 35% of the same roll on gains of at least 5 yards with at least 16 yards to goal, excluding conversions | Replace the gain with `int(12, 26)`, capped at the goal line. |
 | Medium RB breakaway `rush.ts` | Next 14% of the same roll on 6–9 yard draws with at least 16 yards to goal, excluding conversions | Replace the gain with the minimum of two `int(16, 39)` draws and one `int(16, 48)` draw, capped at the goal line. |
 | `RUN_CLOCK_RUNNING` `rush.ts:9` | 0.85 | Share of runs that keep the Clock running (`rush.ts:113`). |
 | `fumbleChance()` `fumble.ts:9` | `0.0125 × (1.5 − ballSecurity) × (tackling / 0.56)²`; 0 on two-point conversions | Scale by 0.64 on RB runs and 0.85 on WR runs and catches. |

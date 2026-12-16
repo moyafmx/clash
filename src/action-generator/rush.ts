@@ -7,13 +7,29 @@ import { endCarry, safety } from './tackle.ts';
 
 /** The Clock keeps running after 85% of runs; the rest end out of bounds. */
 const RUN_CLOCK_RUNNING = 0.85;
-const WR_RUN_ELIGIBILITY = 0.07;
+const WR_MEDIUM_BREAKAWAY = 0.35;
 const QB_KEEPER_MULTIPLIER = 0.4;
 const LONG_BREAKAWAY = 0.01;
 const RB_CARRY_POWER = 4;
 const RB_MEDIUM_BREAKAWAY = 0.14;
 const RB_YARDS = { base: 2.65, deviation: 4.5, maximum: 20 };
 const DEFAULT_YARDS = { base: 3, deviation: 6, maximum: 15 };
+
+function wrRunEligibility(context: ActionContext): number {
+  const receivers = context.offense.lineup.get('WR') ?? [];
+  const best = receivers.reduce((rating, wr) => Math.max(rating, wr.composites.rushing), 0);
+  return Math.min(0.18, Math.max(0.035, 0.083 + 1.6 * (best - 0.34)));
+}
+
+// Keep the WR group's combined odds and let the original pick break ties.
+function wrSpecialist(context: ActionContext, selected: RatedPlayer): RatedPlayer {
+  const score = (wr: RatedPlayer) => wr.composites.rushing * fatigue(context.energy(wr.player.playerId));
+  let best = selected;
+  for (const wr of context.offense.lineup.get('WR') ?? []) {
+    if (wr.player.position === 'WR' && score(wr) > score(best)) best = wr;
+  }
+  return best;
+}
 
 function qbRunEligibility(yardsToGoal: number): number {
   if (yardsToGoal === 1) return 0.9;
@@ -46,7 +62,7 @@ function rbCarryMultiplier(context: ActionContext, yardsToGoal: number) {
 
 /**
  * A handoff, QB keeper, or scramble. The runner is picked by rushing composite and fatigue from the RBs, plus the
- * QB based on field position and a WR 7% of the time. Mean yards follow the runner and the offense's run blocking against the
+ * QB based on field position or WRs based on rushing ability. Mean yards follow the runner and the offense's run blocking against the
  * defense's run stopping.
  */
 export function generateRush(
@@ -64,11 +80,13 @@ export function generateRush(
     ? (['QB'] as const)
     : roll < qbEligibility
       ? (['RB', 'QB'] as const)
-      : !context.conversion && roll < qbEligibility + WR_RUN_ELIGIBILITY
+      : !context.conversion && roll < qbEligibility + wrRunEligibility(context)
         ? (['RB', 'WR'] as const)
         : (['RB'] as const);
   const multiplier = options.scramble || context.conversion ? undefined : rbCarryMultiplier(context, state.yardsToGoal);
-  const runner = pick(context, offense, { rating: 'rushing', positions, multiplier });
+  const selected = pick(context, offense, { rating: 'rushing', positions, multiplier });
+  const runner =
+    positions[1] === 'WR' && selected.player.position === 'WR' ? wrSpecialist(context, selected) : selected;
 
   log.add({ eventName: 'snap', possessionTeamId: team, main: quarterback, related: longSnapper(offense.lineup) });
   if (options.scramble) log.add({ eventName: 'dropback', possessionTeamId: team, main: quarterback });
@@ -99,6 +117,14 @@ export function generateRush(
   ) {
     // Favor the short end of 16–39 yards to match the NFL mean of 22 for these gains.
     raw = Math.min(random.int(16, 39), random.int(16, 39), random.int(16, 48));
+  } else if (
+    !context.conversion &&
+    runner.player.position === 'WR' &&
+    raw >= 5 &&
+    state.yardsToGoal >= 16 &&
+    breakaway < LONG_BREAKAWAY + WR_MEDIUM_BREAKAWAY
+  ) {
+    raw = random.int(12, 26);
   }
   // Fewer tackles for loss.
   if (raw < 0) raw += random.int(0, 5);

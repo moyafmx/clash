@@ -770,6 +770,46 @@ test('the higher RB yardage ceiling excludes scrambles and conversion runs', () 
   ]);
 });
 
+test('WR runs favor the best rested specialist and use a separate medium breakaway band', () => {
+  const random = createRandom(55);
+  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters, receiverRestShare: 0.25 });
+  const { state, offense, defense } = situation(random, 'run');
+  const onField = personnel.fill(kinds.run.formation, offense, defense, random);
+  const [first, second] = personnel.depthCharts.get(offense)?.get('WR') ?? [];
+  assert.ok(first && second);
+  const lineup = new Map(onField.offense);
+  const ordinary = { ...first, composites: { ...first.composites, rushing: 0.3 } };
+  const specialist = { ...second, composites: { ...second.composites, rushing: 0.4 } };
+  lineup.set('WR', [ordinary, specialist]);
+  const context = actionContext({ state, onField: { ...onField, offense: lineup }, random, offense, energy: () => 1 });
+  function run(roll: number, raw: number, breakaway: number, energy = 1) {
+    const draws = [roll, breakaway];
+    const action = generateRush(
+      {
+        ...context,
+        energy: id => (id === specialist.player.playerId ? energy : 1),
+        random: {
+          ...random,
+          next: () => draws.shift() ?? 0.8,
+          choice: (items, weight) => items.find(item => item === ordinary) ?? random.choice(items, weight),
+          truncGauss: () => raw,
+          int: (_, max) => max,
+        },
+      },
+      { ...state, yardsToGoal: 60 },
+    );
+    return action.events.find(event => event.eventName === 'run');
+  }
+  const sweep = run(0.34, 5, 0.01);
+  assert.equal(sweep?.mainPlayerId, specialist.player.playerId);
+  assert.equal(sweep?.eventYards, 26);
+  assert.equal(run(0.34, 5, 0.01, 0.2)?.mainPlayerId, ordinary.player.playerId);
+  assert.equal(run(0.34, 4, 0.1)?.eventYards, 4);
+  assert.equal(run(0.34, 5, 0.36)?.eventYards, 5);
+  const outside = run(0.36, 5, 0.1);
+  assert.ok(lineup.get('RB')?.some(rb => rb.player.playerId === outside?.mainPlayerId));
+});
+
 test('medium RB breakaways replace eligible gains and respect the goal line', () => {
   const random = createRandom(55);
   const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters, receiverRestShare: 0.25 });

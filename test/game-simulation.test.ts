@@ -73,12 +73,12 @@ test('the same seed reproduces the Game and another seed changes it', () => {
 });
 
 test('a Game tied after regulation plays overtime to its end', () => {
-  // Seed 90 is the first seed that ties gm0003. If a simulation change ends it in regulation, find the new first seed
+  // Seed 95 is the first seed that ties gm0003. If a simulation change ends it in regulation, find the new first seed
   // with `npm run sim:ot-seed`: see ../scripts/find-overtime-seed.ts.
-  const tied = simulate('gm0003', 90).records;
+  const tied = simulate('gm0003', 95).records;
   assert.ok(
     tied.states.some(state => state.period === 'OT'),
-    'gm0003 with seed 90 no longer reaches overtime: run `npm run sim:ot-seed` and use its first seed',
+    'gm0003 with seed 95 no longer reaches overtime: run `npm run sim:ot-seed` and use its first seed',
   );
   assert.equal(tied.events?.at(-1)?.eventName, 'endOfGame');
   checkGameRecords(tied);
@@ -325,7 +325,7 @@ test('multiple long touchdowns and pick sixes accumulate for the same passer', (
 });
 
 test('a declined kickoff flag can follow a lost return fumble on the continuation Play', () => {
-  const { records, stats } = simulate('gm0158', 6);
+  const { records, stats } = simulate('gm0007', 15);
   const events = records.events ?? [];
   const index = events.findIndex(
     (event, i) =>
