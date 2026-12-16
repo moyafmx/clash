@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { toGameFile, writeGameFile } from '../src/game-files.ts';
+import { writeGameFile } from '../src/game-files.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
 import { loadGameFiles, loadScheduledGames } from '../src/league-games.ts';
 import { playerToRow, scheduledGameToRow } from '../src/rows.ts';
@@ -70,7 +70,7 @@ dbTest('Game Files in subfolders load with their Game Stats and pass the databas
   try {
     const fixture = buildPlayTypeGameFixture({ game: caseGame, playType: 'kickoff', branch: ['kickoff', 'touchback'] });
     // Written the way every Game File is, with the fixture's Snap Counts and its (no) injuries, one folder down.
-    writeGameFile(join(directory, 'week-1'), toGameFile(fixture, []));
+    writeGameFile(join(directory, 'week-1'), { ...fixture, injuries: [] });
     await withTestDatabase(async db => {
       await db.run('INSERT INTO dim_seasons VALUES (?)', [caseGame.seasonId]);
       await db.run('INSERT INTO dim_leagues VALUES (?, ?)', [caseGame.leagueId, caseGame.seasonId]);

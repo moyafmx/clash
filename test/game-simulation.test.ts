@@ -183,10 +183,11 @@ test('the NFL Clock between Plays runs on after out-of-bounds endings, so Games 
 test('simulateGame returns each injury, recorded as the last Event of its Play, and the Player leaves the Game unless he must play quarterback or kick', () => {
   const batch = games(4);
   assert.ok(
-    batch.some(game => game.injuries.length > 0),
+    batch.some(game => game.records.injuries.length > 0),
     'four seeded Games record at least one injury',
   );
-  for (const { records, injuries } of batch) {
+  for (const { records } of batch) {
+    const { injuries } = records;
     const recorded = records.events.filter(event => event.eventName === 'injury');
     assert.deepEqual(
       recorded.map(event => [event.playId, event.mainPlayerId ?? event.relatedPlayerId, event.eventDetails]),
@@ -220,7 +221,7 @@ test('a Season carries injuries: a Player out in a Week plays only to play quart
     seed: 1,
     settings,
   });
-  const injuries = season.flatMap(game => game.injuries);
+  const injuries = season.flatMap(game => game.records.injuries);
   const position = new Map(data.players.map(player => [player.playerId, player.detailedPosition]));
   let missed = 0;
   for (const { records } of season) {
@@ -249,7 +250,7 @@ test('a Season carries injuries: a Player out in a Week plays only to play quart
     settings,
   });
   assert.deepEqual(
-    again.flatMap(game => game.injuries),
+    again.flatMap(game => game.records.injuries),
     injuries.filter(injury => injury.injuryWeekStart <= 2),
     'the same seed reproduces the Season',
   );

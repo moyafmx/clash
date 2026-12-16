@@ -4,6 +4,7 @@ import {
   type Play,
   type Player,
   type PlayerGameStats,
+  type PlayerInjury,
   type PlayerSnapCount,
   SNAP_START_EVENTS,
   sameGame,
@@ -34,6 +35,8 @@ export type GameRecords = GameStateRecords & {
   events: readonly Event[];
   /** Each Snap Count of the Game, for Players with at least one snap. */
   snaps: readonly PlayerSnapCount[];
+  /** The Game's injuries, with their Weeks out; empty when no Player was hurt. */
+  injuries: readonly PlayerInjury[];
   players: readonly Player[];
   outcomes?: readonly GameOutcome[];
 };

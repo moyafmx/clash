@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { checkStoredDatabase } from '../src/db-validation.ts';
 import { type LeagueId, parseGame } from '../src/football-entities.ts';
-import { toGameFile, writeGameFile } from '../src/game-files.ts';
+import { writeGameFile } from '../src/game-files.ts';
 import { loadSeasonData, simulateGame } from '../src/game-simulation.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
 import { playerToRow, playToRow, teamGameStatsToRow } from '../src/rows.ts';
@@ -77,13 +77,13 @@ dbTest('a rebuild reloads League DEFAULT from its Game Files', async () => {
     const data = loadSeasonData();
     const scheduledGame = data.scheduledGames[0];
     assert.ok(scheduledGame);
-    const { records, injuries } = simulateGame({
+    const { records } = simulateGame({
       scheduledGame,
       players: data.players,
       seed: 1,
       settings: { leagueId: 'DEFAULT' as LeagueId },
     });
-    writeGameFile(join(directory, 'data/leagues/DEFAULT'), toGameFile(records, injuries));
+    writeGameFile(join(directory, 'data/leagues/DEFAULT'), records);
     execFileSync(process.execPath, [resolve('scripts/rebuild-db.ts')], { cwd: directory, encoding: 'utf8' });
     await withDatabase(
       join(directory, 'local-only/nonstop.duckdb'),

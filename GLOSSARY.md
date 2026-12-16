@@ -133,10 +133,10 @@ The entity that produces the ordered Events of one completed on-field action, an
 _Avoid_: Play Engine, Play Simulator
 
 **Game Recorder**:
-The entity that, during a simulated Game, has the Rulebook adjudicate each completed action and keeps the Game's Plays, Events, and Game States.
+The entity that, during a simulated Game, has the Rulebook adjudicate each completed action and keeps the Game's Plays, Events, Game States, Snap Counts, and injuries.
 
 **Game File**:
-One Game's Plays, Events, and Game States kept together as a single file, from which the Game can be stored or checked again.
+One Game's records (its Plays, Events, Game States, Snap Counts, and injuries) kept together as a single file, from which the Game can be stored or checked again.
 
 **Yards To Down**:
 The distance the offense must gain for a first down.

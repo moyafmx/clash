@@ -1,4 +1,14 @@
-import type { Event, Game, GameState, Play, Player, PlayerId, PlayerSnapCount, TeamId } from '../football-entities.ts';
+import type {
+  Event,
+  Game,
+  GameState,
+  Play,
+  Player,
+  PlayerId,
+  PlayerInjury,
+  PlayerSnapCount,
+  TeamId,
+} from '../football-entities.ts';
 import { parseGameState } from '../football-entities.ts';
 import { type GameRecords, gameRecords } from '../game-records.ts';
 import type {
@@ -30,6 +40,7 @@ export class GameRecorder {
   readonly plays: Play[] = [];
   readonly events: Event[] = [];
   readonly states: GameState[] = [];
+  readonly injuries: PlayerInjury[] = [];
   readonly #snaps = new Map<PlayerId, { teamId: TeamId; snaps: number }>();
   #latest: RulebookResult | undefined;
   #next: GameStateValues;
@@ -143,6 +154,7 @@ export class GameRecorder {
       players: this.players,
       plays: this.plays,
       events: this.events,
+      injuries: this.injuries,
       snaps: [...this.#snaps]
         .sort(([a], [b]) => a.localeCompare(b))
         .map(

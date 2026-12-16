@@ -3,45 +3,24 @@ import { readFileSync } from 'node:fs';
 import { type DuckDBConnection, DuckDBInstance, type DuckDBValue } from '@duckdb/node-api';
 import { checkStoredDatabaseStructure } from '../../src/db-validation.ts';
 import type { GameIdentity } from '../../src/football-entities/shared.ts';
-import type {
-  Event,
-  Game,
-  GameState,
-  Play,
-  Player,
-  PlayerInjury,
-  PlayerSnapCount,
-} from '../../src/football-entities.ts';
+import type { Game, Player } from '../../src/football-entities.ts';
+import { type GameFile, insertGames } from '../../src/game-files.ts';
 import type { GameRecords, GameStatsCalculator, GameStatsResult } from '../../src/game-records.ts';
-import { insertGameTables } from '../../src/league-games.ts';
 import { rebuildRankMetrics } from '../../src/rank-metrics.ts';
 import {
-  eventToRow,
-  gameStateToRow,
   gameToRow,
   parsePlayerGameStatsRow,
   parseTeamGameStatsRow,
   playerGameStatsToRow,
-  playerInjuryToRow,
-  playerSnapCountToRow,
   playerToRow,
-  playToRow,
   scheduledGameToRow,
   teamGameStatsToRow,
 } from '../../src/rows.ts';
 
 /** The one test path into DuckDB: write records, check them, and read them back. */
 
-export interface StorableGame {
-  game: Game;
-  players: readonly Player[];
-  plays: readonly Play[];
-  events: readonly Event[];
-  states: readonly GameState[];
-  snaps: readonly PlayerSnapCount[];
-  /** The Game's Player injuries; every injury Event needs one. */
-  injuries: readonly PlayerInjury[];
-}
+/** A Game's records and its Players; every injury Event needs an injury. */
+export type StorableGame = GameFile & { players: readonly Player[] };
 
 /** Open a DuckDB database for a test, then close it after `run`. Tests open DuckDB only here (npm run check:tests):
  * test files run in parallel, and DuckDB's default of one thread per core oversubscribes the CPU. */
@@ -158,14 +137,7 @@ async function insertGameRecords(db: DuckDBConnection, records: StorableGame) {
     'dim_players',
     records.players.map(p => ({ ...playerToRow(p) })),
   );
-  await insertGameTables(db, {
-    dim_games: [gameToRow(records.game)],
-    fact_plays: records.plays.map(playToRow),
-    fact_events: records.events.map(eventToRow),
-    fact_game_states: records.states.map(gameStateToRow),
-    fact_injury_players: records.injuries.map(playerInjuryToRow),
-    fact_player_snaps: records.snaps.map(playerSnapCountToRow),
-  });
+  await insertGames(db, [records]);
 }
 
 /**
@@ -173,26 +145,7 @@ async function insertGameRecords(db: DuckDBConnection, records: StorableGame) {
  * a Game File does. The full database check can then run over it; use this to prove that check accepts or rejects.
  */
 export async function insertUncheckedGameRecords(db: DuckDBConnection, records: StorableGame) {
-  await insertUncheckedGame(db, records.game);
-  await insertRows(
-    db,
-    'INSERT OR IGNORE',
-    'dim_players',
-    records.players.map(p => ({ ...playerToRow(p) })),
-  );
-  for (const [table, rows] of [
-    ['fact_plays', records.plays.map(playToRow)],
-    ['fact_game_states', records.states.map(gameStateToRow)],
-    ['fact_events', records.events.map(eventToRow)],
-    ['fact_player_snaps', records.snaps.map(playerSnapCountToRow)],
-    ['fact_injury_players', records.injuries.map(playerInjuryToRow)],
-  ] as const)
-    await insertRows(
-      db,
-      'INSERT',
-      table,
-      rows.map(row => ({ ...row })),
-    );
+  await insertGameRecords(db, records);
   await insertUncheckedGameStats(db, records.game);
 }
 

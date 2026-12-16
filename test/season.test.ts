@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { LeagueId } from '../src/football-entities.ts';
-import { gameFileRecords, readGameFile, toGameFile, writeGameFile } from '../src/game-files.ts';
+import { gameFileRecords, readGameFile, writeGameFile } from '../src/game-files.ts';
 import { loadSeasonData, prepareGame, simulateGame, simulateSeason } from '../src/game-simulation.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
 import { loadGameFiles, replaceLeagueGames } from '../src/league-games.ts';
@@ -37,14 +37,15 @@ dbTest('a simulated Game agrees as TypeScript records and as DuckDB rows', async
     settings: { leagueId: 'SIM1' as LeagueId },
   });
   assert.ok(simulated);
-  const { records, stats, injuries } = simulated;
+  const { records, stats } = simulated;
+  const { injuries } = records;
   assert.equal(records.game.gameId, scheduledGame.scheduledGameId);
   assert.ok(injuries.length > 0, 'seed 1 hurts a Player in gm0001');
   const events = records.events;
 
   const directory = mkdtempSync(join(tmpdir(), 'clash-season-'));
   try {
-    writeGameFile(directory, toGameFile(records, injuries));
+    writeGameFile(directory, records);
 
     const { players } = prepareGame(scheduledGame, { leagueId: 'SIM1' as LeagueId, players: data.players });
     await withTestDatabase(async db => {
@@ -88,7 +89,7 @@ dbTest('a simulated Game agrees as TypeScript records and as DuckDB rows', async
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
-  await checkStatsRoundTrips([{ ...records, events, injuries }]);
+  await checkStatsRoundTrips([{ ...records, events }]);
 });
 
 dbTest('replacing a League with a malformed or foreign Game File keeps its stored Games', async () => {
@@ -104,7 +105,7 @@ dbTest('replacing a League with a malformed or foreign Game File keeps its store
   const root = mkdtempSync(join(tmpdir(), 'clash-replace-'));
   try {
     const good = join(root, 'good');
-    const file = writeGameFile(good, toGameFile(simulated.records, simulated.injuries));
+    const file = writeGameFile(good, simulated.records);
     const malformed = join(root, 'malformed');
     const foreign = join(root, 'foreign');
     const wrongInjuryType = join(root, 'wrong-injury-type');
@@ -193,7 +194,7 @@ dbTest('replacing a League with a malformed or foreign Game File keeps its store
       });
       assert.ok(again);
       const secondDirectory = join(root, 'second');
-      writeGameFile(secondDirectory, toGameFile(again.records, again.injuries));
+      writeGameFile(secondDirectory, again.records);
       assert.equal(
         await replaceLeagueGames(
           db,
@@ -223,7 +224,7 @@ dbTest('a stored League rejects a Player who plays in a Week his injury keeps hi
         seed: 1,
         settings: { leagueId: league },
       });
-      for (const injury of week1.injuries) {
+      for (const injury of week1.records.injuries) {
         if (['QB', 'K', 'P'].includes(position.get(injury.playerId) ?? '')) continue;
         const second = data.scheduledGames.find(
           game => game.week === 2 && [game.homeTeamId, game.awayTeamId].includes(injury.teamId),
@@ -244,8 +245,8 @@ dbTest('a stored League rejects a Player who plays in a Week his injury keeps hi
   assert.ok(found, 'a Week 1 injured Player plays in Week 2 when injuries are not carried');
   const { week1, week2, injury } = found;
   // Every other Week 1 injury heals at once, so only the chosen Player is out in Week 2.
-  const healed = week1.injuries.map(row => ({ ...row, injuryWeekEnd: 1, totalInjuryWeeks: 0 }));
-  const outThroughWeek2 = week1.injuries.map((row, index) =>
+  const healed = week1.records.injuries.map(row => ({ ...row, injuryWeekEnd: 1, totalInjuryWeeks: 0 }));
+  const outThroughWeek2 = week1.records.injuries.map((row, index) =>
     row === injury ? { ...row, injuryWeekEnd: 2, totalInjuryWeeks: 1 } : healed[index],
   );
   const root = mkdtempSync(join(tmpdir(), 'clash-out-'));
@@ -254,8 +255,8 @@ dbTest('a stored League rejects a Player who plays in a Week his injury keeps hi
       ['healed', healed],
       ['out', outThroughWeek2],
     ] as const) {
-      writeGameFile(join(root, name), toGameFile(week1.records, injuries));
-      writeGameFile(join(root, name), toGameFile(week2.records, week2.injuries));
+      writeGameFile(join(root, name), { ...week1.records, injuries });
+      writeGameFile(join(root, name), week2.records);
     }
     await withTestDatabase(async db => {
       await db.run('INSERT INTO dim_seasons VALUES (?)', [data.seasonId]);
@@ -286,7 +287,7 @@ dbTest('a stored League rejects a Player who plays in a Week his injury keeps hi
 dbTest('a kickoff return turnover with a declined flag survives JSON and SQL round trips', async () => {
   const scheduledGame = data.scheduledGames.find(g => g.scheduledGameId === 'gm0007');
   assert.ok(scheduledGame);
-  const { records, injuries, stats } = simulateGame({
+  const { records, stats } = simulateGame({
     scheduledGame,
     players: data.players,
     seed: 15,
@@ -294,12 +295,12 @@ dbTest('a kickoff return turnover with a declined flag survives JSON and SQL rou
   });
   const directory = mkdtempSync(join(tmpdir(), 'clash-return-'));
   try {
-    const file = readGameFile(writeGameFile(directory, toGameFile(records, injuries)));
+    const file = readGameFile(writeGameFile(directory, records));
     const restored = gameFileRecords(file, records.players);
     assert.deepEqual(restored.events, records.events);
     assert.deepEqual(calculateGameStats(restored), stats);
     assert.ok(restored.events);
-    await checkStatsRoundTrips([{ ...restored, events: restored.events, injuries: file.injuries }]);
+    await checkStatsRoundTrips([restored]);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

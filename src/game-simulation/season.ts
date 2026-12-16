@@ -28,7 +28,7 @@ export function simulateSeason(input: {
     });
     games.push(game);
     input.onGame?.(game);
-    injuries.push(...game.injuries);
+    injuries.push(...game.records.injuries);
   }
   return games;
 }

@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { type DuckDBConnection, type DuckDBListValue, listValue } from '@duckdb/node-api';
 import type { GameIdentity } from './football-entities/shared.ts';
 import { checkOneGamePerTeamPerWeek } from './football-entities.ts';
+import { readGames } from './game-files.ts';
 import {
   checkGameRecords,
   type GameRecords,
@@ -11,17 +12,7 @@ import {
   gameRecords,
 } from './game-records.ts';
 import { checkStoredRankMetrics } from './rank-metrics.ts';
-import {
-  parseEventRow,
-  parseGameRow,
-  parseGameStateRow,
-  parsePlayerGameStatsRow,
-  parsePlayerRow,
-  parsePlayerSnapCountRow,
-  parsePlayRow,
-  parseScheduledGameRow,
-  parseTeamGameStatsRow,
-} from './rows.ts';
+import { parsePlayerGameStatsRow, parsePlayerRow, parseScheduledGameRow, parseTeamGameStatsRow } from './rows.ts';
 import { opposingTeamOf } from './rulebook/shared.ts';
 
 async function checkRelationship(connection: DuckDBConnection, query: string, description: string): Promise<void> {
@@ -74,13 +65,9 @@ export async function checkStoredDatabaseStructure(
     const sql = `SELECT * FROM ${table} WHERE ${scope.where}`;
     return (await connection.runAndReadAll(sql, [scope.games])).getRowObjectsJson().map(parse);
   }
-  const storedGames = await gameRows('dim_games', parseGameRow);
+  const storedGames = await readGames(connection, scope);
   checkOneGamePerTeamPerWeek(await rows('dim_scheduled_games', parseScheduledGameRow));
   const players = await rows('dim_players', parsePlayerRow);
-  const plays = await gameRows('fact_plays', parsePlayRow);
-  const events = await gameRows('fact_events', parseEventRow);
-  const states = await gameRows('fact_game_states', parseGameStateRow);
-  const snaps = await gameRows('fact_player_snaps', parsePlayerSnapCountRow);
   const playerStats = await gameRows('fact_player_game_stats', parsePlayerGameStatsRow);
   const teamStats = await gameRows('fact_team_game_stats', parseTeamGameStatsRow);
   const byGame = <T extends GameIdentity>(rows: readonly T[]) => {
@@ -93,22 +80,12 @@ export async function checkStoredDatabaseStructure(
     }
     return (game: GameIdentity): T[] => groups.get(`${game.leagueId}/${game.seasonId}/${game.gameId}`) ?? [];
   };
-  const playsOf = byGame(plays);
-  const statesOf = byGame(states);
-  const eventsOf = byGame(events);
-  const snapsOf = byGame(snaps);
   const playerStatsOf = byGame(playerStats);
   const teamStatsOf = byGame(teamStats);
   const summaries: StoredGameStats[] = [];
-  for (const game of storedGames) {
-    const records = gameRecords({
-      game,
-      plays: playsOf(game),
-      states: statesOf(game),
-      events: eventsOf(game),
-      snaps: snapsOf(game),
-      players: players.filter(player => player.seasonId === game.seasonId),
-    });
+  for (const stored of storedGames) {
+    const { game } = stored;
+    const records = gameRecords({ ...stored, players: players.filter(player => player.seasonId === game.seasonId) });
     checkGameRecords(records);
     const storedPlayers = [...playerStatsOf(game)].sort((a, b) => a.playerId.localeCompare(b.playerId));
     const storedTeams = [...teamStatsOf(game)].sort((a, b) => a.teamId.localeCompare(b.teamId));

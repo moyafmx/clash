@@ -35,7 +35,6 @@ export interface SimulationSettings {
 export interface CompletedGame {
   records: GameRecords;
   stats: GameStatsResult;
-  injuries: PlayerInjury[];
 }
 
 /** Far above any Game's action count; reaching it means the loop stopped making progress. */
@@ -74,7 +73,6 @@ export function simulateGame(input: {
     game,
     players,
   });
-  const injuries: PlayerInjury[] = [];
   for (let action = 0; recorder.allowedPlayTypes.size > 0; action++) {
     if (action === MAX_ACTIONS) throw new RangeError(`${game.gameId} did not finish in ${MAX_ACTIONS} actions`);
     const startingState = (type: Play['playType']) => recorder.startingState(type);
@@ -106,7 +104,7 @@ export function simulateGame(input: {
       const recorded = result.events.find(event => event.eventName === 'injury');
       if (!recorded) throw new RangeError(`${game.gameId}: the Rulebook did not record ${playerId}'s injury`);
       personnel.injure(playerId, game.week + weeksOut);
-      injuries.push({
+      recorder.injuries.push({
         gameId: game.gameId,
         leagueId: game.leagueId,
         seasonId: game.seasonId,
@@ -132,7 +130,7 @@ export function simulateGame(input: {
   }
   const records = recorder.finish();
   if (!records.isComplete) throw new RangeError(`${game.gameId} stopped before End of Game`);
-  return { records, stats: calculateGameStats(records), injuries };
+  return { records, stats: calculateGameStats(records) };
 }
 
 /** The Players of the Game's Teams out in its Week, each with the last Week he is out. */
