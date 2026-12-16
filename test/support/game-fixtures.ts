@@ -210,7 +210,7 @@ export function buildPlayTypeGameFixture({
   playType,
   branch,
   caseOptions,
-  initialYardsToGoal = 60,
+  initialYardsToGoal = playType === 'kickoff' ? 35 : 60,
   finalYardsToGoal = 80,
 }: {
   game: Game;

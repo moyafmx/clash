@@ -72,7 +72,7 @@ dbTest(
           expectedPlays.push(...fixture.plays);
           expectedEvents.push(...fixture.events);
         }
-      assert.equal(count, 78 + modelAdjustmentCases.length);
+      assert.equal(count, 79 + modelAdjustmentCases.length);
       const rows = (await db.runAndReadAll('SELECT * FROM fact_plays ORDER BY game_id,play_id')).getRowObjectsJson();
       const eventRows = (
         await db.runAndReadAll('SELECT * FROM fact_events ORDER BY game_id,play_id,event_order')
