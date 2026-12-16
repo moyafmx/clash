@@ -191,3 +191,32 @@ test('the last healthy lineman snaps even when every tight end is hurt', () => {
   const offense = personnel.fill('normal', team, 'ATL' as TeamId, createRandom(1)).offense;
   assert.equal(offense.get('OL')?.[0]?.player.playerId, snapper.player.playerId);
 });
+
+test('primary returners persist by role, except for TE substitutions and injuries', () => {
+  const team = 'DET' as TeamId;
+  const opponent = 'ATL' as TeamId;
+  for (const [kind, role] of [
+    ['kickoff', 'KR'],
+    ['punt', 'PR'],
+  ] as const) {
+    const { personnel } = prepare(team, opponent);
+    const chart = personnel.depthCharts.get(team);
+    assert.ok(chart);
+    const random = createRandom(55);
+    function primary(draw: number) {
+      const player = personnel.fill(kind, opponent, team, { ...random, next: () => draw }).defense.get(role)?.[0];
+      assert.ok(player);
+      return player;
+    }
+    const first = primary(0.5);
+    assert.notEqual(first, chart.get('RB')?.[0]);
+    assert.notEqual(first, chart.get('WR')?.[0]);
+    assert.notEqual(first.position, 'QB');
+    if (role === 'KR') assert.equal(primary(0).position, 'TE');
+    assert.equal(primary(0.9), first);
+    personnel.injure(first.player.playerId, 2);
+    const replacement = primary(0.5);
+    assert.notEqual(replacement, first);
+    assert.equal(primary(0.9), replacement);
+  }
+});

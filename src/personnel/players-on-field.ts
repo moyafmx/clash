@@ -51,6 +51,7 @@ export function longSnapper(lineup: Lineup): RatedPlayer {
 }
 
 export class FieldPersonnel {
+  readonly #returners = new Map<string, RatedPlayer>();
   readonly depthCharts: ReadonlyMap<TeamId, DepthChart>;
   readonly #receiverRestShare: number;
   /** From 0 (exhausted) to 1 (fully rested). */
@@ -138,6 +139,46 @@ export class FieldPersonnel {
       if (!playing.has(playerId)) this.#energy.set(playerId, Math.min(1, this.energy(playerId) + 0.5));
   }
 
+  #primaryReturner(
+    team: TeamId,
+    role: 'KR' | 'PR',
+    chart: DepthChart,
+    healthy: readonly RatedPlayer[],
+    random: Random,
+  ) {
+    const key = team + role;
+    let primary = this.#returners.get(key);
+    if (!primary || !healthy.includes(primary)) {
+      // Keep return-rating order in each pool, but use offensive depth to protect starters.
+      const pools = [
+        { position: 'RB', weight: role === 'KR' ? 43 : 6, players: healthy.filter(p => p.position === 'RB') },
+        { position: 'WR', weight: role === 'KR' ? 49 : 84, players: healthy.filter(p => p.position === 'WR') },
+        {
+          position: 'defense',
+          weight: role === 'KR' ? 8 : 10,
+          players: healthy.filter(p => ['CB', 'S', 'LB'].includes(p.position)),
+        },
+      ] as const;
+      const available = pools.filter(p => p.players.length > (p.position === 'defense' ? 0 : 1));
+      if (!available.length) return healthy.find(p => p.position !== 'QB' && !isSpecialist(p));
+      const { position, players } = random.choice(available, pool => pool.weight);
+      const depth = position === 'defense' ? [] : (chart.get(position)?.filter(p => players.includes(p)) ?? []);
+      const specialist = position === 'WR' && players.find(p => depth.indexOf(p) >= 2);
+      primary =
+        specialist && random.next() < 0.85
+          ? specialist
+          : random.choice(players, p => {
+              const rank = depth.indexOf(p);
+              const usage = position === 'RB' ? [0, 0.6] : [0, 0.1, 0.75];
+              return (usage[rank] ?? 1) * Math.max(1, p.positionRatings[role]);
+            });
+      this.#returners.set(key, primary);
+    }
+    // A rare TE kickoff return does not replace the game's primary returner.
+    if (role === 'KR' && random.next() < 0.002) return healthy.find(p => p.position === 'TE') ?? primary;
+    return primary;
+  }
+
   #fillSide(counts: Formation['offense'], team: TeamId, random?: Random): Lineup {
     const chart = this.depthCharts.get(team);
     if (!chart) throw new RangeError(`No Depth Chart for ${team}`);
@@ -160,6 +201,10 @@ export class FieldPersonnel {
       };
       const healthy = depth.filter(rated => !this.#injured.has(rated.player.playerId));
       if (position === 'OL' && center) take(center);
+      if (random && (position === 'KR' || position === 'PR')) {
+        const primary = this.#primaryReturner(team, position, chart, healthy, random);
+        if (primary) take(primary);
+      }
       // The lower WR odds let the lower receivers play; without them only the top three would.
       const odds = position === 'WR' ? 1 - this.#receiverRestShare : 1;
       if (random && FATIGUE_POSITIONS.has(position))
