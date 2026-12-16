@@ -104,6 +104,16 @@ for (const entry of readdirSync('src')) {
 }
 for (const path of mapped) if (!existsSync(path)) failures.push(`AGENTS.md: "Where things live" names missing ${path}`);
 
+// README.md links every ADR, design doc, and agent doc, and every relative link in it resolves.
+const readme = readFileSync('README.md', 'utf8');
+const readmeLinks = new Set([...readme.matchAll(/\]\(([^)#\s]+)/g)].map(([, path]) => path));
+for (const folder of ['docs/adr', 'docs/design', 'docs/agents'])
+  for (const file of files(folder))
+    if (file.endsWith('.md') && !readmeLinks.has(file)) failures.push(`README.md: does not link ${file}`);
+for (const path of readmeLinks)
+  if (!/^[a-z]+:/.test(path) && !path.startsWith('tmp/') && !existsSync(path))
+    failures.push(`README.md: links missing ${path}`);
+
 let exampleCount = 0;
 try {
   exampleCount = checkLogicalModelExamples(readFileSync('docs/design/LOGICAL-DATA-MODEL.md', 'utf8'));
@@ -116,5 +126,5 @@ if (failures.length) {
   process.exit(1);
 }
 console.log(
-  `docs ok: ${avoided.length} avoided terms checked, design doc versions match their history, finished features archived, .scratch links resolve, src modules mapped, ${exampleCount} JSON examples validated`,
+  `docs ok: ${avoided.length} avoided terms checked, design doc versions match their history, finished features archived, .scratch links resolve, src modules mapped, README links every doc, ${exampleCount} JSON examples validated`,
 );

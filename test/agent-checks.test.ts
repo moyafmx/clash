@@ -12,6 +12,7 @@ function withDocs(run: (cwd: string) => void) {
     cpSync('docs', join(cwd, 'docs'), { recursive: true });
     cpSync('.scratch', join(cwd, '.scratch'), { recursive: true });
     cpSync('AGENTS.md', join(cwd, 'AGENTS.md'));
+    cpSync('README.md', join(cwd, 'README.md'));
     run(cwd);
   } finally {
     rmSync(cwd, { recursive: true, force: true });
@@ -40,6 +41,21 @@ test('documentation checking rejects links to missing .scratch files', () => {
     const result = checkDocs(cwd);
     assert.equal(result.status, 1, result.stdout + result.stderr);
     assert.match(result.stderr, /development-process\.md: links missing \.scratch\/done\/event\/spec\.md/);
+  });
+});
+
+test('documentation checking requires README.md to link every ADR, design doc, and agent doc', () => {
+  withDocs(cwd => {
+    const file = join(cwd, 'README.md');
+    const original = readFileSync(file, 'utf8');
+    writeFileSync(file, original.replace(/^- \[ADR-0010\].*\n/m, ''));
+    let result = checkDocs(cwd);
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stderr, /README\.md: does not link docs\/adr\/0010-any-lineman-may-snap\.md/);
+    writeFileSync(file, `${original}\n- [Gone](docs/design/GONE.md)\n`);
+    result = checkDocs(cwd);
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stderr, /README\.md: links missing docs\/design\/GONE\.md/);
   });
 });
 
