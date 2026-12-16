@@ -49,7 +49,7 @@ A module with a same-named folder (such as rulebook.ts and rulebook/) is that fo
 | `src/game-records.ts` | Validating one Game's records and returning its timeline |
 | `src/record-checks.ts` | Checks across a batch of Plays, Game States, and Events: Clock continuity, Drives, Play Types |
 | `src/play-type-checks.ts` | Checks that each stored Play's Events fit its Play Type, and penalty groups |
-| `src/game-stat-metrics.ts` | The stat catalog: every Game Stats metric, its column and kind, and the types, rows, and validation built from it |
+| `src/game-stat-metrics.ts` | The stat catalog: every Game Stats metric, its column, kind, family, and long pairing, and the types, rows, and validation built from it |
 | `src/game-stats.ts` | The TypeScript calculation of Game Stats; the database checks the SQL calculation against it |
 | `src/rank-metrics.ts` | Rank Metric tables, Team Records, Division and Conference ranks |
 | `src/league-games.ts` | Loading schedules and Game Files into DuckDB and rebuilding Rank Metrics |

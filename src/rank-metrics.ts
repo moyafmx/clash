@@ -6,19 +6,20 @@
 // sql/stats/ and the two tables in sql/schema.sql; the database reads that SQL.
 import { readFileSync } from 'node:fs';
 import { type DuckDBConnection, listValue } from '@duckdb/node-api';
+import type { TeamStatColumn } from './game-stat-metrics.ts';
 
 export interface RankMetric {
   /** Column prefix in the Rank Metric tables. */
   name: string;
   /** The `fact_team_game_stats` columns summed for one Game. */
-  sources: readonly string[];
+  sources: readonly TeamStatColumn[];
   /** Which Team ranks 1 on its own values; the Allowed twin ranks the other way. */
   best: 'most' | 'fewest';
 }
 
-const RETURN_KINDS = ['kick', 'punt', 'interception', 'fumble', 'field_goal'];
-const FIELD_GOAL_DISTANCES = ['0_19', '20_29', '30_39', '40_49', '50_59', '60_plus'];
-const same = (name: string, best: RankMetric['best']): RankMetric => ({ name, sources: [name], best });
+const RETURN_KINDS = ['kick', 'punt', 'interception', 'fumble', 'field_goal'] as const;
+const FIELD_GOAL_DISTANCES = ['0_19', '20_29', '30_39', '40_49', '50_59', '60_plus'] as const;
+const same = (name: TeamStatColumn, best: RankMetric['best']): RankMetric => ({ name, sources: [name], best });
 
 export const RANK_METRICS: readonly RankMetric[] = [
   same('points', 'most'),
@@ -54,16 +55,20 @@ export const RANK_METRICS: readonly RankMetric[] = [
   // Every return touchdown, special teams included: the NFL's "non-offensive touchdowns".
   {
     name: 'defense_touchdowns',
-    sources: RETURN_KINDS.map(kind => `${kind}_return_touchdowns`),
+    sources: RETURN_KINDS.map(kind => `${kind}_return_touchdowns` as const),
     best: 'most',
   },
   { name: 'two_point_conversions_made', sources: ['two_point_made'], best: 'most' },
   {
     name: 'field_goals_attempted',
-    sources: FIELD_GOAL_DISTANCES.map(distance => `fg_attempts_${distance}`),
+    sources: FIELD_GOAL_DISTANCES.map(distance => `fg_attempts_${distance}` as const),
     best: 'most',
   },
-  { name: 'field_goals_made', sources: FIELD_GOAL_DISTANCES.map(distance => `fg_made_${distance}`), best: 'most' },
+  {
+    name: 'field_goals_made',
+    sources: FIELD_GOAL_DISTANCES.map(distance => `fg_made_${distance}` as const),
+    best: 'most',
+  },
 ];
 
 /** A League's Teams: every Team in its Season's schedule. */

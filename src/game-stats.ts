@@ -1,7 +1,9 @@
 import type { Event, GameState, PlayerGameStats, PlayerId, TeamId } from './football-entities.ts';
 import { checkGameRecords, type GameRecords, type GameStatsResult, type GameTimeline } from './game-records.ts';
 import {
+  directLongs,
   emptyPlayerMetrics,
+  longOfYards,
   type PlayerMetrics,
   projectSharedTeamMetrics,
   type TeamMetrics,
@@ -442,13 +444,13 @@ function summarize(credits: readonly MetricCredit[]) {
   const longSeen = new Set<Metric>();
   const candidates = new Map<string, { metric: Metric; value: number }>();
   for (const c of credits) {
-    if (directLongMetrics.includes(c.metric)) {
+    if (directLongs.has(c.metric)) {
       stats[c.metric] = longSeen.has(c.metric) ? Math.max(stats[c.metric], c.value) : c.value;
       longSeen.add(c.metric);
       continue;
     }
     stats[c.metric] += c.value;
-    const metric = yardLongMetrics[c.metric];
+    const metric = longOfYards.get(c.metric);
     if (metric) {
       const key = `${c.action}:${c.playerId}:${metric}`;
       const candidate = candidates.get(key) ?? { metric, value: 0 };
@@ -462,19 +464,6 @@ function summarize(credits: readonly MetricCredit[]) {
   }
   return stats;
 }
-
-const yardLongMetrics: Partial<Record<keyof PlayerMetrics, keyof PlayerMetrics>> = {
-  passYards: 'passLong',
-  receivingYards: 'receivingLong',
-  rushYards: 'rushLong',
-  kickReturnYards: 'kickReturnLong',
-  puntReturnYards: 'puntReturnLong',
-  interceptionReturnYards: 'interceptionReturnLong',
-  fumbleReturnYards: 'fumbleReturnLong',
-  fieldGoalReturnYards: 'fieldGoalReturnLong',
-  puntYards: 'puntLong',
-};
-const directLongMetrics: readonly (keyof PlayerMetrics)[] = ['fgLong'];
 
 interface AcceptedFoul {
   playId: number;

@@ -1,4 +1,11 @@
-import { type PlayerMetrics, parsePlayerMetrics, parseTeamMetrics, type TeamMetrics } from '../game-stat-metrics.ts';
+import {
+  type PlayerMetrics,
+  parsePlayerMetrics,
+  parseTeamMetrics,
+  parseTeamPoints,
+  type TeamMetrics,
+  type TeamPoints,
+} from '../game-stat-metrics.ts';
 import type { PlayerId, TeamId, Week } from './core.ts';
 import { type GameIdentity, isInteger, isPlayerId, isRecord, isTeamId, isWeek, parseGameIdentity } from './shared.ts';
 
@@ -14,14 +21,7 @@ export interface PlayerGameStats extends GameStatsIdentity, PlayerMetrics {
   /** The Player's Snap Count, 0 when he took no snap. */
   snaps: number;
 }
-export interface TeamGameStats extends GameStatsIdentity, TeamMetrics {
-  points: number;
-  pointsQ1: number;
-  pointsQ2: number;
-  pointsQ3: number;
-  pointsQ4: number;
-  pointsOt: number;
-}
+export interface TeamGameStats extends GameStatsIdentity, TeamMetrics, TeamPoints {}
 
 function parseGameStatsIdentity(value: unknown): GameStatsIdentity {
   if (
@@ -53,24 +53,6 @@ export function parsePlayerGameStats(value: unknown): PlayerGameStats {
 }
 export function parseTeamGameStats(value: unknown): TeamGameStats {
   const identity = parseGameStatsIdentity(value);
-  if (
-    !isRecord(value) ||
-    !isInteger(value.points, 0) ||
-    !isInteger(value.pointsQ1, 0) ||
-    !isInteger(value.pointsQ2, 0) ||
-    !isInteger(value.pointsQ3, 0) ||
-    !isInteger(value.pointsQ4, 0) ||
-    !isInteger(value.pointsOt, 0)
-  )
-    throw new TypeError('Invalid Team Game Stats');
-  return {
-    ...identity,
-    ...parseTeamMetrics(value),
-    points: value.points,
-    pointsQ1: value.pointsQ1,
-    pointsQ2: value.pointsQ2,
-    pointsQ3: value.pointsQ3,
-    pointsQ4: value.pointsQ4,
-    pointsOt: value.pointsOt,
-  };
+  if (!isRecord(value)) throw new TypeError('Invalid Team Game Stats');
+  return { ...identity, ...parseTeamMetrics(value), ...parseTeamPoints(value) };
 }

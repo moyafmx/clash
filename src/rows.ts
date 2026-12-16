@@ -37,8 +37,11 @@ import {
   playerMetricsFromRow,
   playerMetricsToRow,
   type TeamMetricRow,
+  type TeamPointsRow,
   teamMetricsFromRow,
   teamMetricsToRow,
+  teamPointsFromRow,
+  teamPointsToRow,
 } from './game-stat-metrics.ts';
 
 type SnakeCase<S extends string> = S extends `${infer Head}${infer Tail}`
@@ -199,14 +202,7 @@ interface PlayerGameStatsRow extends GameStatsIdentityRow, PlayerMetricRow {
   games_played: PlayerGameStats['gamesPlayed'];
   snaps: PlayerGameStats['snaps'];
 }
-interface TeamGameStatsRow extends GameStatsIdentityRow, TeamMetricRow {
-  points: number;
-  points_q1: number;
-  points_q2: number;
-  points_q3: number;
-  points_q4: number;
-  points_ot: number;
-}
+interface TeamGameStatsRow extends GameStatsIdentityRow, TeamMetricRow, TeamPointsRow {}
 export function playerGameStatsToRow(stats: PlayerGameStats): PlayerGameStatsRow {
   return {
     game_id: stats.gameId,
@@ -230,12 +226,7 @@ export function teamGameStatsToRow(stats: TeamGameStats): TeamGameStatsRow {
     team_id: stats.teamId,
     opponent_team_id: stats.opponentTeamId,
     ...teamMetricsToRow(stats),
-    points: stats.points,
-    points_q1: stats.pointsQ1,
-    points_q2: stats.pointsQ2,
-    points_q3: stats.pointsQ3,
-    points_q4: stats.pointsQ4,
-    points_ot: stats.pointsOt,
+    ...teamPointsToRow(stats),
   };
 }
 export function parsePlayerGameStatsRow(value: unknown): PlayerGameStats {
@@ -263,11 +254,6 @@ export function parseTeamGameStatsRow(value: unknown): TeamGameStats {
     teamId: data.team_id,
     opponentTeamId: data.opponent_team_id,
     ...teamMetricsFromRow(data),
-    points: data.points,
-    pointsQ1: data.points_q1,
-    pointsQ2: data.points_q2,
-    pointsQ3: data.points_q3,
-    pointsQ4: data.points_q4,
-    pointsOt: data.points_ot,
+    ...teamPointsFromRow(data),
   });
 }

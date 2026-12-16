@@ -1,6 +1,16 @@
 // Compose calculation artifacts; stored representation is generated separately.
 import { mkdirSync, readFileSync } from 'node:fs';
-import { derived, fields, shared, situational, teamOnly } from '../src/game-stat-metrics.ts';
+import {
+  derived,
+  type Family,
+  fields,
+  longOfYards,
+  participation,
+  scoring,
+  shared,
+  situational,
+  teamOnly,
+} from '../src/game-stat-metrics.ts';
 import { generated } from './generate-stat-representation.ts';
 
 /** A query-scoped name and the other components its SQL reads. */
@@ -45,14 +55,13 @@ function sqlTemplate(file: string, substitutions: Readonly<Record<string, string
     return value;
   });
 }
-const longestCases = fields
-  .filter(([key, , kind]) => kind === 'long' && key !== 'fgLong')
-  .map(([, column]) => `WHEN '${column.replace(/_long$/, '_yards')}' THEN '${column}'`)
-  .join(' ');
-const yardColumns = fields
-  .filter(([key, , kind]) => kind === 'long' && key !== 'fgLong')
-  .map(([, column]) => `'${column.replace(/_long$/, '_yards')}'`)
-  .join(', ');
+const columnOf = new Map(fields.map(([key, column]) => [key, column]));
+// Each yards column with a long, and that long, in catalog order of the longs.
+const yardLongs = fields.flatMap(([key, column]) =>
+  [...longOfYards].filter(([, long]) => long === key).map(([yards]) => [columnOf.get(yards), column]),
+);
+const longestCases = yardLongs.map(([yards, long]) => `WHEN '${yards}' THEN '${long}'`).join(' ');
+const yardColumns = yardLongs.map(([yards]) => `'${yards}'`).join(', ');
 const components = {
   offensive_movement: { query: sql('sql/stats/credits/offensive-movement.sql'), dependencies: [] },
   offensive_stat_credits: {
@@ -129,8 +138,8 @@ generated(
         .join(',\n'),
       TEAM_SITUATIONAL: situational
         .map(
-          ([, column]) =>
-            `       CAST(COALESCE(${['drives', 'drive_start_yards', 'time_of_possession'].includes(column) ? 'p' : 'a'}.${column}, 0) AS INTEGER) AS ${column}`,
+          ([, column, , , family]) =>
+            `       CAST(COALESCE(${family === 'possession' ? 'p' : 'a'}.${column}, 0) AS INTEGER) AS ${column}`,
         )
         .join(',\n'),
     }),
@@ -157,14 +166,14 @@ ORDER BY game_id, action_id, team_id, player_id, metric, value;`,
   );
 }
 
-const possessionColumns = ['drives', 'drive_start_yards', 'time_of_possession'];
+const possessionColumns = situational.filter(([, , , , family]) => family === 'possession').map(([, column]) => column);
 const teamExamples = [
   ['scoring', 'game_score_stats', 'SELECT * FROM game_score_stats'],
   [
     'advancement',
     'team_advancement_stats',
     `SELECT game_id, team_id, ${situational
-      .filter(([, column]) => !possessionColumns.includes(column))
+      .filter(([, , , , family]) => family === 'advancement')
       .map(([, column]) => `CAST(${column} AS INTEGER) AS ${column}`)
       .join(', ')} FROM team_advancement_stats`,
   ],
@@ -192,26 +201,19 @@ for (const [, column] of [...fields, ...teamOnly, ...derived]) {
 }
 
 // Keep a complete review index alongside the executable structural checks.
-function evidence(column: string): [string, string] {
-  if (column.startsWith('points')) return ['examples/scoring', 'game-stats'];
-  if (column === 'games_played' || column === 'snaps') return ['calculate-player-game-stats', 'game-stats'];
-  if (['net_pass_yards', 'total_yards', 'turnovers'].includes(column))
-    return ['calculate-team-game-stats', 'offensive-game-stats'];
-  if (/^(first_down|third_down|fourth_down|two_point)/.test(column))
-    return ['examples/advancement', 'advancement-game-stats'];
-  if (/^(drives|drive_start_yards|time_of_possession)$/.test(column))
-    return ['examples/possession', 'possession-game-stats'];
-  if (/^(penalties|penalty_yards)$/.test(column)) return ['examples/penalties', 'penalty-game-stats'];
-  if (/^(tackles_|sacks$|interceptions$|forced_fumbles|fumble_recoveries|safeties)/.test(column))
-    return ['examples/defense', 'defense-game-stats'];
-  if (
-    /^(fg_|xp_|kickoffs|kickoff_|onside_|punts$|punt_yards|punt_long|punts_|punt_touchbacks|fair_catches)/.test(column)
-  )
-    return ['examples/kicking', 'kicking-game-stats'];
-  if (/^(kick_return|punt_return|interception_return|fumble_return|field_goal_return)/.test(column))
-    return ['examples/returns', 'return-game-stats'];
-  return ['examples/offense', 'offensive-game-stats'];
-}
+/** The SQL that calculates each family's metrics and the test file that checks them. */
+const evidence: Readonly<Record<Family, readonly [query: string, test: string]>> = {
+  offense: ['examples/offense', 'offensive-game-stats'],
+  returns: ['examples/returns', 'return-game-stats'],
+  kicking: ['examples/kicking', 'kicking-game-stats'],
+  defense: ['examples/defense', 'defense-game-stats'],
+  penalties: ['examples/penalties', 'penalty-game-stats'],
+  advancement: ['examples/advancement', 'advancement-game-stats'],
+  possession: ['examples/possession', 'possession-game-stats'],
+  scoring: ['examples/scoring', 'game-stats'],
+  derived: ['calculate-team-game-stats', 'offensive-game-stats'],
+  participation: ['calculate-player-game-stats', 'game-stats'],
+};
 const inventoryGroups = {
   Offense: {
     Passing: /^pass|^interceptionsThrown|^pickSixesThrown|^netPassYards/,
@@ -266,15 +268,14 @@ const inventoryGroups = {
 };
 
 const metrics = [
-  ...fields.map(([key, column, , team]) => ({ key, column, scope: team ? 'Player; Team' : 'Player' })),
-  ...[...teamOnly, ...derived].map(([key, column]) => ({ key, column, scope: 'Team only' })),
-  ...['points', 'pointsQ1', 'pointsQ2', 'pointsQ3', 'pointsQ4', 'pointsOt'].map(key => ({
+  ...fields.map(([key, column, , team, family]) => ({ key, column, family, scope: team ? 'Player; Team' : 'Player' })),
+  ...[...teamOnly, ...derived, ...scoring].map(([key, column, , , family]) => ({
     key,
-    column: key.replace(/[A-Z]/g, letter => `_${letter.toLowerCase()}`),
+    column,
+    family,
     scope: 'Team only',
   })),
-  { key: 'gamesPlayed', column: 'games_played', scope: 'Player' },
-  { key: 'snaps', column: 'snaps', scope: 'Player' },
+  ...participation.map(([key, column, , , family]) => ({ key, column, family, scope: 'Player' })),
 ];
 const listed = new Set<string>();
 const inventory = Object.entries(inventoryGroups)
@@ -286,11 +287,11 @@ const inventory = Object.entries(inventoryGroups)
       '| --- | --- | --- | --- | --- |',
     ];
     for (const [category, pattern] of Object.entries(categories)) {
-      for (const { key, column, scope } of metrics) {
+      for (const { key, column, family, scope } of metrics) {
         if (!pattern.test(key)) continue;
         if (listed.has(key)) throw new Error(`Duplicate inventory metric: ${key}`);
         listed.add(key);
-        const [query, test] = evidence(column);
+        const [query, test] = evidence[family];
         for (const file of [`sql/stats/${query}.sql`, `test/${test}.test.ts`]) readFileSync(file, 'utf8');
         rows.push(
           `| ${category} | ${key} | ${column} | ${scope} | [SQL](../../sql/stats/${query}.sql), [tests](../../test/${test}.test.ts) |`,
