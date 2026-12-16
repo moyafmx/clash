@@ -1,3 +1,4 @@
+import type { DrawnInjury } from '../action-generator.ts';
 import type {
   Event,
   Game,
@@ -9,7 +10,7 @@ import type {
   PlayerSnapCount,
   TeamId,
 } from '../football-entities.ts';
-import { parseGameState } from '../football-entities.ts';
+import { parseGameState, SNAP_START_EVENTS } from '../football-entities.ts';
 import { type GameRecords, gameRecords } from '../game-records.ts';
 import type {
   DriveContext,
@@ -23,6 +24,12 @@ import type { createRulebook } from '../rulebook.ts';
 
 type Rulebook = ReturnType<typeof createRulebook>;
 type RecordedAction = Pick<RulebookAction, 'events' | 'elapsedClockSeconds' | 'acceptedFlagIndex'>;
+
+/** A Play Call as the recorder needs it: the action, its 22 Players on Field, and the Player it hurt, if any. */
+interface RecordedCall extends RecordedAction {
+  playersOnField: readonly Pick<Player, 'playerId' | 'teamId'>[];
+  injury?: DrawnInjury;
+}
 
 interface GameRecorderOptions {
   rulebook: Rulebook;
@@ -40,7 +47,7 @@ export class GameRecorder {
   readonly plays: Play[] = [];
   readonly events: Event[] = [];
   readonly states: GameState[] = [];
-  readonly injuries: PlayerInjury[] = [];
+  readonly #injuries: PlayerInjury[] = [];
   readonly #snaps = new Map<PlayerId, { teamId: TeamId; snaps: number }>();
   #latest: RulebookResult | undefined;
   #next: GameStateValues;
@@ -73,8 +80,11 @@ export class GameRecorder {
     return this.latest?.nextPlaySetups?.get(startingPlayType) ?? this.next;
   }
 
-  /** Adjudicates one completed action, naming the accepted flag when two fit its enforcement. */
-  playAction(startingPlayType: RulebookInput['startingPlayType'], action: RecordedAction): RulebookResult {
+  /**
+   * Adjudicates one completed action, naming the accepted flag when two fit its enforcement, and records it: its
+   * Plays and Game States, a snap for each Player on Field when the action reached the snap, and its injury.
+   */
+  playAction(startingPlayType: RulebookInput['startingPlayType'], action: RecordedCall): RulebookResult {
     const initialState = this.startingState(startingPlayType);
     this.#next = initialState;
     const result = this.rulebook.adjudicatePlay(this.input(startingPlayType, action));
@@ -84,6 +94,10 @@ export class GameRecorder {
       this.state((play.playType === 'clock' ? result.clockInitialState : enforcement) ?? initialState, play.playId);
     });
     this.record(result);
+    // One stopped by a foul before the snap adds no snap.
+    if (result.events.some(event => event.eventOrder === 1 && SNAP_START_EVENTS.has(event.eventName)))
+      this.snap(action.playersOnField);
+    if (action.injury) this.injure(action.injury, result);
     return result;
   }
 
@@ -113,13 +127,30 @@ export class GameRecorder {
     } as RulebookInput;
   }
 
-  /** Adds one snap to each Player's Snap Count; the caller, who knows the Players on Field, says when. */
-  snap(players: readonly Pick<Player, 'playerId' | 'teamId'>[]): void {
+  private snap(players: readonly Pick<Player, 'playerId' | 'teamId'>[]): void {
     for (const { playerId, teamId } of players) {
       const count = this.#snaps.get(playerId);
       if (count) count.snaps++;
       else this.#snaps.set(playerId, { teamId, snaps: 1 });
     }
+  }
+
+  private injure({ playerId, teamId, injuryType, weeksOut }: DrawnInjury, result: RulebookResult): void {
+    const recorded = result.events.find(event => event.eventName === 'injury');
+    if (!recorded) throw new RangeError(`${this.game.gameId}: the Rulebook did not record ${playerId}'s injury`);
+    const { gameId, leagueId, seasonId, week } = this.game;
+    this.#injuries.push({
+      gameId,
+      leagueId,
+      seasonId,
+      playId: recorded.playId,
+      teamId,
+      playerId,
+      injuryType,
+      injuryWeekStart: week,
+      injuryWeekEnd: week + weeksOut,
+      totalInjuryWeeks: weeksOut,
+    });
   }
 
   /** The running Clock loses `seconds` between Plays without reaching a stop. */
@@ -154,7 +185,7 @@ export class GameRecorder {
       players: this.players,
       plays: this.plays,
       events: this.events,
-      injuries: this.injuries,
+      injuries: this.#injuries,
       snaps: [...this.#snaps]
         .sort(([a], [b]) => a.localeCompare(b))
         .map(

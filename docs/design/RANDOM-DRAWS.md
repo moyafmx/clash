@@ -107,7 +107,7 @@ WR and TE completed yardage adjustments apply only outside the red zone and excl
 | `fatigue()` + `RECEIVER_REST_SHARE` `players-on-field.ts` | `odds × min(1, energy + 0.05)`; WR odds `1 − RECEIVER_REST_SHARE` (0.25) | Whether a depth-chart Player takes the field this Play. |
 | Formation `players-on-field.ts:126` | Uniform `choice` | The Formation for the Play. |
 | Primary returner | KR weights RB 43, WR 49, defense 8. PR weights RB 6, WR 84, defense 10. | Select once per team and role per game, replacing injured returners. Exclude healthy RB1 and WR1 from normal selection. Weight by return rating with RB2 ×0.6, WR2 ×0.1 and WR3 ×0.75. For WR, first give the highest return rating among WR3 and deeper an 85% chance. A TE substitutes on 0.2% of kickoff formations. |
-| Coin toss `game-loop.ts:70` | `chance(0.5)` | Home or away for the toss. |
+| Coin toss `game-loop.ts:69` | `chance(0.5)` | Home or away for the toss. |
 
 ## Yardage and time
 

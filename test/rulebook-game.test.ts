@@ -1,14 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import {
-  type Event,
-  type Play,
-  parseEvent,
-  parseGame,
-  parseGameState,
-  parsePlay,
-  SNAP_START_EVENTS,
-} from '../src/football-entities.ts';
+import { type Event, type Play, parseEvent, parseGame, parseGameState, parsePlay } from '../src/football-entities.ts';
 import { checkGameRecords } from '../src/game-records.ts';
 import { GameRecorder } from '../src/game-simulation.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
@@ -71,19 +63,12 @@ class Recorder extends GameRecorder {
   ): RulebookResult {
     if (setup) assert.ok(this.latest?.nextPlaySetups?.has(setup), `expected a ${setup} setup`);
     const remaining = this.startingState(startingPlayType).clockSecondsRemaining;
-    const result = super.playAction(startingPlayType, {
+    return super.playAction(startingPlayType, {
       events,
       elapsedClockSeconds: seconds === 'rest' ? remaining : seconds,
+      // The case roster's 11 Players of each Team are on the field for every action.
+      playersOnField: casePlayers,
     });
-    // The case roster's 11 Players of each Team are on the field for every action played out.
-    if (result.events.some(event => event.eventOrder === 1 && SNAP_START_EVENTS.has(event.eventName)))
-      this.snap(casePlayers);
-    return result;
-  }
-
-  /** The Game's records; these scripted Plays hurt no Player. */
-  override finish() {
-    return { ...super.finish(), injuries: [] };
   }
 }
 
