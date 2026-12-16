@@ -49,6 +49,7 @@ export function pick(
     rating?: CompositeName;
     positions?: readonly DepthPosition[];
     power?: number;
+    equalWrShare?: number;
     multiplier?: (player: RatedPlayer) => number;
   } = {},
 ): RatedPlayer {
@@ -59,11 +60,18 @@ export function pick(
   // Falls back to everyone when the listed positions are not on the field.
   const pool = players.length ? players : [...side.lineup.values()].flat();
   if (rating === undefined) return context.random.choice(pool);
-  return context.random.choice(
-    pool,
-    rated =>
-      (rated.composites[rating] * fatigue(context.energy(rated.player.playerId))) ** power *
-      (options.multiplier?.(rated) ?? 1),
+  const weight = (rated: RatedPlayer) =>
+    (rated.composites[rating] * fatigue(context.energy(rated.player.playerId))) ** power *
+    (options.multiplier?.(rated) ?? 1);
+  const share = options.equalWrShare;
+  if (!share) return context.random.choice(pool, weight);
+
+  // Redistribute within the WR group without changing its total weight.
+  const receivers = pool.filter(rated => rated.player.position === 'WR');
+  if (receivers.length < 2) return context.random.choice(pool, weight);
+  const mean = receivers.reduce((sum, rated) => sum + weight(rated), 0) / receivers.length;
+  return context.random.choice(pool, rated =>
+    rated.player.position === 'WR' ? weight(rated) * (1 - share) + mean * share : weight(rated),
   );
 }
 

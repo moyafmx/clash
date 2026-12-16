@@ -194,9 +194,13 @@ function generateReturn(context: ActionContext, log: ActionLog, ahead: number) {
   log.addSeconds(Math.abs(yards) / 8);
   log.add({ eventName: 'puntReturn', possessionTeamId: defense.team, main: returner, eventYards: yards });
   if (yards === ahead) log.add({ eventName: 'touchdown', possessionTeamId: defense.team, main: returner });
-  else if (random.chance(fumbleRate * (1.7 - returner.composites.ballSecurity))) {
+  else if (
+    random.chance(
+      (returner.player.position === 'WR' ? 1.75 : 1) * fumbleRate * (1.7 - returner.composites.ballSecurity),
+    )
+  ) {
     fumble({ ...context, offense: defense, defense: offense }, log, returner, ahead - yards, {
-      lossProbability,
+      lossProbability: returner.player.position === 'WR' ? 0.35 : lossProbability,
     });
   } else
     endCarry(context, log, {

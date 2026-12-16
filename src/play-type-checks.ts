@@ -76,18 +76,30 @@ export function checkPenaltyGroups({
   const consumed = new Set<Play>();
   for (const [index, play] of ordered.entries()) {
     if (consumed.has(play)) continue;
-    const own = events
-      .filter(e => e.gameId === play.gameId && e.playId === play.playId)
-      .sort((a, b) => a.eventOrder - b.eventOrder);
-    const next = ordered[index + 1];
-    const nextEvents =
-      next?.gameId === play.gameId && next.playId === play.playId + 1
-        ? events
-            .filter(e => e.gameId === next.gameId && e.playId === next.playId)
-            .sort((a, b) => a.eventOrder - b.eventOrder)
-        : [];
+    const eventsOf = (item: Play) =>
+      events
+        .filter(e => e.gameId === item.gameId && e.playId === item.playId)
+        .sort((a, b) => a.eventOrder - b.eventOrder);
+    let action = play;
+    let actionEvents = eventsOf(play);
+    const own = [...actionEvents];
+    let cursor = index + 1;
+    let next = ordered[cursor];
+    let nextEvents = next?.gameId === play.gameId ? eventsOf(next) : [];
+    // A flag on a return can be resolved after a lost fumble on a continuation Play.
+    while (
+      next &&
+      isContinuationFumble({ play: next, events: nextEvents, previousPlay: action, previousEvents: actionEvents })
+    ) {
+      consumed.add(next);
+      action = next;
+      actionEvents = nextEvents;
+      own.push(...actionEvents);
+      next = ordered[++cursor];
+      nextEvents = next?.gameId === play.gameId ? eventsOf(next) : [];
+    }
     const attached = hasAttachedEnforcement({
-      action: play,
+      action,
       actionEvents: own,
       enforcement: next,
       enforcementEvents: nextEvents,

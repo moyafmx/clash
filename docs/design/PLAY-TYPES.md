@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.82        | Draft  | 2026/12/15   |
+| 0.83        | Draft  | 2026/12/15   |
 
 This design follows the [glossary](../../GLOSSARY.md), [conceptual model](./CONCEPTUAL-MODEL.md), and [data-first approach](./01-A-data-first-approach-to-domain-modeling.md). It defines the confirmed Event sequences, participant assignments, Yard Gain conventions, and Drive grouping for each Play Type. Generation algorithms and probabilities remain deferred.
 
@@ -133,6 +133,7 @@ The Play records the returner or fair catcher as Main Player when present, the k
 | `kickoff → kickoffReturn → tackleInbounds` | Returner | Kicker |
 | `kickoff → kickoffReturn → playerOutbounds` | Returner | Kicker |
 | `kickoff → kickoffReturn → touchdown` | Returner, who is the scorer | Kicker |
+| `kickoff → kickoffReturn → fumble → fumbleRecovered → tackleInbounds` | Returner | Kicker |
 
 ## Rush
 
@@ -633,6 +634,7 @@ A Clock Play records one transition. All Events are recorded and retain actual p
 
 | Version | Date | Summary of changes |
 | --- | --- | --- |
+| 0.83 | 2026/12/15 | List the kickoff return branch with an own-team recovery. |
 | 0.82 | 2026/12/15 | Record the holder’s spot on new Field Goal attempts. |
 | 0.81 | 2026/12/14 | Allow intercepted passes by any roster position and clarify teammate recovery yardage. |
 | 0.80 | 2026/12/10 | Any same-Team OL may snap Rush, Pass, and Two Point Conversion Plays, not only a C. |

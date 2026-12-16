@@ -37,7 +37,7 @@ Base rates, coefficients and tables are literals in the code. Many probabilities
 | Dropback fumble `:73` | `0.75 × fumbleChance` | Fumble before the throw, with at least 2 yards of room; loss `int(2, room)`. |
 | `sackChance()` `:13` | `0.06 × passRushing / (0.5 × (QB avoidingSacks + passBlocking))` | Whether the QB is sacked; loss `int(−12, −1)`. |
 | `scrambleChance()` `:51` | `0.02 + 0.70 × max(0, QB's RB rating − 30) / 100` | Whether the QB scrambles, which becomes a run. |
-| Target rating `:96` | 0.2 | Picks the target by `catching`, else by `gettingOpen`. Outside two-point conversions, multiply RB weights by `0.75 × ((0.8 × gettingOpen + 0.2 × catching) / 0.41)^p` (p = 1.5 at the opponent’s 20 or closer, 0.5 elsewhere) and TE weights by `0.60 × (gettingOpen / 0.556)^1.8` after applying the 1.5 power. |
+| Target rating `:96` | 0.2 | Picks the target by `catching`, else by `gettingOpen`. Outside two-point conversions, multiply RB weights by `0.75 × ((0.8 × gettingOpen + 0.2 × catching) / 0.41)^p` (p = 1.5 at the opponent’s 20 or closer, 0.5 elsewhere) and TE weights by `0.60 × (gettingOpen / 0.556)^1.8` after applying the 1.5 power. On ordinary passes, split 80% of the combined WR weight equally among eligible WRs and allocate the remaining 20% proportionally to their original weights. |
 | Back factor `:102` | 0.75 | For a target lined up at RB, scales the yardage spread by `gettingOpen`. |
 | Deep-ball bonus `:109` | `QB passingDeep × 0.05` | Adds `int(0, 109)` yards. |
 | Receiver speed bonus `:111` | `target speed × 0.025` | Adds `int(0, 109)` yards. |
@@ -61,8 +61,8 @@ WR and TE completed yardage adjustments apply only outside the red zone and excl
 | Long run breakaway `rush.ts` | First 1% of the breakaway roll | Adds `int(0, 109)` yards. |
 | Medium RB breakaway `rush.ts` | Next 14% of the same roll on 6–9 yard draws with at least 16 yards to goal, excluding conversions | Replace the gain with the minimum of two `int(16, 39)` draws and one `int(16, 48)` draw, capped at the goal line. |
 | `RUN_CLOCK_RUNNING` `rush.ts:9` | 0.85 | Share of runs that keep the Clock running (`rush.ts:113`). |
-| `fumbleChance()` `fumble.ts:9` | `0.0125 × (1.5 − ballSecurity) × (tackling / 0.56)²`; 0 on two-point conversions | Whether the carrier fumbles (`rush.ts:106`). |
-| Fumble lost `fumble.ts:36` | 0.5 | Whether the defense recovers. |
+| `fumbleChance()` `fumble.ts:9` | `0.0125 × (1.5 − ballSecurity) × (tackling / 0.56)²`; 0 on two-point conversions | Scale by 0.64 on RB runs and 0.85 on WR runs and catches. |
+| Fumble lost `fumble.ts:36` | 0.60 on RB runs, 0.565 on WR runs and catches, otherwise 0.5 on scrimmage plays | Whether the defense recovers. |
 | Fumble-return breakaway `fumble.ts:40` | 0.01 if lost, 0.0001 if the offense recovers | Adds `int(0, 109)` yards. |
 | Recovery out of bounds `fumble.ts:61` | 0.05 | Whether the offense's own recovery stops the Clock. |
 | `tacklerPositions()` `tackle.ts:8` | Cutoffs 0.2–0.95 by yards past the line | Which positions (DL, LB, S, CB) can make the tackle. |
@@ -78,6 +78,8 @@ WR and TE completed yardage adjustments apply only outside the red zone and excl
 | `makeChance()` and `MAKE_RATES` | Effective yards equal `yardsToGoal + 18 − 20 × (power − 0.71)`. Adjust table probability by `(accuracy − 0.58) / 3`, floored at zero total and with a positive boost capped at half the smaller of make and miss probability. | Field goals, extra points and play selection. |
 | Kickoff touchback `kickoff.ts:21` | 0.8 when landing 1–9 yards deep; certain at 10+ | Whether a kickoff into the end zone is a touchback. |
 | Kickoff-return breakaway `kickoff.ts:41` | `speed³ × 0.025` | Adds `int(0, 109)` yards. |
+| Kickoff return fumble | RB 0.009, WR 0.012, otherwise zero | Only on non-scoring returns. Kicking team recovers 48%. |
+| Punt return fumble | Base rate × (1.7 − ball security), multiplied by 1.75 for WRs | Only on non-scoring returns. Kicking team recovers 35% for WRs and 15/38 otherwise. |
 | Onside recovery `kickoff.ts:67` | 0.1 | Whether the kicking Team recovers. |
 | Onside-return touchdown `kickoff.ts:76` | 0.003 | Whether the recovered onside kick goes all the way. |
 | Coffin corner `punt.ts:18` | `puntingAccuracy^1.5 × 0.95` | Whether a punt reaching the end zone is downed short of it. |

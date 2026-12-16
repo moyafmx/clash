@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { LeagueId } from '../src/football-entities.ts';
-import { toGameFile, writeGameFile } from '../src/game-files.ts';
+import { gameFileRecords, readGameFile, toGameFile, writeGameFile } from '../src/game-files.ts';
 import { loadSeasonData, prepareGame, simulateGame, simulateSeason } from '../src/game-simulation.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
 import { loadGameFiles, replaceLeagueGames } from '../src/league-games.ts';
@@ -280,5 +280,30 @@ dbTest('a stored League rejects a Player who plays in a Week his injury keeps hi
     });
   } finally {
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+dbTest('a kickoff return turnover with a declined flag survives JSON and SQL round trips', async () => {
+  const scheduledGame = data.scheduledGames.find(g => g.scheduledGameId === 'gm0158');
+  const first = data.scheduledGames[0];
+  assert.ok(first);
+  assert.ok(scheduledGame);
+  const { records, injuries, stats } = simulateGame({
+    // The round-trip helper places its first game in week 1. Keep injury weeks aligned.
+    scheduledGame: { ...scheduledGame, week: first.week },
+    players: data.players,
+    seed: 6,
+    settings: { leagueId: 'SIM1' as LeagueId },
+  });
+  const directory = mkdtempSync(join(tmpdir(), 'clash-return-'));
+  try {
+    const file = readGameFile(writeGameFile(directory, toGameFile(records, injuries)));
+    const restored = gameFileRecords(file, records.players);
+    assert.deepEqual(restored.events, records.events);
+    assert.deepEqual(calculateGameStats(restored), stats);
+    assert.ok(restored.events);
+    await checkStatsRoundTrips([{ ...restored, events: restored.events, injuries: file.injuries }]);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
   }
 });

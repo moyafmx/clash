@@ -112,6 +112,7 @@ export function generatePass(context: ActionContext, state: GameStateValues): Ge
     rating: random.next() < 0.2 ? 'catching' : 'gettingOpen',
     positions: ['WR', 'TE', 'RB'],
     power: 1.5,
+    equalWrShare: context.conversion ? 0 : 0.8,
     multiplier: context.conversion ? undefined : target => targetWeight(target, state.yardsToGoal),
   });
   // Passes to running backs are usually short, more so for those who get open poorly.
@@ -160,7 +161,13 @@ export function generatePass(context: ActionContext, state: GameStateValues): Ge
     return log.finish(state.clockSecondsRemaining);
   }
   log.add({ eventName: 'passComplete', possessionTeamId: team, main: quarterback, related: target, eventYards: yards });
-  finishCarry(context, log, { carrier: target, yards, state, clockRunning: COMPLETION_CLOCK_RUNNING });
+  finishCarry(context, log, {
+    carrier: target,
+    yards,
+    state,
+    kind: 'reception',
+    clockRunning: COMPLETION_CLOCK_RUNNING,
+  });
   return log.finish(state.clockSecondsRemaining);
 }
 

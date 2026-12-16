@@ -2,6 +2,7 @@
 import { at } from '../personnel.ts';
 import type { GameStateValues } from '../rulebook/types.ts';
 import { type ActionContext, ActionLog, type GeneratedAction, pick } from './action.ts';
+import { fumble } from './fumble.ts';
 import { endReturn } from './tackle.ts';
 
 /**
@@ -44,7 +45,12 @@ export function generateKickoff(context: ActionContext, state: GameStateValues):
   const returned = Math.min(ahead, Math.max(1 - kickTo, raw));
   log.addSeconds(Math.abs(returned) / 8);
   log.add({ eventName: 'kickoffReturn', possessionTeamId: team, main: returner, eventYards: returned });
-  endReturn(context, log, { returner, yards: returned, ahead });
+  const rate = returner.player.position === 'RB' ? 0.009 : returner.player.position === 'WR' ? 0.012 : 0;
+  if (returned < ahead && rate > 0 && random.next() < rate)
+    fumble({ ...context, offense: receiving, defense: kicking }, log, returner, ahead - returned, {
+      lossProbability: 0.48,
+    });
+  else endReturn(context, log, { returner, yards: returned, ahead });
   return log.finish(state.clockSecondsRemaining);
 }
 

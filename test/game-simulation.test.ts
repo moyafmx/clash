@@ -73,12 +73,12 @@ test('the same seed reproduces the Game and another seed changes it', () => {
 });
 
 test('a Game tied after regulation plays overtime to its end', () => {
-  // Seed 1 is the first seed that ties gm0003. If a simulation change ends it in regulation, find the new first seed
+  // Seed 90 is the first seed that ties gm0003. If a simulation change ends it in regulation, find the new first seed
   // with `npm run sim:ot-seed`: see ../scripts/find-overtime-seed.ts.
-  const tied = simulate('gm0003', 1).records;
+  const tied = simulate('gm0003', 90).records;
   assert.ok(
     tied.states.some(state => state.period === 'OT'),
-    'gm0003 with seed 1 no longer reaches overtime: run `npm run sim:ot-seed` and use its first seed',
+    'gm0003 with seed 90 no longer reaches overtime: run `npm run sim:ot-seed` and use its first seed',
   );
   assert.equal(tied.events?.at(-1)?.eventName, 'endOfGame');
   checkGameRecords(tied);
@@ -318,8 +318,27 @@ test('the Game check rejects Snap Counts that do not fit the Game', () => {
 });
 
 test('multiple long touchdowns and pick sixes accumulate for the same passer', () => {
-  const longGame = simulate('gm0003', 40);
-  const turnoverGame = simulate('gm0003', 127);
-  assert.equal(longGame.stats.players.find(p => p.playerId === 'pl1051')?.passTouchdowns40Plus, 2);
-  assert.equal(turnoverGame.stats.players.find(p => p.playerId === 'pl1051')?.pickSixesThrown, 2);
+  const longGame = simulate('gm0007', 1);
+  const turnoverGame = simulate('gm0007', 129);
+  assert.equal(longGame.stats.players.find(p => p.playerId === 'pl1193')?.passTouchdowns40Plus, 2);
+  assert.equal(turnoverGame.stats.players.find(p => p.playerId === 'pl1193')?.pickSixesThrown, 2);
+});
+
+test('a declined kickoff flag can follow a lost return fumble on the continuation Play', () => {
+  const { records, stats } = simulate('gm0158', 6);
+  const events = records.events ?? [];
+  const index = events.findIndex(
+    (event, i) =>
+      event.eventName === 'kickoffReturn' &&
+      events[i - 1]?.eventName === 'flag' &&
+      events[i + 1]?.eventName === 'fumble' &&
+      events[i + 2]?.eventName === 'fumbleLost',
+  );
+  const returned = events[index];
+  assert.ok(returned);
+  const declined = events.find(e => e.playId === returned.playId + 1 && e.eventName === 'penaltyDeclined');
+  assert.ok(declined);
+  const player = stats.players.find(p => p.playerId === returned.mainPlayerId);
+  assert.ok(player && player.kickReturns >= 1 && player.fumblesLost >= 1);
+  assert.throws(() => checkGameRecords({ ...records, events: events.filter(e => e !== declined) }), /penalty outcome/);
 });

@@ -107,7 +107,7 @@ export function generateRush(
   log.addSeconds(random.int(2, 4) + Math.abs(yards) / 10);
   log.add({ eventName: 'run', possessionTeamId: team, main: runner, eventYards: yards });
 
-  finishCarry(context, log, { carrier: runner, yards, state, clockRunning: RUN_CLOCK_RUNNING });
+  finishCarry(context, log, { carrier: runner, yards, state, kind: 'rush', clockRunning: RUN_CLOCK_RUNNING });
   return log.finish(state.clockSecondsRemaining);
 }
 
@@ -149,13 +149,23 @@ export function generateKneel(context: ActionContext, state: GameStateValues): G
 export function finishCarry(
   context: ActionContext,
   log: ActionLog,
-  carry: { carrier: RatedPlayer; yards: number; state: GameStateValues; clockRunning: number },
+  carry: {
+    kind: 'rush' | 'reception';
+    carrier: RatedPlayer;
+    yards: number;
+    state: GameStateValues;
+    clockRunning: number;
+  },
 ): void {
   const { random, offense, defense } = context;
   const { carrier, yards, state } = carry;
+  const rbRush = carrier.player.position === 'RB' && carry.kind === 'rush';
+  const wideout = carrier.player.position === 'WR';
+  const rate = rbRush ? 0.64 : wideout ? 0.85 : 1;
   if (yards === state.yardsToGoal) log.add({ eventName: 'touchdown', possessionTeamId: offense.team, main: carrier });
   else if (yards === -(100 - state.yardsToGoal)) safety(context, log, carrier);
-  else if (random.next() < fumbleChance(context, carrier)) fumble(context, log, carrier, state.yardsToGoal - yards);
+  else if (random.next() < fumbleChance(context, carrier) * rate)
+    fumble(context, log, carrier, state.yardsToGoal - yards, { lossProbability: rbRush ? 0.6 : wideout ? 0.565 : 0.5 });
   else
     endCarry(context, log, {
       carrier,

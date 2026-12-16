@@ -167,6 +167,11 @@ test('5,000 seeded actions of every starting Play Type follow documented branche
       assert.fail(`${kind}: ${names.join(' → ')} at ${state.yardsToGoal} to go: ${(error as Error).message}`);
     }
     personnel.afterPlay(onField);
+    if (recorded === 'kickoff' && names.includes('fumbleLost')) {
+      assert.deepEqual(names.slice(0, 3), ['kickoff', 'kickFirstTouch', 'kickoffReturn']);
+      assert.ok(documentedForm('fumble', names.slice(3)));
+      continue;
+    }
     if (recorded === 'punt' && names.includes('fumbleLost')) {
       assert.deepEqual(names.slice(0, 4), ['snap', 'punt', 'possessionChange', 'puntReturn']);
       assert.ok(documentedForm('fumble', names.slice(4)));
@@ -855,7 +860,7 @@ test('completed passes adjust gains by receiver position and field position', ()
   assert.equal(gain('WR', 15, 0.2, 80, 10, true), 15);
 });
 
-test('RB and TE target weights apply only on ordinary passes', () => {
+test('ordinary passes share WR weight while keeping RB and TE weights independent', () => {
   const random = createRandom(55);
   const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters, receiverRestShare: 0.25 });
   const { state, offense, defense } = situation(random, 'pass');
@@ -866,7 +871,9 @@ test('RB and TE target weights apply only on ordinary passes', () => {
   const te = lineup.get('TE')?.[0];
   const rb = lineup.get('RB')?.[0];
   assert.ok(wr && te && rb);
-  lineup.set('WR', [wr]);
+  const other = lineup.get('WR')?.[1];
+  assert.ok(other);
+  lineup.set('WR', [wr, { ...other, composites: { ...wr.composites, gettingOpen: wr.composites.gettingOpen / 4 } }]);
   lineup.set('TE', [{ ...te, composites: wr.composites }]);
   lineup.set('RB', [{ ...rb, composites: wr.composites }]);
 
@@ -895,8 +902,12 @@ test('RB and TE target weights apply only on ordinary passes', () => {
       .events.find(event => event.eventName === 'passIncomplete');
     assert.ok(miss);
     assert.equal(miss.relatedPlayerId === null, !conversion);
-    assert.equal(weights.length, 3);
-    assert.equal(weights[1], weights[0] * (conversion ? 1 : 0.6 * (wr.composites.gettingOpen / 0.556) ** 1.8));
-    assert.equal(weights[2], weights[0] * rbWeight);
+    assert.equal(weights.length, 4);
+    const base: number = wr.composites.gettingOpen ** 1.5;
+    const second = base / 8;
+    assert.ok(Math.abs(weights[0] + weights[1] - (base + second)) < 1e-12);
+    assert.ok(Math.abs(weights[0] - (conversion ? base : 0.6 * base + 0.4 * second)) < 1e-12);
+    assert.equal(weights[2], base * (conversion ? 1 : 0.6 * (wr.composites.gettingOpen / 0.556) ** 1.8));
+    assert.equal(weights[3], base * rbWeight);
   }
 });

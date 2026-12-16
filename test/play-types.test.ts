@@ -92,7 +92,7 @@ test('Kickoff requires its distinct kick and outcome with the recorded kicker', 
 
 test('every documented Kickoff branch validates its actual participants and ending', () => {
   const branches = documentedBranches('kickoff');
-  assert.equal(branches.length, 5);
+  assert.equal(branches.length, 6);
   for (const branch of branches) {
     const fixture = makePlayCase('kickoff', branch);
     checkEvents(fixture);
