@@ -9,16 +9,36 @@ import { endReturn } from './tackle.ts';
 
 /** The Clock keeps running after 75% of completions; the rest end out of bounds. */
 const COMPLETION_CLOCK_RUNNING = 0.75;
-type ByPosition = Partial<Record<RatedPlayer['player']['position'], number>>;
 const TE_NEUTRAL_GETTING_OPEN = 0.556;
 const TE_TARGET_POWER = 1.8;
-const COMPLETION_ADJUSTMENT: ByPosition = { RB: 0.196, WR: -0.038, TE: 0.067 };
-const UNTARGETED_SHARE = 0.043;
 const RB_LONG_BONUS_REDUCTION = 0.45;
 
-function conversionTargetWeight(target: RatedPlayer): number {
-  return target.player.position === 'RB' ? 0.55 : 1;
+/** Target and completion tuning, one set for scrimmage Plays and one for two-point conversions. */
+interface PassTuning {
+  /** The share of each WR's target weight spread evenly across the WRs. */
+  equalWrShare: number;
+  targetWeight: (target: RatedPlayer, yardsToGoal: number) => number;
+  /** Added to the completion chance by the target's position, with `other` for every other position. */
+  completionAdjustment: Partial<Record<RatedPlayer['player']['position'], number>> & { other: number };
+  /** The share of throws that fall incomplete with no identified receiver. */
+  untargetedShare: number;
+  /** Whether long RB gains and WR and TE gains outside the red zone are reshaped. */
+  reshapeGains: boolean;
 }
+const SCRIMMAGE: PassTuning = {
+  equalWrShare: 0.8,
+  targetWeight,
+  completionAdjustment: { RB: 0.196, WR: -0.038, TE: 0.067, other: 0 },
+  untargetedShare: 0.043,
+  reshapeGains: true,
+};
+const CONVERSION: PassTuning = {
+  equalWrShare: 0,
+  targetWeight: target => (target.player.position === 'RB' ? 0.55 : 1),
+  completionAdjustment: { other: 0.025 },
+  untargetedShare: 0,
+  reshapeGains: false,
+};
 
 function targetWeight(target: RatedPlayer, yardsToGoal: number): number {
   if (target.player.position === 'TE')
@@ -48,6 +68,7 @@ function interceptionChance(context: ActionContext, quarterback: RatedPlayer, de
 
 function completionChance(
   context: ActionContext,
+  tuning: PassTuning,
   quarterback: RatedPlayer,
   target: RatedPlayer,
   defender: RatedPlayer,
@@ -63,7 +84,7 @@ function completionChance(
         q.passingVision)) /
       (0.5 * (defender.composites.passCoverage + onFieldRatings.passCoverage))) *
     Math.sqrt(onFieldRatings.passBlocking / onFieldRatings.passRushing);
-  const adjustment = context.conversion ? 0.025 : (COMPLETION_ADJUSTMENT[target.player.position] ?? 0);
+  const adjustment = tuning.completionAdjustment[target.player.position] ?? tuning.completionAdjustment.other;
   return bound(0.22 + 0.4 * factor ** 1.25 + adjustment, 0, 0.95);
 }
 
@@ -78,6 +99,7 @@ function scrambleChance(quarterback: RatedPlayer): number {
  */
 export function generatePass(context: ActionContext, state: GameStateValues): GeneratedAction {
   const { random, offense, defense } = context;
+  const tuning = context.conversion ? CONVERSION : SCRIMMAGE;
   const team = offense.team;
   const quarterback = at(offense.lineup, 'QB');
   const ownGoal = -(100 - state.yardsToGoal);
@@ -116,8 +138,8 @@ export function generatePass(context: ActionContext, state: GameStateValues): Ge
     rating: random.next() < 0.2 ? 'catching' : 'gettingOpen',
     positions: ['WR', 'TE', 'RB'],
     power: 1.5,
-    equalWrShare: context.conversion ? 0 : 0.8,
-    multiplier: context.conversion ? conversionTargetWeight : target => targetWeight(target, state.yardsToGoal),
+    equalWrShare: tuning.equalWrShare,
+    multiplier: target => tuning.targetWeight(target, state.yardsToGoal),
   });
   // Passes to running backs are usually short, more so for those who get open poorly.
   const isBack = offense.lineup.get('RB')?.includes(target) ?? false;
@@ -138,12 +160,12 @@ export function generatePass(context: ActionContext, state: GameStateValues): Ge
   const defender = pick(context, defense, { rating: 'passCoverage', power: 2 });
   // Reserve the upper end of the same draw for incompletions without an identified receiver.
   const draw = random.next();
-  const targetedShare = context.conversion ? 1 : 1 - UNTARGETED_SHARE;
-  const complete = draw < targetedShare * completionChance(context, quarterback, target, defender);
+  const targetedShare = 1 - tuning.untargetedShare;
+  const complete = draw < targetedShare * completionChance(context, tuning, quarterback, target, defender);
   const intercepted = random.next() < interceptionChance(context, quarterback, defender);
 
   // Reduce long RB scores before capping the gain at the goal line.
-  if (complete && !intercepted && !context.conversion && target.player.position === 'RB' && state.yardsToGoal >= 40)
+  if (complete && !intercepted && tuning.reshapeGains && target.player.position === 'RB' && state.yardsToGoal >= 40)
     raw -= Math.round(bonus * RB_LONG_BONUS_REDUCTION);
   const depth = bound(raw, ownGoal, state.yardsToGoal);
   dropback();
@@ -152,7 +174,7 @@ export function generatePass(context: ActionContext, state: GameStateValues): Ge
     interception(context, log, { quarterback, interceptor: defender, yards: depth, state });
     return log.finish(state.clockSecondsRemaining);
   }
-  const yards = complete ? completionYards(context, state, target, depth) : depth;
+  const yards = complete && tuning.reshapeGains ? completionYards(context, state, target, depth) : depth;
   log.addSeconds(Math.abs(yards) / 20);
   if (!complete) {
     log.add({
@@ -177,9 +199,9 @@ export function generatePass(context: ActionContext, state: GameStateValues): Ge
 
 // Outside the red zone, redistribute completed gains without changing the throw or interception rolls.
 function completionYards(context: ActionContext, state: GameStateValues, target: RatedPlayer, yards: number): number {
-  const { random, conversion } = context;
+  const { random } = context;
   const { yardsToGoal, yardsToDown } = state;
-  if (conversion || yardsToGoal <= 20) return yards;
+  if (yardsToGoal <= 20) return yards;
 
   if (target.player.position === 'TE') {
     // Keep touchdowns and the line to gain intact.

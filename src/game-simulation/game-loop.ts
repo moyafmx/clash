@@ -22,15 +22,8 @@ import { type ClockBetweenPlays, runBetweenPlays, runsBetweenPlays } from './run
 
 export interface SimulationSettings {
   leagueId: LeagueId;
-  /** Limit place-kick blocks to the ordinary miss probability. Defaults to false. */
-  capBlockedKickProbability?: boolean;
   /** Length of each regulation Period; a 15:00 quarter by default. */
   periodSeconds?: number;
-  /**
-   * How much a fully rested WR is held out of each Formation spot, from 0 (never) to 1. The default, 0.25,
-   * rotates the top receivers so the lower ones play.
-   */
-  receiverRestShare?: number;
   /**
    * How the Clock runs between Plays after an out-of-bounds ending. `stopWhenOutbounds`, the default, stops it,
    * which gives more snaps per Game. `nfl` keeps the Rulebook's NFL Clock status: a running Clock
@@ -71,7 +64,6 @@ export function simulateGame(input: {
   const { personnel, ratings } = preparePersonnel({
     homeTeamId: game.homeTeamId,
     rosters,
-    receiverRestShare: settings.receiverRestShare ?? 0.25,
     out: outInWeek(input.injuries ?? [], game),
   });
   const teams = playSheetTeams(personnel, ratings);
@@ -95,7 +87,6 @@ export function simulateGame(input: {
     });
     const call = callPlay({
       choice,
-      capBlockedKickProbability: settings.capBlockedKickProbability,
       startingState,
       personnel,
       random,

@@ -140,7 +140,7 @@ function situation(random: ReturnType<typeof createRandom>, kind: Kind) {
 
 test('5,000 seeded actions of every starting Play Type follow documented branches and the Rulebook accepts them', t => {
   const random = createRandom(4);
-  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters, receiverRestShare: 0.25 });
+  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters });
   const seen = new Map<string, number>();
   for (let index = 0; index < 5000; index++) {
     const kind = random.choice(weights, ([, weight]) => weight)[0];
@@ -240,7 +240,7 @@ const previewFrom =
 
 test('3,000 seeded fouls before and during every fouled phase give the offended Team a choice the Rulebook accepts', () => {
   const random = createRandom(9);
-  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters, receiverRestShare: 0.25 });
+  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters });
   const fouled: Kind[] = ['run', 'scramble', 'pass', 'punt', 'fieldGoal', 'kickoff'];
   let samples = 0;
   let acceptRejected = 0;
@@ -322,7 +322,7 @@ test('3,000 seeded fouls before and during every fouled phase give the offended 
 
 test('on a 40-yard completion the offense declines defensive holding and the defense accepts offensive holding', () => {
   const random = createRandom(2);
-  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters, receiverRestShare: 0.25 });
+  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters });
   const offense = game.homeTeamId;
   const defense = game.awayTeamId;
   const state: GameStateValues = {
@@ -465,7 +465,7 @@ test('on a 40-yard completion the offense declines defensive holding and the def
 
 test('blocked punts stop at the kicking Team’s 1 and exclude the Punt Returner', () => {
   const random = createRandom(55);
-  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters, receiverRestShare: 0.25 });
+  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters });
   const { state, offense, defense } = situation(random, 'punt');
   const onField = personnel.fill('punt', offense, defense, random);
   assert.deepEqual(onField.formation.defense, { PR: 1, DL: 3, LB: 4, S: 3 });
@@ -492,7 +492,7 @@ test('blocked punts stop at the kicking Team’s 1 and exclude the Punt Returner
 
 test('field goal blocks use remaining Clock and preserve the kicking Team’s 1', () => {
   const random = createRandom(22);
-  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters, receiverRestShare: 0.25 });
+  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters });
   const { state, offense, defense } = situation(random, 'fieldGoal');
   const onField = personnel.fill('fieldGoal', offense, defense, random);
   const context = actionContext({ state, onField, random: { ...random, next: () => 0 }, energy: () => 1, offense });
@@ -514,7 +514,7 @@ test('field goal blocks use remaining Clock and preserve the kicking Team’s 1'
 
 test('an extra point block ends immediately and credits a defender', () => {
   const random = createRandom(73);
-  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters, receiverRestShare: 0.25 });
+  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters });
   const { state, offense, defense } = situation(random, 'extraPoint');
   const onField = personnel.fill('fieldGoal', offense, defense, random);
   const context = actionContext({ state, onField, random: { ...random, next: () => 0 }, energy: () => 1, offense });
@@ -529,7 +529,7 @@ test('an extra point block ends immediately and credits a defender', () => {
 
 test('kick probabilities stay bounded and never increase with distance', () => {
   const random = createRandom(31);
-  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters, receiverRestShare: 0.25 });
+  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters });
   const { offense, defense } = situation(random, 'fieldGoal');
   const kicker = personnel.fill('fieldGoal', offense, defense, random).offense.get('K')?.[0];
   assert.ok(kicker);
@@ -545,9 +545,9 @@ test('kick probabilities stay bounded and never increase with distance', () => {
 });
 
 for (const kind of ['fieldGoal', 'extraPoint'] as const) {
-  test(`${kind} caps blocks only when requested and preserves separate ordinary misses`, () => {
+  test(`${kind} is blocked on a strong rush and still misses on its own`, () => {
     const random = createRandom(31);
-    const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters, receiverRestShare: 0.25 });
+    const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters });
     const { state, offense, defense } = situation(random, kind);
     const onField = personnel.fill('fieldGoal', offense, defense, random);
     const kicker = onField.offense.get('K')?.[0];
@@ -562,16 +562,14 @@ for (const kind of ['fieldGoal', 'extraPoint'] as const) {
       energy: id => (tired.has(id) ? 0 : 1),
       offense,
     });
-    const outcome = (draw: number, options: { capBlockedKickProbability?: boolean } = {}) =>
+    const outcome = (draw: number) =>
       kinds[kind].generate(
-        { ...context, ...options, random: { ...random, next: () => draw } },
+        { ...context, random: { ...random, next: () => draw } },
         { ...state, yardsToGoal: kind === 'fieldGoal' ? 1 : 15 },
       ).events[2]?.eventName;
-    // Maximal rush advantage doubles the rates to 0.86% and 1.4%. Miss budgets are 0.5% and 1%.
+    // Maximal rush advantage doubles the rates to 0.86% and 1.4%.
     const draw = kind === 'fieldGoal' ? 0.006 : 0.012;
     assert.equal(outcome(draw), `${kind}Blocked`);
-    assert.equal(outcome(draw, { capBlockedKickProbability: true }), `${kind}Good`);
-    assert.equal(outcome(0, { capBlockedKickProbability: true }), `${kind}Blocked`);
     const ordinary = kinds[kind].generate(
       { ...context, offense: { team: offense, lineup: onField.offense }, random: { ...random, next: () => 0.99999 } },
       { ...state, yardsToGoal: 40 },
@@ -582,7 +580,7 @@ for (const kind of ['fieldGoal', 'extraPoint'] as const) {
 
 test('field goal block rates change at actual distance boundaries even with a strong kicker', () => {
   const random = createRandom(91);
-  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters, receiverRestShare: 0.25 });
+  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters });
   const { state, offense, defense } = situation(random, 'fieldGoal');
   const onField = personnel.fill('fieldGoal', offense, defense, random);
   const tired = new Set(onField.offense.get('OL')?.map(p => p.player.playerId));
@@ -616,7 +614,7 @@ test('field goal block rates change at actual distance boundaries even with a st
 
 test('punt block thresholds reflect League calibration and both matchup limits', () => {
   const random = createRandom(92);
-  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters, receiverRestShare: 0.25 });
+  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters });
   const { state, offense, defense } = situation(random, 'punt');
   const onField = personnel.fill('punt', offense, defense, random);
   for (const [advantage, below, above] of [
@@ -653,7 +651,7 @@ test('punt block thresholds reflect League calibration and both matchup limits',
 
 test('seeded punts cover all nine branches, negative returns and lost return fumbles', () => {
   const random = createRandom(2026);
-  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters, receiverRestShare: 0.25 });
+  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters });
   const { state, offense, defense } = situation(random, 'punt');
   const onField = personnel.fill('punt', offense, defense, random);
   const context = actionContext({ state, onField, random, offense, energy: () => 1 });
@@ -685,7 +683,7 @@ test('seeded punts cover all nine branches, negative returns and lost return fum
 
 test('designed runs preserve the RB share and favor the best back at the 10 or closer', () => {
   const random = createRandom(55);
-  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters, receiverRestShare: 0.25 });
+  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters });
   const { state, offense, defense } = situation(random, 'run');
   const onField = personnel.fill(kinds.run.formation, offense, defense, random);
   const backs = personnel.depthCharts.get(offense)?.get('RB');
@@ -744,7 +742,7 @@ test('designed runs preserve the RB share and favor the best back at the 10 or c
 
 test('the higher RB yardage ceiling excludes scrambles and conversion runs', () => {
   const random = createRandom(55);
-  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters, receiverRestShare: 0.25 });
+  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters });
   const { state, offense, defense } = situation(random, 'run');
   const onField = personnel.fill(kinds.run.formation, offense, defense, random);
   const context = actionContext({ state, onField, random, offense, energy: () => 1 });
@@ -772,7 +770,7 @@ test('the higher RB yardage ceiling excludes scrambles and conversion runs', () 
 
 test('WR runs favor the best rested specialist and use a separate medium breakaway band', () => {
   const random = createRandom(55);
-  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters, receiverRestShare: 0.25 });
+  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters });
   const { state, offense, defense } = situation(random, 'run');
   const onField = personnel.fill(kinds.run.formation, offense, defense, random);
   const [first, second] = personnel.depthCharts.get(offense)?.get('WR') ?? [];
@@ -812,7 +810,7 @@ test('WR runs favor the best rested specialist and use a separate medium breakaw
 
 test('medium RB breakaways replace eligible gains and respect the goal line', () => {
   const random = createRandom(55);
-  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters, receiverRestShare: 0.25 });
+  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters });
   const { state, offense, defense } = situation(random, 'run');
   const onField = personnel.fill(kinds.run.formation, offense, defense, random);
   const context = actionContext({ state, onField, random, offense, energy: () => 1 });
@@ -842,7 +840,7 @@ test('medium RB breakaways replace eligible gains and respect the goal line', ()
 
 test('completed passes adjust gains by receiver position and field position', () => {
   const random = createRandom(55);
-  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters, receiverRestShare: 0.25 });
+  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters });
   const { state, offense, defense } = situation(random, 'pass');
   const onField = personnel.fill(kinds.pass.formation, offense, defense, random);
   const context = actionContext({ state, onField, random, offense, energy: () => 1 });
@@ -904,7 +902,7 @@ test('completed passes adjust gains by receiver position and field position', ()
 
 test('ordinary passes share WR weight while keeping RB and TE weights independent', () => {
   const random = createRandom(55);
-  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters, receiverRestShare: 0.25 });
+  const { personnel } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters });
   const { state, offense, defense } = situation(random, 'pass');
   const onField = personnel.fill(kinds.pass.formation, offense, defense, random);
   const context = actionContext({ state, onField, random, offense, energy: () => 1 });

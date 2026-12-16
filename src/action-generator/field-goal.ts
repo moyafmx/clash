@@ -75,8 +75,7 @@ function kick(context: ActionContext, state: GameStateValues, kind: 'fieldGoal' 
   const holder = at(offense.lineup, 'P');
   const make = makeChance(kicker, state.yardsToGoal);
   const base = kind === 'extraPoint' ? EXTRA_POINT_BLOCK_RATE : fieldGoalBlockRate(state.yardsToGoal + ADDED_YARDS);
-  const risk = blockChance(context, 'fieldGoal', base);
-  const blocked = context.capBlockedKickProbability ? Math.min(1 - make, risk) : risk;
+  const blocked = blockChance(context, 'fieldGoal', base);
   // A block uses up misses first. Only the excess can displace a make.
   const draw = random.next();
   const made = draw < blocked + make;

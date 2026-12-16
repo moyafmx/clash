@@ -22,7 +22,6 @@ export { teamRatings } from './personnel/team-ratings.ts';
 export function preparePersonnel(input: {
   homeTeamId: TeamId;
   rosters: ReadonlyMap<TeamId, readonly Player[]>;
-  receiverRestShare: number;
   out?: ReadonlyMap<PlayerId, number>;
 }): { personnel: FieldPersonnel; ratings: ReadonlyMap<TeamId, TeamRatings> } {
   const depthCharts = new Map(
@@ -33,7 +32,6 @@ export function preparePersonnel(input: {
   );
   const personnel = new FieldPersonnel({
     depthCharts,
-    receiverRestShare: input.receiverRestShare,
     out: input.out ?? new Map(),
   });
   const ratings = new Map(

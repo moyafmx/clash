@@ -14,7 +14,7 @@ All randomness comes from one seeded `Random` per Game (`src/random.ts`), so the
 | `truncGauss(mean, sd, min, max)` | Normal draw, redrawn until it falls in [min, max]. |
 | `choice(items, weight?)` | One item, uniformly or in proportion to the weights. |
 
-Base rates, coefficients and tables are literals in the code. Many probabilities are formulas over Player composites and on-field Team ratings, so they vary by matchup. The only setting a caller can change is `receiverRestShare`.
+Base rates, coefficients and tables are literals in the code. Many probabilities are formulas over Player composites and on-field Team ratings, so they vary by matchup. No caller setting changes them.
 
 ## Play calling (`src/play-sheet/`)
 
@@ -62,10 +62,10 @@ WR and TE completed yardage adjustments apply only outside the red zone and excl
 | Medium WR breakaway `rush.ts` | Next 35% of the same roll on gains of at least 5 yards with at least 16 yards to goal, excluding conversions | Replace the gain with `int(12, 26)`, capped at the goal line. |
 | Medium RB breakaway `rush.ts` | Next 14% of the same roll on 6–9 yard draws with at least 16 yards to goal, excluding conversions | Replace the gain with the minimum of two `int(16, 39)` draws and one `int(16, 48)` draw, capped at the goal line. |
 | `RUN_CLOCK_RUNNING` `rush.ts:9` | 0.85 | Share of runs that keep the Clock running (`rush.ts:113`). |
-| `fumbleChance()` `fumble.ts:9` | `0.0125 × (1.5 − ballSecurity) × (tackling / 0.56)²`; 0 on two-point conversions | Scale by 0.64 on RB runs and 0.85 on WR runs and catches. |
-| Fumble lost `fumble.ts:36` | 0.60 on RB runs, 0.565 on WR runs and catches, otherwise 0.5 on scrimmage plays | Whether the defense recovers. |
-| Fumble-return breakaway `fumble.ts:40` | 0.01 if lost, 0.0001 if the offense recovers | Adds `int(0, 109)` yards. |
-| Recovery out of bounds `fumble.ts:61` | 0.05 | Whether the offense's own recovery stops the Clock. |
+| `fumbleChance()` `fumble.ts:32` | `0.0125 × (1.5 − ballSecurity) × (tackling / 0.56)²`; 0 on two-point conversions | Scale by 0.64 on RB runs and 0.85 on WR runs and catches. |
+| Fumble lost `fumble.ts:72` | 0.60 on RB runs, 0.565 on WR runs and catches, otherwise 0.5 on scrimmage plays | Whether the defense recovers. |
+| Fumble-return breakaway `fumble.ts:76` | 0.01 if lost, 0.0001 if the offense recovers | Adds `int(0, 109)` yards. |
+| Recovery out of bounds `fumble.ts:97` | 0.05 | Whether the offense's own recovery stops the Clock. |
 | `tacklerPositions()` `tackle.ts:8` | Cutoffs 0.2–0.95 by yards past the line | Which positions (DL, LB, S, CB) can make the tackle. |
 | Credited tackle `tackle.ts:28` | 0.9 | When the Clock stops, 10% of carries go out of bounds unforced. |
 | Assisted tackle `tackle.ts:31` | 0.25 | Draws a second tackler for a `tackleAssist`. |
@@ -81,8 +81,8 @@ WR and TE completed yardage adjustments apply only outside the red zone and excl
 | Kickoff-return breakaway `kickoff.ts:41` | `speed³ × 0.025` | Adds `int(0, 109)` yards. |
 | Kickoff return fumble | RB 0.009, WR 0.012, otherwise zero | Only on non-scoring returns. Kicking team recovers 48%. |
 | Punt return fumble | Base rate × (1.7 − ball security), multiplied by 1.75 for WRs | Only on non-scoring returns. Kicking team recovers 35% for WRs and 15/38 otherwise. |
-| Onside recovery `kickoff.ts:67` | 0.1 | Whether the kicking Team recovers. |
-| Onside-return touchdown `kickoff.ts:76` | 0.003 | Whether the recovered onside kick goes all the way. |
+| Onside recovery `kickoff.ts:65` | 0.1 | Whether the kicking Team recovers. |
+| Onside-return touchdown `kickoff.ts:74` | 0.003 | Whether the recovered onside kick goes all the way. |
 | Coffin corner `punt.ts:18` | `puntingAccuracy^1.5 × 0.95` | Whether a punt reaching the end zone is downed short of it. |
 | Punt-return breakaway `punt.ts:32` | `speed³ × 0.06` | Adds `int(0, 109)` yards. |
 
@@ -104,10 +104,10 @@ WR and TE completed yardage adjustments apply only outside the red zone and excl
 | Foul subset `fouls.ts:33` | `int(0, n − 1)` | With more than 2 fouls drawn, keeps a random 2. |
 | `FoulEntry.positions` `fouls.ts:43` | Weighted `choice`, e.g. holding OL 0.83, TE 0.1, WR 0.05, RB 0.02 | Which position commits the foul; then a uniform Player. |
 | `pick()` `action.ts:52` | Weighted `choice` by `(composite × fatigue)^power` | The Player who makes the play: runner, target, tackler and so on. |
-| `fatigue()` + `receiverRestShare` `players-on-field.ts:17, 156, 161` | `odds × min(1, energy + 0.05)`; WR odds `1 − receiverRestShare` | Whether a depth-chart Player takes the field this Play. `receiverRestShare` defaults to 0.25 (`game-loop.ts:72`). |
-| Formation `players-on-field.ts:107` | Uniform `choice` | The Formation for the Play. |
+| `fatigue()` + `RECEIVER_REST_SHARE` `players-on-field.ts` | `odds × min(1, energy + 0.05)`; WR odds `1 − RECEIVER_REST_SHARE` (0.25) | Whether a depth-chart Player takes the field this Play. |
+| Formation `players-on-field.ts:126` | Uniform `choice` | The Formation for the Play. |
 | Primary returner | KR weights RB 43, WR 49, defense 8. PR weights RB 6, WR 84, defense 10. | Select once per team and role per game, replacing injured returners. Exclude healthy RB1 and WR1 from normal selection. Weight by return rating with RB2 ×0.6, WR2 ×0.1 and WR3 ×0.75. For WR, first give the highest return rating among WR3 and deeper an 85% chance. A TE substitutes on 0.2% of kickoff formations. |
-| Coin toss `game-loop.ts:78` | `chance(0.5)` | Home or away for the toss. |
+| Coin toss `game-loop.ts:70` | `chance(0.5)` | Home or away for the toss. |
 
 ## Yardage and time
 
@@ -117,14 +117,14 @@ Ranges drawn, not yes/no gates.
 |---|---|
 | RB run yards outside conversions `rush.ts` | `truncGauss(meanYards, 4.5, −5, 20)`, mean `2.65 × 0.5 × (rushing + runBlocking) / runStopping`, ×0.7 inside the 20. Add `int(0, 5)` when negative. |
 | Other run yards including conversions `rush.ts` | `truncGauss(meanYards, 6, −5, 15)`, mean `3.0 × 0.5 × (rushing + runBlocking) / runStopping`, ×0.4 for keepers or ×3 for scrambles, ×0.7 inside the 20; `+int(0, 5)` when negative |
-| Pass yards `pass.ts:108, 112` | `truncGauss(mean, backFactor × 7, −5, 100)`, mean ×0.7 inside the 20; `+int(0, 5)` when negative |
+| Pass yards `pass.ts:131, 135` | `truncGauss(mean, backFactor × 7, −5, 100)`, mean ×0.7 inside the 20; `+int(0, 5)` when negative |
 | Kickoff landing `kickoff.ts:20` | `int(−5, 15)`, or `int(15, 35)` after a safety |
-| Onside kick spot `kickoff.ts:60` | `int(40, 55)` |
+| Onside kick spot `kickoff.ts:58` | `int(40, 55)` |
 | Kickoff return `kickoff.ts:40` | `truncGauss(15 + 10 × rushing, 5, −10, 109)` |
 | Punt distance `punt.ts:17` | `truncGauss(50 + (puntingPower − 0.7) × 20, 8, 25, 90)` |
 | Punt return `punt.ts:31` | `truncGauss(4 + 10 × rushing, 10, −10, 109)` |
-| Interception return `pass.ts:163` | `truncGauss(4, 6, −5, 15)` |
-| Fumble movement `fumble.ts:39` | `truncGauss(2, 6, −5, 15)` |
+| Interception return `pass.ts:186` | `truncGauss(4, 6, −5, 15)` |
+| Fumble movement `fumble.ts:75` | `truncGauss(2, 6, −5, 15)` |
 | Kneel loss `rush.ts:87` | `int(1, 2)` |
 | Foul spots `fouls.ts:214, 232` | `int` within the return or the gain |
 | Clock between Plays `runoff.ts:45-49` | `int(34, 59)`; after a kneel `KNEEL_SECONDS.untilSnap`; else `int(5, 13)` or `int(0, 4)` |

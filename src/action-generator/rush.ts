@@ -1,8 +1,9 @@
 // Runs and kneels.
-import { at, fatigue, longSnapper, type RatedPlayer } from '../personnel.ts';
+import { at, longSnapper, type RatedPlayer } from '../personnel.ts';
+import { bound } from '../random.ts';
 import type { GameStateValues } from '../rulebook/types.ts';
-import { type ActionContext, ActionLog, type GeneratedAction, pick, redZoneFactor } from './action.ts';
-import { fumble, fumbleChance } from './fumble.ts';
+import { type ActionContext, ActionLog, effectiveRating, type GeneratedAction, pick, redZoneFactor } from './action.ts';
+import { CARRY_FUMBLES, fumble, fumbleChance, fumbleTuning } from './fumble.ts';
 import { endCarry, safety } from './tackle.ts';
 
 /** The Clock keeps running after 85% of runs; the rest end out of bounds. */
@@ -18,12 +19,12 @@ const DEFAULT_YARDS = { base: 3, deviation: 6, maximum: 15 };
 function wrRunEligibility(context: ActionContext): number {
   const receivers = context.offense.lineup.get('WR') ?? [];
   const best = receivers.reduce((rating, wr) => Math.max(rating, wr.composites.rushing), 0);
-  return Math.min(0.18, Math.max(0.035, 0.083 + 1.6 * (best - 0.34)));
+  return bound(0.083 + 1.6 * (best - 0.34), 0.035, 0.18);
 }
 
 // Keep the WR group's combined odds and let the original pick break ties.
 function wrSpecialist(context: ActionContext, selected: RatedPlayer): RatedPlayer {
-  const score = (wr: RatedPlayer) => wr.composites.rushing * fatigue(context.energy(wr.player.playerId));
+  const score = (wr: RatedPlayer) => effectiveRating(context, wr, 'rushing');
   let best = selected;
   for (const wr of context.offense.lineup.get('WR') ?? []) {
     if (wr.player.position === 'WR' && score(wr) > score(best)) best = wr;
@@ -52,7 +53,7 @@ function rbCarryMultiplier(context: ActionContext, yardsToGoal: number) {
   let original = 0;
   let adjusted = 0;
   for (const back of backs) {
-    const weight = back.composites.rushing * fatigue(context.energy(back.player.playerId));
+    const weight = effectiveRating(context, back, 'rushing');
     original += weight;
     adjusted += weight * extra(back);
   }
@@ -97,13 +98,11 @@ export function generateRush(
   const { base, deviation, maximum } = rbRun ? RB_YARDS : DEFAULT_YARDS;
   const rushModifier = options.scramble ? 3 : runner === quarterback ? QB_KEEPER_MULTIPLIER : 1;
   const meanYards =
-    Math.min(
+    bound(
+      (rushModifier * base * 0.5 * (runner.composites.rushing + context.onFieldRatings.runBlocking)) /
+        context.onFieldRatings.runStopping,
+      -5,
       maximum,
-      Math.max(
-        -5,
-        (rushModifier * base * 0.5 * (runner.composites.rushing + context.onFieldRatings.runBlocking)) /
-          context.onFieldRatings.runStopping,
-      ),
     ) * redZoneFactor(state.yardsToGoal);
   let raw = Math.round(random.truncGauss(meanYards, deviation, -5, maximum));
   const breakaway = random.next();
@@ -129,7 +128,7 @@ export function generateRush(
   // Fewer tackles for loss.
   if (raw < 0) raw += random.int(0, 5);
   const ownGoal = -(100 - state.yardsToGoal);
-  const yards = Math.max(ownGoal, Math.min(state.yardsToGoal, raw));
+  const yards = bound(raw, ownGoal, state.yardsToGoal);
   log.addSeconds(random.int(2, 4) + Math.abs(yards) / 10);
   log.add({ eventName: 'run', possessionTeamId: team, main: runner, eventYards: yards });
 
@@ -185,13 +184,11 @@ export function finishCarry(
 ): void {
   const { random, offense, defense } = context;
   const { carrier, yards, state } = carry;
-  const rbRush = carrier.player.position === 'RB' && carry.kind === 'rush';
-  const wideout = carrier.player.position === 'WR';
-  const rate = rbRush ? 0.64 : wideout ? 0.85 : 1;
+  const tuning = fumbleTuning(CARRY_FUMBLES[carry.kind], carrier);
   if (yards === state.yardsToGoal) log.add({ eventName: 'touchdown', possessionTeamId: offense.team, main: carrier });
   else if (yards === -(100 - state.yardsToGoal)) safety(context, log, carrier);
-  else if (random.next() < fumbleChance(context, carrier) * rate)
-    fumble(context, log, carrier, state.yardsToGoal - yards, { lossProbability: rbRush ? 0.6 : wideout ? 0.565 : 0.5 });
+  else if (random.next() < fumbleChance(context, carrier) * tuning.rate)
+    fumble(context, log, carrier, state.yardsToGoal - yards, { lossProbability: tuning.lost });
   else
     endCarry(context, log, {
       carrier,

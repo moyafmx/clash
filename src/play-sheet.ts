@@ -143,7 +143,6 @@ export function chooseNextPlay(input: {
  */
 export function callPlay(input: {
   choice: Choice;
-  capBlockedKickProbability?: boolean;
   startingState: (playType: Play['playType']) => GameStateValues;
   personnel: FieldPersonnel;
   random: Random;
@@ -159,7 +158,6 @@ export function callPlay(input: {
   const context = actionContext({ state, onField, random, energy: id => personnel.energy(id), offense });
   const call = { choice, startingPlayType: starting, onField };
   const sides = { offense: context.offense, defense: context.defense };
-  context.capBlockedKickProbability = input.capBlockedKickProbability;
   const beforeSnap = foulsBeforeSnap ? foulBeforeSnap({ state, ...sides, random }) : undefined;
   if (beforeSnap) return { ...call, ...beforeSnap.accepted };
   const action = generate(context, state);

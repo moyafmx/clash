@@ -30,6 +30,28 @@ const ELIGIBLE: Partial<Record<DepthPosition, (rated: RatedPlayer) => boolean>> 
 /** Every side of every Formation puts 11 distinct Players on the field. */
 const PLAYERS_PER_SIDE = 11;
 
+/** A fully rested WR sits out this share of each Formation spot, so the top receivers rotate and the lower ones play. */
+const RECEIVER_REST_SHARE = 0.25;
+
+/** Returner groups, each weighted for kickoff (KR) and punt (PR) returns. */
+const RETURNER_GROUPS: readonly {
+  positions: readonly DepthPosition[];
+  KR: number;
+  PR: number;
+  /** The fewest healthy Players the group needs to supply a returner. */
+  minPlayers: number;
+  /** Weight by rank on the group's offensive Depth Chart, protecting starters; deeper Players keep full weight. */
+  depthUsage?: readonly number[];
+  /** How often the group's first Player third or deeper on the Depth Chart is the primary returner. */
+  specialistChance?: number;
+}[] = [
+  { positions: ['RB'], KR: 43, PR: 6, minPlayers: 2, depthUsage: [0, 0.6] },
+  { positions: ['WR'], KR: 49, PR: 84, minPlayers: 2, depthUsage: [0, 0.1, 0.75], specialistChance: 0.85 },
+  { positions: ['CB', 'S', 'LB'], KR: 8, PR: 10, minPlayers: 1 },
+];
+/** A TE's rare kickoff return, which does not replace the Game's primary returner. */
+const TE_KICKOFF_RETURN_CHANCE = 0.002;
+
 const FATIGUE_POSITIONS: ReadonlySet<DepthPosition> = new Set(['RB', 'WR', 'TE', 'DL', 'LB', 'CB', 'S']);
 
 /** The Player at `index` among those at a Depth Position, which the Formation guarantees. */
@@ -53,10 +75,9 @@ export function longSnapper(lineup: Lineup): RatedPlayer {
 export class FieldPersonnel {
   readonly #returners = new Map<string, RatedPlayer>();
   readonly depthCharts: ReadonlyMap<TeamId, DepthChart>;
-  readonly #receiverRestShare: number;
-  /** From 0 (exhausted) to 1 (fully rested). */
-  readonly #energy = new Map<PlayerId, number>();
-  readonly #everyone: readonly PlayerId[];
+  /** Each Player's energy, from 0 (exhausted) to 1 (fully rested), after the last Play he was on the field for. */
+  readonly #energy = new Map<PlayerId, { energy: number; play: number }>();
+  #plays = 0;
   /**
    * Players out with an injury, from earlier Weeks or this Game, each with the last Week he is out. They play only
    * when no healthy Player can snap, play quarterback, or kick, the one closest to returning first.
@@ -65,19 +86,18 @@ export class FieldPersonnel {
 
   constructor(options: {
     depthCharts: ReadonlyMap<TeamId, DepthChart>;
-    receiverRestShare: number;
     out?: ReadonlyMap<PlayerId, number>;
   }) {
     this.depthCharts = options.depthCharts;
     this.#injured = new Map(options.out);
-    this.#receiverRestShare = options.receiverRestShare;
-    this.#everyone = [...new Set([...options.depthCharts.values()].flatMap(chart => [...chart.values()].flat()))].map(
-      rated => rated.player.playerId,
-    );
   }
 
+  /** A Player regains 0.5 for each Play off the field, so two Plays off always rest him fully. */
   energy(playerId: PlayerId): number {
-    return this.#energy.get(playerId) ?? 1;
+    const last = this.#energy.get(playerId);
+    if (!last) return 1;
+    const off = this.#plays - last.play;
+    return off === 0 ? last.energy : off === 1 ? Math.min(1, last.energy + 0.5) : 1;
   }
 
   /** The Player is hurt and leaves the Game, out through `injuryWeekEnd`: the next Player at each position moves up. */
@@ -125,18 +145,16 @@ export class FieldPersonnel {
     };
   }
 
-  /** After a Play, Players on Field tire by their endurance and everyone else rests. */
+  /** After a Play, Players on Field tire by their endurance; everyone else rests, counted when read. */
   afterPlay(onField: PlayersOnField): void {
-    const playing = new Set<PlayerId>();
+    const play = this.#plays + 1;
     for (const lineup of [onField.offense, onField.defense])
       for (const players of lineup.values())
         for (const rated of players) {
-          playing.add(rated.player.playerId);
           const energy = this.energy(rated.player.playerId) - 0.08 * (1 - rated.composites.endurance);
-          this.#energy.set(rated.player.playerId, Math.max(0, energy));
+          this.#energy.set(rated.player.playerId, { energy: Math.max(0, energy), play });
         }
-    for (const playerId of this.#everyone)
-      if (!playing.has(playerId)) this.#energy.set(playerId, Math.min(1, this.energy(playerId) + 0.5));
+    this.#plays = play;
   }
 
   #primaryReturner(
@@ -149,33 +167,27 @@ export class FieldPersonnel {
     const key = team + role;
     let primary = this.#returners.get(key);
     if (!primary || !healthy.includes(primary)) {
-      // Keep return-rating order in each pool, but use offensive depth to protect starters.
-      const pools = [
-        { position: 'RB', weight: role === 'KR' ? 43 : 6, players: healthy.filter(p => p.position === 'RB') },
-        { position: 'WR', weight: role === 'KR' ? 49 : 84, players: healthy.filter(p => p.position === 'WR') },
-        {
-          position: 'defense',
-          weight: role === 'KR' ? 8 : 10,
-          players: healthy.filter(p => ['CB', 'S', 'LB'].includes(p.position)),
-        },
-      ] as const;
-      const available = pools.filter(p => p.players.length > (p.position === 'defense' ? 0 : 1));
+      // Keep return-rating order in each group, but use offensive depth to protect starters.
+      const available = RETURNER_GROUPS.map(row => ({
+        row,
+        players: healthy.filter(p => row.positions.includes(p.position)),
+      })).filter(({ row, players }) => players.length >= row.minPlayers);
       if (!available.length) return healthy.find(p => p.position !== 'QB' && !isSpecialist(p));
-      const { position, players } = random.choice(available, pool => pool.weight);
-      const depth = position === 'defense' ? [] : (chart.get(position)?.filter(p => players.includes(p)) ?? []);
-      const specialist = position === 'WR' && players.find(p => depth.indexOf(p) >= 2);
+      const { row, players } = random.choice(available, group => group.row[role]);
+      const usage = row.depthUsage ?? [];
+      const depth = row.depthUsage
+        ? row.positions.flatMap(position => chart.get(position) ?? []).filter(p => players.includes(p))
+        : [];
+      const chance = row.specialistChance ?? 0;
+      const specialist = chance > 0 ? players.find(p => depth.indexOf(p) >= 2) : undefined;
       primary =
-        specialist && random.next() < 0.85
+        specialist && random.next() < chance
           ? specialist
-          : random.choice(players, p => {
-              const rank = depth.indexOf(p);
-              const usage = position === 'RB' ? [0, 0.6] : [0, 0.1, 0.75];
-              return (usage[rank] ?? 1) * Math.max(1, p.positionRatings[role]);
-            });
+          : random.choice(players, p => (usage[depth.indexOf(p)] ?? 1) * Math.max(1, p.positionRatings[role]));
       this.#returners.set(key, primary);
     }
-    // A rare TE kickoff return does not replace the game's primary returner.
-    if (role === 'KR' && random.next() < 0.002) return healthy.find(p => p.position === 'TE') ?? primary;
+    if (role === 'KR' && random.next() < TE_KICKOFF_RETURN_CHANCE)
+      return healthy.find(p => p.position === 'TE') ?? primary;
     return primary;
   }
 
@@ -206,7 +218,7 @@ export class FieldPersonnel {
         if (primary) take(primary);
       }
       // The lower WR odds let the lower receivers play; without them only the top three would.
-      const odds = position === 'WR' ? 1 - this.#receiverRestShare : 1;
+      const odds = position === 'WR' ? 1 - RECEIVER_REST_SHARE : 1;
       if (random && FATIGUE_POSITIONS.has(position))
         for (const rated of healthy) {
           if (players.length >= count) break;
@@ -224,9 +236,11 @@ export class FieldPersonnel {
       if (players.length < count) throw new RangeError(`${team} cannot fill ${count} ${position}`);
       lineup.set(position, players);
     }
-    const onField = [...lineup.values()].flat().map(rated => rated.player.playerId);
-    if (onField.length !== PLAYERS_PER_SIDE || new Set(onField).size !== PLAYERS_PER_SIDE)
-      throw new RangeError(`${team} fills ${new Set(onField).size} distinct Players, not ${PLAYERS_PER_SIDE}`);
+    // `used` holds each distinct Player placed, so a repeat shows as fewer than the spots filled.
+    let spots = 0;
+    for (const players of lineup.values()) spots += players.length;
+    if (spots !== PLAYERS_PER_SIDE || used.size !== PLAYERS_PER_SIDE)
+      throw new RangeError(`${team} fills ${used.size} distinct Players, not ${PLAYERS_PER_SIDE}`);
     return lineup;
   }
 }

@@ -10,11 +10,10 @@ const data = loadSeasonData();
 const teams = [...new Set(data.players.map(player => player.teamId))].sort();
 const rosters = (home: TeamId, away: TeamId) =>
   new Map<TeamId, readonly Player[]>([home, away].map(team => [team, data.players.filter(p => p.teamId === team)]));
-const prepare = (home: string, away: string, receiverRestShare = 0.25) =>
+const prepare = (home: string, away: string) =>
   preparePersonnel({
     homeTeamId: home as TeamId,
     rosters: rosters(home as TeamId, away as TeamId),
-    receiverRestShare,
   });
 
 test('every Formation fills for all 32 Teams with distinct healthy Players and a center on the line', () => {
@@ -84,12 +83,10 @@ test('higher-rated receivers play more snaps as Players tire', () => {
   assert.ok((shares[1] ?? 0) > (shares[4] ?? 0));
 });
 
-test('receiverRestShare holds a fully rested top WR out of a share of his snaps', () => {
-  const rested = (share: number) =>
-    receiverSnaps(prepare('CIN', 'TB', share).personnel, 'CIN' as TeamId, 'TB' as TeamId, { tire: false })[0];
-  const atDefault = rested(0.25) ?? 0;
-  assert.ok(Math.abs(atDefault - 0.75) < 0.02, `top WR played ${atDefault}`);
-  assert.equal(rested(0), 1);
+test('a fully rested top WR sits out a quarter of his snaps', () => {
+  const rested =
+    receiverSnaps(prepare('CIN', 'TB').personnel, 'CIN' as TeamId, 'TB' as TeamId, { tire: false })[0] ?? 0;
+  assert.ok(Math.abs(rested - 0.75) < 0.02, `top WR played ${rested}`);
 });
 
 test("Team Ratings come from each Team's own starters and favor the home Team slightly", () => {
@@ -139,7 +136,6 @@ test('Players out before the Game are off the Players on Field, unless one must 
   const { personnel, ratings } = preparePersonnel({
     homeTeamId: team,
     rosters: rosters(team, 'DET' as TeamId),
-    receiverRestShare: 0.25,
     out,
   });
   assert.ok(ratings.get(team));

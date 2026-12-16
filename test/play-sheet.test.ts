@@ -13,7 +13,7 @@ const data = loadSeasonData();
 const scheduledGame = data.scheduledGames[0];
 assert.ok(scheduledGame);
 const { game, rosters } = prepareGame(scheduledGame, { leagueId: 'SIM1' as LeagueId, players: data.players });
-const { personnel, ratings } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters, receiverRestShare: 0.25 });
+const { personnel, ratings } = preparePersonnel({ homeTeamId: game.homeTeamId, rosters });
 const teams = playSheetTeams(personnel, ratings);
 const opening = createRulebook({ game, toss: () => 'home' }).openingSetup.initialState;
 const offense = game.homeTeamId;

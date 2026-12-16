@@ -1,9 +1,14 @@
 // Kickoffs and onside kicks. The context's offense is the kicking Team.
-import { at } from '../personnel.ts';
+import { at, type RatedPlayer } from '../personnel.ts';
+import { bound } from '../random.ts';
 import type { GameStateValues } from '../rulebook/types.ts';
 import { type ActionContext, ActionLog, type GeneratedAction, pick } from './action.ts';
-import { fumble } from './fumble.ts';
+import { returnFumble } from './fumble.ts';
 import { endReturn } from './tackle.ts';
+
+/** A kickoff returner's fumble chance by position; other positions never fumble. */
+const RETURN_FUMBLE_CHANCE: Partial<Record<RatedPlayer['player']['position'], number>> = { RB: 0.009, WR: 0.012 };
+const RETURN_FUMBLE_LOST = 0.48;
 
 /**
  * Where the kick lands, as the receiving Team's yard line (negative in the end zone): 5 yards deep to the
@@ -42,14 +47,12 @@ export function generateKickoff(context: ActionContext, state: GameStateValues):
   if (random.next() < returner.composites.speed ** 3 * 0.025) raw += random.int(0, 109);
   // A return reaching the kicking Team's goal scores; Clash excludes Kickoff safeties, so it stops at the 1.
   const ahead = 100 - kickTo;
-  const returned = Math.min(ahead, Math.max(1 - kickTo, raw));
+  const returned = bound(raw, 1 - kickTo, ahead);
   log.addSeconds(Math.abs(returned) / 8);
   log.add({ eventName: 'kickoffReturn', possessionTeamId: team, main: returner, eventYards: returned });
-  const rate = returner.player.position === 'RB' ? 0.009 : returner.player.position === 'WR' ? 0.012 : 0;
+  const rate = RETURN_FUMBLE_CHANCE[returner.player.position] ?? 0;
   if (returned < ahead && rate > 0 && random.next() < rate)
-    fumble({ ...context, offense: receiving, defense: kicking }, log, returner, ahead - returned, {
-      lossProbability: 0.48,
-    });
+    returnFumble(context, log, returner, ahead - returned, RETURN_FUMBLE_LOST);
   else endReturn(context, log, { returner, yards: returned, ahead });
   return log.finish(state.clockSecondsRemaining);
 }

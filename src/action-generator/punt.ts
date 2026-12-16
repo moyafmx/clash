@@ -1,9 +1,10 @@
 // Punts.
 import { at, longSnapper } from '../personnel.ts';
+import { bound } from '../random.ts';
 import type { GameStateValues } from '../rulebook/types.ts';
 import { type ActionContext, ActionLog, type GeneratedAction } from './action.ts';
 import { blockChance, blocker } from './blocked-kick.ts';
-import { fumble } from './fumble.ts';
+import { type FumbleTable, fumbleTuning, returnFumble } from './fumble.ts';
 import { endCarry } from './tackle.ts';
 
 const PUNT_BLOCK_RATE = 0.005;
@@ -47,7 +48,7 @@ export function generatePunt(context: ActionContext, state: GameStateValues): Ge
     const [, mean, spread] = band[outcome];
     const power = (punter.composites.puntingPower - 0.7) * 15;
     const target = Math.min(yardsToGoal - 1, mean + power);
-    distance = Math.min(yardsToGoal - 1, Math.max(0, Math.round(random.truncGauss(target, spread, 0, 90))));
+    distance = bound(Math.round(random.truncGauss(target, spread, 0, 90)), 0, yardsToGoal - 1);
   }
   log.addSeconds(random.int(5, 9));
   log.add({ eventName: 'punt', possessionTeamId: offense.team, main: punter, eventYards: distance });
@@ -162,7 +163,8 @@ const nonScoringReturns = returnOutcomes.reduce(
 );
 const returnFumbles = 38;
 const fumbleRate = returnFumbles / nonScoringReturns;
-const lossProbability = 15 / returnFumbles;
+// 15 of the fumbles were lost.
+const RETURN_FUMBLES: FumbleTable = { WR: { rate: 1.75, lost: 0.35 }, other: { rate: 1, lost: 15 / returnFumbles } };
 const outOfBoundsRate = 510 / (nonScoringReturns - returnFumbles);
 const losses = [
   { yards: 1, count: 25 },
@@ -188,21 +190,16 @@ function generateReturn(context: ActionContext, log: ActionLog, ahead: number) {
   if (outcome.kind === 'touchdown') yards = ahead;
   else if (outcome.kind === 'loss') yards = -random.choice(losses, l => l.count).yards;
   else if (outcome.kind === 'zero') yards = 0;
-  else yards = Math.min(ahead - 1, Math.max(1, Math.round(random.choice(gains) + 5 * advantage)));
+  else yards = bound(Math.round(random.choice(gains) + 5 * advantage), 1, ahead - 1);
   // Punt return safeties are excluded.
   yards = Math.max(yards, 1 - (100 - ahead));
   log.addSeconds(Math.abs(yards) / 8);
   log.add({ eventName: 'puntReturn', possessionTeamId: defense.team, main: returner, eventYards: yards });
+  const tuning = fumbleTuning(RETURN_FUMBLES, returner);
   if (yards === ahead) log.add({ eventName: 'touchdown', possessionTeamId: defense.team, main: returner });
-  else if (
-    random.chance(
-      (returner.player.position === 'WR' ? 1.75 : 1) * fumbleRate * (1.7 - returner.composites.ballSecurity),
-    )
-  ) {
-    fumble({ ...context, offense: defense, defense: offense }, log, returner, ahead - yards, {
-      lossProbability: returner.player.position === 'WR' ? 0.35 : lossProbability,
-    });
-  } else
+  else if (random.chance(tuning.rate * fumbleRate * (1.7 - returner.composites.ballSecurity)))
+    returnFumble(context, log, returner, ahead - yards, tuning.lost);
+  else
     endCarry(context, log, {
       carrier: returner,
       carrying: defense,

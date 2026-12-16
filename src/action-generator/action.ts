@@ -30,7 +30,6 @@ export interface ActionContext {
   onFieldRatings: TeamRatings;
   /** A Two Point Conversion, which excludes fumbles. */
   conversion?: boolean;
-  capBlockedKickProbability?: boolean;
 }
 
 export interface GeneratedAction {
@@ -40,6 +39,10 @@ export interface GeneratedAction {
   /** With two flags, the accepted one's position in `events`. */
   acceptedFlagIndex?: number;
 }
+
+/** A Player's composite as his fatigue leaves it. */
+export const effectiveRating = (context: ActionContext, rated: RatedPlayer, composite: CompositeName): number =>
+  rated.composites[composite] * fatigue(context.energy(rated.player.playerId));
 
 /** A Player on the field, weighted by a composite and fatigue raised to `power`, or uniformly without a composite. */
 export function pick(
@@ -61,8 +64,7 @@ export function pick(
   const pool = players.length ? players : [...side.lineup.values()].flat();
   if (rating === undefined) return context.random.choice(pool);
   const weight = (rated: RatedPlayer) =>
-    (rated.composites[rating] * fatigue(context.energy(rated.player.playerId))) ** power *
-    (options.multiplier?.(rated) ?? 1);
+    effectiveRating(context, rated, rating) ** power * (options.multiplier?.(rated) ?? 1);
   const share = options.equalWrShare;
   if (!share) return context.random.choice(pool, weight);
 

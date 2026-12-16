@@ -1,5 +1,6 @@
-import { fatigue } from '../personnel.ts';
-import type { ActionContext } from './action.ts';
+import { type CompositeName, fatigue, type RatedPlayer } from '../personnel.ts';
+import { bound } from '../random.ts';
+import { type ActionContext, effectiveRating } from './action.ts';
 
 // Neutral, rested 2026 starters, averaged over all 32 Teams by Formation.
 // Counts are eligible NFL blockers by position, 2021–25 regular seasons.
@@ -14,18 +15,17 @@ const SLOPE = 5;
 const MIN_MULTIPLIER = 0.5;
 const MAX_MULTIPLIER = 2;
 
+const meanRating = (context: ActionContext, players: readonly RatedPlayer[], composite: CompositeName) =>
+  players.reduce((sum, p) => sum + effectiveRating(context, p, composite), 0) / players.length;
+
 export function blockChance(context: ActionContext, kind: keyof typeof units, base: number) {
   const unit = units[kind];
   const defenders = (['DL', 'LB', 'S'] as const).flatMap(p => context.defense.lineup.get(p) ?? []);
   const protectors = (['OL', 'RB'] as const).flatMap(p => context.offense.lineup.get(p) ?? []);
-  const rush =
-    defenders.reduce((sum, p) => sum + p.composites.passRushing * fatigue(context.energy(p.player.playerId)), 0) /
-    defenders.length;
-  const protection =
-    protectors.reduce((sum, p) => sum + p.composites.passBlocking * fatigue(context.energy(p.player.playerId)), 0) /
-    protectors.length;
+  const rush = meanRating(context, defenders, 'passRushing');
+  const protection = meanRating(context, protectors, 'passBlocking');
   const advantage = rush - unit.rush - (protection - unit.protection);
-  return base * Math.min(MAX_MULTIPLIER, Math.max(MIN_MULTIPLIER, 2 ** (SLOPE * advantage) / LEAGUE_ADJUSTMENT));
+  return base * bound(2 ** (SLOPE * advantage) / LEAGUE_ADJUSTMENT, MIN_MULTIPLIER, MAX_MULTIPLIER);
 }
 
 export function blocker(context: ActionContext, kind: keyof typeof units) {
