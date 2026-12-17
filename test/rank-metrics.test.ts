@@ -3,6 +3,8 @@ import { createHash } from 'node:crypto';
 import type { DuckDBConnection, DuckDBValue } from '@duckdb/node-api';
 import { checkStoredRankMetrics } from '../src/db-validation.ts';
 import { rebuildRankMetrics } from '../src/league-games.ts';
+import { calculateRankMetrics, RANK_TABLES, type RankTableName } from '../src/rank-metrics.ts';
+import { parseScheduledGameRow, parseTeamGameStatsRow } from '../src/rows.ts';
 import { dbTest } from './support/db-test.ts';
 import { insertUncheckedRows, withTestDatabase } from './support/stored-game.ts';
 
@@ -577,4 +579,41 @@ dbTest('the stored-database check rejects a duplicated or out-of-range Division 
       }
     }
   });
+});
+
+/** League A's Rank Metric rows from the TypeScript calculation, read from the stored schedule and Team Game Stats. */
+async function typescriptRows(db: DuckDBConnection) {
+  const read = async (sql: string) => (await db.runAndReadAll(sql)).getRowObjectsJson();
+  return calculateRankMetrics({
+    leagueId: 'A',
+    seasonId: 'TEST',
+    scheduledGames: (await read("SELECT * FROM dim_scheduled_games WHERE season_id = 'TEST'")).map(
+      parseScheduledGameRow,
+    ),
+    teamGameStats: (await read("SELECT * FROM fact_team_game_stats WHERE league_id = 'A'")).map(parseTeamGameStatsRow),
+  });
+}
+
+dbTest('the TypeScript Rank Metric calculation returns the SQL rows', async () => {
+  for (const overrides of [
+    {},
+    { gm0001: [{ pass_yards: 250, sacked_yards: 20, net_pass_yards: 230 }, { sacks: 2 }] },
+  ]) {
+    await withTestDatabase(async db => {
+      await storeLeague(db, overrides as Record<string, [Overrides, Overrides]>);
+      await rebuildRankMetrics(db, ['A']);
+      const calculated = await typescriptRows(db);
+      for (const { name } of RANK_TABLES) {
+        const expected = await rows(db, name, '*');
+        const actual = calculated[name as RankTableName];
+        // The Team Record and standings join in ticket 03; until then only the TypeScript columns are compared.
+        const columns = Object.keys(actual[0] ?? {});
+        assert.deepEqual(
+          actual,
+          expected.map(row => Object.fromEntries(columns.map(column => [column, row[column]]))),
+          name,
+        );
+      }
+    });
+  }
 });

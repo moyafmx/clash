@@ -6,7 +6,8 @@
 // sql/stats/ and the two tables in sql/schema.sql; the database reads that SQL. This module never loads DuckDB:
 // league-games.ts stores the tables and db-validation.ts checks them.
 import { readFileSync } from 'node:fs';
-import type { TeamStatColumn } from './game-stat-metrics.ts';
+import type { TeamGameStats } from './football-entities.ts';
+import { type TeamStatColumn, teamMetricsToRow, teamPointsToRow } from './game-stat-metrics.ts';
 
 export interface RankMetric {
   /** Column prefix in the Rank Metric tables. */
@@ -309,4 +310,118 @@ export function rankMetricsSql(table: RankTable): string {
   return readFileSync(new URL(`../${table.query}`, import.meta.url), 'utf8')
     .trim()
     .replace(/;$/, '');
+}
+
+/** One League's records the TypeScript calculation reads. */
+export interface RankMetricsInput {
+  leagueId: string;
+  seasonId: string;
+  /** The Season's schedule; its Teams are the League's Teams. */
+  scheduledGames: readonly { week: number; homeTeamId: string; awayTeamId: string }[];
+  /** The Team Game Stats of every Game the League has played. */
+  teamGameStats: readonly TeamGameStats[];
+}
+
+/** One row of a Rank Metric table, by column name, with the values the SQL returns. */
+export type RankMetricsRow = Record<string, string | number | null>;
+export type RankTableName = 'fact_team_rank_metrics' | 'fact_team_rank_metrics_allowed';
+
+interface PlayedGame {
+  week: number;
+  teamId: string;
+  values: Record<TeamStatColumn, number>;
+  opponent: Record<TeamStatColumn, number>;
+}
+
+/**
+ * The TypeScript twin of the generated SQL: both Rank Metric tables' rows for every complete Week of one League,
+ * ordered by Week and Team, equal to what the SQL returns for the same records.
+ */
+export function calculateRankMetrics(input: RankMetricsInput): Record<RankTableName, RankMetricsRow[]> {
+  const columns = new Map(
+    input.teamGameStats.map(stats => [
+      `${stats.week}|${stats.teamId}`,
+      { ...teamMetricsToRow(stats), ...teamPointsToRow(stats) } as Record<TeamStatColumn, number>,
+    ]),
+  );
+  const played: PlayedGame[] = input.teamGameStats.map(stats => {
+    const values = columns.get(`${stats.week}|${stats.teamId}`);
+    const opponent = columns.get(`${stats.week}|${stats.opponentTeamId}`);
+    if (!values || !opponent)
+      throw new RangeError(`No Team Game Stats for ${stats.opponentTeamId}, opponent of ${stats.teamId}`);
+    return { week: stats.week, teamId: stats.teamId, values, opponent };
+  });
+  const teams = [...new Set(input.scheduledGames.flatMap(game => [game.homeTeamId, game.awayTeamId]))].sort();
+  const result = {} as Record<RankTableName, RankMetricsRow[]>;
+  for (const table of RANK_TABLES) {
+    const rows: RankMetricsRow[] = [];
+    for (const week of completeWeeks(input.scheduledGames, columns)) {
+      const weekRows = teams.map(teamId => {
+        const games = played.filter(game => game.teamId === teamId && game.week <= week);
+        const row: RankMetricsRow = {
+          league_id: input.leagueId,
+          season_id: input.seasonId,
+          week,
+          team_id: teamId,
+          games_played: games.length,
+        };
+        for (const metric of RANK_METRICS) {
+          const total = games.reduce(
+            (sum, game) =>
+              sum +
+              metric.sources.reduce(
+                (value, source) => value + (table.valuesFrom === 'own' ? game.values : game.opponent)[source],
+                0,
+              ),
+            0,
+          );
+          row[`${metric.name}_total`] = total;
+          row[`${metric.name}_per_game`] = games.length ? total / games.length : null;
+          row[`${metric.name}_total_rank`] = null;
+          row[`${metric.name}_per_game_rank`] = null;
+        }
+        return row;
+      });
+      for (const metric of RANK_METRICS) {
+        const better = betterThan(metric, table);
+        for (const suffix of ['total', 'per_game'] as const) {
+          const value = (row: RankMetricsRow) => row[`${metric.name}_${suffix}`] as number | null;
+          for (const row of weekRows) {
+            const own = value(row);
+            if (own === null) continue;
+            row[`${metric.name}_${suffix}_rank`] =
+              1 +
+              weekRows.filter(other => {
+                const theirs = value(other);
+                return theirs !== null && better(theirs, own);
+              }).length;
+          }
+        }
+      }
+      rows.push(...weekRows);
+    }
+    result[table.name as RankTableName] = rows;
+  }
+  return result;
+}
+
+/** Whether value `a` ranks ahead of `b` on `metric` in `table`. */
+function betterThan(metric: RankMetric, table: RankTable): (a: number, b: number) => boolean {
+  return order(metric, table) === 'DESC' ? (a, b) => a > b : (a, b) => a < b;
+}
+
+/** The Weeks that, with every earlier Week, have every Scheduled Game played, in order. */
+function completeWeeks(
+  scheduledGames: RankMetricsInput['scheduledGames'],
+  played: ReadonlyMap<string, unknown>,
+): number[] {
+  const weeks = [...new Set(scheduledGames.map(game => game.week))].sort((a, b) => a - b);
+  const complete: number[] = [];
+  for (const week of weeks) {
+    const games = scheduledGames.filter(game => game.week === week);
+    if (!games.every(game => played.has(`${week}|${game.homeTeamId}`) && played.has(`${week}|${game.awayTeamId}`)))
+      break;
+    complete.push(week);
+  }
+  return complete;
 }
