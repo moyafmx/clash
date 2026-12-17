@@ -14,4 +14,4 @@
 
 ## Comments
 
-2026-12-16: `checkRankMetricsAgainstTypescript` in `src/db-validation.ts` compares every stored League's Rank Metric tables with `calculateRankMetrics`, row for row; `checkStoredRankMetrics` runs it after the SQL recalculation, so `npm run db:validate` includes it. A DuckDB test stores Weeks 1–2 of a seed-1 simulated League (Week 3 unplayed), requires both checks to pass, and requires the TypeScript check to reject a changed Allowed row. AGENTS.md and `sql/README.md` updated. Verified: `npm run check` and `npm run db:validate` pass.
+2026-12-16: `checkRankMetricsAgainstTypescript` in `src/db-validation.ts` compares every stored League's Rank Metric tables with `calculateRankMetrics`, row for row; `checkStoredRankMetrics` runs it after the SQL recalculation, so `npm run db:validate` includes it. A DuckDB test stores the Team Game Stats of a full 18-Week seed-1 simulated Season, requires both checks to pass on all 18 Weeks, and requires the TypeScript check to reject a changed Allowed row. AGENTS.md and `sql/README.md` updated. Verified: `npm run check` and `npm run db:validate` pass.

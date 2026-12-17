@@ -1,22 +1,18 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import type { DuckDBConnection, DuckDBValue } from '@duckdb/node-api';
 import { checkRankMetricsAgainstTypescript, checkStoredRankMetrics } from '../src/db-validation.ts';
 import type { LeagueId } from '../src/football-entities.ts';
-import { writeGameFile } from '../src/game-files.ts';
 import { loadSeasonData, simulateSeason } from '../src/game-simulation.ts';
-import { calculateGameStats } from '../src/game-stats.ts';
-import { rebuildRankMetrics, replaceLeagueGames } from '../src/league-games.ts';
+import { rebuildRankMetrics } from '../src/league-games.ts';
 import { calculateRankMetrics, RANK_TABLES } from '../src/rank-metrics.ts';
 import {
+  gameToRow,
   parseScheduledGameRow,
   parseTeamGameStatsRow,
   parseTeamRow,
-  playerToRow,
   scheduledGameToRow,
+  teamGameStatsToRow,
 } from '../src/rows.ts';
 import { dbTest } from './support/db-test.ts';
 import { insertUncheckedRows, withTestDatabase } from './support/stored-game.ts';
@@ -635,47 +631,48 @@ dbTest('the TypeScript Rank Metric calculation returns the SQL rows', async () =
 });
 
 dbTest(
-  "a simulated League's stored Rank Metrics equal the TypeScript calculation, which catches a changed row",
+  "a simulated Season's stored Rank Metrics equal the TypeScript calculation, which catches a changed row",
   async () => {
-    // Seed 1 plays Weeks 1 and 2 of the real schedule; Week 3 stays unplayed, so it has no rows.
+    // Seed 1 plays all 18 Weeks of the real schedule. Storing only the Team Game Stats keeps the test quick; the Rank
+    // Metrics read nothing else.
     const data = loadSeasonData();
     const league = 'SIM1' as LeagueId;
-    const games = simulateSeason({
-      data: { ...data, scheduledGames: data.scheduledGames.filter(game => game.week <= 2) },
-      seed: 1,
-      settings: { leagueId: league },
+    const games = simulateSeason({ data, seed: 1, settings: { leagueId: league } });
+    await withTestDatabase(async db => {
+      await db.run('INSERT INTO dim_seasons VALUES (?)', [data.seasonId]);
+      await insertUncheckedRows(db, 'dim_leagues', [{ league_id: league, season_id: data.seasonId }]);
+      await insertUncheckedRows(
+        db,
+        'dim_scheduled_games',
+        data.scheduledGames.map(game => ({ ...scheduledGameToRow(game) })),
+      );
+      await insertUncheckedRows(
+        db,
+        'dim_games',
+        games.map(({ records }) => ({ ...gameToRow(records.game) })),
+      );
+      await insertUncheckedRows(
+        db,
+        'fact_team_game_stats',
+        games.flatMap(({ stats }) => stats.teams.map(team => ({ ...teamGameStatsToRow(team) }))),
+      );
+      await rebuildRankMetrics(db, [league]);
+      for (const { name } of RANK_TABLES) {
+        const weeks = (await db.runAndReadAll(`SELECT DISTINCT week FROM ${name} ORDER BY week`)).getRows();
+        assert.deepEqual(
+          weeks.flat(),
+          Array.from({ length: 18 }, (_, index) => index + 1),
+          name,
+        );
+      }
+      await checkStoredRankMetrics(db);
+      await db.run(
+        "UPDATE fact_team_rank_metrics_allowed SET points_total = points_total + 1 WHERE week = 18 AND team_id = 'BUF'",
+      );
+      await assert.rejects(
+        checkRankMetricsAgainstTypescript(db),
+        /fact_team_rank_metrics_allowed disagrees with the TypeScript calculation: SIM1 Week 18 BUF/,
+      );
     });
-    const directory = mkdtempSync(join(tmpdir(), 'clash-rank-'));
-    try {
-      for (const { records } of games) writeGameFile(directory, records);
-      await withTestDatabase(async db => {
-        await db.run('INSERT INTO dim_seasons VALUES (?)', [data.seasonId]);
-        await insertUncheckedRows(
-          db,
-          'dim_scheduled_games',
-          data.scheduledGames.map(game => ({ ...scheduledGameToRow(game) })),
-        );
-        await insertUncheckedRows(
-          db,
-          'dim_players',
-          data.players.map(player => ({ ...playerToRow(player) })),
-        );
-        await replaceLeagueGames(db, { leagueId: league, seasonId: data.seasonId, directory }, calculateGameStats);
-        for (const { name } of RANK_TABLES) {
-          const weeks = await db.runAndReadAll(`SELECT DISTINCT week FROM ${name} ORDER BY week`);
-          assert.deepEqual(weeks.getRows(), [[1], [2]], name);
-        }
-        await checkStoredRankMetrics(db);
-        await db.run(
-          "UPDATE fact_team_rank_metrics_allowed SET points_total = points_total + 1 WHERE week = 2 AND team_id = 'BUF'",
-        );
-        await assert.rejects(
-          checkRankMetricsAgainstTypescript(db),
-          /fact_team_rank_metrics_allowed disagrees with the TypeScript calculation: SIM1 Week 2 BUF/,
-        );
-      });
-    } finally {
-      rmSync(directory, { recursive: true, force: true });
-    }
   },
 );
