@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { DuckDBConnection } from '@duckdb/node-api';
+import { type DuckDBConnection, listValue } from '@duckdb/node-api';
 import { checkStoredDatabase, storedGamesFilter } from './db-validation.ts';
 import type { LeagueId } from './football-entities.ts';
 import { GAME_TABLES, type GameFile, insertGames, listGameFiles, readGameFile } from './game-files.ts';
 import type { GameStatsCalculator } from './game-records.ts';
-import { rebuildRankMetrics } from './rank-metrics.ts';
+import { RANK_TABLES, rankMetricsSql } from './rank-metrics.ts';
 import { parseScheduledGameRow, scheduledGameToRow } from './rows.ts';
 
 // DuckDB permits concurrent appends that only conflict across home and away columns.
@@ -151,4 +151,16 @@ export async function replaceLeagueGames(
     [league.leagueId, league.seasonId, league.leagueId],
   );
   return insertGameFiles(connection, games, calculate);
+}
+
+/** Replaces both Rank Metric tables' rows for `leagueIds` with ones calculated from their Team Game Stats. */
+export async function rebuildRankMetrics(connection: DuckDBConnection, leagueIds: Iterable<string>): Promise<void> {
+  const leagues = listValue([...leagueIds]);
+  for (const table of RANK_TABLES) {
+    await connection.run(`DELETE FROM ${table.name} WHERE league_id IN (SELECT unnest(?::VARCHAR[]))`, [leagues]);
+    await connection.run(
+      `INSERT INTO ${table.name} BY NAME SELECT * FROM (${rankMetricsSql(table)}) WHERE league_id IN (SELECT unnest(?::VARCHAR[]))`,
+      [leagues],
+    );
+  }
 }

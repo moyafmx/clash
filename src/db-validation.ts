@@ -11,7 +11,7 @@ import {
   type GameStatsResult,
   gameRecords,
 } from './game-records.ts';
-import { checkStoredRankMetrics } from './rank-metrics.ts';
+import { LEAGUE_TEAMS, RANK_METRICS, RANK_TABLES, rankMetricsSql } from './rank-metrics.ts';
 import { parsePlayerGameStatsRow, parsePlayerRow, parseScheduledGameRow, parseTeamGameStatsRow } from './rows.ts';
 import { opposingTeamOf } from './rulebook/shared.ts';
 
@@ -177,4 +177,66 @@ export async function checkStoredDatabase(
       throw new RangeError(`Game Stats disagree with completed Game ${records.game.gameId}`);
   }
   await checkStoredRankMetrics(connection);
+}
+
+/** Each Division's and Conference's ranks in a Week must be exactly 1 to its Team count in the League. */
+async function checkStandingRanks(connection: DuckDBConnection, table: string): Promise<void> {
+  for (const [rank, group, label] of [
+    ['division_rank', ['conference', 'division'], "Division ranks are not 1 to the Division's Team count"],
+    ['conference_rank', ['conference'], "Conference ranks are not 1 to the Conference's Team count"],
+  ] as const) {
+    const invalid = (
+      await connection.runAndReadAll(
+        `SELECT ranked.league_id, ranked.season_id, ranked.week, ${group.map(column => `team.${column}`).join(', ')}
+         FROM ${table} AS ranked
+         JOIN dim_teams AS team USING (team_id)
+         GROUP BY ALL
+         HAVING min(${rank}) <> 1 OR max(${rank}) <> count(*) OR count(DISTINCT ${rank}) <> count(*)
+         ORDER BY ALL`,
+      )
+    ).getRows();
+    if (invalid.length)
+      throw new RangeError(
+        `${label}: ${invalid.map(([league, season, week, ...group]) => [league, season, `Week ${week}`, ...group].join(' ')).join(', ')}`,
+      );
+  }
+}
+
+/**
+ * Checks both Rank Metric tables: no rank above the League's Team count, Division and Conference ranks running 1 to
+ * their Team count, and every row equal to its recalculation from the stored Team Game Stats, so a changed, missing, or extra row (such as one for an incomplete Week) fails.
+ * Every League is recalculated, so a League whose complete Weeks have no rows fails.
+ */
+export async function checkStoredRankMetrics(connection: DuckDBConnection): Promise<void> {
+  const ranks = RANK_METRICS.flatMap(({ name }) => [`${name}_total_rank`, `${name}_per_game_rank`]);
+  const where = (row: unknown[]) => `${row[0]} Week ${row[1]} ${row[2]}`;
+  for (const rankTable of RANK_TABLES) {
+    const table = rankTable.name;
+    const aboveTeams = (
+      await connection.runAndReadAll(
+        `WITH league_teams AS (SELECT league_id, count(*) AS teams FROM (${LEAGUE_TEAMS}) GROUP BY league_id)
+         SELECT ranked.league_id, ranked.week, ranked.team_id, league_teams.teams
+         FROM ${table} AS ranked
+         LEFT JOIN league_teams ON league_teams.league_id = ranked.league_id
+         WHERE greatest(${ranks.map(rank => `coalesce(${rank}, 0)`).join(', ')}) > coalesce(league_teams.teams, 0)
+         ORDER BY ALL`,
+      )
+    ).getRows();
+    if (aboveTeams.length)
+      throw new RangeError(
+        `${table}: rank above the League's ${aboveTeams[0][3]} Teams: ${aboveTeams.map(where).join(', ')}`,
+      );
+    if (rankTable.standings) await checkStandingRanks(connection, table);
+    const expected = rankMetricsSql(rankTable);
+    const differences = (
+      await connection.runAndReadAll(
+        `SELECT league_id, week, team_id FROM ((${expected}) EXCEPT (SELECT * FROM ${table}))
+         UNION
+         SELECT league_id, week, team_id FROM ((SELECT * FROM ${table}) EXCEPT (${expected}))
+         ORDER BY ALL`,
+      )
+    ).getRows();
+    if (differences.length)
+      throw new RangeError(`${table} disagrees with its recalculation: ${differences.map(where).join(', ')}`);
+  }
 }

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import type { DuckDBConnection, DuckDBValue } from '@duckdb/node-api';
-import { checkStoredRankMetrics, rebuildRankMetrics } from '../src/rank-metrics.ts';
+import { checkStoredRankMetrics } from '../src/db-validation.ts';
+import { rebuildRankMetrics } from '../src/league-games.ts';
 import { dbTest } from './support/db-test.ts';
 import { insertUncheckedRows, withTestDatabase } from './support/stored-game.ts';
 

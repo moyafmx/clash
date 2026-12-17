@@ -51,8 +51,8 @@ A module with a same-named folder (such as rulebook.ts and rulebook/) is that fo
 | `src/play-type-checks.ts` | Checks that each stored Play's Events fit its Play Type, and penalty groups |
 | `src/game-stat-metrics.ts` | The stat catalog: every Game Stats metric, its column, kind, family, and long pairing, and the types, rows, and validation built from it |
 | `src/game-stats.ts` | The TypeScript calculation of Game Stats; the database checks the SQL calculation against it |
-| `src/rank-metrics.ts` | Rank Metric tables, Team Records, Division and Conference ranks |
-| `src/league-games.ts` | Loading schedules and Game Files into DuckDB and rebuilding Rank Metrics |
+| `src/rank-metrics.ts` | Rank Metric definitions, Team Records, Division and Conference ranks, and the SQL that calculates them; never loads DuckDB |
+| `src/league-games.ts` | Loading schedules and Game Files into DuckDB and rebuilding the stored Rank Metrics |
 | `src/db-validation.ts` | What `npm run db:validate` checks |
 
 Outside `src/`: `sql/` holds the schema and the SQL the database runs (see `sql/README.md`); `scripts/` holds the npm script entry points, generators, and repository checks; `test/support/` holds shared fixtures and database helpers.

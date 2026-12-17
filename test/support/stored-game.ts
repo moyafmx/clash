@@ -6,7 +6,7 @@ import type { GameIdentity } from '../../src/football-entities/shared.ts';
 import type { Game, Player } from '../../src/football-entities.ts';
 import { type GameFile, insertGames } from '../../src/game-files.ts';
 import type { GameRecords, GameStatsCalculator, GameStatsResult } from '../../src/game-records.ts';
-import { rebuildRankMetrics } from '../../src/rank-metrics.ts';
+import { rebuildRankMetrics } from '../../src/league-games.ts';
 import {
   gameToRow,
   parsePlayerGameStatsRow,
