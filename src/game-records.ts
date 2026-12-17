@@ -1,5 +1,6 @@
 import {
   type Event,
+  FINAL_STATE_PLAY_ID,
   type GameState,
   type Play,
   type Player,
@@ -40,11 +41,11 @@ export type GameRecords = GameStateRecords & {
   players: readonly Player[];
   outcomes?: readonly GameOutcome[];
 };
-/** A Game's records with `isComplete` from its final Game State (Play ID 999) and each Kickoff's receiving Team. */
+/** A Game's records with `isComplete` from its final Game State (`FINAL_STATE_PLAY_ID`) and each Kickoff's receiving Team. */
 export function gameRecords(stored: Omit<GameRecords, 'isComplete' | 'kickoffReceivingTeamIds'>): GameRecords {
   return {
     ...stored,
-    isComplete: stored.states.some(state => state.playId === 999),
+    isComplete: stored.states.some(state => state.playId === FINAL_STATE_PLAY_ID),
     kickoffReceivingTeamIds: new Map(
       stored.plays.filter(play => play.playType === 'kickoff').map(play => [play.playId, play.possessionTeamId]),
     ),
@@ -158,7 +159,7 @@ export function checkGameRecords(input: GameRecords): GameTimeline {
         throw new RangeError('Overtime must follow a tied End of Regulation');
       enteredOvertime = true;
     }
-    if (enteredOvertime && next.playId === 999) {
+    if (enteredOvertime && next.playId === FINAL_STATE_PLAY_ID) {
       if (actionEvents[0]?.eventName !== 'endOfOvertime' || actionEvents.at(-1)?.eventName !== 'endOfGame')
         throw new RangeError('A completed overtime Game requires End of Overtime and End of Game');
       if (endClock > 0 && next.homeScore === next.awayScore)
@@ -203,7 +204,7 @@ export function checkGameRecords(input: GameRecords): GameTimeline {
     )
       throw new RangeError('Cancelled scoring Events cannot change the score');
     if (timeline[index + 1]?.continuation) continue;
-    if (next.playId === 999) {
+    if (next.playId === FINAL_STATE_PLAY_ID) {
       const context = contexts.find(c => c.initialState.playId === play.playId);
       if (next.possessionTeamId !== context?.possessionTeamIdAfterPlay)
         throw new RangeError('Final possession disagrees with last Play outcome');
@@ -323,7 +324,7 @@ function checkClockTransition(
     event.eventName !== expected ||
     (state.period !== 'OT' && endClock !== 0) ||
     (state.period === 'Q4' && complete !== (state.homeScore !== state.awayScore)) ||
-    (complete ? next?.playId !== 999 : next?.playId === 999) ||
+    (complete ? next?.playId !== FINAL_STATE_PLAY_ID : next?.playId === FINAL_STATE_PLAY_ID) ||
     (nextPeriod && next && next.period !== nextPeriod) ||
     (state.period === 'Q4' && !complete && next && next.period !== 'OT') ||
     (state.period === 'OT' && !complete && next)

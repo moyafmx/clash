@@ -220,6 +220,15 @@ export const firstDownCreditKeys = firstDownCredits.map(([key]) => key);
 export function emptyFirstDownCredits(): FirstDownCredits {
   return record(firstDownCredits.map(([key]) => [key, 0]));
 }
+/** Adds one Rushing, Passing, or Receiving First Down to `credits`, and a Fourth Down Conversion when `down` is 4. */
+export function addFirstDownCredit(
+  credits: FirstDownCredits,
+  kind: 'rush' | 'pass' | 'receiving',
+  down: number | null,
+): void {
+  credits[`${kind}FirstDowns`]++;
+  if (down === 4) credits[`${kind}FourthDownConversions`]++;
+}
 export function firstDownCreditsToRow(credits: FirstDownCredits): FirstDownCreditRow {
   return record(firstDownCredits.map(([key, column]) => [column, credits[key]]));
 }

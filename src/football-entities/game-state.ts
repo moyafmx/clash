@@ -2,8 +2,11 @@ import type { TeamId } from './core.ts';
 import { isPlayId, type PlayId } from './play.ts';
 import { type GameIdentity, isInteger, isRecord, isTeamId, parseGameIdentity } from './shared.ts';
 
+/** The Play ID of a completed Game's final Game State, which has no Play. Ordinary Play IDs stay below it. */
+export const FINAL_STATE_PLAY_ID = 999;
+
 export interface GameState extends GameIdentity {
-  playId: PlayId | 999;
+  playId: PlayId | typeof FINAL_STATE_PLAY_ID;
   gameStateSequence: number;
   homeTeamId: TeamId;
   awayTeamId: TeamId;
@@ -28,8 +31,8 @@ function isPeriod(value: unknown): value is GameState['period'] {
 export function parseGameState(value: unknown): GameState {
   if (
     !isRecord(value) ||
-    (!isPlayId(value.playId) && value.playId !== 999) ||
-    !isInteger(value.gameStateSequence, 1, 999) ||
+    (!isPlayId(value.playId) && value.playId !== FINAL_STATE_PLAY_ID) ||
+    !isInteger(value.gameStateSequence, 1, FINAL_STATE_PLAY_ID) ||
     value.gameStateSequence !== value.playId ||
     !isTeamId(value.homeTeamId) ||
     !isTeamId(value.awayTeamId) ||
@@ -52,7 +55,7 @@ export function parseGameState(value: unknown): GameState {
   )
     throw new TypeError('Invalid Game State');
   if (
-    value.playId === 999
+    value.playId === FINAL_STATE_PLAY_ID
       ? value.down !== null ||
         (value.clockSecondsRemaining === 0
           ? value.clockRunStopStatus !== 'expired'

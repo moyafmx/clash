@@ -1,6 +1,14 @@
-import type { Event, GameState, PlayerGameStats, PlayerId, TeamId } from './football-entities.ts';
+import {
+  type Event,
+  FINAL_STATE_PLAY_ID,
+  type GameState,
+  type PlayerGameStats,
+  type PlayerId,
+  type TeamId,
+} from './football-entities.ts';
 import { checkGameRecords, type GameRecords, type GameStatsResult, type GameTimeline } from './game-records.ts';
 import {
+  addFirstDownCredit,
   directLongs,
   emptyFirstDownCredits,
   emptyPlayerMetrics,
@@ -36,7 +44,7 @@ export function calculateGameStats(input: GameRecords): GameStatsResult {
   const seasonPlayers = input.players.filter(player => player.seasonId === game.seasonId);
   if (new Set(seasonPlayers.map(player => player.playerId)).size !== seasonPlayers.length)
     throw new RangeError('Duplicate Player in Team Rosters');
-  const final = states.find(state => state.playId === 999);
+  const final = states.find(state => state.playId === FINAL_STATE_PLAY_ID);
   if (!final) throw new RangeError('Completed Game requires a final Game State');
   const chronology = gameStatChronology(gameTimeline);
   const metrics = calculateMetrics(input, chronology);
@@ -697,7 +705,7 @@ function calculateAdvancementStats(input: GameRecords, chronology: GameStatChron
       nextPlay?.driveNumber === play.driveNumber &&
       play.driveNumber !== null;
     const periodEnded =
-      next.playId === 999 ||
+      next.playId === FINAL_STATE_PLAY_ID ||
       next.period !== initial.period ||
       (nextPlay?.playType === 'clock' &&
         nextEntry?.events.some(event =>
@@ -713,13 +721,11 @@ function calculateAdvancementStats(input: GameRecords, chronology: GameStatChron
       actionAwards.add(play.playId);
       if (family === 'pass') stats.firstDownsPass++;
       else stats.firstDownsRush++;
-      const fourth = initial.down === 4 ? 1 : 0;
       const add = (playerId: PlayerId | null | undefined, kind: 'rush' | 'pass' | 'receiving') => {
         if (!playerId) throw new RangeError(`Play ${play.playId}: a first down without its ${kind} Player`);
         const player = playerCredits.get(playerId) ?? emptyFirstDownCredits();
         playerCredits.set(playerId, player);
-        player[`${kind}FirstDowns`]++;
-        player[`${kind}FourthDownConversions`] += fourth;
+        addFirstDownCredit(player, kind, initial.down);
       };
       if (family === 'pass') {
         add(credited?.mainPlayerId, 'pass');

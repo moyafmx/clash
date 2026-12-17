@@ -10,7 +10,15 @@ import {
   penaltyEventNames,
   spotFoulYardsToGoal,
 } from '../event-interpretation.ts';
-import { type Event, type Play, type PlayerId, parseEvent, parsePlay, type TeamId } from '../football-entities.ts';
+import {
+  type Event,
+  FINAL_STATE_PLAY_ID,
+  type Play,
+  type PlayerId,
+  parseEvent,
+  parsePlay,
+  type TeamId,
+} from '../football-entities.ts';
 import { adjudicateAction } from './action.ts';
 import { conversionCanChangeWinner, overtimeReadyToDecide, possessionScoreMargin } from './overtime.ts';
 import {
@@ -452,7 +460,7 @@ function standThenEnforce({
   const firstActionPlay = standingResult.plays[0];
   const clockAfter = 'stopped';
   const enforcementId = (lastPlay.playId + 1) as Play['playId'];
-  if (enforcementId >= 999) throw new RangeError('Invalid last used Play ID');
+  if (enforcementId >= FINAL_STATE_PLAY_ID) throw new RangeError('Invalid last used Play ID');
   const enforcement = parsePlay({
     ...initialState,
     playId: enforcementId,
@@ -556,7 +564,7 @@ function enforceAfterScore({
   )
     throw new RangeError('Enforcement crosses a goal line');
   const enforcementId = (lastPlay.playId + 1) as Play['playId'];
-  if (enforcementId >= 999) throw new RangeError('Invalid last used Play ID');
+  if (enforcementId >= FINAL_STATE_PLAY_ID) throw new RangeError('Invalid last used Play ID');
   // The scoring Team keeps a touchdown's Drive for the extra point or two-point conversion; enforcement before a free
   // kick belongs to no Drive (ADR-0003, ADR-0004).
   const drive =

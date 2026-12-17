@@ -10,9 +10,9 @@ import type {
   PlayerSidelineStats,
   TeamId,
 } from '../football-entities.ts';
-import { parseGameState, SNAP_START_EVENTS } from '../football-entities.ts';
+import { FINAL_STATE_PLAY_ID, parseGameState, SNAP_START_EVENTS } from '../football-entities.ts';
 import { type GameRecords, gameRecords } from '../game-records.ts';
-import { emptyFirstDownCredits, type FirstDownCredits } from '../game-stat-metrics.ts';
+import { addFirstDownCredit, emptyFirstDownCredits, type FirstDownCredits } from '../game-stat-metrics.ts';
 import type {
   DriveContext,
   GameStateValues,
@@ -133,13 +133,6 @@ export class GameRecorder {
     for (const { playerId, teamId } of players) this.sidelineOf(playerId, teamId).snaps++;
   }
 
-  /**
-   * Credits a Player First Down when the Rulebook's final outcome gives the Team a new series, or a touchdown, that
-   * the action earned: to the Player with the rushing attempt, or to the passer and receiver of a completion. A
-   * Period ending on the action keeps a first down the action reached. A series a defensive foul gave the Team
-   * without the action reaching the line to gain is a Team penalty first down; a replayed down and a Conversion earn
-   * none.
-   */
   /** Credits the Rulebook's first down (`RulebookResult.firstDown`) to the action's rusher, or passer and receiver. */
   private creditFirstDown(initial: GameStateValues, result: RulebookResult): void {
     const [play] = result.plays;
@@ -157,12 +150,8 @@ export class GameRecorder {
     });
     if (!credit) throw new RangeError(`Play ${play.playId} earned a first down with no rusher or passer`);
     const team = play.possessionTeamId;
-    const fourth = initial.down === 4 ? 1 : 0;
-    const add = (playerId: PlayerId, kind: 'rush' | 'pass' | 'receiving') => {
-      const stats = this.sidelineOf(playerId, team);
-      stats[`${kind}FirstDowns`]++;
-      stats[`${kind}FourthDownConversions`] += fourth;
-    };
+    const add = (playerId: PlayerId, kind: 'rush' | 'pass' | 'receiving') =>
+      addFirstDownCredit(this.sidelineOf(playerId, team), kind, initial.down);
     if ('rush' in credit) add(credit.rush, 'rush');
     else {
       add(credit.pass, 'pass');
@@ -239,7 +228,10 @@ export class GameRecorder {
           }),
         ),
       states: complete
-        ? [...this.states, parseGameState({ ...this.next, playId: 999, gameStateSequence: 999 })]
+        ? [
+            ...this.states,
+            parseGameState({ ...this.next, playId: FINAL_STATE_PLAY_ID, gameStateSequence: FINAL_STATE_PLAY_ID }),
+          ]
         : this.states,
     });
   }

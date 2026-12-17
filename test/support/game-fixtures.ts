@@ -11,7 +11,14 @@ import type {
   PlayerSidelineStats,
   PlayType,
 } from '../../src/football-entities.ts';
-import { parseEvent, parseGame, parseGameState, parsePlay, SNAP_START_EVENTS } from '../../src/football-entities.ts';
+import {
+  FINAL_STATE_PLAY_ID,
+  parseEvent,
+  parseGame,
+  parseGameState,
+  parsePlay,
+  SNAP_START_EVENTS,
+} from '../../src/football-entities.ts';
 import { checkGameRecords, type GameOutcome, type GameRecords } from '../../src/game-records.ts';
 import { emptyFirstDownCredits, type FirstDownCredits } from '../../src/game-stat-metrics.ts';
 import { checkEvents, checkGameStates, checkPlays } from '../../src/record-checks.ts';
@@ -137,8 +144,8 @@ export function buildClosingGameFixture({
   states.push(
     parseGameState({
       ...before,
-      playId: 999,
-      gameStateSequence: 999,
+      playId: FINAL_STATE_PLAY_ID,
+      gameStateSequence: FINAL_STATE_PLAY_ID,
       possessionTeamId: game.awayTeamId,
       homeScore: score,
       down: null,
@@ -215,7 +222,7 @@ export function fixtureSidelineStats(
     });
   const snapsOnly = rows(new Map());
   const { states } = records;
-  if (!reconstructFirstDownCredits || !states?.some(state => state.playId === 999)) return snapsOnly;
+  if (!reconstructFirstDownCredits || !states?.some(state => state.playId === FINAL_STATE_PLAY_ID)) return snapsOnly;
   return rows(
     reconstructFirstDownCredits({ ...records, states, sidelineStats: snapsOnly, injuries: [], isComplete: true }),
   );
@@ -336,8 +343,8 @@ export function buildPlayTypeGameFixture({
       states.push(
         parseGameState({
           ...state,
-          playId: 999,
-          gameStateSequence: 999,
+          playId: FINAL_STATE_PLAY_ID,
+          gameStateSequence: FINAL_STATE_PLAY_ID,
           possessionTeamId: team,
           down: null,
           yardsToDown: null,
@@ -667,8 +674,8 @@ export function buildTurnoverSplitFixture({
     parseGameState({ ...initial, playId: 2, gameStateSequence: 2 }),
     parseGameState({
       ...initial,
-      playId: 999,
-      gameStateSequence: 999,
+      playId: FINAL_STATE_PLAY_ID,
+      gameStateSequence: FINAL_STATE_PLAY_ID,
       down: null,
       yardsToDown: null,
       yardsToGoal: 68,
@@ -792,9 +799,9 @@ export function buildOvertimeFinishFixture(): ClosingGameFixture {
       period: 'OT',
       homeTimeouts: 2,
       awayTimeouts: 2,
-      clockSecondsRemaining: state.playId === 999 ? 401 : 407,
+      clockSecondsRemaining: state.playId === FINAL_STATE_PLAY_ID ? 401 : 407,
       clockRunStopStatus: 'stopped',
-      homeScore: state.playId === 999 ? 3 : 0,
+      homeScore: state.playId === FINAL_STATE_PLAY_ID ? 3 : 0,
     }),
   );
   completeFixture(fixture);
@@ -888,7 +895,9 @@ export function buildCancelledInterceptionFixture(): ClosingGameFixture {
     (e, i, all) => parseEvent({ ...e, eventOrder: i + 1, isPlayStart: i === 0, isPlayEnd: i === all.length - 1 }),
   );
   fixture.states = fixture.states.map(s =>
-    s.playId === 999 ? parseGameState({ ...s, possessionTeamId: fixture.game.homeTeamId, yardsToGoal: 70 }) : s,
+    s.playId === FINAL_STATE_PLAY_ID
+      ? parseGameState({ ...s, possessionTeamId: fixture.game.homeTeamId, yardsToGoal: 70 })
+      : s,
   );
   fixture.outcomes = fixture.outcomes.map(o => ({ ...o, possessionTeamIdAfterPlay: fixture.game.homeTeamId }));
   fixture.finalSituation = { possessionTeamId: fixture.game.homeTeamId, yardsToGoal: 70 };

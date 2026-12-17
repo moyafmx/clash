@@ -4,6 +4,7 @@ import { penaltyEventNames } from './event-interpretation.ts';
 import {
   type Event,
   type EventId,
+  FINAL_STATE_PLAY_ID,
   type Game,
   type GameId,
   type GameState,
@@ -71,7 +72,7 @@ export function checkPlays<State extends PlayContext['initialState']>({
   const byPlay = new Map<string, PlayContext & { initialState: State }>();
   for (const context of contexts) {
     const state = context.initialState;
-    if (state.playId === 999) continue;
+    if (state.playId === FINAL_STATE_PLAY_ID) continue;
     const id = key(state.gameId, state.playId);
     if (byPlay.has(id)) throw new RangeError(`Duplicate Initial Game State: ${id}`);
     byPlay.set(id, context);
@@ -286,7 +287,7 @@ export function checkGameStates({
       throw new RangeError('Game State Teams disagree with Game');
     if (state.clockSecondsRemaining > periodLengths(game)[state.period])
       throw new RangeError('Game State Clock exceeds Period length');
-    if (state.playId === 999) {
+    if (state.playId === FINAL_STATE_PLAY_ID) {
       if (!isComplete) throw new RangeError('Incomplete Game has a final state');
       if (
         finalSituation &&
@@ -334,7 +335,8 @@ export function checkGameStates({
       throw new RangeError('Kickoff state must assign possession to the supplied receiving Team');
   }
   for (const play of plays) if (!seen.has(play.playId)) throw new RangeError('Play has no Initial Game State');
-  if (isComplete && !seen.has(999)) throw new RangeError('Completed Game requires one final Game State');
+  if (isComplete && !seen.has(FINAL_STATE_PLAY_ID))
+    throw new RangeError('Completed Game requires one final Game State');
 }
 
 /** Validates a complete Play/Event batch, including Plays whose Events have not been supplied. */

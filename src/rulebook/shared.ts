@@ -1,4 +1,11 @@
-import { type Event, type GameState, type Play, parseEvent, type TeamId } from '../football-entities.ts';
+import {
+  type Event,
+  FINAL_STATE_PLAY_ID,
+  type GameState,
+  type Play,
+  parseEvent,
+  type TeamId,
+} from '../football-entities.ts';
 import type { DriveContext, GameStateValues, RulebookInput } from './types.ts';
 
 export function recordSinglePossessionAction({ initialState, events: actionEvents, lastUsedPlayId }: RulebookInput) {
@@ -42,7 +49,7 @@ export function nextDrivePlay(context: DriveContext | undefined, team: TeamId) {
 export function assignGroups<G extends { events: readonly Event[] }>(groups: readonly G[], lastUsedPlayId: number) {
   return groups.map((group, offset) => {
     const playId = lastUsedPlayId + 1 + offset;
-    if (playId >= 999) throw new RangeError('Invalid last used Play ID');
+    if (playId >= FINAL_STATE_PLAY_ID) throw new RangeError('Invalid last used Play ID');
     return {
       group,
       playId,

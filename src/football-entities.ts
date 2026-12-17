@@ -41,7 +41,7 @@ export {
   parseTeamGameStats,
   type TeamGameStats,
 } from './football-entities/game-stat-records.ts';
-export { type GameState, parseGameState } from './football-entities/game-state.ts';
+export { FINAL_STATE_PLAY_ID, type GameState, parseGameState } from './football-entities/game-state.ts';
 export { isOut, type PlayerInjury, parsePlayerInjury } from './football-entities/injury.ts';
 export {
   type ActionDetails,
