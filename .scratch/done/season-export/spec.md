@@ -1,8 +1,8 @@
 # Season Export
 
-Status: ready-for-agent
+Status: resolved
 
-Source: grilling session of 2026-12-16 (decisions in `.scratch/season-export/state.md`). Decision record: `docs/adr/0012-season-export-without-database.md`. Prerequisite, resolved: `.scratch/done/rank-metrics-typescript/spec.md`. Terms: Season Export, Player Game Stats, Sideline Stats, Player Injury, Team Game Stats, Rank Metric, Team Record, Division Rank, Conference Rank, Scheduled Game, Week, Position, Detailed Position, Base Ratings in `GLOSSARY.md`.
+Source: grilling session of 2026-12-16 (decisions in `.scratch/done/season-export/state.md`). Decision record: `docs/adr/0012-season-export-without-database.md`. Prerequisite, resolved: `.scratch/done/rank-metrics-typescript/spec.md`. Terms: Season Export, Player Game Stats, Sideline Stats, Player Injury, Team Game Stats, Rank Metric, Team Record, Division Rank, Conference Rank, Scheduled Game, Week, Position, Detailed Position, Base Ratings in `GLOSSARY.md`.
 
 ## Problem Statement
 

@@ -2,7 +2,7 @@
 
 Status: resolved
 
-Source: grilling session of 2026-12-16 on the Season Export (see `.scratch/season-export/state.md`), which needs Rank Metrics without the database. Split out as its own spec at the user's request. Decision record: `docs/adr/0012-season-export-without-database.md`. Terms: Rank Metric, Team Record, Division Rank, Conference Rank, Team Game Stats, Week, and Season Export in `GLOSSARY.md`. Prior specs: `.scratch/done/rank-metrics/spec.md`, `.scratch/done/team-standings/spec.md`.
+Source: grilling session of 2026-12-16 on the Season Export (see `.scratch/done/season-export/state.md`), which needs Rank Metrics without the database. Split out as its own spec at the user's request. Decision record: `docs/adr/0012-season-export-without-database.md`. Terms: Rank Metric, Team Record, Division Rank, Conference Rank, Team Game Stats, Week, and Season Export in `GLOSSARY.md`. Prior specs: `.scratch/done/rank-metrics/spec.md`, `.scratch/done/team-standings/spec.md`.
 
 ## Problem Statement
 
@@ -67,7 +67,7 @@ Add a TypeScript calculation that takes one League's Teams, Scheduled Games, and
 
 ## Out of Scope
 
-- The Season Export itself (`.scratch/season-export/`).
+- The Season Export itself (`.scratch/done/season-export/`).
 - Replacing the SQL calculation or storing TypeScript rows in the database.
 - New Rank Metrics, changed tie-breaks, or changed bye handling.
 - A camelCase Rank Metric record type, parsers, or row mappings.

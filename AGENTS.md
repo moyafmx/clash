@@ -52,6 +52,7 @@ A module with a same-named folder (such as rulebook.ts and rulebook/) is that fo
 | `src/game-stat-metrics.ts` | The stat catalog: every Game Stats metric, its column, kind, family, and long pairing, and the types, rows, and validation built from it |
 | `src/game-stats.ts` | The TypeScript calculation of Game Stats, and the TypeScript calculators commands pass to the database checks |
 | `src/rank-metrics.ts` | Rank Metric definitions, Team Records, Division and Conference ranks, and their calculation both as SQL and in TypeScript (`calculateRankMetrics`); never loads DuckDB |
+| `src/season-export.ts` | The Season Export: one League's simulated Season as one JSON file, by Week, without the database |
 | `src/league-games.ts` | Loading schedules and Game Files into DuckDB and rebuilding the stored Rank Metrics |
 | `src/db-validation.ts` | What `npm run db:validate` checks |
 

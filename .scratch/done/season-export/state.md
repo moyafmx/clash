@@ -23,7 +23,7 @@ Grilled and approved 2026-12-16. Spec: `spec.md`; tickets in `issues/`. Depends 
 Branch main. Everything committed.
 
 ## Progress
-Unblocked: `calculateRankMetrics` in `src/rank-metrics.ts` returns both Rank Metric tables' rows without DuckDB (`.scratch/done/rank-metrics-typescript/`).
+All three tickets resolved; `npm run sim:export` writes the file (seed 1: 22.2 MB, 5.5 s). Earlier: `calculateRankMetrics` in `src/rank-metrics.ts` returns both Rank Metric tables' rows without DuckDB (`.scratch/done/rank-metrics-typescript/`).
 
 ## Next action
-Implement tickets in `issues/`: 01 first, then 02 and 03 (independent).
+None: resolved 2026-12-16.

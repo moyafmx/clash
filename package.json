@@ -32,6 +32,7 @@
     "check:rank-metrics": "node scripts/generate-rank-metrics.ts --check",
     "sim:game": "node scripts/simulate-game.ts",
     "sim:season": "node scripts/simulate-season.ts",
+    "sim:export": "node scripts/export-season.ts",
     "sim:sweep": "node scripts/simulate-sweep.ts",
     "sim:calibrate": "node scripts/calibration-report.ts",
     "sim:ot-seed": "node scripts/find-overtime-seed.ts"
