@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import type {
   ActionDetails,
   Event,
@@ -25,12 +26,16 @@ import { checkEvents, checkGameStates, checkPlays } from '../../src/record-check
 import { opposingTeamOf } from '../../src/rulebook/shared.ts';
 import { casePlayers, makePlayCase } from './play-cases.ts';
 
-/** The TypeScript Team reconstruction, loaded by path so fixtures still build where the calculator is removed; there
- * fixtures carry Snap Counts only. */
+const gameStatsUrl = new URL('../../src/game-stats.ts', import.meta.url);
+/** The TypeScript Team reconstruction, loaded by path so fixtures still build where the calculator file is removed;
+ * there fixtures carry Snap Counts only. Any other load error fails. */
 const reconstructFirstDownCredits: ((records: GameRecords) => ReadonlyMap<PlayerId, FirstDownCredits>) | undefined =
-  await import(new URL('../../src/game-stats.ts', import.meta.url).href).then(
+  await import(gameStatsUrl.href).then(
     module => module.reconstructFirstDownCredits,
-    () => undefined,
+    (error: unknown) => {
+      if (existsSync(gameStatsUrl)) throw error;
+      return undefined;
+    },
   );
 
 type PlayOutcome = GameOutcome;

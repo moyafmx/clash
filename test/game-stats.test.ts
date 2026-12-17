@@ -2,7 +2,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { checkStoredDatabase, checkStoredSidelineStats } from '../src/db-validation.ts';
-import { parseGameState, parsePlayer, parsePlayerGameStats, parseTeamGameStats } from '../src/football-entities.ts';
+import {
+  parseGameState,
+  parsePlayer,
+  parsePlayerGameStats,
+  parsePlayerSidelineStats,
+  parseTeamGameStats,
+} from '../src/football-entities.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
 import {
   parsePlayerGameStatsRow,
@@ -105,6 +111,23 @@ test('Player Game Stats carry the Player First Downs of their Sideline Stats, 0 
   assert.deepEqual(credits('pl1000'), [0, 1, 0, 0, 0, 0], 'the passer');
   assert.deepEqual(credits('pl1001'), [0, 0, 1, 0, 0, 0], 'the receiver');
   assert.deepEqual(credits('pl9998'), [0, 0, 0, 0, 0, 0], 'a Player with no Sideline Stats');
+});
+
+test('Sideline Stats parsing rejects a first-down count that is negative, fractional, or missing', () => {
+  const [row] = touchdownPassFixture().sidelineStats;
+  assert.ok(row);
+  assert.deepEqual(parsePlayerSidelineStats(row), row);
+  const keys = [
+    'rushFirstDowns',
+    'passFirstDowns',
+    'receivingFirstDowns',
+    'rushFourthDownConversions',
+    'passFourthDownConversions',
+    'receivingFourthDownConversions',
+  ] as const;
+  for (const key of keys)
+    for (const value of [-1, 1.5, '1', null, undefined])
+      assert.throws(() => parsePlayerSidelineStats({ ...row, [key]: value }), /Invalid/, `${key} ${String(value)}`);
 });
 
 dbTest('SQL takes Player First Downs from Sideline Stats, as TypeScript does', async () => {
