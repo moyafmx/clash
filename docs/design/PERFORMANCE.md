@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 1.0 | Draft | 2026/12/15 |
+| 1.1 | Draft | 2026/12/16 |
 
 How fast Clash simulates and stores Games, the budget it must stay within, and how to measure a change. The baselines below were measured on commit `af2710e`.
 
@@ -24,6 +24,7 @@ Measured 2026-12-15 on a laptop with an Intel Core Ultra 7 155H (22 logical CPUs
 | Per Game, one worker | `npm run sim:sweep -- --seeds 1` | Median 27–33 ms, p95 34–50 ms; 7.5–9.6 s wall |
 | Ten Seasons, one worker each | `npm run sim:sweep -- --seeds 10` | 2,720 Games, 0 failures; 14.5–40.8 s wall |
 | Simulate, write Game Files and store a Season | `npm run sim:season -- --league DEFAULT --seed 1` | 32.7–40.9 s; peak RSS 4.0–4.5 GB |
+| Simulate a Season and write its Season Export | `npm run sim:export -- --league SIM1 --seed 1` | 5.9–6.0 s wall; peak RSS 481–508 MB; 22.2 MB file. Measured 2026-12-16 on commit `879510d`. |
 | Rebuild the database with DEFAULT's Games | `npm run db:rebuild` | 25–26 s; peak RSS 3.8–3.9 GB. Without Game Files, 0.4 s. |
 | Validate the database | `npm run db:validate` | 16.5–17.4 s; peak RSS 1.6 GB |
 | Fast test tier | `npm run check:fast` | 11.8–28.8 s wall |
@@ -31,7 +32,7 @@ Measured 2026-12-15 on a laptop with an Intel Core Ultra 7 155H (22 logical CPUs
 
 What the numbers show:
 
-- **Simulation is cheap.** A Season simulates in about 4–7.5 s, or 15–28 ms per Game. Storing it takes another 28–35 s.
+- **Simulation is cheap.** A Season simulates in about 4–7.5 s, or 15–28 ms per Game. Storing it takes another 28–35 s, while writing it as a Season Export takes under 2 s more and needs no database.
 - **The database load holds the memory.** An in-memory Season peaks at 358 MB, but storing it peaks near 4 GB. The extra 3.6 GB comes from the DuckDB load path: Game rows, the stats SQL, Rank Metrics and the stored-database check. This cause is inferred from the difference, not profiled.
 - **The sweep inflates per-Game times.** `sim:sweep` runs one worker thread per seed. With ten seeds, the workers compete, and per-Game medians of 38–130 ms reflect contention, not the simulation. Use one seed for timing and many seeds for finding failures.
 
@@ -88,6 +89,7 @@ For a refactor that must not change behavior, timing is not the check: compare r
 | 2026-12-11 | `sim:season` stored DEFAULT in 44.7 s; `db:validate` 20 s | After adding Snap Counts (`.scratch/done/player-snaps/spec.md`). |
 | 2026-12-15 | In-memory Season about 10% faster | Two speedups, including Players on Field updating energy for only the 22 Players on Field. |
 | 2026-12-15 | Baselines above | Commit `af2710e`. |
+| 2026-12-16 | `sim:export` wrote SIM1 in 5.9–6.0 s wall, peak RSS 481–508 MB, 22.2 MB file | Three runs, load average 0.4, commit `879510d` (`.scratch/done/season-export/spec.md`). |
 | 2026-12-16 | `sim:season` stored DEFAULT in 34.6 s; `db:validate` 17.9 s | After adding Sideline Stats (`.scratch/done/sideline-stats/spec.md`); one run, within the baselines above. |
 
 Older figures used the tools of their time and may not be directly comparable with the baselines above.
@@ -96,4 +98,5 @@ Older figures used the tools of their time and may not be directly comparable wi
 
 | Version | Date | Summary of Changes |
 | --- | --- | --- |
+| 1.1 | 2026/12/16 | Add the `sim:export` timing. |
 | 1.0 | 2026/12/15 | Record the per-Game budget, fresh baselines, how to measure, and earlier measurements. |
