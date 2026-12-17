@@ -1036,3 +1036,62 @@ test('a replayed free kick is enforced from the previous spot, never the spot of
     /previous spot/,
   );
 });
+
+test('the Rulebook reports a First Down only when the action earns it and the new series stands', () => {
+  const earned = (result: RulebookResult) => result.firstDown === true;
+  const short = run(['snap', 'run', 'tackleInbounds'], { eventYards: { 1: 3 } });
+  // Second and 6 at the 60: an 8-yard run reaches the line to gain; a 3-yard run does not.
+  assert.equal(earned(adjudicate(run(), { elapsedClockSeconds: 6 })), true);
+  assert.equal(earned(adjudicate(short, { elapsedClockSeconds: 5 })), false);
+  // A scramble: a called Pass becomes the quarterback's Rush.
+  const scramble = makePlayCase('rush', ['snap', 'dropback', 'run', 'tackleInbounds'], { eventYards: { 2: 7 } });
+  assert.equal(earned(adjudicate(scramble.events, { startingPlayType: 'pass', elapsedClockSeconds: 6 })), true);
+  // A teammate's recovery advance carries the action past the line to gain.
+  const recovered = makePlayCase('rush', ['snap', 'run', 'fumble', 'fumbleRecovered(A)', 'tackleInbounds'], {
+    eventYards: { 1: 3, 3: 6 },
+    namedRecoveryTackles: true,
+  });
+  assert.equal(earned(adjudicate(recovered.events, { elapsedClockSeconds: 6 })), true);
+  // A scrimmage touchdown.
+  const goalToGo: InitialState = { ...state, down: 3, yardsToDown: 8, yardsToGoal: 8 };
+  const touchdown = run(['snap', 'run', 'touchdown'], { eventYards: { 1: 8 } });
+  assert.equal(earned(adjudicate(touchdown, { elapsedClockSeconds: 5 }, goalToGo)), true);
+  // Defensive fouls that give a first down the action did not earn: a Penalty First Down.
+  const [snap, carry, tackle] = cancel(run());
+  assert.ok(snap && carry && tackle);
+  const holding = adjudicate(action([snap, carry, flag('holding', 'defense'), tackle, accept(5)]), {
+    elapsedClockSeconds: 6,
+  });
+  assert.deepEqual([series(holding).down, earned(holding)], [1, false]);
+  const roughness = adjudicate(action([...short, flag('unnecessaryRoughness', 'defense'), accept(15, 'tackOn')]), {
+    elapsedClockSeconds: 5,
+  });
+  assert.deepEqual([series(roughness).down, earned(roughness)], [1, false]);
+  // A defensive foul after an action that reached the line to gain leaves its first down standing.
+  const after = adjudicate(action([...run(), flag('unnecessaryRoughness', 'defense'), accept(15, 'tackOn')]), {
+    elapsedClockSeconds: 6,
+  });
+  assert.equal(earned(after), true);
+  // An offensive foul that cancels the gain replays the Down.
+  const cancelled = adjudicate(action([snap, carry, flag('holding', 'offense'), tackle, accept(-10)]), {
+    elapsedClockSeconds: 6,
+  });
+  assert.equal(earned(cancelled), false);
+  // A Team A foul during a down that stands takes the new series away unless the ball still reaches the line to gain;
+  // the same foul after the down is a dead-ball foul and the first down counts (14-1-2-Item 1, 14-4-9).
+  const [pSnap, dropback, complete, pTackle] = makePlayCase(
+    'pass',
+    ['snap', 'dropback', 'passComplete', 'tackleInbounds'],
+    { eventYards: { 2: 19 } },
+  ).events;
+  assert.ok(pSnap && dropback && complete && pTackle);
+  const third = { ...state, down: 3, yardsToDown: 13, yardsToGoal: 77 } as InitialState;
+  const pass = (events: Piece[]) =>
+    adjudicate(action(events), { startingPlayType: 'pass', elapsedClockSeconds: 7 }, third);
+  const foul = [flag('unsportsmanlikeConduct', 'offense'), accept(-15, 'tackOn')] as const;
+  assert.equal(earned(pass([pSnap, dropback, foul[0], complete, pTackle, foul[1]])), false);
+  assert.equal(earned(pass([pSnap, dropback, complete, pTackle, ...foul])), true);
+  // Reaching the line to gain as the Period runs out still earns the first down.
+  const expiring = adjudicate(run(), { elapsedClockSeconds: 6 }, { ...state, period: 'Q3', clockSecondsRemaining: 6 });
+  assert.deepEqual([expiring.resultingState.period, earned(expiring)], ['Q4', true]);
+});

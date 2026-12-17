@@ -60,6 +60,12 @@ export interface RulebookResult {
   endingClock?: Pick<GameState, 'period' | 'clockSecondsRemaining' | 'clockRunStopStatus'>;
   /** A tied regulation offers the opening overtime Kickoff. */
   regulationEnd?: 'complete' | 'tied';
+  /**
+   * The action earned its offense a Rushing or Passing First Down (NFLRB 3-12, 5-1-1): it scored a touchdown, or reached
+   * the line to gain, keeping possession, and the new series stands after any foul. A first down only a defensive foul
+   * gives is a Penalty First Down, not this. Absent when not earned.
+   */
+  firstDown?: true;
   /** The separate enforcement Play's Initial Game State: the end of the action that stands, before enforcement. */
   enforcementInitialState?: GameStateValues;
 }

@@ -476,6 +476,8 @@ function standThenEnforce({
     events: [...result.events, ...renumber(penaltyPlayEvents, enforcementId)],
     resultingState: { ...state, ...down, clockRunStopStatus: clockAfter },
     allowedPlayTypes: scrimmagePlayTypes(),
+    // The action's first down stands unless enforcement takes the new series away (14-1-2-Items 1 and 5).
+    ...(standingResult.firstDown && down.down === 1 && { firstDown: true }),
   };
 }
 
@@ -578,6 +580,8 @@ function enforceAfterScore({
     events: [...result.events, ...renumber(penaltyPlayEvents, enforcementId)],
     resultingState: state,
     ...offering(nextPlaySetups),
+    // Enforcement after a touchdown does not take back its first down.
+    ...(standingResult.firstDown && { firstDown: true }),
   };
 }
 

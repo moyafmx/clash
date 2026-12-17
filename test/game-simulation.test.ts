@@ -354,6 +354,59 @@ test("each Team's Player First Downs and Fourth Down Conversions add up to its r
   assert.ok(credited.rush > 0 && credited.pass > 0 && credited.fourth > 0, 'seeded Games earn each kind');
 });
 
+test('seeded Games credit a scramble to the quarterback and no first down to a later carrier', () => {
+  let scrambles = 0;
+  let recoverers = 0;
+  for (const { records } of games(8)) {
+    const sideline = new Map(records.sidelineStats.map(row => [row.playerId, row]));
+    const states = [...records.states].sort((a, b) => a.playId - b.playId);
+    // Each Play's own rusher or receiver: the only Players its first down can credit.
+    const chances = new Map<string, number>();
+    for (const play of records.plays) {
+      const events = records.events.filter(event => event.playId === play.playId && event.isRecorded);
+      const first = events.find(event => ['run', 'kneel', 'sack', 'passComplete'].includes(event.eventName));
+      const carrier = first?.eventName === 'passComplete' ? first.relatedPlayerId : first?.mainPlayerId;
+      if (carrier) chances.set(carrier, (chances.get(carrier) ?? 0) + 1);
+    }
+    for (const play of records.plays) {
+      const events = records.events.filter(event => event.playId === play.playId && event.isRecorded);
+      const names: string[] = events.map(event => event.eventName);
+      const initial = states.find(state => state.playId === play.playId);
+      const next = states.find(state => state.playId > play.playId);
+      const dropback = events.find(event => event.eventName === 'dropback');
+      const run = events.find(event => event.eventName === 'run');
+      // A clean scramble that earns a new series: the quarterback drops back and runs, with no foul or turnover.
+      if (
+        dropback &&
+        run?.mainPlayerId === dropback.mainPlayerId &&
+        run.mainPlayerId !== null &&
+        !names.some(name => ['flag', 'fumble', 'possessionChange'].includes(name)) &&
+        initial?.down !== null &&
+        initial?.yardsToDown !== null &&
+        (run.eventYards ?? 0) >= (initial?.yardsToDown ?? Infinity)
+      ) {
+        assert.ok(next && (next.down === 1 || names.includes('touchdown')), `Play ${play.playId} reaches the line`);
+        assert.ok((sideline.get(run.mainPlayerId)?.rushFirstDowns ?? 0) > 0, `${run.mainPlayerId} scrambled`);
+        scrambles++;
+      }
+      // A teammate who recovers a fumble and advances carries after the action: his first downs never outnumber the
+      // Plays he ran or caught himself.
+      for (const recovery of events.filter(event => event.eventName === 'fumbleRecovered')) {
+        const recoverer = recovery.relatedPlayerId;
+        const fumble = events.find(event => event.eventName === 'fumble');
+        if (recoverer === null || recovery.relatedPlayerTeamId !== play.possessionTeamId) continue;
+        if (fumble?.mainPlayerId === recoverer) continue;
+        const row = sideline.get(recoverer);
+        const credited = (row?.rushFirstDowns ?? 0) + (row?.receivingFirstDowns ?? 0);
+        assert.ok(credited <= (chances.get(recoverer) ?? 0), `${recoverer} recovered on Play ${play.playId}`);
+        recoverers++;
+      }
+    }
+  }
+  assert.ok(scrambles > 0, 'seeded Games hold a scramble first down');
+  assert.ok(recoverers > 0, 'seeded Games hold an own-Team fumble recovery');
+});
+
 test('Game Stats reject Sideline Stats whose Player First Downs differ from the Plays', () => {
   const [first] = games(1);
   assert.ok(first);

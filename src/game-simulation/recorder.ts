@@ -13,8 +13,6 @@ import type {
 import { parseGameState, SNAP_START_EVENTS } from '../football-entities.ts';
 import { type GameRecords, gameRecords } from '../game-records.ts';
 import { emptyFirstDownCredits, type FirstDownCredits } from '../game-stat-metrics.ts';
-import { acceptedFouls } from '../penalties.ts';
-import { opposingTeamOf } from '../rulebook/shared.ts';
 import type {
   DriveContext,
   GameStateValues,
@@ -26,7 +24,6 @@ import type {
 import type { createRulebook } from '../rulebook.ts';
 
 type Rulebook = ReturnType<typeof createRulebook>;
-const FOUL_BOOKKEEPING = new Set(['flag', 'penaltyAccepted', 'penaltyDeclined', 'penaltiesOffset']);
 type RecordedAction = Pick<RulebookAction, 'events' | 'elapsedClockSeconds' | 'acceptedFlagIndex'>;
 
 /** A Play Call as the recorder needs it: the action, its 22 Players on Field, and the Player it hurt, if any. */
@@ -143,51 +140,23 @@ export class GameRecorder {
    * without the action reaching the line to gain is a Team penalty first down; a replayed down and a Conversion earn
    * none.
    */
+  /** Credits the Rulebook's first down (`RulebookResult.firstDown`) to the action's rusher, or passer and receiver. */
   private creditFirstDown(initial: GameStateValues, result: RulebookResult): void {
     const [play] = result.plays;
-    if (!play || initial.down === null || play.playType === 'extraPoint' || play.playType === 'twoPointConversion')
-      return;
-    const team = play.possessionTeamId;
-    const moves = result.events.filter(
-      event => event.playId === play.playId && event.isRecorded && !FOUL_BOOKKEEPING.has(event.eventName),
-    );
-    if (moves.some(event => event.eventName === 'possessionChange')) return;
+    if (!result.firstDown || !play) return;
+    const moves = result.events.filter(event => event.playId === play.playId && event.isRecorded);
     let credit: { rush: PlayerId } | { pass: PlayerId; receiver: PlayerId } | undefined;
-    let gain = 0;
-    let touchdown = false;
     moves.forEach((event, index) => {
       const name = event.eventName;
       const sack = name === 'sack' || (name === 'fumble' && moves[index - 1]?.eventName === 'dropback');
-      if (name === 'passComplete' && event.mainPlayerId !== null && event.relatedPlayerId !== null) {
+      if (credit) return;
+      if (name === 'passComplete' && event.mainPlayerId !== null && event.relatedPlayerId !== null)
         credit = { pass: event.mainPlayerId, receiver: event.relatedPlayerId };
-        gain += event.eventYards ?? 0;
-      } else if ((name === 'run' || name === 'kneel' || sack) && event.mainPlayerId !== null) {
+      else if ((name === 'run' || name === 'kneel' || sack) && event.mainPlayerId !== null)
         credit = { rush: event.mainPlayerId };
-        gain += event.eventYards ?? 0;
-      } else if (name === 'fumbleRecovered') {
-        if (credit) gain += event.eventYards ?? 0;
-      } else if (name === 'touchdown' && credit) touchdown = true;
     });
-    if (!credit) return;
-    const other = (teamId: TeamId) => opposingTeamOf(this.game, teamId);
-    const penaltyPlays = new Set<number>(result.plays.filter(p => p.playType === 'penalty').map(p => p.playId));
-    // A dead-ball foul flagged on its own Play after the action does not undo the first down.
-    const fouls = acceptedFouls(result.events, playId => penaltyPlays.has(playId), other).filter(
-      foul => foul.flag.playId === play.playId || foul.accepted.playId === play.playId,
-    );
-    const final = result.resultingState;
-    if (fouls.some(foul => foul.teamId === team) && final.possessionTeamId === team && final.down === initial.down)
-      return;
-    // The series as the action's own Play leaves it: separate enforcement after it, such as a dead-ball foul's, does
-    // not make or undo the action's first down.
-    const second = result.plays[1];
-    const after = second ? this.states.find(state => state.playId === second.playId) : final;
-    const reached = initial.yardsToDown !== null && gain >= initial.yardsToDown;
-    const defensiveFoul = fouls.some(foul => foul.teamId !== team);
-    const series = after?.possessionTeamId === team && after.down === 1 && (reached || !defensiveFoul);
-    // Reaching the line to gain as the Period runs out still earns the first down.
-    const periodEnded = result.endingClock !== undefined;
-    if (!touchdown && !series && !(periodEnded && reached)) return;
+    if (!credit) throw new RangeError(`Play ${play.playId} earned a first down with no rusher or passer`);
+    const team = play.possessionTeamId;
     const fourth = initial.down === 4 ? 1 : 0;
     const add = (playerId: PlayerId, kind: 'rush' | 'pass' | 'receiving') => {
       const stats = this.sidelineOf(playerId, team);

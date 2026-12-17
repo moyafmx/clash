@@ -80,8 +80,9 @@ While the Game is played, the Game Recorder credits each Player First Down and F
 ## Further Notes
 
 - Sideline Stats can't be rebuilt from a Game File's Plays and Events. A Game File without them can't produce Player First Downs (ADR-0011).
-- Any change to the First Down rule must change both the Game Recorder and the Team reconstruction, or the cross-check fails.
+- Any change to the First Down rule must change both the Rulebook and the Team reconstruction, or the cross-check fails.
 
 ## Comments
 
 - 2026-12-16: Implemented. The Game Recorder credits Player First Downs and Fourth Down Conversions into `fact_player_sideline_stats` (renamed from `fact_player_snaps`); Game Stats reports the six Player metrics in TypeScript and SQL. Deviation: the TypeScript Player-vs-Team cross-check runs in the Game Stats calculation (which every simulated and stored Game goes through), not in the Game record check, because the record check can't reach the Team reconstruction; the record check keeps receiving = passing. `db:validate` compares each Team's Player sums with the SQL Team reconstruction. Verified: `npm run check:fast`, `npm run check`, `npm run sim:sweep -- --seeds 64` (17,408 Games, 0 failures), DEFAULT re-simulated with seed 1 and `npm run db:validate` passing.
+- 2026-12-16: Follow-up from review. The Rulebook's result now reports `firstDown` (the action earned it and the new series stands after fouls); the Game Recorder only attributes it to Players. Added the edge-case tests at the Rulebook seam (scramble, own-Team recovery advance, scrimmage touchdown, defensive-foul first down, offensive foul cancelling or pulling back the gain, dead-ball foul after the gain, Period-ending gain) and a seeded-Game attribution test (scramble credited to the quarterback, recoverers not credited).

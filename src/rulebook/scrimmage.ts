@@ -98,7 +98,8 @@ export function adjudicateScrimmage(input: ScrimmageInput): RulebookResult {
   if (action.score?.kind === 'touchdown') {
     if (facing(action.score.teamId, stopYardsToGoal) > 0)
       throw new RangeError('Touchdown movement must reach the opposing goal line');
-    return { ...result, ...touchdownResult(endState, action.score.teamId) };
+    const earned = action.possessionChanges === 0 && action.score.teamId === possessionTeamId;
+    return { ...result, ...touchdownResult(endState, action.score.teamId), ...(earned && { firstDown: true }) };
   }
 
   if (action.score?.kind === 'safety') {
@@ -149,5 +150,6 @@ export function adjudicateScrimmage(input: ScrimmageInput): RulebookResult {
       yardsToGoal: spot,
     },
     allowedPlayTypes: nextScrimmage,
+    ...(newSeries && { firstDown: true }),
   };
 }

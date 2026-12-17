@@ -11,7 +11,7 @@ import {
   projectSharedTeamMetrics,
   type TeamMetrics,
 } from './game-stat-metrics.ts';
-import { acceptedFouls } from './penalties.ts';
+import { foulNames, isFoulName } from './penalties.ts';
 import { opposingTeamOf } from './rulebook/shared.ts';
 
 const BLOCK_METRICS = new Map<string, keyof PlayerMetrics>([
@@ -499,7 +499,7 @@ function checkFirstDownCredits(
     }
 }
 
-interface AttributedFoul {
+interface AcceptedFoul {
   playId: number;
   flagPlayId: number;
   teamId: TeamId;
@@ -508,21 +508,43 @@ interface AttributedFoul {
 }
 
 /** Attribute accepted outcomes to their own flags, or the preceding action's flags. */
-function getAcceptedFouls(input: GameRecords): AttributedFoul[] {
-  const penaltyPlays = new Set<number>(
-    input.plays.filter(play => play.playType === 'penalty').map(play => play.playId),
-  );
-  return acceptedFouls(
-    input.events,
-    playId => penaltyPlays.has(playId),
-    teamId => opposingTeamOf(input.game, teamId),
-  ).map(({ accepted, flag, teamId }) => ({
-    playId: accepted.playId,
-    flagPlayId: flag.playId,
-    teamId,
-    playerId: flag.mainPlayerId ?? flag.relatedPlayerId,
-    yards: Math.abs(accepted.eventYards ?? 0),
-  }));
+function getAcceptedFouls(input: GameRecords): AcceptedFoul[] {
+  const other = (teamId: TeamId) => opposingTeamOf(input.game, teamId);
+  const flagTeam = (flag: Event): TeamId => {
+    if (flag.mainPlayerId !== null) return flag.possessionTeamId;
+    if (flag.relatedPlayerId !== null && flag.relatedPlayerTeamId !== null) return flag.relatedPlayerTeamId;
+    return isFoulName(flag.eventDetails) && foulNames[flag.eventDetails] === 'defense'
+      ? other(flag.possessionTeamId)
+      : flag.possessionTeamId;
+  };
+  return input.events
+    .filter(event => event.isRecorded && event.eventName === 'penaltyAccepted')
+    .sort((a, b) => a.playId - b.playId || a.eventOrder - b.eventOrder)
+    .map(accepted => {
+      const own = input.events.filter(
+        event => event.playId === accepted.playId && event.isRecorded && event.eventName === 'flag',
+      );
+      const play = input.plays.find(play => play.playId === accepted.playId);
+      const flags = (
+        own.length || play?.playType !== 'penalty'
+          ? own
+          : input.events.filter(
+              event => event.playId === accepted.playId - 1 && event.isRecorded && event.eventName === 'flag',
+            )
+      ).sort((a, b) => a.eventOrder - b.eventOrder);
+      const yards = accepted.eventYards ?? 0;
+      const penalizedTeam = yards < 0 ? accepted.possessionTeamId : other(accepted.possessionTeamId);
+      const selected =
+        flags.length === 1 || yards === 0 ? flags[0] : flags.find(flag => flagTeam(flag) === penalizedTeam);
+      if (!selected) throw new RangeError('Accepted penalty has no matching flag');
+      return {
+        playId: accepted.playId,
+        flagPlayId: selected.playId,
+        teamId: flagTeam(selected),
+        playerId: selected.mainPlayerId ?? selected.relatedPlayerId,
+        yards: Math.abs(yards),
+      };
+    });
 }
 
 /** Defensive action credit follows its actual movement and ending, never the whole Play label. */
