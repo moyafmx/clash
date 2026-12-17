@@ -138,6 +138,10 @@ The entity that, during a simulated Game, has the Rulebook adjudicate each compl
 **Game File**:
 One Game's records (its Plays, Events, Game States, Sideline Stats, and injuries) kept together as a single file, from which the Game can be stored or checked again.
 
+**Season Export**:
+One League's complete Season kept as a single file: its Teams, Scheduled Games, and Players without Base Ratings, plus, for each Week, the Player Game Stats (which include Sideline Stats) of Players with at least one snap, the Player Injuries in effect, the Team Game Stats, the Rank Metrics and their Allowed twins, and each Game's final score and score by quarter. A Player Injury is in effect from the Week it happens through the last Week its Player is out. Only Players whose Position is QB, RB, WR, TE, or K appear, in the Players and in each Week; Team Game Stats still count every Player.
+_Avoid_: League export, stats dump
+
 **Yards To Down**:
 The distance the offense must gain for a first down.
 

@@ -98,3 +98,4 @@ The exports come from the validated test database before rejection tests deliber
 - [ADR-0009](docs/adr/0009-legacy-translation-retired.md): the legacy translation is retired; League `DEFAULT` keeps its own Game Files.
 - [ADR-0010](docs/adr/0010-any-lineman-may-snap.md): any lineman may snap, so an injured Player plays only quarterback or kicks.
 - [ADR-0011](docs/adr/0011-sideline-stats-cross-checked.md): Player First Downs are recorded during the Game and checked against the Team's reconstructed first downs.
+- [ADR-0012](docs/adr/0012-season-export-without-database.md): The Season Export runs without the database, so Rank Metrics also have a TypeScript calculation.
