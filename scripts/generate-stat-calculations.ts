@@ -4,10 +4,11 @@ import {
   derived,
   type Family,
   fields,
+  firstDownCredits,
   longOfYards,
-  participation,
   scoring,
   shared,
+  sideline,
   situational,
   teamOnly,
 } from '../src/game-stat-metrics.ts';
@@ -122,6 +123,9 @@ generated(
     dependencies: ['game_stat_values'],
     query: sqlTemplate('calculate-player-game-stats.sql.template', {
       PLAYER_AGGREGATES: playerColumns,
+      SIDELINE_PROJECTION: firstDownCredits
+        .map(([, column]) => `       COALESCE(s.${column}, 0) AS ${column},`)
+        .join('\n'),
       PLAYER_PROJECTION: fields.map(([, column]) => `       COALESCE(m.${column}, 0) AS ${column}`).join(',\n'),
     }),
   }),
@@ -212,7 +216,7 @@ const evidence: Readonly<Record<Family, readonly [query: string, test: string]>>
   possession: ['examples/possession', 'possession-game-stats'],
   scoring: ['examples/scoring', 'game-stats'],
   derived: ['calculate-team-game-stats', 'offensive-game-stats'],
-  participation: ['calculate-player-game-stats', 'game-stats'],
+  sideline: ['calculate-player-game-stats', 'game-stats'],
 };
 const inventoryGroups = {
   Offense: {
@@ -275,7 +279,7 @@ const metrics = [
     family,
     scope: 'Team only',
   })),
-  ...participation.map(([key, column, , , family]) => ({ key, column, family, scope: 'Player' })),
+  ...sideline.map(([key, column, , , family]) => ({ key, column, family, scope: 'Player' })),
 ];
 const listed = new Set<string>();
 const inventory = Object.entries(inventoryGroups)

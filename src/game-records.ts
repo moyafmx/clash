@@ -5,7 +5,7 @@ import {
   type Player,
   type PlayerGameStats,
   type PlayerInjury,
-  type PlayerSnapCount,
+  type PlayerSidelineStats,
   SNAP_START_EVENTS,
   sameGame,
   type TeamGameStats,
@@ -33,8 +33,8 @@ import { opposingTeamOf } from './rulebook/shared.ts';
 export type GameOutcome = Pick<Play, 'playId'> & Omit<PlayContext, 'initialState' | 'mayOmitRegulationTry'>;
 export type GameRecords = GameStateRecords & {
   events: readonly Event[];
-  /** Each Snap Count of the Game, for Players with at least one snap. */
-  snaps: readonly PlayerSnapCount[];
+  /** Each Player's Sideline Stats in the Game, for Players with at least one snap. */
+  sidelineStats: readonly PlayerSidelineStats[];
   /** The Game's injuries, with their Weeks out; empty when no Player was hurt. */
   injuries: readonly PlayerInjury[];
   players: readonly Player[];
@@ -94,7 +94,7 @@ export function checkGameRecords(input: GameRecords): GameTimeline {
     else eventsByPlay.set(event.playId, [event]);
   }
   for (const group of eventsByPlay.values()) group.sort((a, b) => a.eventOrder - b.eventOrder);
-  checkSnapCounts(input, eventsByPlay);
+  checkSidelineStats(input, eventsByPlay);
   const contexts = outcomes.map(outcome => {
     const link = stateByPlay.get(outcome.playId);
     const play = playById.get(outcome.playId);
@@ -375,14 +375,15 @@ function checkClockTransition(
 const PLAYERS_PER_SIDE = 11;
 
 /**
- * The Snap Counts fit the Game: each Team's add up to 11 per action counted, the Plays that start with a Snap,
- * kickoff, or onside kick; none passes that number; each Player appears once, on his own Team.
+ * The Sideline Stats fit the Game: each Team's Snap Counts add up to 11 per action counted, the Plays that start with
+ * a Snap, kickoff, or onside kick, and none passes that number; each Team's Receiving First Downs and Fourth Down
+ * Conversions equal its Passing ones; each Player appears once, on his own Team.
  */
-function checkSnapCounts(
-  input: Pick<GameRecords, 'game' | 'plays' | 'players' | 'snaps'>,
+function checkSidelineStats(
+  input: Pick<GameRecords, 'game' | 'plays' | 'players' | 'sidelineStats'>,
   eventsByPlay: ReadonlyMap<number, readonly Event[]>,
 ): void {
-  const { game, snaps } = input;
+  const { game, sidelineStats } = input;
   const actions = input.plays.filter(play =>
     SNAP_START_EVENTS.has(eventsByPlay.get(play.playId)?.[0]?.eventName ?? ''),
   ).length;
@@ -392,17 +393,30 @@ function checkSnapCounts(
     [game.homeTeamId, 0],
     [game.awayTeamId, 0],
   ]);
-  for (const count of snaps) {
-    if (!sameGame(count, game)) throw new RangeError('A Snap Count belongs to another Game');
+  // Passing minus receiving, per Team: every completion credits one passer and one receiver.
+  const unmatched = new Map([
+    [game.homeTeamId, { firstDowns: 0, fourthDowns: 0 }],
+    [game.awayTeamId, { firstDowns: 0, fourthDowns: 0 }],
+  ]);
+  for (const count of sidelineStats) {
+    if (!sameGame(count, game)) throw new RangeError('Sideline Stats belong to another Game');
     const total = totals.get(count.teamId);
     if (total === undefined || teamOf.get(count.playerId) !== count.teamId)
-      throw new RangeError(`Snap Count of ${count.playerId} is not on his Team in this Game`);
-    if (seen.has(count.playerId)) throw new RangeError(`${count.playerId} has two Snap Counts`);
+      throw new RangeError(`Sideline Stats of ${count.playerId} are not on his Team in this Game`);
+    if (seen.has(count.playerId)) throw new RangeError(`${count.playerId} has two rows of Sideline Stats`);
     seen.add(count.playerId);
     if (count.snaps > actions)
       throw new RangeError(`${count.playerId} has ${count.snaps} snaps, more than the ${actions} actions`);
     totals.set(count.teamId, total + count.snaps);
+    const team = unmatched.get(count.teamId);
+    if (team) {
+      team.firstDowns += count.passFirstDowns - count.receivingFirstDowns;
+      team.fourthDowns += count.passFourthDownConversions - count.receivingFourthDownConversions;
+    }
   }
+  for (const [teamId, { firstDowns, fourthDowns }] of unmatched)
+    if (firstDowns !== 0 || fourthDowns !== 0)
+      throw new RangeError(`${teamId}'s Receiving First Downs or Fourth Down Conversions differ from its Passing ones`);
   for (const [teamId, total] of totals)
     if (total !== PLAYERS_PER_SIDE * actions)
       throw new RangeError(`${teamId}'s Snap Counts add up to ${total}, not 11 per action (${actions})`);

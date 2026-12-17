@@ -5,7 +5,7 @@ import { checkEvents } from '../src/record-checks.ts';
 import { parsePlayRow } from '../src/rows.ts';
 import { createRulebook } from '../src/rulebook.ts';
 import { dbTest } from './support/db-test.ts';
-import { buildKickoffTouchbackFixture, fixtureSnapCounts } from './support/game-fixtures.ts';
+import { buildKickoffTouchbackFixture, fixtureSidelineStats } from './support/game-fixtures.ts';
 import { caseGame, casePlayers, documentedBranches, makePlayCase } from './support/play-cases.ts';
 import { withStoredGame } from './support/stored-game.ts';
 
@@ -425,7 +425,7 @@ dbTest('the split action records and round-trips through complete-Game validatio
   checkEvents({ games: [caseGame], players: casePlayers, plays, events });
   const players = casePlayers;
   const records = { game: fixture.game, players, plays, events, states };
-  await withStoredGame({ ...records, snaps: fixtureSnapCounts(records), injuries: [] }, async db => {
+  await withStoredGame({ ...records, sidelineStats: fixtureSidelineStats(records), injuries: [] }, async db => {
     const rows = (await db.runAndReadAll('SELECT * FROM fact_plays ORDER BY play_id')).getRowObjectsJson();
     assert.deepEqual(rows.map(parsePlayRow), plays);
   });

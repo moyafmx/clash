@@ -7,11 +7,14 @@ import type {
   Player,
   PlayerId,
   PlayerInjury,
-  PlayerSnapCount,
+  PlayerSidelineStats,
   TeamId,
 } from '../football-entities.ts';
 import { parseGameState, SNAP_START_EVENTS } from '../football-entities.ts';
 import { type GameRecords, gameRecords } from '../game-records.ts';
+import { emptyFirstDownCredits, type FirstDownCredits } from '../game-stat-metrics.ts';
+import { acceptedFouls } from '../penalties.ts';
+import { opposingTeamOf } from '../rulebook/shared.ts';
 import type {
   DriveContext,
   GameStateValues,
@@ -23,6 +26,7 @@ import type {
 import type { createRulebook } from '../rulebook.ts';
 
 type Rulebook = ReturnType<typeof createRulebook>;
+const FOUL_BOOKKEEPING = new Set(['flag', 'penaltyAccepted', 'penaltyDeclined', 'penaltiesOffset']);
 type RecordedAction = Pick<RulebookAction, 'events' | 'elapsedClockSeconds' | 'acceptedFlagIndex'>;
 
 /** A Play Call as the recorder needs it: the action, its 22 Players on Field, and the Player it hurt, if any. */
@@ -48,7 +52,7 @@ export class GameRecorder {
   readonly events: Event[] = [];
   readonly states: GameState[] = [];
   readonly #injuries: PlayerInjury[] = [];
-  readonly #snaps = new Map<PlayerId, { teamId: TeamId; snaps: number }>();
+  readonly #sideline = new Map<PlayerId, { teamId: TeamId; snaps: number } & FirstDownCredits>();
   #latest: RulebookResult | undefined;
   #next: GameStateValues;
   private readonly game: Game;
@@ -97,6 +101,7 @@ export class GameRecorder {
     // One stopped by a foul before the snap adds no snap.
     if (result.events.some(event => event.eventOrder === 1 && SNAP_START_EVENTS.has(event.eventName)))
       this.snap(action.playersOnField);
+    this.creditFirstDown(initialState, result);
     if (action.injury) this.injure(action.injury, result);
     return result;
   }
@@ -128,11 +133,78 @@ export class GameRecorder {
   }
 
   private snap(players: readonly Pick<Player, 'playerId' | 'teamId'>[]): void {
-    for (const { playerId, teamId } of players) {
-      const count = this.#snaps.get(playerId);
-      if (count) count.snaps++;
-      else this.#snaps.set(playerId, { teamId, snaps: 1 });
+    for (const { playerId, teamId } of players) this.sidelineOf(playerId, teamId).snaps++;
+  }
+
+  /**
+   * Credits a Player First Down when the Rulebook's final outcome gives the Team a new series, or a touchdown, that
+   * the action earned: to the Player with the rushing attempt, or to the passer and receiver of a completion. A
+   * Period ending on the action keeps a first down the action reached. A series a defensive foul gave the Team
+   * without the action reaching the line to gain is a Team penalty first down; a replayed down and a Conversion earn
+   * none.
+   */
+  private creditFirstDown(initial: GameStateValues, result: RulebookResult): void {
+    const [play] = result.plays;
+    if (!play || initial.down === null || play.playType === 'extraPoint' || play.playType === 'twoPointConversion')
+      return;
+    const team = play.possessionTeamId;
+    const moves = result.events.filter(
+      event => event.playId === play.playId && event.isRecorded && !FOUL_BOOKKEEPING.has(event.eventName),
+    );
+    if (moves.some(event => event.eventName === 'possessionChange')) return;
+    let credit: { rush: PlayerId } | { pass: PlayerId; receiver: PlayerId } | undefined;
+    let gain = 0;
+    let touchdown = false;
+    moves.forEach((event, index) => {
+      const name = event.eventName;
+      const sack = name === 'sack' || (name === 'fumble' && moves[index - 1]?.eventName === 'dropback');
+      if (name === 'passComplete' && event.mainPlayerId !== null && event.relatedPlayerId !== null) {
+        credit = { pass: event.mainPlayerId, receiver: event.relatedPlayerId };
+        gain += event.eventYards ?? 0;
+      } else if ((name === 'run' || name === 'kneel' || sack) && event.mainPlayerId !== null) {
+        credit = { rush: event.mainPlayerId };
+        gain += event.eventYards ?? 0;
+      } else if (name === 'fumbleRecovered') {
+        if (credit) gain += event.eventYards ?? 0;
+      } else if (name === 'touchdown' && credit) touchdown = true;
+    });
+    if (!credit) return;
+    const other = (teamId: TeamId) => opposingTeamOf(this.game, teamId);
+    const penaltyPlays = new Set<number>(result.plays.filter(p => p.playType === 'penalty').map(p => p.playId));
+    // A dead-ball foul flagged on its own Play after the action does not undo the first down.
+    const fouls = acceptedFouls(result.events, playId => penaltyPlays.has(playId), other).filter(
+      foul => foul.flag.playId === play.playId || foul.accepted.playId === play.playId,
+    );
+    const final = result.resultingState;
+    if (fouls.some(foul => foul.teamId === team) && final.possessionTeamId === team && final.down === initial.down)
+      return;
+    // The series as the action's own Play leaves it: separate enforcement after it, such as a dead-ball foul's, does
+    // not make or undo the action's first down.
+    const second = result.plays[1];
+    const after = second ? this.states.find(state => state.playId === second.playId) : final;
+    const reached = initial.yardsToDown !== null && gain >= initial.yardsToDown;
+    const defensiveFoul = fouls.some(foul => foul.teamId !== team);
+    const series = after?.possessionTeamId === team && after.down === 1 && (reached || !defensiveFoul);
+    // Reaching the line to gain as the Period runs out still earns the first down.
+    const periodEnded = result.endingClock !== undefined;
+    if (!touchdown && !series && !(periodEnded && reached)) return;
+    const fourth = initial.down === 4 ? 1 : 0;
+    const add = (playerId: PlayerId, kind: 'rush' | 'pass' | 'receiving') => {
+      const stats = this.sidelineOf(playerId, team);
+      stats[`${kind}FirstDowns`]++;
+      stats[`${kind}FourthDownConversions`] += fourth;
+    };
+    if ('rush' in credit) add(credit.rush, 'rush');
+    else {
+      add(credit.pass, 'pass');
+      add(credit.receiver, 'receiving');
     }
+  }
+
+  private sidelineOf(playerId: PlayerId, teamId: TeamId) {
+    const stats = this.#sideline.get(playerId) ?? { teamId, snaps: 0, ...emptyFirstDownCredits() };
+    this.#sideline.set(playerId, stats);
+    return stats;
   }
 
   private injure({ playerId, teamId, injuryType, weeksOut }: DrawnInjury, result: RulebookResult): void {
@@ -186,16 +258,15 @@ export class GameRecorder {
       plays: this.plays,
       events: this.events,
       injuries: this.#injuries,
-      snaps: [...this.#snaps]
+      sidelineStats: [...this.#sideline]
         .sort(([a], [b]) => a.localeCompare(b))
         .map(
-          ([playerId, { teamId, snaps }]): PlayerSnapCount => ({
+          ([playerId, stats]): PlayerSidelineStats => ({
             gameId: this.game.gameId,
             leagueId: this.game.leagueId,
             seasonId: this.game.seasonId,
             playerId,
-            teamId,
-            snaps,
+            ...stats,
           }),
         ),
       states: complete

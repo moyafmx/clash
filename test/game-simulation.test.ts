@@ -11,6 +11,7 @@ import {
   simulateGame,
   simulateSeason,
 } from '../src/game-simulation.ts';
+import { calculateGameStats } from '../src/game-stats.ts';
 import { createRandom } from '../src/random.ts';
 import type { GameStateValues } from '../src/rulebook/types.ts';
 import { createRulebook } from '../src/rulebook.ts';
@@ -270,14 +271,14 @@ test('each Snap Count is the actions played out with the Player on Field; Games 
       'a foul before the snap starts a Play with no snap',
     );
     for (const teamId of [records.game.homeTeamId, records.game.awayTeamId]) {
-      const counts = records.snaps.filter(count => count.teamId === teamId);
+      const counts = records.sidelineStats.filter(count => count.teamId === teamId);
       assert.equal(
         counts.reduce((sum, count) => sum + count.snaps, 0),
         11 * actions,
       );
       assert.ok(counts.every(count => count.snaps >= 1 && count.snaps <= actions));
     }
-    const snapsOf = new Map(records.snaps.map(count => [count.playerId, count.snaps]));
+    const snapsOf = new Map(records.sidelineStats.map(count => [count.playerId, count.snaps]));
     for (const player of stats.players) {
       assert.equal(player.snaps, snapsOf.get(player.playerId) ?? 0, player.playerId);
       assert.equal(player.gamesPlayed, player.snaps > 0 ? 1 : 0);
@@ -289,22 +290,30 @@ test('each Snap Count is the actions played out with the Player on Field; Games 
   }
 });
 
-test('the Game check rejects Snap Counts that do not fit the Game', () => {
+test('the Game check rejects Sideline Stats that do not fit the Game', () => {
   const [first] = games(1);
   assert.ok(first);
   const { records } = first;
-  const [a, b] = records.snaps.filter(count => count.teamId === records.game.homeTeamId);
+  const [a, b] = records.sidelineStats.filter(count => count.teamId === records.game.homeTeamId);
   assert.ok(a && b);
   const opponent = records.game.awayTeamId;
-  const change = (edit: (count: (typeof records.snaps)[number]) => (typeof records.snaps)[number] | undefined) =>
-    checkGameRecords({ ...records, snaps: records.snaps.flatMap(count => edit(count) ?? []) });
+  const change = (
+    edit: (count: (typeof records.sidelineStats)[number]) => (typeof records.sidelineStats)[number] | undefined,
+  ) => checkGameRecords({ ...records, sidelineStats: records.sidelineStats.flatMap(count => edit(count) ?? []) });
   assert.throws(
     () => change(count => (count === a ? { ...count, snaps: count.snaps + 1 } : count)),
     /not 11 per action/,
   );
   assert.throws(() => change(count => (count === a ? undefined : count)), /not 11 per action/);
   assert.throws(() => change(count => (count === a ? { ...count, teamId: opponent } : count)), /not on his Team/);
-  assert.throws(() => change(count => (count === b ? { ...count, playerId: a.playerId } : count)), /two Snap Counts/);
+  assert.throws(
+    () => change(count => (count === a ? { ...count, receivingFirstDowns: count.receivingFirstDowns + 1 } : count)),
+    /differ from its Passing/,
+  );
+  assert.throws(
+    () => change(count => (count === b ? { ...count, playerId: a.playerId } : count)),
+    /two rows of Sideline Stats/,
+  );
   assert.throws(
     () =>
       change(count =>
@@ -315,6 +324,84 @@ test('the Game check rejects Snap Counts that do not fit the Game', () => {
             : count,
       ),
     /more than the/,
+  );
+});
+
+test("each Team's Player First Downs and Fourth Down Conversions add up to its reconstructed totals", () => {
+  const credited = { rush: 0, pass: 0, fourth: 0 };
+  for (const { records, stats } of games(8)) {
+    for (const team of stats.teams) {
+      const players = stats.players.filter(player => player.teamId === team.teamId);
+      const sum = (key: keyof (typeof players)[number]) =>
+        players.reduce((total, player) => total + Number(player[key]), 0);
+      assert.equal(sum('rushFirstDowns'), team.firstDownsRush, `${records.game.gameId} ${team.teamId} rushing`);
+      assert.equal(sum('passFirstDowns'), team.firstDownsPass, `${records.game.gameId} ${team.teamId} passing`);
+      assert.equal(sum('receivingFirstDowns'), team.firstDownsPass, `${records.game.gameId} ${team.teamId} receiving`);
+      assert.equal(
+        sum('rushFourthDownConversions') + sum('passFourthDownConversions'),
+        team.fourthDownConversions,
+        `${records.game.gameId} ${team.teamId} fourth down`,
+      );
+      assert.equal(sum('receivingFourthDownConversions'), sum('passFourthDownConversions'));
+      credited.rush += sum('rushFirstDowns');
+      credited.pass += sum('passFirstDowns');
+      credited.fourth += sum('rushFourthDownConversions') + sum('passFourthDownConversions');
+    }
+    const sideline = new Map(records.sidelineStats.map(row => [row.playerId, row]));
+    for (const player of stats.players)
+      assert.equal(player.rushFirstDowns, sideline.get(player.playerId)?.rushFirstDowns ?? 0, player.playerId);
+  }
+  assert.ok(credited.rush > 0 && credited.pass > 0 && credited.fourth > 0, 'seeded Games earn each kind');
+});
+
+test('Game Stats reject Sideline Stats whose Player First Downs differ from the Plays', () => {
+  const [first] = games(1);
+  assert.ok(first);
+  const { records } = first;
+  type Row = (typeof records.sidelineStats)[number];
+  const change = (edit: (row: Row) => Row) =>
+    calculateGameStats({ ...records, sidelineStats: records.sidelineStats.map(edit) });
+  const rusher = records.sidelineStats.find(row => row.rushFirstDowns > 0);
+  const teammate = records.sidelineStats.find(
+    row => row.teamId === rusher?.teamId && row.playerId !== rusher.playerId && row.rushFirstDowns === 0,
+  );
+  const receiver = records.sidelineStats.find(row => row.receivingFirstDowns > 0);
+  const otherReceiver = records.sidelineStats.find(
+    row => row.teamId === receiver?.teamId && row.playerId !== receiver.playerId && row.receivingFirstDowns === 0,
+  );
+  const converter = records.sidelineStats.find(row => row.rushFirstDowns > row.rushFourthDownConversions);
+  assert.ok(rusher && teammate && receiver && otherReceiver && converter);
+  assert.throws(
+    () =>
+      change(row =>
+        row === rusher
+          ? { ...row, rushFirstDowns: row.rushFirstDowns - 1 }
+          : row === teammate
+            ? { ...row, rushFirstDowns: 1 }
+            : row,
+      ),
+    /Sideline Stats have .* rushFirstDowns/,
+    'a first down moved to a teammate',
+  );
+  assert.throws(
+    () =>
+      change(row =>
+        row === receiver
+          ? { ...row, receivingFirstDowns: row.receivingFirstDowns - 1 }
+          : row === otherReceiver
+            ? { ...row, receivingFirstDowns: 1 }
+            : row,
+      ),
+    /receivingFirstDowns/,
+    'a catch credited to the wrong receiver',
+  );
+  assert.throws(
+    () =>
+      change(row =>
+        row === converter ? { ...row, rushFourthDownConversions: row.rushFourthDownConversions + 1 } : row,
+      ),
+    /rushFourthDownConversions/,
+    'a first down not earned on fourth down',
   );
 });
 

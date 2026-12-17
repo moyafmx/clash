@@ -10,7 +10,7 @@ import type {
   PlayerId,
   PlayerInjury,
   PlayerPosition,
-  PlayerSnapCount,
+  PlayerSidelineStats,
   ScheduledGame,
   SeasonId,
   Team,
@@ -26,13 +26,16 @@ import {
   parsePlayer,
   parsePlayerGameStats,
   parsePlayerInjury,
-  parsePlayerSnapCount,
+  parsePlayerSidelineStats,
   parseScheduledGame,
   parseTeam,
   parseTeamGameStats,
   ratingKeys,
 } from './football-entities.ts';
 import {
+  type FirstDownCreditRow,
+  firstDownCreditsFromRow,
+  firstDownCreditsToRow,
   type PlayerMetricRow,
   playerMetricsFromRow,
   playerMetricsToRow,
@@ -58,7 +61,7 @@ export type PlayRow = SnakeCaseKeys<Play>;
 export type GameStateRow = SnakeCaseKeys<GameState>;
 export type EventRow = SnakeCaseKeys<Event>;
 export type PlayerInjuryRow = SnakeCaseKeys<PlayerInjury>;
-export type PlayerSnapCountRow = SnakeCaseKeys<PlayerSnapCount>;
+export type PlayerSidelineStatsRow = SnakeCaseKeys<PlayerSidelineStats>;
 type PlayerRow = BaseRatings & {
   player_id: PlayerId;
   season_id: SeasonId;
@@ -185,10 +188,10 @@ export function parsePlayerInjuryRow(value: unknown): PlayerInjury {
 export function playerInjuryToRow(injury: PlayerInjury): PlayerInjuryRow {
   return snakeCased(injury);
 }
-export function parsePlayerSnapCountRow(value: unknown): PlayerSnapCount {
-  return parsePlayerSnapCount(camelCased(row(value)));
+export function parsePlayerSidelineStatsRow(value: unknown): PlayerSidelineStats {
+  return parsePlayerSidelineStats(camelCased(row(value)));
 }
-export function playerSnapCountToRow(count: PlayerSnapCount): PlayerSnapCountRow {
+export function playerSidelineStatsToRow(count: PlayerSidelineStats): PlayerSidelineStatsRow {
   return snakeCased(count);
 }
 
@@ -197,7 +200,7 @@ interface GameStatsIdentityRow extends GameIdentityRow {
   team_id: TeamId;
   opponent_team_id: TeamId;
 }
-interface PlayerGameStatsRow extends GameStatsIdentityRow, PlayerMetricRow {
+interface PlayerGameStatsRow extends GameStatsIdentityRow, PlayerMetricRow, FirstDownCreditRow {
   player_id: PlayerId;
   games_played: PlayerGameStats['gamesPlayed'];
   snaps: PlayerGameStats['snaps'];
@@ -215,6 +218,7 @@ export function playerGameStatsToRow(stats: PlayerGameStats): PlayerGameStatsRow
     ...playerMetricsToRow(stats),
     games_played: stats.gamesPlayed,
     snaps: stats.snaps,
+    ...firstDownCreditsToRow(stats),
   };
 }
 export function teamGameStatsToRow(stats: TeamGameStats): TeamGameStatsRow {
@@ -242,6 +246,7 @@ export function parsePlayerGameStatsRow(value: unknown): PlayerGameStats {
     ...playerMetricsFromRow(data),
     gamesPlayed: data.games_played,
     snaps: data.snaps,
+    ...firstDownCreditsFromRow(data),
   });
 }
 export function parseTeamGameStatsRow(value: unknown): TeamGameStats {

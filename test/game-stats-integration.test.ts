@@ -9,7 +9,7 @@ import {
   parsePlayerGameStatsRow,
   parseTeamGameStatsRow,
   playerGameStatsToRow,
-  playerSnapCountToRow,
+  playerSidelineStatsToRow,
   playToRow,
   teamGameStatsToRow,
 } from '../src/rows.ts';
@@ -76,7 +76,7 @@ dbTest('mixed scoring, kicking, returns and defense produce independently expect
   assert.equal(stats.teams.length, 2);
   for (const player of stats.players) {
     // The fixture's 11 Players of each Team take every snap; the added Player takes none.
-    assert.equal(player.snaps, fixture.snaps.find(count => count.playerId === player.playerId)?.snaps ?? 0);
+    assert.equal(player.snaps, fixture.sidelineStats.find(count => count.playerId === player.playerId)?.snaps ?? 0);
     assert.equal(player.gamesPlayed, player.snaps > 0 ? 1 : 0);
   }
   assert.deepEqual(
@@ -181,8 +181,8 @@ dbTest(
       );
       await insertUncheckedRows(
         db,
-        'fact_player_snaps',
-        second.snaps.map(count => ({ ...playerSnapCountToRow(count) })),
+        'fact_player_sideline_stats',
+        second.sidelineStats.map(count => ({ ...playerSidelineStatsToRow(count) })),
       );
       for (let repetition = 0; repetition < 2; repetition++) {
         const players = (await db.runAndReadAll(readFileSync('sql/stats/calculate-player-game-stats.sql', 'utf8')))

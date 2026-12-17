@@ -2,13 +2,16 @@ import type { Event, GameState, PlayerGameStats, PlayerId, TeamId } from './foot
 import { checkGameRecords, type GameRecords, type GameStatsResult, type GameTimeline } from './game-records.ts';
 import {
   directLongs,
+  emptyFirstDownCredits,
   emptyPlayerMetrics,
+  type FirstDownCredits,
+  firstDownCreditKeys,
   longOfYards,
   type PlayerMetrics,
   projectSharedTeamMetrics,
   type TeamMetrics,
 } from './game-stat-metrics.ts';
-import { foulNames, isFoulName } from './penalties.ts';
+import { acceptedFouls } from './penalties.ts';
 import { opposingTeamOf } from './rulebook/shared.ts';
 
 const BLOCK_METRICS = new Map<string, keyof PlayerMetrics>([
@@ -68,12 +71,16 @@ export function calculateGameStats(input: GameRecords): GameStatsResult {
       pointsOt: points[4],
     };
   });
-  const snaps = new Map(input.snaps.map(count => [count.playerId, count.snaps]));
+  const sideline = new Map(input.sidelineStats.map(stats => [stats.playerId, stats]));
+  checkFirstDownCredits(sideline, advancement.players);
   const players = seasonPlayers
     .filter(player => player.teamId === game.homeTeamId || player.teamId === game.awayTeamId)
     .sort((a, b) => a.playerId.localeCompare(b.playerId))
     .map(player => {
-      const played = snaps.get(player.playerId) ?? 0;
+      const stats = sideline.get(player.playerId);
+      const played = stats?.snaps ?? 0;
+      const credits = emptyFirstDownCredits();
+      if (stats) for (const key of firstDownCreditKeys) credits[key] = stats[key];
       return {
         gameId: game.gameId,
         leagueId: game.leagueId,
@@ -86,6 +93,7 @@ export function calculateGameStats(input: GameRecords): GameStatsResult {
         // The NFL's rule: a Player with a snap played the Game.
         gamesPlayed: played > 0 ? 1 : 0,
         snaps: played,
+        ...credits,
       } satisfies PlayerGameStats;
     });
   return { players, teams };
@@ -465,7 +473,33 @@ function summarize(credits: readonly MetricCredit[]) {
   return stats;
 }
 
-interface AcceptedFoul {
+/**
+ * Each Player's First Downs and Fourth Down Conversions as the Team reconstruction credits them from a completed
+ * Game's Plays and Events: what his Sideline Stats must hold.
+ */
+export function reconstructFirstDownCredits(input: GameRecords): ReadonlyMap<PlayerId, FirstDownCredits> {
+  const chronology = gameStatChronology(checkGameRecords({ ...input, isComplete: true }));
+  return calculateAdvancementStats(input, chronology).players;
+}
+
+/**
+ * Each Player's First Downs and Fourth Down Conversions in his Sideline Stats, counted while the Game was played,
+ * equal those the Team reconstruction credits him from the Plays and Events (ADR-0011).
+ */
+function checkFirstDownCredits(
+  sideline: ReadonlyMap<PlayerId, FirstDownCredits>,
+  reconstructed: ReadonlyMap<PlayerId, FirstDownCredits>,
+): void {
+  for (const playerId of new Set([...sideline.keys(), ...reconstructed.keys()]))
+    for (const key of firstDownCreditKeys) {
+      const recorded = sideline.get(playerId)?.[key] ?? 0;
+      const expected = reconstructed.get(playerId)?.[key] ?? 0;
+      if (recorded !== expected)
+        throw new RangeError(`${playerId}'s Sideline Stats have ${recorded} ${key}; his Plays earned ${expected}`);
+    }
+}
+
+interface AttributedFoul {
   playId: number;
   flagPlayId: number;
   teamId: TeamId;
@@ -474,43 +508,21 @@ interface AcceptedFoul {
 }
 
 /** Attribute accepted outcomes to their own flags, or the preceding action's flags. */
-function getAcceptedFouls(input: GameRecords): AcceptedFoul[] {
-  const other = (teamId: TeamId) => opposingTeamOf(input.game, teamId);
-  const flagTeam = (flag: Event): TeamId => {
-    if (flag.mainPlayerId !== null) return flag.possessionTeamId;
-    if (flag.relatedPlayerId !== null && flag.relatedPlayerTeamId !== null) return flag.relatedPlayerTeamId;
-    return isFoulName(flag.eventDetails) && foulNames[flag.eventDetails] === 'defense'
-      ? other(flag.possessionTeamId)
-      : flag.possessionTeamId;
-  };
-  return input.events
-    .filter(event => event.isRecorded && event.eventName === 'penaltyAccepted')
-    .sort((a, b) => a.playId - b.playId || a.eventOrder - b.eventOrder)
-    .map(accepted => {
-      const own = input.events.filter(
-        event => event.playId === accepted.playId && event.isRecorded && event.eventName === 'flag',
-      );
-      const play = input.plays.find(play => play.playId === accepted.playId);
-      const flags = (
-        own.length || play?.playType !== 'penalty'
-          ? own
-          : input.events.filter(
-              event => event.playId === accepted.playId - 1 && event.isRecorded && event.eventName === 'flag',
-            )
-      ).sort((a, b) => a.eventOrder - b.eventOrder);
-      const yards = accepted.eventYards ?? 0;
-      const penalizedTeam = yards < 0 ? accepted.possessionTeamId : other(accepted.possessionTeamId);
-      const selected =
-        flags.length === 1 || yards === 0 ? flags[0] : flags.find(flag => flagTeam(flag) === penalizedTeam);
-      if (!selected) throw new RangeError('Accepted penalty has no matching flag');
-      return {
-        playId: accepted.playId,
-        flagPlayId: selected.playId,
-        teamId: flagTeam(selected),
-        playerId: selected.mainPlayerId ?? selected.relatedPlayerId,
-        yards: Math.abs(yards),
-      };
-    });
+function getAcceptedFouls(input: GameRecords): AttributedFoul[] {
+  const penaltyPlays = new Set<number>(
+    input.plays.filter(play => play.playType === 'penalty').map(play => play.playId),
+  );
+  return acceptedFouls(
+    input.events,
+    playId => penaltyPlays.has(playId),
+    teamId => opposingTeamOf(input.game, teamId),
+  ).map(({ accepted, flag, teamId }) => ({
+    playId: accepted.playId,
+    flagPlayId: flag.playId,
+    teamId,
+    playerId: flag.mainPlayerId ?? flag.relatedPlayerId,
+    yards: Math.abs(accepted.eventYards ?? 0),
+  }));
 }
 
 /** Defensive action credit follows its actual movement and ending, never the whole Play label. */
@@ -611,6 +623,7 @@ function calculateAdvancementStats(input: GameRecords, chronology: GameStatChron
   const { byPlay } = chronology;
   const fouls = getAcceptedFouls(input);
   const actionAwards = new Set<number>();
+  const playerCredits = new Map<PlayerId, FirstDownCredits>();
   for (const [index, { play, initialState: initial, actions, followingState: next }] of chronology.timeline.entries()) {
     const stats = team(play.possessionTeamId);
     if (play.playType === 'twoPointConversion') {
@@ -624,6 +637,7 @@ function calculateAdvancementStats(input: GameRecords, chronology: GameStatChron
     const nextPlay = nextEntry?.play;
     const changes = actions.some(({ event }) => event.eventName === 'possessionChange');
     let family: 'rush' | 'pass' | null = null;
+    let credited: Event | undefined;
     let gain = 0;
     let attempt = false;
     let touchdown = false;
@@ -632,10 +646,12 @@ function calculateAdvancementStats(input: GameRecords, chronology: GameStatChron
       if (['passIncomplete', 'interception'].includes(event.eventName)) attempt = true;
       if (event.eventName === 'passComplete') {
         family = 'pass';
+        credited = event;
         attempt = true;
         gain += event.eventYards ?? 0;
       } else if (run || sackStart) {
         family = 'rush';
+        credited = event;
         attempt = true;
         gain += event.eventYards ?? 0;
       } else if (recovery) {
@@ -675,6 +691,18 @@ function calculateAdvancementStats(input: GameRecords, chronology: GameStatChron
       actionAwards.add(play.playId);
       if (family === 'pass') stats.firstDownsPass++;
       else stats.firstDownsRush++;
+      const fourth = initial.down === 4 ? 1 : 0;
+      const add = (playerId: PlayerId | null | undefined, kind: 'rush' | 'pass' | 'receiving') => {
+        if (!playerId) throw new RangeError(`Play ${play.playId}: a first down without its ${kind} Player`);
+        const player = playerCredits.get(playerId) ?? emptyFirstDownCredits();
+        playerCredits.set(playerId, player);
+        player[`${kind}FirstDowns`]++;
+        player[`${kind}FourthDownConversions`] += fourth;
+      };
+      if (family === 'pass') {
+        add(credited?.mainPlayerId, 'pass');
+        add(credited?.relatedPlayerId, 'receiving');
+      } else add(credited?.mainPlayerId, 'rush');
     }
     if (attempt && !replayed && initial.down === 3) {
       stats.thirdDownAttempts++;
@@ -709,7 +737,7 @@ function calculateAdvancementStats(input: GameRecords, chronology: GameStatChron
   }
   for (const stats of [home, away])
     stats.firstDowns = stats.firstDownsRush + stats.firstDownsPass + stats.firstDownsPenalty;
-  return { team };
+  return { team, players: playerCredits };
 }
 
 /** Accounts for the observed Game Clock timeline, including copied continuation snapshots. */

@@ -387,6 +387,12 @@ SELECT g.game_id, g.league_id, g.season_id, p.player_id, g.week, p.team_id,
        CASE WHEN p.team_id = g.home_team_id THEN g.away_team_id ELSE g.home_team_id END AS opponent_team_id,
        CASE WHEN COALESCE(s.snaps, 0) > 0 THEN 1 ELSE 0 END AS games_played,
        COALESCE(s.snaps, 0) AS snaps,
+       COALESCE(s.rush_first_downs, 0) AS rush_first_downs,
+       COALESCE(s.pass_first_downs, 0) AS pass_first_downs,
+       COALESCE(s.receiving_first_downs, 0) AS receiving_first_downs,
+       COALESCE(s.rush_fourth_down_conversions, 0) AS rush_fourth_down_conversions,
+       COALESCE(s.pass_fourth_down_conversions, 0) AS pass_fourth_down_conversions,
+       COALESCE(s.receiving_fourth_down_conversions, 0) AS receiving_fourth_down_conversions,
        COALESCE(m.pass_attempts, 0) AS pass_attempts,
        COALESCE(m.pass_completions, 0) AS pass_completions,
        COALESCE(m.pass_yards, 0) AS pass_yards,
@@ -476,5 +482,5 @@ FROM dim_games g
 JOIN fact_game_states final ON final.game_id = g.game_id AND final.league_id = g.league_id AND final.play_id = 999
 JOIN dim_players p ON p.season_id = g.season_id AND p.team_id IN (g.home_team_id, g.away_team_id)
 LEFT JOIN metrics m ON m.game_id = g.game_id AND m.league_id = g.league_id AND m.player_id = p.player_id AND m.team_id = p.team_id
-LEFT JOIN fact_player_snaps s ON s.game_id = g.game_id AND s.league_id = g.league_id AND s.player_id = p.player_id AND s.team_id = p.team_id
+LEFT JOIN fact_player_sideline_stats s ON s.game_id = g.game_id AND s.league_id = g.league_id AND s.player_id = p.player_id AND s.team_id = p.team_id
 ORDER BY g.league_id, g.game_id, p.player_id;

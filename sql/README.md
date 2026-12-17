@@ -21,7 +21,7 @@ The Play State and Game Clock queries share the [copied-continuation rule](valid
 
 ## Statistics SQL
 
-The SQL in `stats/` calculates statistics from validated Games, current Player records, Plays, Events, Game States, and Snap Counts. It is independent of the TypeScript calculator. The [Metric Reference](../docs/design/METRIC-REFERENCE.md) owns the football formulas and intentional simplifications.
+The SQL in `stats/` calculates statistics from validated Games, current Player records, Plays, Events, Game States, and Sideline Stats. It is independent of the TypeScript calculator. The [Metric Reference](../docs/design/METRIC-REFERENCE.md) owns the football formulas and intentional simplifications.
 
 ## Complete Player calculation
 
@@ -33,7 +33,7 @@ duckdb local-only/nonstop.duckdb < sql/stats/calculate-player-game-stats.sql
 
 No generator invocation is needed before executing the committed query. It uses query-local WITH clauses and does not require helper views or populated statistics tables. It returns one row for every Player in either participating Team Roster for each completed Game, including zero-stat Players. Results are ordered by Game and Player. A completed Game has final Game State marker 999; incomplete Games return no summary rows.
 
-The SELECT returns rows; it does not insert them into `fact_player_game_stats`. Applications may explicitly materialize the returned rows after validation. Player statistics take `snaps` from `fact_player_snaps`, 0 without a row, and `games_played` is 1 when it is above 0.
+The SELECT returns rows; it does not insert them into `fact_player_game_stats`. Applications may explicitly materialize the returned rows after validation. Player statistics take `snaps`, Player First Downs, and Fourth Down Conversions from `fact_player_sideline_stats`, 0 without a row, and `games_played` is 1 when it is above 0.
 
 The seed-only local rebuild loads shared Teams, a Season, the default League, Players, and Scheduled Games. Game tables start empty. It therefore produces no Player statistics until validated completed-Game records have been inserted. Tests execute the SQL against real in-memory DuckDB databases containing validated shared fixtures.
 
@@ -90,13 +90,13 @@ npm run check:stats-generated
 
 The same check is part of `npm run check` and fails if any generated query or example is stale. Commit SQL source changes together with their generated outputs, documentation, and tests.
 
-Application database initialization installs only the seven source tables, `fact_player_snaps` included, and the two statistics fact tables, `fact_player_game_stats` and `fact_team_game_stats`. No statistics helper views, macros, functions, or replacement tables are installed. Intermediate names such as `game_stat_values` exist only inside each SELECT’s WITH clauses and disappear when that query finishes. Both complete queries and all eight examples leave source rows and the database object catalog unchanged. Rebuild an older local database with the project’s existing `npm run db:rebuild` workflow to obtain the revised schema; that rebuild is seed-only.
+Application database initialization installs only the seven source tables, `fact_player_sideline_stats` included, and the two statistics fact tables, `fact_player_game_stats` and `fact_team_game_stats`. No statistics helper views, macros, functions, or replacement tables are installed. Intermediate names such as `game_stat_values` exist only inside each SELECT’s WITH clauses and disappear when that query finishes. Both complete queries and all eight examples leave source rows and the database object catalog unchanged. Rebuild an older local database with the project’s existing `npm run db:rebuild` workflow to obtain the revised schema; that rebuild is seed-only.
 
 ## Representation ownership
 
 Player Game Stats and Team Game Stats types, parsers, JSON properties, row mappings, and stored columns belong to the representation contract. Calculators consume that contract. Longest aggregation, credit allocation, and derived formulas belong to calculation implementations.
 
-The stored field catalog in `src/game-stat-metrics.ts` lists Player and shared fields, Team-only fields, derived Team fields, Team points, and Player participation; the types, parsers, and row mappings are built from it at runtime. Each entry names its family, which picks the example SQL and test file the Game Stats inventory links, and whether a Team calculation reads it from possession or advancement. A `long` entry names the `yards` metric whose largest single-action total it keeps, or null when its credits are the distances themselves, as for `fg_long`; both calculations take that pairing from the catalog. To add a metric, add its catalog entry, its TypeScript and SQL credits, and its Metric Reference formula, then run `npm run stats:generate:representation` and `npm run stats:generate:calculations`; the matching `check:` scripts verify them. A neutral zero-valued record constructor supplies the existing metric shape without interpreting Game records.
+The stored field catalog in `src/game-stat-metrics.ts` lists Player and shared fields, Team-only fields, derived Team fields, Team points, and Player Sideline Stats; the types, parsers, and row mappings are built from it at runtime. Each entry names its family, which picks the example SQL and test file the Game Stats inventory links, and whether a Team calculation reads it from possession or advancement. A `long` entry names the `yards` metric whose largest single-action total it keeps, or null when its credits are the distances themselves, as for `fg_long`; both calculations take that pairing from the catalog. To add a metric, add its catalog entry, its TypeScript and SQL credits, and its Metric Reference formula, then run `npm run stats:generate:representation` and `npm run stats:generate:calculations`; the matching `check:` scripts verify them. A neutral zero-valued record constructor supplies the existing metric shape without interpreting Game records.
 
 ## Structural validation and formula auditing
 

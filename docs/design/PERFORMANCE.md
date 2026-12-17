@@ -88,6 +88,7 @@ For a refactor that must not change behavior, timing is not the check: compare r
 | 2026-12-11 | `sim:season` stored DEFAULT in 44.7 s; `db:validate` 20 s | After adding Snap Counts (`.scratch/done/player-snaps/spec.md`). |
 | 2026-12-15 | In-memory Season about 10% faster | Two speedups, including Players on Field updating energy for only the 22 Players on Field. |
 | 2026-12-15 | Baselines above | Commit `af2710e`. |
+| 2026-12-16 | `sim:season` stored DEFAULT in 34.6 s; `db:validate` 17.9 s | After adding Sideline Stats (`.scratch/done/sideline-stats/spec.md`); one run, within the baselines above. |
 
 Older figures used the tools of their time and may not be directly comparable with the baselines above.
 

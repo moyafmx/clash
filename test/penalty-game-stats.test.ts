@@ -14,13 +14,13 @@ import { checkStatsRoundTrips } from './support/stored-game.ts';
 /** The fouler's only recorded involvement is the accepted foul, which credits him nothing: his Snap Count alone makes
  * the Game played. */
 function assertFoulOnlyInvolvement(
-  fixture: { snaps: readonly { playerId: string; snaps: number }[] },
+  fixture: { sidelineStats: readonly { playerId: string; snaps: number }[] },
   stats: ReturnType<typeof calculateGameStats>,
   playerId: string,
 ) {
   const player = stats.players.find(p => p.playerId === playerId);
   assert.ok(player);
-  const snaps = fixture.snaps.find(count => count.playerId === playerId)?.snaps;
+  const snaps = fixture.sidelineStats.find(count => count.playerId === playerId)?.snaps;
   assert.ok(snaps, 'the fouler was on the field');
   assert.equal(player.snaps, snaps);
   assert.equal(player.gamesPlayed, 1, 'a Snap Count makes a Game played');

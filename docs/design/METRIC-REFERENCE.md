@@ -2,7 +2,7 @@
 
 | Doc Version | Status | Last Updated |
 | ----------- | ------ | ------------ |
-| 0.25 | Draft | 2026/12/15 |
+| 0.26 | Draft | 2026/12/16 |
 
 This reference owns calculation formulas for Player Game Stats, Team Game Stats, and Rank Metrics. Entity identity and relationships belong to the [conceptual model](CONCEPTUAL-MODEL.md); property names, storage, and constraints belong to the [logical model](LOGICAL-DATA-MODEL.md). Terms follow the [glossary](../../GLOSSARY.md).
 
@@ -52,14 +52,24 @@ Only recorded movement contributes yardage. Self-recovery continues the original
 | `team_id` | `teamId` | Player's current Team | One of the Game's two Teams |
 | `opponent_team_id` | `opponentTeamId` | The other participating Team | The other participating Team |
 
-## Participation metrics
+## Sideline metrics
+
+These come from the Player's Sideline Stats in `fact_player_sideline_stats`, 0 without a row. The Game Recorder counts them while the Game is played; they are not read from Events ([ADR-0011](../adr/0011-sideline-stats-cross-checked.md)).
 
 | Metric | TypeScript property | Player formula | Team formula |
 | --- | --- | --- | --- |
 | `games_played` | `gamesPlayed` | 1 if `snaps` is above 0, otherwise 0: the NFL counts a Player with a snap as having played | Not stored |
-| `snaps` | `snaps` | The Player's Snap Count from `fact_player_snaps`, 0 without a row: offense, defense, and special teams together | Not stored |
+| `snaps` | `snaps` | The Player's Snap Count: offense, defense, and special teams together | Not stored |
+| `rush_first_downs` | `rushFirstDowns` | Rushing First Downs: first downs earned by the action on which the Player had the rushing attempt, scrambles and sacks included | Not stored; the Team's Players add up to `first_downs_rush` |
+| `pass_first_downs` | `passFirstDowns` | Passing First Downs: first downs earned by a completion the Player threw | Not stored; the Team's Players add up to `first_downs_pass` |
+| `receiving_first_downs` | `receivingFirstDowns` | Receiving First Downs: first downs earned by a completion the Player caught | Not stored; the Team's Players add up to `first_downs_pass` |
+| `rush_fourth_down_conversions` | `rushFourthDownConversions` | Rushing First Downs earned from fourth down | Not stored |
+| `pass_fourth_down_conversions` | `passFourthDownConversions` | Passing First Downs earned from fourth down | Not stored |
+| `receiving_fourth_down_conversions` | `receivingFourthDownConversions` | Receiving First Downs earned from fourth down | Not stored |
 
 A Snap Count counts the actions played out on which the Player was among the Players on Field, kickoffs and onside kicks included, once per action however many Plays it records. An action stopped by a foul before the snap does not count.
+
+A Player First Down follows the Rulebook's final outcome of the action: a new series for the same Team after any accepted fouls, or a touchdown. A first down awarded only by a defensive foul is a Team penalty first down and goes to no Player. A replayed down earns none. Only the Player with the rushing attempt, the passer, and the receiver are credited; a later carrier after a lateral or a recovered fumble is not. Conversions never count. Each Team's Players' rushing and passing Fourth Down Conversions add up to its `fourth_down_conversions`.
 
 ## Offensive production and ball security
 
@@ -383,6 +393,7 @@ The TypeScript entry point is `calculateGameStats`. The [Player SQL query](../..
 
 | Version | Date | Summary of Changes |
 | --- | --- | --- |
+| 0.26 | 2026/12/16 | Sideline Stats replace Snap Counts and add Player First Downs and Fourth Down Conversions by rushing, passing, and receiving. |
 | 0.25 | 2026/12/15 | Measure misses and blocks from the recorded kick spot. |
 | 0.24 | 2026/12/15 | Score direct dropback fumbles as sacks with the self-recovery exception. |
 | 0.23 | 2026/12/14 | Credit blocked punts and field goals to the blocker and defending Team. Add blocked extra points. |

@@ -29,6 +29,33 @@ export async function checkStoredEvents(connection: DuckDBConnection): Promise<v
   await checkRelationship(connection, 'validate-events.sql', 'Play/Event');
   await checkRelationship(connection, 'validate-action-teams.sql', 'Action/Game Teams');
 }
+/**
+ * Each completed stored Game's Sideline Stats agree with the SQL Team reconstruction (ADR-0011): per Team, the
+ * Players' Rushing First Downs equal its rushing first downs, their Passing and Receiving First Downs each equal its
+ * passing first downs, and their Rushing and Passing Fourth Down Conversions add up to its Fourth Down Conversions.
+ */
+export async function checkStoredSidelineStats(connection: DuckDBConnection): Promise<void> {
+  const teamSql = readFileSync(new URL('../sql/stats/calculate-team-game-stats.sql', import.meta.url), 'utf8');
+  const teams = (await connection.runAndReadAll(teamSql)).getRowObjectsJson().map(parseTeamGameStatsRow);
+  const sumSql = readFileSync(new URL('../sql/validation/sum-sideline-stats.sql', import.meta.url), 'utf8');
+  const sums = (await connection.runAndReadAll(sumSql)).getRowObjectsJson();
+  const players = new Map(sums.map(row => [`${row.league_id}/${row.game_id}/${row.team_id}`, row]));
+  for (const team of teams) {
+    const sum = players.get(`${team.leagueId}/${team.gameId}/${team.teamId}`);
+    const totals = [
+      ['Rushing First Downs', sum?.rush, team.firstDownsRush],
+      ['Passing First Downs', sum?.pass, team.firstDownsPass],
+      ['Receiving First Downs', sum?.receiving, team.firstDownsPass],
+      ['Fourth Down Conversions', sum?.fourth, team.fourthDownConversions],
+    ] as const;
+    for (const [name, recorded, reconstructed] of totals)
+      if (Number(recorded ?? 0) !== reconstructed)
+        throw new RangeError(
+          `${team.gameId}: ${team.teamId}'s Player ${name} add up to ${Number(recorded ?? 0)}, not ${reconstructed}`,
+        );
+  }
+}
+
 /** A completed stored Game and its stored Game Stats; null before they are loaded. */
 interface StoredGameStats {
   records: GameRecords;
@@ -140,6 +167,7 @@ export async function checkStoredDatabase(
   games?: readonly GameIdentity[],
 ): Promise<void> {
   const summaries = await checkStoredDatabaseStructure(connection, games);
+  await checkStoredSidelineStats(connection);
   for (const { records, stats } of summaries) {
     if (!stats) throw new RangeError(`Completed Game ${records.game.gameId} has no stored Game Stats`);
     const expected = await calculate(records);

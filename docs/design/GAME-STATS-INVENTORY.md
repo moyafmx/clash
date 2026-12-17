@@ -20,12 +20,16 @@ Penalties and penalty yards are Team-only and count every accepted foul against 
 | Passing | pickSixesThrown | pick_sixes_thrown | Player; Team | [SQL](../../sql/stats/examples/offense.sql), [tests](../../test/offensive-game-stats.test.ts) |
 | Passing | passTouchdowns40Plus | pass_touchdowns_40_plus | Player; Team | [SQL](../../sql/stats/examples/offense.sql), [tests](../../test/offensive-game-stats.test.ts) |
 | Passing | netPassYards | net_pass_yards | Team only | [SQL](../../sql/stats/calculate-team-game-stats.sql), [tests](../../test/offensive-game-stats.test.ts) |
+| Passing | passFirstDowns | pass_first_downs | Player | [SQL](../../sql/stats/calculate-player-game-stats.sql), [tests](../../test/game-stats.test.ts) |
+| Passing | passFourthDownConversions | pass_fourth_down_conversions | Player | [SQL](../../sql/stats/calculate-player-game-stats.sql), [tests](../../test/game-stats.test.ts) |
 | Rushing | rushAttempts | rush_attempts | Player; Team | [SQL](../../sql/stats/examples/offense.sql), [tests](../../test/offensive-game-stats.test.ts) |
 | Rushing | rushYards | rush_yards | Player; Team | [SQL](../../sql/stats/examples/offense.sql), [tests](../../test/offensive-game-stats.test.ts) |
 | Rushing | rushTouchdowns | rush_touchdowns | Player; Team | [SQL](../../sql/stats/examples/offense.sql), [tests](../../test/offensive-game-stats.test.ts) |
 | Rushing | rushLong | rush_long | Player; Team | [SQL](../../sql/stats/examples/offense.sql), [tests](../../test/offensive-game-stats.test.ts) |
 | Rushing | rushTwoPointConversions | rush_two_point_conversions | Player; Team | [SQL](../../sql/stats/examples/offense.sql), [tests](../../test/offensive-game-stats.test.ts) |
 | Rushing | rushTouchdowns40Plus | rush_touchdowns_40_plus | Player; Team | [SQL](../../sql/stats/examples/offense.sql), [tests](../../test/offensive-game-stats.test.ts) |
+| Rushing | rushFirstDowns | rush_first_downs | Player | [SQL](../../sql/stats/calculate-player-game-stats.sql), [tests](../../test/game-stats.test.ts) |
+| Rushing | rushFourthDownConversions | rush_fourth_down_conversions | Player | [SQL](../../sql/stats/calculate-player-game-stats.sql), [tests](../../test/game-stats.test.ts) |
 | Receiving | targets | targets | Player | [SQL](../../sql/stats/examples/offense.sql), [tests](../../test/offensive-game-stats.test.ts) |
 | Receiving | receptions | receptions | Player | [SQL](../../sql/stats/examples/offense.sql), [tests](../../test/offensive-game-stats.test.ts) |
 | Receiving | receivingYards | receiving_yards | Player | [SQL](../../sql/stats/examples/offense.sql), [tests](../../test/offensive-game-stats.test.ts) |
@@ -33,6 +37,8 @@ Penalties and penalty yards are Team-only and count every accepted foul against 
 | Receiving | receivingLong | receiving_long | Player | [SQL](../../sql/stats/examples/offense.sql), [tests](../../test/offensive-game-stats.test.ts) |
 | Receiving | receivingTwoPointConversions | receiving_two_point_conversions | Player | [SQL](../../sql/stats/examples/offense.sql), [tests](../../test/offensive-game-stats.test.ts) |
 | Receiving | receivingTouchdowns40Plus | receiving_touchdowns_40_plus | Player | [SQL](../../sql/stats/examples/offense.sql), [tests](../../test/offensive-game-stats.test.ts) |
+| Receiving | receivingFirstDowns | receiving_first_downs | Player | [SQL](../../sql/stats/calculate-player-game-stats.sql), [tests](../../test/game-stats.test.ts) |
+| Receiving | receivingFourthDownConversions | receiving_fourth_down_conversions | Player | [SQL](../../sql/stats/calculate-player-game-stats.sql), [tests](../../test/game-stats.test.ts) |
 | Sacks Allowed | sacked | sacked | Player; Team | [SQL](../../sql/stats/examples/offense.sql), [tests](../../test/offensive-game-stats.test.ts) |
 | Sacks Allowed | sackedYards | sacked_yards | Player; Team | [SQL](../../sql/stats/examples/offense.sql), [tests](../../test/offensive-game-stats.test.ts) |
 | Total Offense | totalYards | total_yards | Team only | [SQL](../../sql/stats/calculate-team-game-stats.sql), [tests](../../test/offensive-game-stats.test.ts) |

@@ -1,5 +1,5 @@
 // The stored statistics catalog: every Player and Team Game Stats metric, its JSON key, its column, its kind, its
-// family, and for a long metric the yards metric it tracks; Team points and Player participation too.
+// family, and for a long metric the yards metric it tracks; Team points and Player Sideline Stats too.
 // Types, rows, validation, and the long pairing Game Stats use come from it here; scripts/generate-stat-representation.ts writes its schema columns
 // and documentation, and scripts/generate-stat-calculations.ts its SQL.
 
@@ -7,7 +7,7 @@
 type Kind = 'count' | 'yards' | 'long';
 /**
  * The stat family whose calculation and tests cover a metric: a Player credit family (offense, returns, kicking,
- * defense, penalties), a Team calculation (advancement, possession, scoring, derived), or participation.
+ * defense, penalties), a Team calculation (advancement, possession, scoring, derived), or Sideline Stats.
  */
 export type Family =
   | 'offense'
@@ -19,7 +19,7 @@ export type Family =
   | 'possession'
   | 'scoring'
   | 'derived'
-  | 'participation';
+  | 'sideline';
 /**
  * Key, column, kind, whether a Team carries the metric as the sum of its Players' totals, and its family. A `long`
  * metric also names the `yards` metric whose single-action total it keeps, or null when its credits are the longest
@@ -156,10 +156,20 @@ export const scoring = [
   ['pointsQ4', 'points_q4', 'count', true, 'scoring'],
   ['pointsOt', 'points_ot', 'count', true, 'scoring'],
 ] as const satisfies readonly Field[];
-/** A Player's Game played and Snap Count; stored beside his metrics. */
-export const participation = [
-  ['gamesPlayed', 'games_played', 'count', false, 'participation'],
-  ['snaps', 'snaps', 'count', false, 'participation'],
+/** A Player's Player First Downs and Fourth Down Conversions, which the Game Recorder counts in his Sideline Stats. */
+export const firstDownCredits = [
+  ['rushFirstDowns', 'rush_first_downs', 'count', false, 'sideline'],
+  ['passFirstDowns', 'pass_first_downs', 'count', false, 'sideline'],
+  ['receivingFirstDowns', 'receiving_first_downs', 'count', false, 'sideline'],
+  ['rushFourthDownConversions', 'rush_fourth_down_conversions', 'count', false, 'sideline'],
+  ['passFourthDownConversions', 'pass_fourth_down_conversions', 'count', false, 'sideline'],
+  ['receivingFourthDownConversions', 'receiving_fourth_down_conversions', 'count', false, 'sideline'],
+] as const satisfies readonly Field[];
+/** A Player's Game played and his Sideline Stats; stored beside his metrics. */
+export const sideline = [
+  ['gamesPlayed', 'games_played', 'count', false, 'sideline'],
+  ['snaps', 'snaps', 'count', false, 'sideline'],
+  ...firstDownCredits,
 ] as const satisfies readonly Field[];
 
 type PlayerKey = (typeof fields)[number][0];
@@ -182,6 +192,8 @@ export type SharedTeamMetrics = Record<SharedField[0], number>;
 export type TeamMetrics = Record<(typeof teamFields)[number][0], number>;
 export type PlayerMetricRow = Record<(typeof fields)[number][1], number>;
 export type TeamMetricRow = Record<(typeof teamFields)[number][1], number>;
+export type FirstDownCredits = Record<(typeof firstDownCredits)[number][0], number>;
+export type FirstDownCreditRow = Record<(typeof firstDownCredits)[number][1], number>;
 export type TeamPoints = Record<(typeof scoring)[number][0], number>;
 export type TeamPointsRow = Record<(typeof scoring)[number][1], number>;
 /** Every stored Team Game Stats column: its metrics and its points. */
@@ -203,6 +215,16 @@ export function teamMetricsToRow(stats: TeamMetrics): TeamMetricRow {
 }
 export function teamPointsToRow(stats: TeamPoints): TeamPointsRow {
   return record(scoring.map(([key, column]) => [column, stats[key]]));
+}
+export const firstDownCreditKeys = firstDownCredits.map(([key]) => key);
+export function emptyFirstDownCredits(): FirstDownCredits {
+  return record(firstDownCredits.map(([key]) => [key, 0]));
+}
+export function firstDownCreditsToRow(credits: FirstDownCredits): FirstDownCreditRow {
+  return record(firstDownCredits.map(([key, column]) => [column, credits[key]]));
+}
+export function firstDownCreditsFromRow(data: Record<string, unknown>): Record<string, unknown> {
+  return record(firstDownCredits.map(([key, column]) => [key, data[column]]));
 }
 export function teamPointsFromRow(data: Record<string, unknown>): Record<string, unknown> {
   return record(scoring.map(([key, column]) => [key, data[column]]));
@@ -230,6 +252,10 @@ function parseMetrics<K extends string>(
 }
 export function parsePlayerMetrics(data: Record<string, unknown>): PlayerMetrics {
   return parseMetrics(fields, data);
+}
+/** A Player's Player First Downs and Fourth Down Conversions, each a nonnegative integer. */
+export function parseFirstDownCredits(data: Record<string, unknown>): FirstDownCredits {
+  return parseMetrics(firstDownCredits, data);
 }
 /** A Team's points, each a nonnegative integer. */
 export function parseTeamPoints(data: Record<string, unknown>): TeamPoints {

@@ -51,7 +51,7 @@ import {
   parseEventRow,
   parseGameStateRow,
   parsePlayRow,
-  playerSnapCountToRow,
+  playerSidelineStatsToRow,
   playerToRow,
   playToRow,
 } from '../src/rows.ts';
@@ -241,8 +241,8 @@ dbTest('initial, kickoff, conversion, and final states survive DuckDB and JSON w
       completeFixture({ ...fixture, plays: restoredPlays, states: restored, events: restoredEvents });
       await insertUncheckedRows(
         connection,
-        'fact_player_snaps',
-        fixture.snaps.map(count => ({ ...playerSnapCountToRow(count) })),
+        'fact_player_sideline_stats',
+        fixture.sidelineStats.map(count => ({ ...playerSidelineStatsToRow(count) })),
       );
       await insertUncheckedGameStats(connection, fixture.game);
       await checkStoredDatabase(connection, calculateGameStats);

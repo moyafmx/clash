@@ -9,6 +9,7 @@ import {
   buildPlayTypeGameFixture,
   buildTwoRushFixture,
   completeFixture,
+  fixtureSidelineStats,
 } from './support/game-fixtures.ts';
 import { caseGame } from './support/play-cases.ts';
 import { checkStatsRoundTrips } from './support/stored-game.ts';
@@ -32,6 +33,7 @@ dbTest('Period-ending third-down gain earns an action first down and conversion'
     branch: ['snap', 'dropback', 'passComplete', 'tackleInbounds'],
   });
   fixture.states = fixture.states.map(s => (s.playId === 999 ? s : parseGameState({ ...s, down: 3, yardsToDown: 8 })));
+  fixture.sidelineStats = fixtureSidelineStats(fixture);
   assert.partialDeepStrictEqual(calculateGameStats(fixture).teams[0], {
     firstDowns: 1,
     firstDownsPass: 1,

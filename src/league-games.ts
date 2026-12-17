@@ -60,7 +60,13 @@ function readGameFiles(directory: string): GameFile[] {
 }
 
 /** The tables holding Games that the stats SQL reads. */
-const GAME_STATS_SOURCES = ['dim_games', 'fact_plays', 'fact_events', 'fact_game_states', 'fact_player_snaps'] as const;
+const GAME_STATS_SOURCES = [
+  'dim_games',
+  'fact_plays',
+  'fact_events',
+  'fact_game_states',
+  'fact_player_sideline_stats',
+] as const;
 
 /**
  * Inserts parsed Game File rows, calculates their Player and Team Game Stats, rebuilds Rank Metrics for their Leagues,

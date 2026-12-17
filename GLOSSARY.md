@@ -133,13 +133,22 @@ The entity that produces the ordered Events of one completed on-field action, an
 _Avoid_: Play Engine, Play Simulator
 
 **Game Recorder**:
-The entity that, during a simulated Game, has the Rulebook adjudicate each completed action and keeps the Game's Plays, Events, Game States, Snap Counts, and injuries.
+The entity that, during a simulated Game, has the Rulebook adjudicate each completed action and keeps the Game's Plays, Events, Game States, Sideline Stats, and injuries.
 
 **Game File**:
-One Game's records (its Plays, Events, Game States, Snap Counts, and injuries) kept together as a single file, from which the Game can be stored or checked again.
+One Game's records (its Plays, Events, Game States, Sideline Stats, and injuries) kept together as a single file, from which the Game can be stored or checked again.
 
 **Yards To Down**:
 The distance the offense must gain for a first down.
+
+**First Down**:
+A new series of Downs earned by the offense. It is a Rushing or Passing First Down when the action earns it: the action scores a touchdown, or the action reaches the line to gain and the new series stands after any foul. When only a defensive foul earns it, it is a Penalty First Down. A Conversion never earns one.
+
+**Player First Down**:
+A Rushing or Passing First Down credited to Players: a Rushing First Down to the Player with the rushing attempt, and a Passing First Down to the passer and, as a Receiving First Down, to the receiver. A later ball carrier after a lateral or a recovered fumble earns none. A Penalty First Down is credited to no Player.
+
+**Fourth Down Conversion**:
+A Rushing or Passing First Down earned on fourth Down, credited to Players as a Player First Down is.
 
 **Yards To Goal**:
 The distance from the ball's current position to the defense's goal line.
@@ -264,6 +273,9 @@ The action that starts a scrimmage attempt. A stored continuation or Penalty Pla
 **Snap Count**:
 The number of actions played out in a Game, kickoffs and onside kicks included, on which a Player was among the Players on Field. An action stopped by a foul before the snap does not count.
 _Avoid_: Player Snap
+
+**Sideline Stats**:
+One Player's Snap Count, Player First Downs, and Fourth Down Conversions in one Game, counted while the Game is played rather than read from its Events.
 
 
 **Foul**:

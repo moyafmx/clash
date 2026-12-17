@@ -20,6 +20,12 @@ for (const [index, fixture] of [
   buildClosingGameFixture(),
   buildTurnoverSplitFixture({ firstType: 'punt' }),
 ].entries()) {
+  // Without the TypeScript calculator, fixtures carry Snap Counts only; the closing Game's touchdown rush is its one
+  // Player First Down, which the stored check compares with the SQL Team reconstruction.
+  if (index === 0)
+    fixture.sidelineStats = fixture.sidelineStats.map(row =>
+      row.playerId === 'pl1001' ? { ...row, rushFirstDowns: 1 } : row,
+    );
   await withStoredGame(fixture, async db => {
     const calculate: GameStatsCalculator = async input => {
       const players = (await db.runAndReadAll(readFileSync('sql/stats/calculate-player-game-stats.sql', 'utf8')))

@@ -1,5 +1,7 @@
 import {
+  type FirstDownCredits,
   type PlayerMetrics,
+  parseFirstDownCredits,
   parsePlayerMetrics,
   parseTeamMetrics,
   parseTeamPoints,
@@ -14,7 +16,7 @@ export interface GameStatsIdentity extends GameIdentity {
   teamId: TeamId;
   opponentTeamId: TeamId;
 }
-export interface PlayerGameStats extends GameStatsIdentity, PlayerMetrics {
+export interface PlayerGameStats extends GameStatsIdentity, PlayerMetrics, FirstDownCredits {
   playerId: PlayerId;
   /** 1 when the Player's Snap Count is above 0, the NFL's rule for a Game played. */
   gamesPlayed: 0 | 1;
@@ -46,6 +48,7 @@ export function parsePlayerGameStats(value: unknown): PlayerGameStats {
   return {
     ...identity,
     ...parsePlayerMetrics(value),
+    ...parseFirstDownCredits(value),
     playerId: value.playerId,
     gamesPlayed: value.snaps > 0 ? 1 : 0,
     snaps: value.snaps,

@@ -273,14 +273,22 @@ CREATE TABLE fact_injury_players (
     FOREIGN KEY (season_id, player_id, team_id) REFERENCES dim_players (season_id, player_id, team_id)
 );
 
--- A Player's Snap Count in one Game, for Players with at least one snap.
-CREATE TABLE fact_player_snaps (
+-- A Player's Sideline Stats in one Game, for Players with at least one snap: his Snap Count, Player First Downs, and
+-- Fourth Down Conversions, counted while the Game is played.
+CREATE TABLE fact_player_sideline_stats (
     game_id varchar(6) NOT NULL,
     league_id varchar(20) NOT NULL,
     season_id varchar(20) NOT NULL,
     player_id varchar(6) NOT NULL,
     team_id varchar(3) NOT NULL,
     snaps integer NOT NULL CHECK (snaps >= 1),
+    rush_first_downs integer NOT NULL CHECK (rush_first_downs >= 0),
+    pass_first_downs integer NOT NULL CHECK (pass_first_downs >= 0),
+    receiving_first_downs integer NOT NULL CHECK (receiving_first_downs >= 0),
+    rush_fourth_down_conversions integer NOT NULL CHECK (rush_fourth_down_conversions BETWEEN 0 AND rush_first_downs),
+    pass_fourth_down_conversions integer NOT NULL CHECK (pass_fourth_down_conversions BETWEEN 0 AND pass_first_downs),
+    receiving_fourth_down_conversions integer NOT NULL
+        CHECK (receiving_fourth_down_conversions BETWEEN 0 AND receiving_first_downs),
     PRIMARY KEY (game_id, league_id, season_id, player_id),
     FOREIGN KEY (game_id, league_id, season_id) REFERENCES dim_games (game_id, league_id, season_id),
     FOREIGN KEY (season_id, player_id, team_id) REFERENCES dim_players (season_id, player_id, team_id)
@@ -296,6 +304,12 @@ CREATE TABLE fact_player_game_stats (
     opponent_team_id varchar(3) NOT NULL REFERENCES dim_teams (team_id),
     games_played integer NOT NULL CHECK (games_played = CASE WHEN snaps > 0 THEN 1 ELSE 0 END),
     snaps integer NOT NULL DEFAULT 0 CHECK (snaps >= 0),
+    rush_first_downs integer NOT NULL DEFAULT 0 CHECK (rush_first_downs >= 0),
+    pass_first_downs integer NOT NULL DEFAULT 0 CHECK (pass_first_downs >= 0),
+    receiving_first_downs integer NOT NULL DEFAULT 0 CHECK (receiving_first_downs >= 0),
+    rush_fourth_down_conversions integer NOT NULL DEFAULT 0 CHECK (rush_fourth_down_conversions >= 0),
+    pass_fourth_down_conversions integer NOT NULL DEFAULT 0 CHECK (pass_fourth_down_conversions >= 0),
+    receiving_fourth_down_conversions integer NOT NULL DEFAULT 0 CHECK (receiving_fourth_down_conversions >= 0),
     -- BEGIN player-game-metrics
     pass_attempts integer NOT NULL CHECK (pass_attempts >= 0),
     pass_completions integer NOT NULL CHECK (pass_completions >= 0),

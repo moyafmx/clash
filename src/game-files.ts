@@ -14,17 +14,17 @@ import {
   parseGameRow,
   parseGameStateRow,
   parsePlayerInjuryRow,
-  parsePlayerSnapCountRow,
+  parsePlayerSidelineStatsRow,
   parsePlayRow,
   playerInjuryToRow,
-  playerSnapCountToRow,
+  playerSidelineStatsToRow,
   playToRow,
 } from './rows.ts';
 
 const GAME_FILE_SUFFIX = '.game.json';
 
 /** One Game's stored records: what a Game File holds and what the database stores for the Game. */
-export type GameFile = Pick<GameRecords, 'game' | 'plays' | 'events' | 'states' | 'snaps' | 'injuries'>;
+export type GameFile = Pick<GameRecords, 'game' | 'plays' | 'events' | 'states' | 'sidelineStats' | 'injuries'>;
 type RecordLists = Omit<GameFile, 'game'>;
 
 interface RecordTable<K extends keyof RecordLists> {
@@ -50,11 +50,11 @@ const RECORD_TABLES = [
     parse: parseGameStateRow,
   }),
   recordTable({
-    key: 'snaps',
-    file: 'snaps',
-    table: 'fact_player_snaps',
-    toRow: playerSnapCountToRow,
-    parse: parsePlayerSnapCountRow,
+    key: 'sidelineStats',
+    file: 'sidelineStats',
+    table: 'fact_player_sideline_stats',
+    toRow: playerSidelineStatsToRow,
+    parse: parsePlayerSidelineStatsRow,
   }),
   recordTable({
     key: 'injuries',

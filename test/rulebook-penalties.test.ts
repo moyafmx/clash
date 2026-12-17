@@ -11,7 +11,7 @@ import { dbTest } from './support/db-test.ts';
 import {
   buildKickoffTouchbackFixture,
   buildUntimedConversionFixture,
-  fixtureSnapCounts,
+  fixtureSidelineStats,
 } from './support/game-fixtures.ts';
 import { caseGame, casePlayers, makePlayCase } from './support/play-cases.ts';
 import { checkStatsRoundTrips, type RoundTripCase, withStoredGame } from './support/stored-game.ts';
@@ -474,7 +474,7 @@ dbTest('a run with tack-on enforcement records, validates as a Game, and round-t
   checkEvents({ games: [caseGame], players: casePlayers, plays, events });
   const players = casePlayers;
   const records = { game: fixture.game, players, plays, events, states };
-  await withStoredGame({ ...records, snaps: fixtureSnapCounts(records), injuries: [] }, async db => {
+  await withStoredGame({ ...records, sidelineStats: fixtureSidelineStats(records), injuries: [] }, async db => {
     const rows = (await db.runAndReadAll('SELECT * FROM fact_plays ORDER BY play_id')).getRowObjectsJson();
     assert.deepEqual(rows.map(parsePlayRow), plays);
   });

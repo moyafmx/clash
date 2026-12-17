@@ -1,12 +1,22 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { checkStoredDatabase } from '../src/db-validation.ts';
+import { checkStoredDatabase, checkStoredSidelineStats } from '../src/db-validation.ts';
 import { parseGameState, parsePlayer, parsePlayerGameStats, parseTeamGameStats } from '../src/football-entities.ts';
 import { calculateGameStats } from '../src/game-stats.ts';
-import { parseTeamGameStatsRow, playerGameStatsToRow, teamGameStatsToRow } from '../src/rows.ts';
+import {
+  parsePlayerGameStatsRow,
+  parseTeamGameStatsRow,
+  playerGameStatsToRow,
+  teamGameStatsToRow,
+} from '../src/rows.ts';
 import { dbTest } from './support/db-test.ts';
-import { buildClosingGameFixture, buildOvertimeFinishFixture } from './support/game-fixtures.ts';
+import {
+  buildClosingGameFixture,
+  buildOvertimeFinishFixture,
+  buildPlayTypeGameFixture,
+} from './support/game-fixtures.ts';
+import { caseGame } from './support/play-cases.ts';
 import {
   checkStatsRoundTrips,
   insertGameStats,
@@ -31,7 +41,7 @@ test('completed-Game summaries include the full Team Rosters and final and Perio
     assert.equal(player.week, fixture.game.week);
     assert.notEqual(player.teamId, player.opponentTeamId);
     // The fixture's 11 Players of each Team take every snap; the added Player takes none.
-    assert.equal(player.snaps, fixture.snaps.find(count => count.playerId === player.playerId)?.snaps ?? 0);
+    assert.equal(player.snaps, fixture.sidelineStats.find(count => count.playerId === player.playerId)?.snaps ?? 0);
     assert.equal(player.gamesPlayed, player.snaps > 0 ? 1 : 0);
   }
   assert.equal(result.teams.length, 2);
@@ -65,6 +75,59 @@ test('completed-Game summaries include the full Team Rosters and final and Perio
     calculateGameStats({ ...fixture, players: [...fixture.players].reverse(), states: [...fixture.states].reverse() }),
     result,
   );
+});
+
+/** A first-and-10 completion for a touchdown: the passer and the receiver each earn a first down. */
+function touchdownPassFixture() {
+  return buildPlayTypeGameFixture({
+    game: caseGame,
+    playType: 'pass',
+    branch: ['snap', 'dropback', 'passComplete', 'touchdown'],
+  });
+}
+
+test('Player Game Stats carry the Player First Downs of their Sideline Stats, 0 without a row', () => {
+  const fixture = touchdownPassFixture();
+  fixture.players.push(parsePlayer({ ...fixture.players[0], playerId: 'pl9998' }));
+  const { players } = calculateGameStats(fixture);
+  const credits = (playerId: string) => {
+    const player = players.find(p => p.playerId === playerId);
+    assert.ok(player, playerId);
+    return [
+      player.rushFirstDowns,
+      player.passFirstDowns,
+      player.receivingFirstDowns,
+      player.rushFourthDownConversions,
+      player.passFourthDownConversions,
+      player.receivingFourthDownConversions,
+    ];
+  };
+  assert.deepEqual(credits('pl1000'), [0, 1, 0, 0, 0, 0], 'the passer');
+  assert.deepEqual(credits('pl1001'), [0, 0, 1, 0, 0, 0], 'the receiver');
+  assert.deepEqual(credits('pl9998'), [0, 0, 0, 0, 0, 0], 'a Player with no Sideline Stats');
+});
+
+dbTest('SQL takes Player First Downs from Sideline Stats, as TypeScript does', async () => {
+  const fixture = touchdownPassFixture();
+  await withStoredGame(fixture, async db => {
+    const players = (
+      await db.runAndReadAll(readFileSync('sql/stats/calculate-player-game-stats.sql', 'utf8'))
+    ).getRowObjectsJson();
+    assert.deepEqual(players.map(parsePlayerGameStatsRow), calculateGameStats(fixture).players);
+  });
+});
+
+dbTest('the stored-database check rejects Sideline Stats that disagree with the SQL Team first downs', async () => {
+  const fixture = touchdownPassFixture();
+  await withStoredGame(fixture, async db => {
+    await checkStoredSidelineStats(db);
+    await db.run("UPDATE fact_player_sideline_stats SET pass_first_downs = 0 WHERE player_id = 'pl1000'");
+    await assert.rejects(checkStoredSidelineStats(db), /CLE's Player Passing First Downs add up to 0, not 1/);
+    await db.run(
+      "UPDATE fact_player_sideline_stats SET pass_first_downs = 1, rush_first_downs = 1 WHERE player_id = 'pl1000'",
+    );
+    await assert.rejects(checkStoredSidelineStats(db), /Rushing First Downs add up to 1, not 0/);
+  });
 });
 
 dbTest('TypeScript and SQL summaries survive JSON and real DuckDB storage', async () => {

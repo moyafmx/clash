@@ -11,7 +11,7 @@ import {
   parseEventRow,
   parseGameStateRow,
   parsePlayRow,
-  playerSnapCountToRow,
+  playerSidelineStatsToRow,
   playerToRow,
   playToRow,
 } from '../src/rows.ts';
@@ -332,8 +332,8 @@ dbTest(
       await insertUncheckedRow(connection, 'fact_game_states', { ...gameStateToRow(fixture.states[0]) });
       await insertUncheckedRows(
         connection,
-        'fact_player_snaps',
-        fixture.snaps.map(count => ({ ...playerSnapCountToRow(count) })),
+        'fact_player_sideline_stats',
+        fixture.sidelineStats.map(count => ({ ...playerSidelineStatsToRow(count) })),
       );
       await checkStoredDatabase(connection, calculateGameStats);
       const restored = {

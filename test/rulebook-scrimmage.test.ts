@@ -6,7 +6,7 @@ import { parsePlayRow } from '../src/rows.ts';
 import type { ActionEvent } from '../src/rulebook/types.ts';
 import { createRulebook } from '../src/rulebook.ts';
 import { dbTest } from './support/db-test.ts';
-import { buildKickoffTouchbackFixture, fixtureSnapCounts } from './support/game-fixtures.ts';
+import { buildKickoffTouchbackFixture, fixtureSidelineStats } from './support/game-fixtures.ts';
 import { caseGame, casePlayers, documentedBranches, makePlayCase } from './support/play-cases.ts';
 import { withStoredGame } from './support/stored-game.ts';
 
@@ -303,7 +303,7 @@ dbTest('the opening touchback feeds the first Rush and both Plays survive record
     events: [...opening.events, ...rush.events],
     states: [...fixture.states, parseGameState({ ...opening.resultingState, playId: 2, gameStateSequence: 2 })],
   };
-  await withStoredGame({ ...records, snaps: fixtureSnapCounts(records), injuries: [] }, async db => {
+  await withStoredGame({ ...records, sidelineStats: fixtureSidelineStats(records), injuries: [] }, async db => {
     const rows = (await db.runAndReadAll('SELECT * FROM fact_plays ORDER BY play_id')).getRowObjectsJson();
     assert.deepEqual(rows.map(parsePlayRow), plays);
   });

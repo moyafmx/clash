@@ -6,15 +6,25 @@ import type {
   GameState,
   Play,
   Player,
+  PlayerId,
   PlayerInjury,
-  PlayerSnapCount,
+  PlayerSidelineStats,
   PlayType,
 } from '../../src/football-entities.ts';
 import { parseEvent, parseGame, parseGameState, parsePlay, SNAP_START_EVENTS } from '../../src/football-entities.ts';
-import { checkGameRecords, type GameOutcome } from '../../src/game-records.ts';
+import { checkGameRecords, type GameOutcome, type GameRecords } from '../../src/game-records.ts';
+import { emptyFirstDownCredits, type FirstDownCredits } from '../../src/game-stat-metrics.ts';
 import { checkEvents, checkGameStates, checkPlays } from '../../src/record-checks.ts';
 import { opposingTeamOf } from '../../src/rulebook/shared.ts';
 import { casePlayers, makePlayCase } from './play-cases.ts';
+
+/** The TypeScript Team reconstruction, loaded by path so fixtures still build where the calculator is removed; there
+ * fixtures carry Snap Counts only. */
+const reconstructFirstDownCredits: ((records: GameRecords) => ReadonlyMap<PlayerId, FirstDownCredits>) | undefined =
+  await import(new URL('../../src/game-stats.ts', import.meta.url).href).then(
+    module => module.reconstructFirstDownCredits,
+    () => undefined,
+  );
 
 type PlayOutcome = GameOutcome;
 type ClosingGameFixture = Omit<Parameters<typeof checkGameStates>[0], 'plays' | 'states'> & {
@@ -22,7 +32,7 @@ type ClosingGameFixture = Omit<Parameters<typeof checkGameStates>[0], 'plays' | 
   states: GameState[];
   outcomes: PlayOutcome[];
   events: Event[];
-  snaps: PlayerSnapCount[];
+  sidelineStats: PlayerSidelineStats[];
   /** The Game's Player injuries; every injury Event needs one. */
   injuries: PlayerInjury[];
   players: Player[];
@@ -139,7 +149,7 @@ export function buildClosingGameFixture({
     }),
   );
   const fixture: ClosingGameFixture = {
-    snaps: [],
+    sidelineStats: [],
     injuries: [],
     game,
     plays,
@@ -163,21 +173,21 @@ export function buildClosingGameFixture({
 }
 
 /**
- * Fills the fixture's Snap Counts from its Plays, then checks it. The fixture's 11 Players of each Team are on the field
+ * Fills the fixture's Sideline Stats from its Plays, then checks it. The fixture's 11 Players of each Team are on the field
  * for every action played out: the Plays that start with a Snap, kickoff, or onside kick.
  */
 export function completeFixture(fixture: ClosingGameFixture): void {
-  fixture.snaps = fixtureSnapCounts(fixture);
+  fixture.sidelineStats = fixtureSidelineStats(fixture);
   checkClosingGameFixture(fixture);
 }
 
-/** Each Team's 11 fixture Players with one snap per action played out; none when no action is. */
-export function fixtureSnapCounts(records: {
-  game: Game;
-  plays: readonly Play[];
-  events: readonly Event[];
-  players: readonly Player[];
-}): PlayerSnapCount[] {
+/**
+ * Each Team's 11 fixture Players' Sideline Stats: one snap per action played out; none when no action is. A completed
+ * Game's Players also carry the Player First Downs its Plays earned, and those Players are among the 11.
+ */
+export function fixtureSidelineStats(
+  records: Pick<GameRecords, 'game' | 'plays' | 'events' | 'players'> & Partial<Pick<GameRecords, 'states'>>,
+): PlayerSidelineStats[] {
   const actions = records.plays.filter(play =>
     SNAP_START_EVENTS.has(
       records.events.find(event => event.playId === play.playId && event.eventOrder === 1)?.eventName ?? '',
@@ -185,18 +195,30 @@ export function fixtureSnapCounts(records: {
   ).length;
   if (!actions) return [];
   const { game } = records;
-  return [game.homeTeamId, game.awayTeamId].flatMap(teamId => {
-    const team = records.players.filter(player => player.teamId === teamId).slice(0, 11);
-    assert.equal(team.length, 11, `the fixture needs 11 Players of ${teamId}`);
-    return team.map(player => ({
-      gameId: game.gameId,
-      leagueId: game.leagueId,
-      seasonId: game.seasonId,
-      playerId: player.playerId,
-      teamId,
-      snaps: actions,
-    }));
-  });
+  const rows = (credits: ReadonlyMap<PlayerId, FirstDownCredits>) =>
+    [game.homeTeamId, game.awayTeamId].flatMap(teamId => {
+      const roster = records.players.filter(player => player.teamId === teamId);
+      const team = [
+        ...roster.filter(player => credits.has(player.playerId)),
+        ...roster.filter(player => !credits.has(player.playerId)),
+      ].slice(0, 11);
+      assert.equal(team.length, 11, `the fixture needs 11 Players of ${teamId}`);
+      return team.map(player => ({
+        gameId: game.gameId,
+        leagueId: game.leagueId,
+        seasonId: game.seasonId,
+        playerId: player.playerId,
+        teamId,
+        snaps: actions,
+        ...(credits.get(player.playerId) ?? emptyFirstDownCredits()),
+      }));
+    });
+  const snapsOnly = rows(new Map());
+  const { states } = records;
+  if (!reconstructFirstDownCredits || !states?.some(state => state.playId === 999)) return snapsOnly;
+  return rows(
+    reconstructFirstDownCredits({ ...records, states, sidelineStats: snapsOnly, injuries: [], isComplete: true }),
+  );
 }
 
 /** Validate example data before using it as the expected value in a persistence test. */
@@ -328,7 +350,7 @@ export function buildPlayTypeGameFixture({
   const final = states.at(-1);
   assert.ok(final);
   const fixture: ClosingGameFixture = {
-    snaps: [],
+    sidelineStats: [],
     injuries: [],
     game,
     plays,
@@ -473,7 +495,7 @@ export function buildKickoffTouchbackFixture() {
   const fixture = {
     ...records,
     states: [state],
-    snaps: fixtureSnapCounts(records),
+    sidelineStats: fixtureSidelineStats(records),
     injuries: [],
     contexts: [{ initialState: state, possessionTeamIdAfterPlay: game.homeTeamId, touchdownTeamId: null }],
     isComplete: false,
@@ -655,7 +677,7 @@ export function buildTurnoverSplitFixture({
     }),
   ];
   const fixture: ClosingGameFixture = {
-    snaps: [],
+    sidelineStats: [],
     injuries: [],
     game,
     plays,

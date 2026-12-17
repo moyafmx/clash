@@ -5,7 +5,7 @@ import { checkEvents } from '../src/record-checks.ts';
 import { parseEventRow, parsePlayRow } from '../src/rows.ts';
 import { adjudicatePlay, createRulebook } from '../src/rulebook.ts';
 import { dbTest } from './support/db-test.ts';
-import { buildKickoffTouchbackFixture, fixtureSnapCounts } from './support/game-fixtures.ts';
+import { buildKickoffTouchbackFixture, fixtureSidelineStats } from './support/game-fixtures.ts';
 import { withStoredGame } from './support/stored-game.ts';
 
 const fixture = buildKickoffTouchbackFixture();
@@ -60,7 +60,7 @@ for (const [eventDetails, yardsToGoal] of [
     assert.equal('gameStateSequence' in result.resultingState, false);
     assert.deepEqual(result.allowedPlayTypes, new Set(['rush', 'pass', 'punt', 'fieldGoal', 'clock']));
     const records = { ...fixture, ...result };
-    await withStoredGame({ ...records, snaps: fixtureSnapCounts(records), injuries: [] }, async db => {
+    await withStoredGame({ ...records, sidelineStats: fixtureSidelineStats(records), injuries: [] }, async db => {
       const rows = (await db.runAndReadAll('SELECT * FROM fact_events ORDER BY event_order')).getRowObjectsJson();
       assert.deepEqual(rows.map(parseEventRow), result.events);
     });
