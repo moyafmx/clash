@@ -7,7 +7,7 @@
 // league-games.ts stores the tables and db-validation.ts checks them.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import type { TeamGameStats } from './football-entities.ts';
+import type { LeagueId, ScheduledGame, SeasonId, Team, TeamGameStats, TeamId } from './football-entities.ts';
 import { type TeamStatColumn, teamMetricsToRow, teamPointsToRow } from './game-stat-metrics.ts';
 
 export interface RankMetric {
@@ -315,12 +315,12 @@ export function rankMetricsSql(table: RankTable): string {
 
 /** One League's records the TypeScript calculation reads. */
 export interface RankMetricsInput {
-  leagueId: string;
-  seasonId: string;
+  leagueId: LeagueId;
+  seasonId: SeasonId;
   /** Each Team's Conference and Division, for the Division and Conference ranks. */
-  teams: readonly { teamId: string; conference: string; division: string }[];
+  teams: readonly Pick<Team, 'teamId' | 'conference' | 'division'>[];
   /** The Season's schedule; its Teams are the League's Teams. */
-  scheduledGames: readonly { week: number; homeTeamId: string; awayTeamId: string }[];
+  scheduledGames: readonly Pick<ScheduledGame, 'week' | 'homeTeamId' | 'awayTeamId'>[];
   /** The Team Game Stats of every Game the League has played. */
   teamGameStats: readonly TeamGameStats[];
 }
@@ -328,94 +328,76 @@ export interface RankMetricsInput {
 /** One row of a Rank Metric table, by column name, with the values the SQL returns. */
 export type RankMetricsRow = Record<string, string | number | null>;
 export type RankTableName = 'fact_team_rank_metrics' | 'fact_team_rank_metrics_allowed';
+/** A calculation of both Rank Metric tables' rows, which `db:validate` checks the stored tables against. */
+export type RankMetricsCalculator = (input: RankMetricsInput) => Record<RankTableName, RankMetricsRow[]>;
 
+/** One Team's Game, with its own and its opponent's Team Game Stats values. */
 interface PlayedGame {
   week: number;
-  teamId: string;
-  opponentTeamId: string;
+  opponentTeamId: TeamId;
   values: Record<TeamStatColumn, number>;
   opponent: Record<TeamStatColumn, number>;
+}
+
+/** One Team's Games through a Week. */
+interface TeamWeek {
+  teamId: TeamId;
+  games: readonly PlayedGame[];
+}
+
+/** The key of one Team's Team Game Stats in one Week. */
+function gameKey(week: number, teamId: string): string {
+  return `${week}|${teamId}`;
 }
 
 /**
  * The TypeScript twin of the generated SQL: both Rank Metric tables' rows for every complete Week of one League,
  * ordered by Week and Team, equal to what the SQL returns for the same records.
  */
-export function calculateRankMetrics(input: RankMetricsInput): Record<RankTableName, RankMetricsRow[]> {
+export const calculateRankMetrics: RankMetricsCalculator = input => {
   const columns = new Map(
     input.teamGameStats.map(stats => [
-      `${stats.week}|${stats.teamId}`,
+      gameKey(stats.week, stats.teamId),
       { ...teamMetricsToRow(stats), ...teamPointsToRow(stats) } as Record<TeamStatColumn, number>,
     ]),
   );
-  const played: PlayedGame[] = input.teamGameStats.map(stats => {
-    const values = columns.get(`${stats.week}|${stats.teamId}`);
-    const opponent = columns.get(`${stats.week}|${stats.opponentTeamId}`);
+  const teams = [...new Set(input.scheduledGames.flatMap(game => [game.homeTeamId, game.awayTeamId]))].sort();
+  const gamesByTeam = new Map<TeamId, PlayedGame[]>(teams.map(teamId => [teamId, []]));
+  for (const stats of input.teamGameStats) {
+    const values = columns.get(gameKey(stats.week, stats.teamId));
+    const opponent = columns.get(gameKey(stats.week, stats.opponentTeamId));
     if (!values || !opponent)
       throw new RangeError(`No Team Game Stats for ${stats.opponentTeamId}, opponent of ${stats.teamId}`);
-    return { week: stats.week, teamId: stats.teamId, opponentTeamId: stats.opponentTeamId, values, opponent };
-  });
-  const teams = [...new Set(input.scheduledGames.flatMap(game => [game.homeTeamId, game.awayTeamId]))].sort();
+    gamesByTeam.get(stats.teamId)?.push({ week: stats.week, opponentTeamId: stats.opponentTeamId, values, opponent });
+  }
   const divisions = new Map(input.teams.map(team => [team.teamId, team]));
-  const result = {} as Record<RankTableName, RankMetricsRow[]>;
-  for (const table of RANK_TABLES) {
-    const rows: RankMetricsRow[] = [];
-    for (const week of completeWeeks(input.scheduledGames, columns)) {
-      const weekRows = teams.map(teamId => {
-        const games = played.filter(game => game.teamId === teamId && game.week <= week);
-        const row: RankMetricsRow = {
-          league_id: input.leagueId,
-          season_id: input.seasonId,
-          week,
-          team_id: teamId,
-          games_played: games.length,
-        };
-        if (table.standings) Object.assign(row, teamRecord(games));
-        for (const metric of RANK_METRICS) {
-          const total = games.reduce(
-            (sum, game) =>
-              sum +
-              metric.sources.reduce(
-                (value, source) => value + (table.valuesFrom === 'own' ? game.values : game.opponent)[source],
-                0,
-              ),
-            0,
-          );
-          row[`${metric.name}_total`] = total;
-          row[`${metric.name}_per_game`] = games.length ? total / games.length : null;
-          row[`${metric.name}_total_rank`] = null;
-          row[`${metric.name}_per_game_rank`] = null;
-        }
-        return row;
-      });
-      for (const metric of RANK_METRICS) {
-        const better = betterThan(metric, table);
-        for (const suffix of ['total', 'per_game'] as const) {
-          const value = (row: RankMetricsRow) => row[`${metric.name}_${suffix}`] as number | null;
-          for (const row of weekRows) {
-            const own = value(row);
-            if (own === null) continue;
-            row[`${metric.name}_${suffix}_rank`] =
-              1 +
-              weekRows.filter(other => {
-                const theirs = value(other);
-                return theirs !== null && better(theirs, own);
-              }).length;
-          }
-        }
-      }
-      if (table.standings) rankStandings(input, divisions, week, weekRows, played);
-      rows.push(...weekRows);
+  const result: Record<RankTableName, RankMetricsRow[]> = {
+    fact_team_rank_metrics: [],
+    fact_team_rank_metrics_allowed: [],
+  };
+  for (const week of completeWeeks(input.scheduledGames, columns)) {
+    const teamWeeks: TeamWeek[] = teams.map(teamId => ({
+      teamId,
+      games: (gamesByTeam.get(teamId) ?? []).filter(game => game.week <= week),
+    }));
+    const ranks = standingRanks(input, divisions, week, teamWeeks);
+    for (const table of RANK_TABLES) {
+      const rows = teamWeeks.map(({ teamId, games }) => ({
+        league_id: input.leagueId,
+        season_id: input.seasonId,
+        week,
+        team_id: teamId,
+        games_played: games.length,
+        ...(table.standings ? { ...teamRecord(games), ...ranks.get(teamId) } : {}),
+        ...metricColumns(games, table),
+      }));
+      for (const metric of RANK_METRICS)
+        for (const suffix of ['total', 'per_game'] as const) rankColumn(rows, metric, table, suffix);
+      result[table.name].push(...rows);
     }
-    result[table.name] = rows;
   }
   return result;
-}
-
-/** Whether value `a` ranks ahead of `b` on `metric` in `table`. */
-function betterThan(metric: RankMetric, table: RankTable): (a: number, b: number) => boolean {
-  return order(metric, table) === 'DESC' ? (a, b) => a > b : (a, b) => a < b;
-}
+};
 
 /** The Weeks that, with every earlier Week, have every Scheduled Game played, in order. */
 function completeWeeks(
@@ -426,83 +408,134 @@ function completeWeeks(
   const complete: number[] = [];
   for (const week of weeks) {
     const games = scheduledGames.filter(game => game.week === week);
-    if (!games.every(game => played.has(`${week}|${game.homeTeamId}`) && played.has(`${week}|${game.awayTeamId}`)))
+    if (!games.every(game => played.has(gameKey(week, game.homeTeamId)) && played.has(gameKey(week, game.awayTeamId))))
       break;
     complete.push(week);
   }
   return complete;
 }
 
-/** The Team Record columns, with the ranks left for rankStandings. */
-function teamRecord(games: readonly PlayedGame[]): RankMetricsRow {
+/** Each metric's total and per-Game average over `games`, with both ranks left for rankColumn. */
+function metricColumns(games: readonly PlayedGame[], table: RankTable): RankMetricsRow {
+  const row: RankMetricsRow = {};
+  for (const metric of RANK_METRICS) {
+    const total = games.reduce(
+      (sum, game) =>
+        sum +
+        metric.sources.reduce(
+          (value, source) => value + (table.valuesFrom === 'own' ? game.values : game.opponent)[source],
+          0,
+        ),
+      0,
+    );
+    row[`${metric.name}_total`] = total;
+    row[`${metric.name}_per_game`] = games.length ? total / games.length : null;
+    row[`${metric.name}_total_rank`] = null;
+    row[`${metric.name}_per_game_rank`] = null;
+  }
+  return row;
+}
+
+/**
+ * Ranks one metric's total or per-Game column across one Week's rows, as the SQL's rank() window does: tied values
+ * share a rank, the next rank skips, and a null value stays unranked.
+ */
+function rankColumn(
+  rows: readonly RankMetricsRow[],
+  metric: RankMetric,
+  table: RankTable,
+  suffix: 'total' | 'per_game',
+): void {
+  const value = (row: RankMetricsRow) => row[`${metric.name}_${suffix}`] as number | null;
+  const better = order(metric, table) === 'DESC' ? (a: number, b: number) => a > b : (a: number, b: number) => a < b;
+  for (const row of rows) {
+    const own = value(row);
+    if (own === null) continue;
+    row[`${metric.name}_${suffix}_rank`] =
+      1 +
+      rows.filter(other => {
+        const theirs = value(other);
+        return theirs !== null && better(theirs, own);
+      }).length;
+  }
+}
+
+/** Whether a Team won (1), tied (0.5), or lost (0) a Game. */
+function result(game: PlayedGame): number {
+  return game.values.points > game.opponent.points ? 1 : game.values.points === game.opponent.points ? 0.5 : 0;
+}
+
+/** The Team Record columns over `games`. */
+function teamRecord(games: readonly PlayedGame[]): { games_won: number; games_lost: number; games_tied: number } {
   return {
-    games_won: games.filter(game => game.values.points > game.opponent.points).length,
-    games_lost: games.filter(game => game.values.points < game.opponent.points).length,
-    games_tied: games.filter(game => game.values.points === game.opponent.points).length,
-    division_rank: null,
-    conference_rank: null,
+    games_won: games.filter(game => result(game) === 1).length,
+    games_lost: games.filter(game => result(game) === 0).length,
+    games_tied: games.filter(game => result(game) === 0.5).length,
   };
 }
 
-interface Standing {
-  row: RankMetricsRow;
+interface Standing extends TeamWeek {
   conference: string;
   division: string;
   divisionLeader: boolean;
-  /** Standings steps 1–3, best first; null when the Team has played no Games. */
-  steps: readonly (number | null)[];
+  /**
+   * The first three Division Rank criteria, each best first: win percentage, point differential per Game, and points
+   * scored per Game; null when the Team has played no Games.
+   */
+  tiebreakers: readonly (number | null)[];
+  /** The fixed draw: lowercase hex MD5 of League, Season, Week, and Team, ascending. */
   draw: string;
 }
 
-/** Fills one Week's Division and Conference ranks, as the SQL's standing CTEs do. */
-function rankStandings(
+type Ranks = { division_rank: number; conference_rank: number };
+
+/** One Week's Division and Conference ranks by Team, as the SQL's standing CTEs calculate them. */
+function standingRanks(
   input: RankMetricsInput,
-  teams: ReadonlyMap<string, RankMetricsInput['teams'][number]>,
+  divisions: ReadonlyMap<TeamId, RankMetricsInput['teams'][number]>,
   week: number,
-  rows: readonly RankMetricsRow[],
-  played: readonly PlayedGame[],
-): void {
-  const standings: Standing[] = rows.map(row => {
-    const team = teams.get(String(row.team_id));
-    if (!team) throw new RangeError(`No Conference or Division for Team ${row.team_id}`);
-    const gamesPlayed = row.games_played as number;
-    const won = row.games_won as number;
-    const tied = row.games_tied as number;
-    const pointsFor = row.points_total as number;
-    const pointsAgainst = played
-      .filter(game => game.teamId === row.team_id && game.week <= week)
-      .reduce((sum, game) => sum + game.opponent.points, 0);
+  teamWeeks: readonly TeamWeek[],
+): Map<TeamId, Ranks> {
+  const standings: Standing[] = teamWeeks.map(({ teamId, games }) => {
+    const team = divisions.get(teamId);
+    if (!team) throw new RangeError(`No Conference or Division for Team ${teamId}`);
+    const sum = (points: (game: PlayedGame) => number) => games.reduce((total, game) => total + points(game), 0);
+    const scored = sum(game => game.values.points);
     return {
-      row,
+      teamId,
+      games,
       conference: team.conference,
       division: team.division,
       divisionLeader: false,
-      steps: gamesPlayed
-        ? [(won + tied / 2) / gamesPlayed, (pointsFor - pointsAgainst) / gamesPlayed, row.points_per_game as number]
+      tiebreakers: games.length
+        ? [
+            sum(result) / games.length,
+            (scored - sum(game => game.opponent.points)) / games.length,
+            scored / games.length,
+          ]
         : [null, null, null],
-      draw: createHash('md5').update(`${input.leagueId}|${input.seasonId}|${week}|${row.team_id}`).digest('hex'),
+      draw: createHash('md5').update(`${input.leagueId}|${input.seasonId}|${week}|${teamId}`).digest('hex'),
     };
   });
+  const ranks = new Map<TeamId, Ranks>(
+    teamWeeks.map(({ teamId }) => [teamId, { division_rank: 0, conference_rank: 0 }]),
+  );
   // Head-to-head counts only rivals still tied within `tieGroup`, which the Conference narrows by leader status.
   const rankWithin = (
     sameGroup: (a: Standing, b: Standing) => boolean,
     tieGroup: (a: Standing, b: Standing) => boolean,
     first: (a: Standing, b: Standing) => number,
-    column: 'division_rank' | 'conference_rank',
+    column: keyof Ranks,
   ) => {
     const headToHead = new Map(
       standings.map(team => {
         const rivals = new Set(
           standings
-            .filter(rival => rival !== team && tieGroup(rival, team) && sameSteps(rival, team))
-            .map(rival => rival.row.team_id),
+            .filter(rival => rival !== team && tieGroup(rival, team) && sameTiebreakers(rival, team))
+            .map(rival => rival.teamId),
         );
-        const results = played
-          .filter(game => game.teamId === team.row.team_id && game.week <= week && rivals.has(game.opponentTeamId))
-          .map(game =>
-            game.values.points > game.opponent.points ? 1 : game.values.points === game.opponent.points ? 0.5 : 0,
-          );
-        return [team, results.length ? results.reduce<number>((sum, result) => sum + result, 0) / results.length : 0.5];
+        const results = team.games.filter(game => rivals.has(game.opponentTeamId)).map(result);
+        return [team, results.length ? results.reduce((sum, value) => sum + value, 0) / results.length : 0.5];
       }),
     );
     for (const team of standings) {
@@ -510,28 +543,30 @@ function rankStandings(
       group.sort(
         (a, b) =>
           first(a, b) ||
-          compareSteps(a, b) ||
+          compareTiebreakers(a, b) ||
           (headToHead.get(b) ?? 0) - (headToHead.get(a) ?? 0) ||
           (a.draw < b.draw ? -1 : a.draw > b.draw ? 1 : 0),
       );
-      team.row[column] = group.indexOf(team) + 1;
+      const teamRanks = ranks.get(team.teamId);
+      if (teamRanks) teamRanks[column] = group.indexOf(team) + 1;
     }
   };
   const sameDivision = (a: Standing, b: Standing) => a.conference === b.conference && a.division === b.division;
   rankWithin(sameDivision, sameDivision, () => 0, 'division_rank');
-  for (const team of standings) team.divisionLeader = team.row.division_rank === 1;
+  for (const team of standings) team.divisionLeader = ranks.get(team.teamId)?.division_rank === 1;
   rankWithin(
     (a, b) => a.conference === b.conference,
     (a, b) => a.conference === b.conference && a.divisionLeader === b.divisionLeader,
     (a, b) => Number(b.divisionLeader) - Number(a.divisionLeader),
     'conference_rank',
   );
+  return ranks;
 }
 
-/** Orders Teams by standings steps 1–3, each best first with no Games played last. */
-function compareSteps(a: Standing, b: Standing): number {
-  for (let step = 0; step < a.steps.length; step++) {
-    const [ours, theirs] = [a.steps[step], b.steps[step]];
+/** Orders Teams by the first three Division Rank criteria, each best first with no Games played last. */
+function compareTiebreakers(a: Standing, b: Standing): number {
+  for (let index = 0; index < a.tiebreakers.length; index++) {
+    const [ours, theirs] = [a.tiebreakers[index], b.tiebreakers[index]];
     if (ours === theirs) continue;
     if (ours === null) return 1;
     if (theirs === null) return -1;
@@ -540,7 +575,7 @@ function compareSteps(a: Standing, b: Standing): number {
   return 0;
 }
 
-/** Whether two Teams are still tied after standings steps 1–3. */
-function sameSteps(a: Standing, b: Standing): boolean {
-  return a.steps.every((step, index) => step === b.steps[index]);
+/** Whether two Teams are still tied after the first three Division Rank criteria. */
+function sameTiebreakers(a: Standing, b: Standing): boolean {
+  return a.tiebreakers.every((value, index) => value === b.tiebreakers[index]);
 }

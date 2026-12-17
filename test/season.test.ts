@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import type { LeagueId } from '../src/football-entities.ts';
 import { gameFileRecords, readGameFile, writeGameFile } from '../src/game-files.ts';
 import { loadSeasonData, prepareGame, simulateGame, simulateSeason } from '../src/game-simulation.ts';
-import { calculateGameStats } from '../src/game-stats.ts';
+import { calculateGameStats, TYPESCRIPT_CALCULATORS } from '../src/game-stats.ts';
 import { loadGameFiles, replaceLeagueGames } from '../src/league-games.ts';
 import {
   parseEventRow,
@@ -57,7 +57,7 @@ dbTest('a simulated Game agrees as TypeScript records and as DuckDB rows', async
         'dim_players',
         players.map(player => ({ ...playerToRow(player) })),
       );
-      assert.equal(await loadGameFiles(db, directory, calculateGameStats), 1);
+      assert.equal(await loadGameFiles(db, directory, TYPESCRIPT_CALCULATORS), 1);
       const rows = async (sql: string) => (await db.runAndReadAll(sql)).getRowObjectsJson();
       assert.deepEqual((await rows('SELECT * FROM dim_games')).map(parseGameRow), [records.game]);
       assert.deepEqual((await rows('SELECT * FROM fact_plays ORDER BY play_id')).map(parsePlayRow), records.plays);
@@ -146,16 +146,24 @@ dbTest('replacing a League with a malformed or foreign Game File keeps its store
         await replaceLeagueGames(
           db,
           { leagueId: league, seasonId: data.seasonId, directory: good },
-          calculateGameStats,
+          TYPESCRIPT_CALCULATORS,
         ),
         1,
       );
       await assert.rejects(
-        replaceLeagueGames(db, { leagueId: league, seasonId: data.seasonId, directory: malformed }, calculateGameStats),
+        replaceLeagueGames(
+          db,
+          { leagueId: league, seasonId: data.seasonId, directory: malformed },
+          TYPESCRIPT_CALCULATORS,
+        ),
       );
       assert.equal(await stored(), 1, 'a malformed Game File leaves the League stored');
       await assert.rejects(
-        replaceLeagueGames(db, { leagueId: league, seasonId: data.seasonId, directory: foreign }, calculateGameStats),
+        replaceLeagueGames(
+          db,
+          { leagueId: league, seasonId: data.seasonId, directory: foreign },
+          TYPESCRIPT_CALCULATORS,
+        ),
         /League SIM2, not SIM1/,
       );
       assert.equal(await stored(), 1, "another League's Game File leaves the League stored");
@@ -163,7 +171,7 @@ dbTest('replacing a League with a malformed or foreign Game File keeps its store
         replaceLeagueGames(
           db,
           { leagueId: league, seasonId: data.seasonId, directory: wrongInjuryType },
-          calculateGameStats,
+          TYPESCRIPT_CALCULATORS,
         ),
         /Player injury\/Event relationship violations/,
         'an injury row must match its injury Event',
@@ -172,7 +180,7 @@ dbTest('replacing a League with a malformed or foreign Game File keeps its store
         replaceLeagueGames(
           db,
           { leagueId: league, seasonId: data.seasonId, directory: wrongInjuryWeek },
-          calculateGameStats,
+          TYPESCRIPT_CALCULATORS,
         ),
         'an injury starts in the Week of its Game',
       );
@@ -184,7 +192,11 @@ dbTest('replacing a League with a malformed or foreign Game File keeps its store
             [leagueId],
           )
         ).getRowsJson();
-      await replaceLeagueGames(db, { leagueId: league, seasonId: data.seasonId, directory: good }, calculateGameStats);
+      await replaceLeagueGames(
+        db,
+        { leagueId: league, seasonId: data.seasonId, directory: good },
+        TYPESCRIPT_CALCULATORS,
+      );
       const first = await teamStats(league);
       const second = 'SIM2' as LeagueId;
       const [again] = simulateSeason({
@@ -199,7 +211,7 @@ dbTest('replacing a League with a malformed or foreign Game File keeps its store
         await replaceLeagueGames(
           db,
           { leagueId: second, seasonId: data.seasonId, directory: secondDirectory },
-          calculateGameStats,
+          TYPESCRIPT_CALCULATORS,
         ),
         1,
       );
@@ -274,7 +286,7 @@ dbTest('a stored League rejects a Player who plays in a Week his injury keeps hi
         replaceLeagueGames(
           db,
           { leagueId: league, seasonId: data.seasonId, directory: join(root, name) },
-          calculateGameStats,
+          TYPESCRIPT_CALCULATORS,
         );
       assert.equal(await replace('healed'), 2);
       await assert.rejects(replace('out'), /out_player_plays/);

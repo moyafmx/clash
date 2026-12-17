@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { DuckDBConnection } from '@duckdb/node-api';
 import { parseGame } from '../src/football-entities.ts';
-import { calculateGameStats } from '../src/game-stats.ts';
+import { TYPESCRIPT_CALCULATORS } from '../src/game-stats.ts';
 import {
   insertUncheckedGame,
   insertUncheckedGameStats,
@@ -212,7 +212,7 @@ dbTest('initial, kickoff, conversion, and final states survive DuckDB and JSON w
         'fact_game_states',
         states.map(state => ({ ...gameStateToRow(state) })),
       );
-      await assert.rejects(checkStoredDatabase(connection, calculateGameStats), /missing_events/);
+      await assert.rejects(checkStoredDatabase(connection, TYPESCRIPT_CALCULATORS), /missing_events/);
       await insertUncheckedRows(
         connection,
         'fact_events',
@@ -245,7 +245,7 @@ dbTest('initial, kickoff, conversion, and final states survive DuckDB and JSON w
         fixture.sidelineStats.map(count => ({ ...playerSidelineStatsToRow(count) })),
       );
       await insertUncheckedGameStats(connection, fixture.game);
-      await checkStoredDatabase(connection, calculateGameStats);
+      await checkStoredDatabase(connection, TYPESCRIPT_CALCULATORS);
     });
   }
 });

@@ -7,6 +7,7 @@ import type { Game, Player } from '../../src/football-entities.ts';
 import { type GameFile, insertGames } from '../../src/game-files.ts';
 import type { GameRecords, GameStatsCalculator, GameStatsResult } from '../../src/game-records.ts';
 import { rebuildRankMetrics } from '../../src/league-games.ts';
+import { calculateRankMetrics } from '../../src/rank-metrics.ts';
 import {
   gameToRow,
   parsePlayerGameStatsRow,
@@ -252,7 +253,7 @@ export async function checkStatsRoundTrips(fixtures: readonly (GameRecords & Sto
         await db.runAndReadAll('SELECT * FROM fact_player_game_stats ORDER BY game_id, player_id')
       ).getRowObjectsJson();
       assert.deepEqual(storedPlayers.map(parsePlayerGameStatsRow), calculated.players);
-      await checkStoredDatabase(db, calculateGameStats);
+      await checkStoredDatabase(db, { gameStats: calculateGameStats, rankMetrics: calculateRankMetrics });
     });
     for (const fixture of batch) results.push(await calculateGameStats(fixture));
   }

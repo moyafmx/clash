@@ -7,7 +7,7 @@ import { checkStoredDatabase } from '../src/db-validation.ts';
 import { type LeagueId, parseGame } from '../src/football-entities.ts';
 import { writeGameFile } from '../src/game-files.ts';
 import { loadSeasonData, simulateGame } from '../src/game-simulation.ts';
-import { calculateGameStats } from '../src/game-stats.ts';
+import { calculateGameStats, TYPESCRIPT_CALCULATORS } from '../src/game-stats.ts';
 import { playerToRow, playToRow, teamGameStatsToRow } from '../src/rows.ts';
 import { dbTest } from './support/db-test.ts';
 import { buildPlayTypeGameFixture } from './support/game-fixtures.ts';
@@ -148,11 +148,11 @@ dbTest('two Leagues record the same Scheduled Game independently', async () => {
         table,
       );
     }
-    await checkStoredDatabase(db, calculateGameStats);
+    await checkStoredDatabase(db, TYPESCRIPT_CALCULATORS);
 
     await db.run("UPDATE fact_team_game_stats SET points_q4 = 9 WHERE league_id = 'FIRST'");
-    await assert.rejects(checkStoredDatabase(db, calculateGameStats), /Game Stats/);
-    await assert.rejects(checkStoredDatabase(db, calculateGameStats, [first]), /Game Stats/);
-    await checkStoredDatabase(db, calculateGameStats, [second]);
+    await assert.rejects(checkStoredDatabase(db, TYPESCRIPT_CALCULATORS), /Game Stats/);
+    await assert.rejects(checkStoredDatabase(db, TYPESCRIPT_CALCULATORS, [first]), /Game Stats/);
+    await checkStoredDatabase(db, TYPESCRIPT_CALCULATORS, [second]);
   });
 });

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { checkStoredDatabase } from '../src/db-validation.ts';
 import { parseEvent, parseGameState, parsePlay, parsePlayerInjury } from '../src/football-entities.ts';
 import { checkGameRecords } from '../src/game-records.ts';
-import { calculateGameStats } from '../src/game-stats.ts';
+import { calculateGameStats, TYPESCRIPT_CALCULATORS } from '../src/game-stats.ts';
 import { injuryTypes } from '../src/injuries.ts';
 import { foulNames } from '../src/penalties.ts';
 import { gameStateToRow } from '../src/rows.ts';
@@ -22,7 +22,7 @@ type Fixture = ReturnType<typeof buildClosingGameFixture>;
 async function checkPersisted(fixture: Fixture) {
   await withTestDatabase(async db => {
     await insertUncheckedGameRecords(db, fixture);
-    await checkStoredDatabase(db, calculateGameStats);
+    await checkStoredDatabase(db, TYPESCRIPT_CALCULATORS);
     const stored = (await db.runAndReadAll('SELECT * FROM fact_game_states ORDER BY play_id')).getRowObjectsJson();
     assert.deepEqual(JSON.parse(JSON.stringify(stored)), fixture.states.map(gameStateToRow));
   });

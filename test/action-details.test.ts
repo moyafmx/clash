@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { checkStoredDatabase, checkStoredEvents, checkStoredPlayStates } from '../src/db-validation.ts';
 import { parseEvent, parseGame, parsePlay, parsePlayer, ratingKeys } from '../src/football-entities.ts';
-import { calculateGameStats } from '../src/game-stats.ts';
+import { TYPESCRIPT_CALCULATORS } from '../src/game-stats.ts';
 import { checkActionDetails } from '../src/play-type-checks.ts';
 import { checkEvents, checkGameStates, checkPlays } from '../src/record-checks.ts';
 import {
@@ -284,7 +284,7 @@ dbTest(
       await assert.rejects(checkStoredPlayStates(connection), /possession_mismatch/);
       await connection.run("UPDATE fact_game_states SET possession_team_id='CLE'");
       await checkStoredPlayStates(connection);
-      await assert.rejects(checkStoredDatabase(connection, calculateGameStats), RangeError);
+      await assert.rejects(checkStoredDatabase(connection, TYPESCRIPT_CALCULATORS), RangeError);
     });
   },
 );
@@ -335,7 +335,7 @@ dbTest(
         'fact_player_sideline_stats',
         fixture.sidelineStats.map(count => ({ ...playerSidelineStatsToRow(count) })),
       );
-      await checkStoredDatabase(connection, calculateGameStats);
+      await checkStoredDatabase(connection, TYPESCRIPT_CALCULATORS);
       const restored = {
         ...fixture,
         plays: (await connection.runAndReadAll('SELECT * FROM fact_plays'))

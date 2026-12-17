@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { DuckDBConnection } from '@duckdb/node-api';
-import { calculateGameStats } from '../src/game-stats.ts';
+import { TYPESCRIPT_CALCULATORS } from '../src/game-stats.ts';
 import { checkEvents } from '../src/record-checks.ts';
 import {
   insertUncheckedGame,
@@ -133,10 +133,10 @@ dbTest('SQL enforces nonnull fields, positive numbers, full camelCase names, and
 dbTest('SQL batch audit detects empty Plays and order gaps without confusing Event IDs with order', async () => {
   await withDb(async connection => {
     await checkStoredEvents(connection);
-    await checkStoredDatabase(connection, calculateGameStats);
+    await checkStoredDatabase(connection, TYPESCRIPT_CALCULATORS);
     await addPlays(connection);
     await assert.rejects(checkStoredEvents(connection), /gm0001.*1.*missing_events/);
-    await assert.rejects(checkStoredDatabase(connection, calculateGameStats), /missing_initial_game_state/);
+    await assert.rejects(checkStoredDatabase(connection, TYPESCRIPT_CALCULATORS), /missing_initial_game_state/);
     await insertUncheckedRow(connection, 'fact_events', row);
     await insertUncheckedRow(connection, 'fact_events', { ...row, play_id: 2 });
     await assert.rejects(checkStoredEvents(connection), /gm0002.*1.*missing_events/);
@@ -152,7 +152,7 @@ dbTest('SQL batch audit detects empty Plays and order gaps without confusing Eve
     );
     await checkStoredEvents(connection);
     // Event completeness never disables the existing Play/Game State audit.
-    await assert.rejects(checkStoredDatabase(connection, calculateGameStats), /missing_initial_game_state/);
+    await assert.rejects(checkStoredDatabase(connection, TYPESCRIPT_CALCULATORS), /missing_initial_game_state/);
   });
 });
 

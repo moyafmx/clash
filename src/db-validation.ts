@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { type DuckDBConnection, type DuckDBListValue, listValue } from '@duckdb/node-api';
-import type { GameIdentity } from './football-entities/shared.ts';
+import { type GameIdentity, isLeagueId, isSeasonId } from './football-entities/shared.ts';
 import { checkOneGamePerTeamPerWeek } from './football-entities.ts';
 import { readGames } from './game-files.ts';
 import {
@@ -11,7 +11,14 @@ import {
   type GameStatsResult,
   gameRecords,
 } from './game-records.ts';
-import { calculateRankMetrics, LEAGUE_TEAMS, RANK_METRICS, RANK_TABLES, rankMetricsSql } from './rank-metrics.ts';
+import {
+  LEAGUE_TEAMS,
+  RANK_METRICS,
+  RANK_TABLES,
+  type RankMetricsCalculator,
+  type RankMetricsInput,
+  rankMetricsSql,
+} from './rank-metrics.ts';
 import {
   parsePlayerGameStatsRow,
   parsePlayerRow,
@@ -165,24 +172,31 @@ export async function checkStoredDatabaseStructure(
   return summaries;
 }
 
+/** The calculations `checkStoredDatabase` audits the stored statistics against; commands pass the TypeScript ones. */
+export interface StatsCalculators {
+  gameStats: GameStatsCalculator;
+  rankMetrics: RankMetricsCalculator;
+}
+
 /** Every completed stored Game must have Game Stats equal to the selected calculation's. Rank Metrics are recalculated
- * from the stored Team Game Stats. With `games`, only those Games are recalculated. */
+ * from the stored Team Game Stats, by the SQL and by the selected calculation. With `games`, only those Games' Game
+ * Stats are recalculated. */
 export async function checkStoredDatabase(
   connection: DuckDBConnection,
-  calculate: GameStatsCalculator,
+  calculate: StatsCalculators,
   games?: readonly GameIdentity[],
 ): Promise<void> {
   const summaries = await checkStoredDatabaseStructure(connection, games);
   await checkStoredSidelineStats(connection);
   for (const { records, stats } of summaries) {
     if (!stats) throw new RangeError(`Completed Game ${records.game.gameId} has no stored Game Stats`);
-    const expected = await calculate(records);
+    const expected = await calculate.gameStats(records);
     const players = [...expected.players].sort((a, b) => a.playerId.localeCompare(b.playerId));
     const teams = [...expected.teams].sort((a, b) => a.teamId.localeCompare(b.teamId));
     if (!isDeepStrictEqual(stats.players, players) || !isDeepStrictEqual(stats.teams, teams))
       throw new RangeError(`Game Stats disagree with completed Game ${records.game.gameId}`);
   }
-  await checkStoredRankMetrics(connection);
+  await checkStoredRankMetrics(connection, calculate.rankMetrics);
 }
 
 /** Each Division's and Conference's ranks in a Week must be exactly 1 to its Team count in the League. */
@@ -210,10 +224,13 @@ async function checkStandingRanks(connection: DuckDBConnection, table: string): 
 
 /**
  * Checks both Rank Metric tables: no rank above the League's Team count, Division and Conference ranks running 1 to
- * their Team count, and every row equal to both its SQL and its TypeScript recalculation from the stored Team Game Stats, so a changed, missing, or extra row (such as one for an incomplete Week) fails.
+ * their Team count, and every row equal to both its SQL recalculation and `calculate`'s from the stored Team Game Stats, so a changed, missing, or extra row (such as one for an incomplete Week) fails.
  * Every League is recalculated, so a League whose complete Weeks have no rows fails.
  */
-export async function checkStoredRankMetrics(connection: DuckDBConnection): Promise<void> {
+export async function checkStoredRankMetrics(
+  connection: DuckDBConnection,
+  calculate: RankMetricsCalculator,
+): Promise<void> {
   const ranks = RANK_METRICS.flatMap(({ name }) => [`${name}_total_rank`, `${name}_per_game_rank`]);
   const where = (row: unknown[]) => `${row[0]} Week ${row[1]} ${row[2]}`;
   for (const rankTable of RANK_TABLES) {
@@ -245,33 +262,51 @@ export async function checkStoredRankMetrics(connection: DuckDBConnection): Prom
     if (differences.length)
       throw new RangeError(`${table} disagrees with its recalculation: ${differences.map(where).join(', ')}`);
   }
-  await checkRankMetricsAgainstTypescript(connection);
+  await checkRankMetricsCalculation(connection, calculate);
 }
 
-/**
- * Each stored League's Rank Metric tables must equal the TypeScript calculation from its stored schedule and Team Game
- * Stats, row for row and column for column, so the SQL and TypeScript calculations cannot drift apart.
- */
-export async function checkRankMetricsAgainstTypescript(connection: DuckDBConnection): Promise<void> {
+/** Each stored League's records the Rank Metric calculation reads, by League ID. */
+export async function readRankMetricsInputs(connection: DuckDBConnection): Promise<RankMetricsInput[]> {
   const read = async (sql: string, ...values: string[]) =>
     (await connection.runAndReadAll(sql, values)).getRowObjectsJson();
   const teams = (await read('SELECT * FROM dim_teams')).map(parseTeamRow);
+  const inputs: RankMetricsInput[] = [];
   for (const { league_id: leagueId, season_id: seasonId } of await read(
     'SELECT league_id, season_id FROM dim_leagues ORDER BY league_id',
   )) {
-    const calculated = calculateRankMetrics({
-      leagueId: String(leagueId),
-      seasonId: String(seasonId),
+    if (!isLeagueId(leagueId) || !isSeasonId(seasonId))
+      throw new RangeError(`Malformed League ${leagueId} of Season ${seasonId}`);
+    inputs.push({
+      leagueId,
+      seasonId,
       teams,
-      scheduledGames: (await read('SELECT * FROM dim_scheduled_games WHERE season_id = ?', String(seasonId))).map(
+      scheduledGames: (await read('SELECT * FROM dim_scheduled_games WHERE season_id = ?', seasonId)).map(
         parseScheduledGameRow,
       ),
-      teamGameStats: (await read('SELECT * FROM fact_team_game_stats WHERE league_id = ?', String(leagueId))).map(
+      teamGameStats: (await read('SELECT * FROM fact_team_game_stats WHERE league_id = ?', leagueId)).map(
         parseTeamGameStatsRow,
       ),
     });
+  }
+  return inputs;
+}
+
+/**
+ * Each stored League's Rank Metric tables must equal `calculate`'s rows from its stored schedule and Team Game Stats,
+ * row for row and column for column, so the SQL and the supplied calculation cannot drift apart.
+ */
+export async function checkRankMetricsCalculation(
+  connection: DuckDBConnection,
+  calculate: RankMetricsCalculator,
+): Promise<void> {
+  for (const input of await readRankMetricsInputs(connection)) {
+    const calculated = calculate(input);
     for (const { name } of RANK_TABLES) {
-      const stored = await read(`SELECT * FROM ${name} WHERE league_id = ? ORDER BY week, team_id`, String(leagueId));
+      const stored = (
+        await connection.runAndReadAll(`SELECT * FROM ${name} WHERE league_id = ? ORDER BY week, team_id`, [
+          input.leagueId,
+        ])
+      ).getRowObjectsJson();
       const expected = calculated[name];
       const differs = Array.from({ length: Math.max(stored.length, expected.length) }, (_, index) => index).find(
         index => !isDeepStrictEqual(stored[index], expected[index]),
@@ -279,7 +314,7 @@ export async function checkRankMetricsAgainstTypescript(connection: DuckDBConnec
       if (differs !== undefined) {
         const row = stored[differs] ?? expected[differs];
         throw new RangeError(
-          `${name} disagrees with the TypeScript calculation: ${leagueId} Week ${row?.week} ${row?.team_id}`,
+          `${name} disagrees with its calculation: ${input.leagueId} Week ${row?.week} ${row?.team_id}`,
         );
       }
     }

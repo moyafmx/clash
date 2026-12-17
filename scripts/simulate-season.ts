@@ -10,7 +10,7 @@ import { DuckDBInstance } from '@duckdb/node-api';
 import { isLeagueId } from '../src/football-entities.ts';
 import { writeGameFile } from '../src/game-files.ts';
 import { loadSeasonData, simulateSeason } from '../src/game-simulation.ts';
-import { calculateGameStats } from '../src/game-stats.ts';
+import { TYPESCRIPT_CALCULATORS } from '../src/game-stats.ts';
 import { replaceLeagueGames } from '../src/league-games.ts';
 import { DATABASE } from './database-backup.ts';
 
@@ -38,7 +38,7 @@ try {
   const loaded = await replaceLeagueGames(
     connection,
     { leagueId, seasonId: data.seasonId, directory },
-    calculateGameStats,
+    TYPESCRIPT_CALCULATORS,
   );
   console.log(
     `${leagueId}: ${games.length} Games simulated with seed ${seed}, ${loaded} stored from ${directory} ` +

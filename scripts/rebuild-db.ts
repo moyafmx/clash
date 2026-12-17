@@ -10,7 +10,7 @@
 // Close any open DuckDB session on the file first.
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { DuckDBInstance } from '@duckdb/node-api';
-import { calculateGameStats } from '../src/game-stats.ts';
+import { TYPESCRIPT_CALCULATORS } from '../src/game-stats.ts';
 import { loadGameFiles, loadScheduledGames } from '../src/league-games.ts';
 import { DATABASE, replaceDatabase } from './database-backup.ts';
 
@@ -43,7 +43,7 @@ try {
     console.log(`${table}: ${count} seed rows`);
   }
   if (existsSync(DEFAULT_GAMES)) {
-    const games = await loadGameFiles(connection, DEFAULT_GAMES, calculateGameStats);
+    const games = await loadGameFiles(connection, DEFAULT_GAMES, TYPESCRIPT_CALCULATORS);
     console.log(`reloaded ${games} Games of League DEFAULT from ${DEFAULT_GAMES}`);
   } else console.log(`no ${DEFAULT_GAMES} folder: no Games loaded`);
 } finally {

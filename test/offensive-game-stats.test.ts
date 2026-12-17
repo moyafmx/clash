@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { checkStoredDatabase } from '../src/db-validation.ts';
 import { parseEvent, parsePlay, parsePlayerGameStats, parseTeamGameStats } from '../src/football-entities.ts';
-import { calculateGameStats } from '../src/game-stats.ts';
+import { calculateGameStats, TYPESCRIPT_CALCULATORS } from '../src/game-stats.ts';
 import {
   parsePlayerGameStatsRow,
   parseTeamGameStatsRow,
@@ -430,7 +430,7 @@ dbTest('offensive properties preserve signed values through public row parsers',
     assert.throws(() => parseTeamGameStats({ ...team, ...change }), /Invalid game metric/);
   await withStoredGame(fixture, async db => {
     await insertUncheckedRow(db, 'fact_team_game_stats', { ...row });
-    await assert.rejects(checkStoredDatabase(db, calculateGameStats), /Game Stats/);
+    await assert.rejects(checkStoredDatabase(db, TYPESCRIPT_CALCULATORS), /Game Stats/);
     await db.run('DELETE FROM fact_team_game_stats');
     await assert.rejects(insertUncheckedRow(db, 'fact_team_game_stats', { ...row, penalties: -1 }), /Constraint/);
     await assert.rejects(

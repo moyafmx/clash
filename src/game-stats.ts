@@ -20,6 +20,7 @@ import {
   type TeamMetrics,
 } from './game-stat-metrics.ts';
 import { foulNames, isFoulName } from './penalties.ts';
+import { calculateRankMetrics } from './rank-metrics.ts';
 import { opposingTeamOf } from './rulebook/shared.ts';
 
 const BLOCK_METRICS = new Map<string, keyof PlayerMetrics>([
@@ -34,6 +35,12 @@ type MetricCredit = {
   playerId: PlayerId | null;
   value: number;
   action: string;
+};
+
+/** The TypeScript calculations that commands select for checking the stored Game Stats and Rank Metrics. */
+export const TYPESCRIPT_CALCULATORS = {
+  gameStats: calculateGameStats,
+  rankMetrics: calculateRankMetrics,
 };
 
 /** Calculate Player and Team metrics from one validated, completed Game and current rosters. */

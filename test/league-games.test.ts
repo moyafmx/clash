@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { writeGameFile } from '../src/game-files.ts';
-import { calculateGameStats } from '../src/game-stats.ts';
+import { TYPESCRIPT_CALCULATORS } from '../src/game-stats.ts';
 import { loadGameFiles, loadScheduledGames } from '../src/league-games.ts';
 import { playerToRow, scheduledGameToRow } from '../src/rows.ts';
 import { dbTest } from './support/db-test.ts';
@@ -81,7 +81,7 @@ dbTest('Game Files in subfolders load with their Game Stats and pass the databas
         casePlayers.map(p => ({ ...playerToRow(p) })),
       );
 
-      assert.equal(await loadGameFiles(db, directory, calculateGameStats), 1);
+      assert.equal(await loadGameFiles(db, directory, TYPESCRIPT_CALCULATORS), 1);
       const count = async (table: string) =>
         Number((await db.runAndReadAll(`SELECT count(*) FROM ${table}`)).getRows()[0][0]);
       assert.equal(await count('dim_games'), 1);

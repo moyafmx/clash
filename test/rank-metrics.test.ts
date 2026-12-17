@@ -1,19 +1,12 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import type { DuckDBConnection, DuckDBValue } from '@duckdb/node-api';
-import { checkRankMetricsAgainstTypescript, checkStoredRankMetrics } from '../src/db-validation.ts';
+import { checkRankMetricsCalculation, checkStoredRankMetrics, readRankMetricsInputs } from '../src/db-validation.ts';
 import type { LeagueId } from '../src/football-entities.ts';
 import { loadSeasonData, simulateSeason } from '../src/game-simulation.ts';
 import { rebuildRankMetrics } from '../src/league-games.ts';
 import { calculateRankMetrics, RANK_TABLES } from '../src/rank-metrics.ts';
-import {
-  gameToRow,
-  parseScheduledGameRow,
-  parseTeamGameStatsRow,
-  parseTeamRow,
-  scheduledGameToRow,
-  teamGameStatsToRow,
-} from '../src/rows.ts';
+import { gameToRow, scheduledGameToRow, teamGameStatsToRow } from '../src/rows.ts';
 import { dbTest } from './support/db-test.ts';
 import { insertUncheckedRows, withTestDatabase } from './support/stored-game.ts';
 
@@ -409,12 +402,12 @@ dbTest('the stored-database check recalculates Rank Metrics and rejects tampered
   await withTestDatabase(async db => {
     await storeLeague(db);
     await rebuildRankMetrics(db, ['A']);
-    await checkStoredRankMetrics(db);
+    await checkStoredRankMetrics(db, calculateRankMetrics);
     const rejects = async (change: string, error: RegExp) => {
       await db.run('BEGIN TRANSACTION');
       try {
         await db.run(change);
-        await assert.rejects(checkStoredRankMetrics(db), error, change);
+        await assert.rejects(checkStoredRankMetrics(db, calculateRankMetrics), error, change);
       } finally {
         await db.run('ROLLBACK');
       }
@@ -446,7 +439,7 @@ dbTest('the stored-database check recalculates Rank Metrics and rejects tampered
     try {
       await insertUncheckedRows(db, 'fact_team_rank_metrics', [{ ...(week2 as Record<string, DuckDBValue>), week: 3 }]);
       await assert.rejects(
-        checkStoredRankMetrics(db),
+        checkStoredRankMetrics(db, calculateRankMetrics),
         /fact_team_rank_metrics disagrees with its recalculation: A Week 3 BUF/,
       );
     } finally {
@@ -571,7 +564,7 @@ dbTest('the stored-database check rejects a duplicated or out-of-range Division 
   await withTestDatabase(async db => {
     await storeLeague(db, {}, STANDINGS);
     await rebuildRankMetrics(db, ['A']);
-    await checkStoredRankMetrics(db);
+    await checkStoredRankMetrics(db, calculateRankMetrics);
     for (const [change, error] of [
       [
         "UPDATE fact_team_rank_metrics SET division_rank = 1 WHERE week = 2 AND team_id = 'BUF'",
@@ -585,7 +578,7 @@ dbTest('the stored-database check rejects a duplicated or out-of-range Division 
       await db.run('BEGIN TRANSACTION');
       try {
         await db.run(change);
-        await assert.rejects(checkStoredRankMetrics(db), error, change);
+        await assert.rejects(checkStoredRankMetrics(db, calculateRankMetrics), error, change);
       } finally {
         await db.run('ROLLBACK');
       }
@@ -595,16 +588,9 @@ dbTest('the stored-database check rejects a duplicated or out-of-range Division 
 
 /** League A's Rank Metric rows from the TypeScript calculation, read from the stored schedule and Team Game Stats. */
 async function typescriptRows(db: DuckDBConnection) {
-  const read = async (sql: string) => (await db.runAndReadAll(sql)).getRowObjectsJson();
-  return calculateRankMetrics({
-    leagueId: 'A',
-    seasonId: 'TEST',
-    teams: (await read('SELECT * FROM dim_teams')).map(parseTeamRow),
-    scheduledGames: (await read("SELECT * FROM dim_scheduled_games WHERE season_id = 'TEST'")).map(
-      parseScheduledGameRow,
-    ),
-    teamGameStats: (await read("SELECT * FROM fact_team_game_stats WHERE league_id = 'A'")).map(parseTeamGameStatsRow),
-  });
+  const [input] = await readRankMetricsInputs(db);
+  assert.ok(input);
+  return calculateRankMetrics(input);
 }
 
 dbTest('the TypeScript Rank Metric calculation returns the SQL rows', async () => {
@@ -665,13 +651,13 @@ dbTest(
           name,
         );
       }
-      await checkStoredRankMetrics(db);
+      await checkStoredRankMetrics(db, calculateRankMetrics);
       await db.run(
         "UPDATE fact_team_rank_metrics_allowed SET points_total = points_total + 1 WHERE week = 18 AND team_id = 'BUF'",
       );
       await assert.rejects(
-        checkRankMetricsAgainstTypescript(db),
-        /fact_team_rank_metrics_allowed disagrees with the TypeScript calculation: SIM1 Week 18 BUF/,
+        checkRankMetricsCalculation(db, calculateRankMetrics),
+        /fact_team_rank_metrics_allowed disagrees with its calculation: SIM1 Week 18 BUF/,
       );
     });
   },

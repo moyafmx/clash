@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import type { LeagueId, SeasonId, TeamId, Week } from '../src/football-entities.ts';
 import { scoring, teamFields } from '../src/game-stat-metrics.ts';
 import { calculateRankMetrics, type RankMetricsRow, type RankTableName } from '../src/rank-metrics.ts';
 import { parseTeamGameStatsRow, parseTeamRow } from '../src/rows.ts';
@@ -73,10 +74,14 @@ function leagueRows(schedule: readonly ScheduledScore[], overrides: Record<strin
       ),
     );
   return calculateRankMetrics({
-    leagueId: 'A',
-    seasonId: 'TEST',
+    leagueId: 'A' as LeagueId,
+    seasonId: 'TEST' as SeasonId,
     teams: TEAMS,
-    scheduledGames: schedule.map(game => ({ week: game.week, homeTeamId: game.home, awayTeamId: game.away })),
+    scheduledGames: schedule.map(game => ({
+      week: game.week as Week,
+      homeTeamId: game.home as TeamId,
+      awayTeamId: game.away as TeamId,
+    })),
     teamGameStats,
   });
 }

@@ -1,8 +1,10 @@
 // Executed in an isolated copy that contains no TypeScript metric implementation.
+
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { checkStoredDatabase, checkStoredDatabaseStructure } from '../../src/db-validation.ts';
 import type { GameStatsCalculator } from '../../src/game-records.ts';
+import { calculateRankMetrics } from '../../src/rank-metrics.ts';
 import {
   parsePlayerGameStatsRow,
   parseTeamGameStatsRow,
@@ -41,7 +43,10 @@ for (const [index, fixture] of [
     // Before its Game Stats are stored, the completed Game passes the record checks but not the full check.
     const [pending] = await checkStoredDatabaseStructure(db);
     assert.equal(pending.stats, null);
-    await assert.rejects(checkStoredDatabase(db, calculate), /has no stored Game Stats/);
+    await assert.rejects(
+      checkStoredDatabase(db, { gameStats: calculate, rankMetrics: calculateRankMetrics }),
+      /has no stored Game Stats/,
+    );
     const result = await calculate(fixture);
     assert.equal(result.players.length, fixture.players.length);
     if (index === 0) {
@@ -69,10 +74,13 @@ for (const [index, fixture] of [
       summary.stats.teams,
       [...result.teams].sort((a, b) => a.teamId.localeCompare(b.teamId)),
     );
-    await checkStoredDatabase(db, calculate);
+    await checkStoredDatabase(db, { gameStats: calculate, rankMetrics: calculateRankMetrics });
     await db.run("UPDATE fact_team_game_stats SET rush_yards = rush_yards + 1 WHERE team_id = 'CLE'");
     await checkStoredDatabaseStructure(db);
-    await assert.rejects(checkStoredDatabase(db, calculate), /Game Stats disagree/);
+    await assert.rejects(
+      checkStoredDatabase(db, { gameStats: calculate, rankMetrics: calculateRankMetrics }),
+      /Game Stats disagree/,
+    );
     await db.run('DELETE FROM fact_team_game_stats');
     await assert.rejects(checkStoredDatabaseStructure(db), /Game Stats structure/);
   });

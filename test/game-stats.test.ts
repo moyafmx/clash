@@ -9,7 +9,7 @@ import {
   parsePlayerSidelineStats,
   parseTeamGameStats,
 } from '../src/football-entities.ts';
-import { calculateGameStats } from '../src/game-stats.ts';
+import { calculateGameStats, TYPESCRIPT_CALCULATORS } from '../src/game-stats.ts';
 import {
   parsePlayerGameStatsRow,
   parseTeamGameStatsRow,
@@ -215,12 +215,12 @@ dbTest('stored summaries require complete, matching Games and full result covera
   await withStoredGame(fixture, async db => {
     const stats = calculateGameStats(fixture);
     await insertGameStats(db, stats);
-    await checkStoredDatabase(db, calculateGameStats);
+    await checkStoredDatabase(db, TYPESCRIPT_CALCULATORS);
     await assert.rejects(db.run('UPDATE fact_team_game_stats SET week = 18'), /Constraint/);
     await db.run('UPDATE fact_team_game_stats SET points_q4 = 9');
-    await assert.rejects(checkStoredDatabase(db, calculateGameStats), /Game Stats/);
+    await assert.rejects(checkStoredDatabase(db, TYPESCRIPT_CALCULATORS), /Game Stats/);
     await db.run('DELETE FROM fact_team_game_stats');
-    await assert.rejects(checkStoredDatabase(db, calculateGameStats), /Game Stats/);
+    await assert.rejects(checkStoredDatabase(db, TYPESCRIPT_CALCULATORS), /Game Stats/);
   });
   await withStoredGame(fixture, async db => {
     await db.run('DELETE FROM fact_game_states WHERE play_id = 999');
@@ -232,7 +232,7 @@ dbTest('stored summaries require complete, matching Games and full result covera
     }
     const p = calculateGameStats(fixture).players[0];
     await insertUncheckedRow(db, 'fact_player_game_stats', { ...playerGameStatsToRow(p) });
-    await assert.rejects(checkStoredDatabase(db, calculateGameStats), /final state|final Game State/);
+    await assert.rejects(checkStoredDatabase(db, TYPESCRIPT_CALCULATORS), /final state|final Game State/);
   });
 });
 

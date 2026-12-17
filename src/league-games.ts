@@ -1,10 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type DuckDBConnection, listValue } from '@duckdb/node-api';
-import { checkStoredDatabase, storedGamesFilter } from './db-validation.ts';
+import { checkStoredDatabase, type StatsCalculators, storedGamesFilter } from './db-validation.ts';
 import type { LeagueId } from './football-entities.ts';
 import { GAME_TABLES, type GameFile, insertGames, listGameFiles, readGameFile } from './game-files.ts';
-import type { GameStatsCalculator } from './game-records.ts';
 import { RANK_TABLES, rankMetricsSql } from './rank-metrics.ts';
 import { parseScheduledGameRow, scheduledGameToRow } from './rows.ts';
 
@@ -76,7 +75,7 @@ const GAME_STATS_SOURCES = [
 async function insertGameFiles(
   connection: DuckDBConnection,
   games: readonly GameFile[],
-  calculate: GameStatsCalculator,
+  calculate: StatsCalculators,
 ): Promise<number> {
   if (!games.length) return 0;
   await connection.run('BEGIN TRANSACTION');
@@ -116,7 +115,7 @@ async function insertGameFiles(
 export async function loadGameFiles(
   connection: DuckDBConnection,
   directory: string,
-  calculate: GameStatsCalculator,
+  calculate: StatsCalculators,
 ): Promise<number> {
   return insertGameFiles(connection, readGameFiles(directory), calculate);
 }
@@ -137,7 +136,7 @@ const LEAGUE_TABLES = [
 export async function replaceLeagueGames(
   connection: DuckDBConnection,
   league: { leagueId: LeagueId; seasonId: string; directory: string },
-  calculate: GameStatsCalculator,
+  calculate: StatsCalculators,
 ): Promise<number> {
   const games = readGameFiles(league.directory);
   const other = games.map(({ game }) => game.leagueId).find(leagueId => leagueId !== league.leagueId);

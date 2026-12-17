@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { checkStoredDatabase } from '../src/db-validation.ts';
 import type { PlayType } from '../src/football-entities.ts';
 import { parseGame } from '../src/football-entities.ts';
-import { calculateGameStats } from '../src/game-stats.ts';
+import { TYPESCRIPT_CALCULATORS } from '../src/game-stats.ts';
 import {
   eventToRow,
   gameStateToRow,
@@ -81,7 +81,7 @@ dbTest(
       const decodedEvents: unknown[] = JSON.parse(JSON.stringify(eventRows));
       assert.deepEqual(decodedPlays.map(parsePlayRow), expectedPlays);
       assert.deepEqual(decodedEvents.map(parseEventRow), expectedEvents);
-      await checkStoredDatabase(db, calculateGameStats);
+      await checkStoredDatabase(db, TYPESCRIPT_CALCULATORS);
       const directory = 'tmp/play-type-examples';
       await exportPlayTypeExamples({ connection: db, directory });
       const exportedPlays = [];
@@ -158,7 +158,7 @@ dbTest(
       }
       console.log(`Exported ${count} validated branches to ${directory}/ (JSON and CSV)`);
       await db.run("UPDATE fact_game_states SET possession_team_id='NE' WHERE game_id='gm0001' AND play_id=999");
-      await assert.rejects(checkStoredDatabase(db, calculateGameStats), /final.*possession/i);
+      await assert.rejects(checkStoredDatabase(db, TYPESCRIPT_CALCULATORS), /final.*possession/i);
       await db.run("UPDATE fact_game_states SET possession_team_id='CLE' WHERE game_id='gm0001' AND play_id=999");
       await db.run('BEGIN TRANSACTION');
       await insertUncheckedGame(
@@ -199,10 +199,10 @@ dbTest(
             league_id: 'CLOCK',
           })),
       );
-      await assert.rejects(checkStoredDatabase(db, calculateGameStats), /final.*Clock/i);
+      await assert.rejects(checkStoredDatabase(db, TYPESCRIPT_CALCULATORS), /final.*Clock/i);
       await db.run('ROLLBACK');
       await db.run("UPDATE fact_events SET event_name='notAFootballEvent' WHERE game_id='gm0001' AND event_order=1");
-      await assert.rejects(checkStoredDatabase(db, calculateGameStats), RangeError);
+      await assert.rejects(checkStoredDatabase(db, TYPESCRIPT_CALCULATORS), RangeError);
       await db.run("UPDATE fact_events SET event_name='kickoff' WHERE game_id='gm0001' AND event_order=1");
       await insertUncheckedGame(
         db,
@@ -241,7 +241,7 @@ dbTest(
             league_id: 'BAD',
           })),
       );
-      await assert.rejects(checkStoredDatabase(db, calculateGameStats), /Yard Gain/);
+      await assert.rejects(checkStoredDatabase(db, TYPESCRIPT_CALCULATORS), /Yard Gain/);
       await assert.rejects(db.run("UPDATE fact_plays SET drive_number=1 WHERE game_id='gm0001'"), /Constraint/);
     });
   },
@@ -252,7 +252,7 @@ dbTest('stored Rulebook outcomes permit turnover on downs and an unblocked misse
     const fixture = buildImplicitTurnoverFixture({ missedFieldGoal });
     await withTestDatabase(async db => {
       await insertUncheckedGameRecords(db, fixture);
-      await checkStoredDatabase(db, calculateGameStats);
+      await checkStoredDatabase(db, TYPESCRIPT_CALCULATORS);
     });
   }
 });
@@ -269,7 +269,7 @@ dbTest(
     for (const fixture of examples) {
       await withTestDatabase(async db => {
         await insertUncheckedGameRecords(db, fixture);
-        await checkStoredDatabase(db, calculateGameStats);
+        await checkStoredDatabase(db, TYPESCRIPT_CALCULATORS);
         const storedEvents = (await db.runAndReadAll('SELECT * FROM fact_events ORDER BY play_id,event_order'))
           .getRowObjectsJson()
           .map(parseEventRow);
@@ -297,7 +297,7 @@ dbTest(
             original,
           );
           await db.run('UPDATE fact_game_states SET yards_to_goal=yards_to_goal-1 WHERE play_id=2');
-          await assert.rejects(checkStoredDatabase(db, calculateGameStats), /copied|possession_mismatch/);
+          await assert.rejects(checkStoredDatabase(db, TYPESCRIPT_CALCULATORS), /copied|possession_mismatch/);
         }
       });
     }

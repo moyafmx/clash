@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { checkStoredDatabase } from '../src/db-validation.ts';
 import { parseGameState, parsePlay } from '../src/football-entities.ts';
-import { calculateGameStats } from '../src/game-stats.ts';
+import { TYPESCRIPT_CALCULATORS } from '../src/game-stats.ts';
 import { eventToRow, parseGameStateRow, playToRow } from '../src/rows.ts';
 import { dbTest } from './support/db-test.ts';
 import { buildClosingGameFixture, buildUntimedConversionFixture, completeFixture } from './support/game-fixtures.ts';
@@ -94,7 +94,7 @@ dbTest('DuckDB round trips zero-clock conversions and audits their eligibility i
       const fixture = buildUntimedConversionFixture({ conversion, period });
       await withTestDatabase(async db => {
         await insertUncheckedGameRecords(db, fixture);
-        await checkStoredDatabase(db, calculateGameStats);
+        await checkStoredDatabase(db, TYPESCRIPT_CALCULATORS);
         const rows = (await db.runAndReadAll('SELECT * FROM fact_game_states ORDER BY play_id')).getRowObjectsJson();
         const decoded: unknown[] = JSON.parse(JSON.stringify(rows));
         assert.deepEqual(decoded.map(parseGameStateRow), fixture.states);
@@ -104,7 +104,7 @@ dbTest('DuckDB round trips zero-clock conversions and audits their eligibility i
         );
         await db.run('UPDATE fact_game_states SET period=? WHERE play_id=2', [period === 'Q1' ? 'Q2' : 'Q1']);
         await assert.rejects(
-          checkStoredDatabase(db, calculateGameStats),
+          checkStoredDatabase(db, TYPESCRIPT_CALCULATORS),
           /same Period|final_clock_mismatch|second_overtime_period/,
         );
         await db.run('UPDATE fact_game_states SET period=? WHERE play_id=2', [period]);
@@ -123,13 +123,13 @@ dbTest('DuckDB round trips zero-clock conversions and audits their eligibility i
           );
         }
         await replacePlays(fixture.plays.map(p => (p.playId === 2 ? parsePlay({ ...p, playDurationSeconds: 1 }) : p)));
-        await assert.rejects(checkStoredDatabase(db, calculateGameStats), /Clock|Conversion/);
+        await assert.rejects(checkStoredDatabase(db, TYPESCRIPT_CALCULATORS), /Clock|Conversion/);
         await replacePlays(fixture.plays);
         await db.run(
           "UPDATE fact_game_states SET clock_seconds_remaining=0, clock_run_stop_status='expired' WHERE play_id=1",
         );
         await replacePlays(fixture.plays.map(p => (p.playId === 1 ? parsePlay({ ...p, playDurationSeconds: 0 }) : p)));
-        await assert.rejects(checkStoredDatabase(db, calculateGameStats), /Clock/);
+        await assert.rejects(checkStoredDatabase(db, TYPESCRIPT_CALCULATORS), /Clock/);
       });
     }
   }
