@@ -2,7 +2,7 @@
 Updated: 2026-12-16
 
 ## Scope and approved decisions
-Grilled and approved 2026-12-16. No spec written yet: write `spec.md` from these decisions after `.scratch/rank-metrics-typescript/` is resolved, which this depends on. Term: Season Export in `GLOSSARY.md`. Decision record: `docs/adr/0012-season-export-without-database.md`.
+Grilled and approved 2026-12-16. No spec written yet: write `spec.md` from these decisions now that `.scratch/done/rank-metrics-typescript/` (the TypeScript Rank Metric calculation it depends on) is resolved. Term: Season Export in `GLOSSARY.md`. Decision record: `docs/adr/0012-season-export-without-database.md`.
 
 - Command `npm run sim:export -- --league SIM1 [--seed N]`. It simulates the Season in memory (about 5 s) and writes only `local-only/exports/<league>.json`. No DuckDB (neither the file nor the library), no Game Files. The same seed gives the same file.
 - It validates every Game with the TypeScript record checks (`src/game-records.ts`, Sideline Stats cross-check) and writes nothing on any failure.
@@ -20,10 +20,10 @@ Grilled and approved 2026-12-16. No spec written yet: write `spec.md` from these
 - Tests: fast tests of the export builder on hand-built Games (bye, an Injury spanning Weeks, an injured Player who still plays, the position filter, Game scores). A manual `sim:export` run.
 
 ## Working state
-Branch main. Uncommitted: GLOSSARY.md (Season Export), docs/adr/0012, this file, `.scratch/rank-metrics-typescript/spec.md`.
+Branch main. Everything committed.
 
 ## Progress
-Blocked on `.scratch/rank-metrics-typescript/`.
+Unblocked: `calculateRankMetrics` in `src/rank-metrics.ts` returns both Rank Metric tables' rows without DuckDB (`.scratch/done/rank-metrics-typescript/`).
 
 ## Next action
-After the Rank Metrics spec is resolved, write `spec.md` and tickets here.
+Write `spec.md` and tickets here.

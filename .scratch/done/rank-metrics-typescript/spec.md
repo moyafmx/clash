@@ -1,6 +1,6 @@
 # Calculate Rank Metrics in TypeScript
 
-Status: ready-for-agent
+Status: resolved
 
 Source: grilling session of 2026-12-16 on the Season Export (see `.scratch/season-export/state.md`), which needs Rank Metrics without the database. Split out as its own spec at the user's request. Decision record: `docs/adr/0012-season-export-without-database.md`. Terms: Rank Metric, Team Record, Division Rank, Conference Rank, Team Game Stats, Week, and Season Export in `GLOSSARY.md`. Prior specs: `.scratch/done/rank-metrics/spec.md`, `.scratch/done/team-standings/spec.md`.
 

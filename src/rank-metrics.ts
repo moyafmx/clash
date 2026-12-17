@@ -164,7 +164,7 @@ interface Standings {
 
 /** One Rank Metric table: where it lives and how it differs from its twin. */
 export interface RankTable {
-  name: string;
+  name: RankTableName;
   /** The generated standalone query that calculates it. */
   query: string;
   /** The first line of the query's header comment. */
@@ -356,6 +356,7 @@ export function calculateRankMetrics(input: RankMetricsInput): Record<RankTableN
     return { week: stats.week, teamId: stats.teamId, opponentTeamId: stats.opponentTeamId, values, opponent };
   });
   const teams = [...new Set(input.scheduledGames.flatMap(game => [game.homeTeamId, game.awayTeamId]))].sort();
+  const divisions = new Map(input.teams.map(team => [team.teamId, team]));
   const result = {} as Record<RankTableName, RankMetricsRow[]>;
   for (const table of RANK_TABLES) {
     const rows: RankMetricsRow[] = [];
@@ -403,10 +404,10 @@ export function calculateRankMetrics(input: RankMetricsInput): Record<RankTableN
           }
         }
       }
-      if (table.standings) rankStandings(input, week, weekRows, played);
+      if (table.standings) rankStandings(input, divisions, week, weekRows, played);
       rows.push(...weekRows);
     }
-    result[table.name as RankTableName] = rows;
+    result[table.name] = rows;
   }
   return result;
 }
@@ -456,11 +457,11 @@ interface Standing {
 /** Fills one Week's Division and Conference ranks, as the SQL's standing CTEs do. */
 function rankStandings(
   input: RankMetricsInput,
+  teams: ReadonlyMap<string, RankMetricsInput['teams'][number]>,
   week: number,
   rows: readonly RankMetricsRow[],
   played: readonly PlayedGame[],
 ): void {
-  const teams = new Map(input.teams.map(team => [team.teamId, team]));
   const standings: Standing[] = rows.map(row => {
     const team = teams.get(String(row.team_id));
     if (!team) throw new RangeError(`No Conference or Division for Team ${row.team_id}`);
