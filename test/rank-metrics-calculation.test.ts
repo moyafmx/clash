@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { scoring, teamFields } from '../src/game-stat-metrics.ts';
 import { calculateRankMetrics, type RankMetricsRow, type RankTableName } from '../src/rank-metrics.ts';
-import { parseTeamGameStatsRow } from '../src/rows.ts';
+import { parseTeamGameStatsRow, parseTeamRow } from '../src/rows.ts';
 
 /** Every module specifier reachable from `entry` through relative imports, `entry`'s own included. */
 function reachableImports(entry: string): Set<string> {
@@ -49,6 +50,7 @@ const SCHEDULE: readonly ScheduledScore[] = [
   { id: 'gm0005', week: 3, home: 'CLE', away: 'BUF', score: null },
 ];
 type Overrides = Partial<Record<string, number>>;
+const TEAMS = (JSON.parse(readFileSync('data/teams.json', 'utf8')) as unknown[]).map(parseTeamRow);
 const ZEROS = Object.fromEntries([...teamFields, ...scoring].map(([, column]) => [column, 0]));
 
 /** League A's Rank Metric rows: zeroed Team Game Stats apart from points and any per-Game `overrides`. */
@@ -73,6 +75,7 @@ function leagueRows(schedule: readonly ScheduledScore[], overrides: Record<strin
   return calculateRankMetrics({
     leagueId: 'A',
     seasonId: 'TEST',
+    teams: TEAMS,
     scheduledGames: schedule.map(game => ({ week: game.week, homeTeamId: game.home, awayTeamId: game.away })),
     teamGameStats,
   });
@@ -202,4 +205,114 @@ test('Rank Metrics sum composite sources, use gross passing yards, and rank turn
     ['MIA', 3],
     ['NE', 1],
   ]);
+});
+
+test('the Team Record counts wins, losses, and tied Games through each Week, carrying a bye', () => {
+  // BUF and MIA tie 10–10 in Week 1. KC is scheduled only in Week 3, so it has no Games yet.
+  const rows = leagueRows([...SCHEDULE, { id: 'gm0006', week: 3, home: 'KC', away: 'DEN', score: null }], {
+    gm0002: [{ points: 10 }, { points: 10 }],
+  });
+  const record = (week: number, team: string, [played, won, lost, tied]: readonly number[]) => ({
+    week,
+    team_id: team,
+    games_played: played,
+    games_won: won,
+    games_lost: lost,
+    games_tied: tied,
+  });
+  assert.deepEqual(pick(rows.fact_team_rank_metrics, ['games_played', 'games_won', 'games_lost', 'games_tied']), [
+    record(1, 'BUF', [1, 0, 0, 1]),
+    record(1, 'CLE', [1, 1, 0, 0]),
+    record(1, 'DEN', [0, 0, 0, 0]),
+    record(1, 'KC', [0, 0, 0, 0]),
+    record(1, 'MIA', [1, 0, 0, 1]),
+    record(1, 'NE', [1, 0, 1, 0]),
+    record(2, 'BUF', [2, 1, 0, 1]),
+    record(2, 'CLE', [2, 1, 1, 0]),
+    record(2, 'DEN', [0, 0, 0, 0]),
+    record(2, 'KC', [0, 0, 0, 0]),
+    record(2, 'MIA', [1, 0, 0, 1]),
+    record(2, 'NE', [1, 0, 1, 0]),
+  ]);
+  // Only the Team's own table carries the Team Record.
+  assert.equal('games_won' in rows.fact_team_rank_metrics_allowed[0], false);
+});
+
+/**
+ * Two Weeks for four Divisions (scores home–away):
+ *   Week 1: BUF 20–10 MIA, NE 10–19 NYJ, BAL 30–20 CIN, CLE 21–10 PIT,
+ *           DAL 20–10 PHI, NYG 20–10 WSH, CHI 20–10 DET, GB 20–10 MIN
+ *   Week 2: BUF 10–20 NYJ, MIA 20–10 CIN, NE 20–11 PIT, BAL 17–17 CLE,
+ *           DAL 20–10 WSH, NYG 20–10 PHI, CHI 10–20 MIN, GB 10–20 DET
+ */
+const STANDINGS: readonly ScheduledScore[] = (
+  [
+    ['BUF', 'MIA', 20, 10],
+    ['NE', 'NYJ', 10, 19],
+    ['BAL', 'CIN', 30, 20],
+    ['CLE', 'PIT', 21, 10],
+    ['DAL', 'PHI', 20, 10],
+    ['NYG', 'WSH', 20, 10],
+    ['CHI', 'DET', 20, 10],
+    ['GB', 'MIN', 20, 10],
+    ['BUF', 'NYJ', 10, 20],
+    ['MIA', 'CIN', 20, 10],
+    ['NE', 'PIT', 20, 11],
+    ['BAL', 'CLE', 17, 17],
+    ['DAL', 'WSH', 20, 10],
+    ['NYG', 'PHI', 20, 10],
+    ['CHI', 'MIN', 10, 20],
+    ['GB', 'DET', 10, 20],
+  ] as const
+).map(([home, away, homePoints, awayPoints], index) => ({
+  id: `gm${String(index + 1).padStart(4, '0')}`,
+  week: index < 8 ? 1 : 2,
+  home,
+  away,
+  score: [homePoints, awayPoints] as const,
+}));
+
+/** Teams ordered by the fixed draw: MD5 over League, Season, Week, and Team, as DuckDB calculates it. */
+function byDraw(week: number, ...teams: string[]): string[] {
+  const draw = (team: string) => createHash('md5').update(`A|TEST|${week}|${team}`).digest('hex');
+  return [...teams].sort((a, b) => draw(a).localeCompare(draw(b)));
+}
+
+test('Division and Conference ranks follow the ranking order down to the fixed draw', () => {
+  const week2 = Object.fromEntries(
+    leagueRows(STANDINGS)
+      .fact_team_rank_metrics.filter(row => row.week === 2)
+      .map(row => [row.team_id, [row.division_rank, row.conference_rank]]),
+  );
+  // AFC EAST: NYJ is 2–0 (step 1). BUF, NE, and MIA are 1–1 with 0 differential and 15 points per Game; BUF beat
+  // MIA, and NE met neither, so head-to-head gives BUF 1.000, NE .500, MIA .000 (step 4).
+  // AFC NORTH: CLE and BAL are 1–0–1; CLE's differential is 5.5 per Game, BAL's 5 (step 2). CIN and PIT are 0–2
+  // at -10 per Game; CIN scored 15 per Game, PIT 10.5 (step 3).
+  // AFC seeding: leaders NYJ and CLE take 1 and 2; BAL (.750) leads the rest, then the AFC EAST trio as before.
+  assert.deepEqual(
+    ['NYJ', 'BUF', 'NE', 'MIA', 'CLE', 'BAL', 'CIN', 'PIT'].map(team => week2[team]),
+    [
+      [1, 1],
+      [2, 4],
+      [3, 5],
+      [4, 6],
+      [1, 2],
+      [2, 3],
+      [3, 7],
+      [4, 8],
+    ],
+  );
+  // NFC EAST: DAL and NYG are 2–0 at 10 per Game and never met, so the draw decides; so it does for PHI and WSH.
+  const [eastLeader, eastSecond] = byDraw(2, 'DAL', 'NYG');
+  const [eastThird, eastFourth] = byDraw(2, 'PHI', 'WSH');
+  // NFC NORTH: all four are 1–1 at 0 and 15, each .500 head-to-head, so the draw orders the whole Division.
+  const north = byDraw(2, 'CHI', 'DET', 'GB', 'MIN');
+  assert.deepEqual(
+    [eastLeader, eastSecond, eastThird, eastFourth, ...north].map(team => week2[team][0]),
+    [1, 2, 3, 4, 1, 2, 3, 4],
+  );
+  // The NFC NORTH leader is 1–1, yet as a Division leader it ranks above the 2–0 NFC EAST runner-up.
+  assert.equal(week2[north[0]][1], 2);
+  assert.equal(week2[eastLeader][1], 1);
+  assert.equal(week2[eastSecond][1], 3);
 });

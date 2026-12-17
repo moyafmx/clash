@@ -4,7 +4,7 @@ import type { DuckDBConnection, DuckDBValue } from '@duckdb/node-api';
 import { checkStoredRankMetrics } from '../src/db-validation.ts';
 import { rebuildRankMetrics } from '../src/league-games.ts';
 import { calculateRankMetrics, RANK_TABLES, type RankTableName } from '../src/rank-metrics.ts';
-import { parseScheduledGameRow, parseTeamGameStatsRow } from '../src/rows.ts';
+import { parseScheduledGameRow, parseTeamGameStatsRow, parseTeamRow } from '../src/rows.ts';
 import { dbTest } from './support/db-test.ts';
 import { insertUncheckedRows, withTestDatabase } from './support/stored-game.ts';
 
@@ -587,6 +587,7 @@ async function typescriptRows(db: DuckDBConnection) {
   return calculateRankMetrics({
     leagueId: 'A',
     seasonId: 'TEST',
+    teams: (await read('SELECT * FROM dim_teams')).map(parseTeamRow),
     scheduledGames: (await read("SELECT * FROM dim_scheduled_games WHERE season_id = 'TEST'")).map(
       parseScheduledGameRow,
     ),
@@ -595,24 +596,23 @@ async function typescriptRows(db: DuckDBConnection) {
 }
 
 dbTest('the TypeScript Rank Metric calculation returns the SQL rows', async () => {
-  for (const overrides of [
-    {},
-    { gm0001: [{ pass_yards: 250, sacked_yards: 20, net_pass_yards: 230 }, { sacks: 2 }] },
-  ]) {
+  const leagues: [readonly ScheduledScore[], Record<string, [Overrides, Overrides]>][] = [
+    [SCHEDULE, {}],
+    [SCHEDULE, { gm0001: [{ pass_yards: 250, sacked_yards: 20, net_pass_yards: 230 }, { sacks: 2 }] }],
+    [
+      [...SCHEDULE, { id: 'gm0006', week: 3, home: 'KC', away: 'DEN', score: null }],
+      { gm0002: [{ points: 10 }, { points: 10 }] },
+    ],
+    [STANDINGS, {}],
+  ];
+  for (const [schedule, overrides] of leagues) {
     await withTestDatabase(async db => {
-      await storeLeague(db, overrides as Record<string, [Overrides, Overrides]>);
+      await storeLeague(db, overrides, schedule);
       await rebuildRankMetrics(db, ['A']);
       const calculated = await typescriptRows(db);
       for (const { name } of RANK_TABLES) {
-        const expected = await rows(db, name, '*');
-        const actual = calculated[name as RankTableName];
-        // The Team Record and standings join in ticket 03; until then only the TypeScript columns are compared.
-        const columns = Object.keys(actual[0] ?? {});
-        assert.deepEqual(
-          actual,
-          expected.map(row => Object.fromEntries(columns.map(column => [column, row[column]]))),
-          name,
-        );
+        const expected = (await db.runAndReadAll(`SELECT * FROM ${name} ORDER BY week, team_id`)).getRowObjectsJson();
+        assert.deepEqual(calculated[name as RankTableName], expected, name);
       }
     });
   }
